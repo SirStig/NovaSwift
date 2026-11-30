@@ -56,6 +56,8 @@ public struct PluginCatalogEntry: Codable, Identifiable, Hashable, Sendable {
     public let updatedDate: String?
     /// Higher is more popular (download count or a manual rank).
     public let popularity: Int
+    /// Pinned at the front of the Featured row, ahead of the top total conversions.
+    public let featured: Bool
 
     public init(id: String, name: String, author: String, version: String = "1.0",
                 summary: String, description: String = "", tags: [String] = [],
@@ -64,7 +66,7 @@ public struct PluginCatalogEntry: Codable, Identifiable, Hashable, Sendable {
                 sizeBytes: Int64? = nil, homepageURL: URL? = nil, sourceURL: URL? = nil,
                 license: String? = nil, minNovaSwiftVersion: String? = nil,
                 dependencies: [String] = [], addedDate: String? = nil,
-                updatedDate: String? = nil, popularity: Int = 0) {
+                updatedDate: String? = nil, popularity: Int = 0, featured: Bool = false) {
         self.id = id; self.name = name; self.author = author; self.version = version
         self.summary = summary; self.description = description; self.tags = tags
         self.isTotalConversion = isTotalConversion; self.iconURL = iconURL
@@ -73,6 +75,7 @@ public struct PluginCatalogEntry: Codable, Identifiable, Hashable, Sendable {
         self.sourceURL = sourceURL; self.license = license
         self.minNovaSwiftVersion = minNovaSwiftVersion; self.dependencies = dependencies
         self.addedDate = addedDate; self.updatedDate = updatedDate; self.popularity = popularity
+        self.featured = featured
     }
 
     // Optional fields may be missing; lists default to empty.
@@ -101,6 +104,7 @@ public struct PluginCatalogEntry: Codable, Identifiable, Hashable, Sendable {
         addedDate = try c.decodeIfPresent(String.self, forKey: .addedDate)
         updatedDate = try c.decodeIfPresent(String.self, forKey: .updatedDate)
         popularity = try c.decodeIfPresent(Int.self, forKey: .popularity) ?? 0
+        featured = try c.decodeIfPresent(Bool.self, forKey: .featured) ?? false
     }
 
     /// `url` if it is an http(s) link with a host, else nil.

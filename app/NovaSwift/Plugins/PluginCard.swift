@@ -182,8 +182,12 @@ struct PluginFeaturedCard: View {
                 Spacer(minLength: 0)
                 if case .working(let p)? = model.store.transfer(for: entry) { PluginProgressBar(progress: p) }
                 HStack(spacing: 6) {
-                    PluginBadge(text: "Total conversion", systemImage: "sparkles", color: pluginTCTint)
-                    ForEach(entry.tags.prefix(1), id: \.self) { PluginBadge(text: $0) }
+                    if entry.isTotalConversion {
+                        PluginBadge(text: "Total conversion", systemImage: "sparkles", color: pluginTCTint)
+                    } else if let tag = entry.tags.first {
+                        PluginBadge(text: tag, systemImage: "sparkles", color: pluginAccent)
+                    }
+                    ForEach(entry.tags.prefix(entry.isTotalConversion ? 1 : 0), id: \.self) { PluginBadge(text: $0) }
                     Spacer(minLength: 0)
                     PluginStateLabel(entry: entry)
                 }
@@ -191,7 +195,8 @@ struct PluginFeaturedCard: View {
             .foregroundStyle(.white)
             .padding(16)
             .frame(maxWidth: .infinity, minHeight: 170, alignment: .topLeading)
-            .background(PluginSpaceArt(tint: pluginTCTint, seed: pluginArtSeed(entry.id)))
+            .background(PluginSpaceArt(tint: entry.isTotalConversion ? pluginTCTint : pluginAccent,
+                                       seed: pluginArtSeed(entry.id)))
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(pluginTCTint.opacity(0.35)))
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))

@@ -202,7 +202,8 @@
     var ico = safeURL(p.iconURL);
     var pic = ico ? '<img src="' + ico + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" />' : "";
     var initial = esc((p.name || "?").replace(/^the\s+/i, "").charAt(0).toUpperCase());
-    var tags = (p.isTotalConversion ? ['<span class="tc">Total conversion</span>'] : [])
+    var tags = (p.featured ? ['<span class="tc">Featured</span>'] : [])
+      .concat(p.isTotalConversion ? ['<span class="tc">Total conversion</span>'] : [])
       .concat((p.tags || []).slice(0, 4).map(function (t) { return "<span>" + esc(t) + "</span>"; })).join("");
     var home = safeURL(p.homepageURL);
     return '<article class="plugin"><header><div class="pic">' + (pic || initial) + "</div><div>" +
@@ -234,7 +235,8 @@
       shown.sort(function (a, b) {
         if (how === "name") return String(a.name).localeCompare(b.name);
         if (how === "new") return String(b.addedDate || "").localeCompare(a.addedDate || "");
-        return (b.popularity || 0) - (a.popularity || 0);
+        var pin = (b.featured ? 1 : 0) - (a.featured ? 1 : 0);
+        return pin || ((b.popularity || 0) - (a.popularity || 0));
       });
       grid.innerHTML = shown.length ? shown.map(pluginCard).join("") : '<div class="empty"><p>No plug-ins match.</p></div>';
       if (count) count.textContent = shown.length + " of " + all.length;

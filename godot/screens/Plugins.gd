@@ -1174,7 +1174,10 @@ func _render_browse() -> void:
 	if filter == "Popular" and q == "":
 		var nf := 3 if cols >= 4 else 2
 		for e in rows:
-			if bool(e.tc) and featured.size() < nf:
+			if bool(e.get("featured", false)) and featured.size() < nf:
+				featured.append(e)
+		for e in rows:
+			if bool(e.tc) and featured.size() < nf and not featured.has(e):
 				featured.append(e)
 		if featured.size() < 2 or rows.size() - featured.size() < 1:
 			featured.clear()
@@ -1192,7 +1195,12 @@ func _render_browse() -> void:
 				_render(false), 0, "bordered", "xmark")
 	else:
 		if not featured.is_empty():
-			_section_header("Featured total conversions", "sparkles", "Whole new games on the Nova engine", T.INDIGO)
+			var only_tc := true
+			for e in featured:
+				if not bool(e.tc):
+					only_tc = false
+			_section_header("Featured total conversions" if only_tc else "Featured", "sparkles",
+				"Whole new games on the Nova engine" if only_tc else "Standout plug-ins, then the big total conversions", T.INDIGO)
 			var fh := _hbox(_content, 14)
 			for e in featured:
 				_feature_card(fh, e)
@@ -1349,9 +1357,12 @@ func _feature_card(parent: Control, e: Dictionary) -> void:
 	v.add_child(fill)
 	var foot := _hbox(v, 6)
 	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_badge(foot, "Total conversion", Color(0.62, 0.62, 1.0), "sparkles")
+	if e.tc:
+		_badge(foot, "Total conversion", Color(0.62, 0.62, 1.0), "sparkles")
+	elif e.tags.size() > 0:
+		_badge(foot, str(e.tags[0]).capitalize(), Color(0.62, 0.62, 1.0), "sparkles")
 	var tags: Array = e.tags
-	for i in mini(tags.size(), 1):
+	for i in mini(tags.size(), 1 if e.tc else 0):
 		_badge(foot, str(tags[i]).capitalize(), Color(1, 1, 1, 0.7))
 	NC.hspacer(foot)
 	_action_button(foot, e, true)

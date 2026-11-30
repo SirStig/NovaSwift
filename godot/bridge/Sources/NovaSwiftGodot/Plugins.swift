@@ -446,7 +446,7 @@ final class PluginRuntime: @unchecked Sendable {
             return [
                 "id": e.id, "name": e.name, "author": e.author, "version": latest,
                 "installedVersion": have, "summary": e.summary, "description": e.description,
-                "tags": e.tags, "tc": e.isTotalConversion, "status": status,
+                "tags": e.tags, "tc": e.isTotalConversion, "featured": e.featured, "status": status,
                 "size": e.sizeBytes.map { formatPluginSize($0) } ?? "",
                 "sizeBytes": e.sizeBytes ?? 0, "license": e.license ?? "",
                 "homepage": e.homepageURL?.absoluteString ?? "",

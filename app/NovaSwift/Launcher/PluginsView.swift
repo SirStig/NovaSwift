@@ -186,8 +186,12 @@ struct PluginsView: View {
     private var results: [PluginCatalogEntry] { model.store.browser.results(filter: filter, query: query) }
 
     private var showFeatured: Bool { filter == .popular && query.trimmingCharacters(in: .whitespaces).isEmpty }
+    /// Pinned plug-ins first, then the highest-ranked total conversions, four at most.
     private var featured: [PluginCatalogEntry] {
-        Array(model.store.browser.results(filter: .totalConversions).prefix(4))
+        let pinned = model.store.browser.results(filter: .popular).filter(\.featured)
+        let fill = model.store.browser.results(filter: .totalConversions)
+            .filter { tc in !pinned.contains { $0.id == tc.id } }
+        return Array((pinned + fill).prefix(4))
     }
 
     private var browse: some View {
@@ -201,8 +205,13 @@ struct PluginsView: View {
                     emptyState
                 } else {
                     if showFeatured && !featured.isEmpty {
-                        PluginSectionHeader(symbol: "sparkles", title: "Featured total conversions",
-                                            note: "Whole new games on the Nova engine", tint: pluginTCTint)
+                        PluginSectionHeader(symbol: "sparkles",
+                                            title: featured.allSatisfy(\.isTotalConversion)
+                                                ? "Featured total conversions" : "Featured",
+                                            note: featured.allSatisfy(\.isTotalConversion)
+                                                ? "Whole new games on the Nova engine"
+                                                : "Standout plug-ins, then the big total conversions",
+                                            tint: pluginTCTint)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: featuredMinimum), spacing: 16, alignment: .top)],
                                   spacing: 16) {
                             ForEach(featured) { entry in
