@@ -88,6 +88,20 @@ final class SoundResourceTests: XCTestCase {
         XCTAssertThrowsError(try SndDecoder.decode(cmp))
     }
 
+    func testTwosSowtAndULawDecode() throws {
+        let twos = makeSnd(mods: 0, cmd: 0x8051,
+                           header: header(encoding: 0xFE, format: "twos", sampleSize: 16, data: [0x40, 0x00, 0xC0, 0x00]))
+        XCTAssertEqual(try SndDecoder.decode(twos).samples, [0.5, -0.5])
+        let sowt = makeSnd(mods: 0, cmd: 0x8051,
+                           header: header(encoding: 0xFE, format: "sowt", sampleSize: 16, data: [0x00, 0x40, 0x00, 0xC0]))
+        XCTAssertEqual(try SndDecoder.decode(sowt).samples, [0.5, -0.5])
+        let ulaw = makeSnd(mods: 0, cmd: 0x8051,
+                           header: header(encoding: 0xFE, format: "ulaw", sampleSize: 8, data: [0xFF, 0xFF]))
+        let decoded = try SndDecoder.decode(ulaw)
+        XCTAssertEqual(decoded.samples.count, 2)
+        XCTAssertEqual(decoded.samples[0], 0, accuracy: 0.0001)
+    }
+
     func testCompressedHeaderMarkedNoneIsPlainPCM() throws {
         let snd = makeSnd(mods: 0, cmd: 0x8051,
                           header: header(encoding: 0xFE, format: "NONE", sampleSize: 16, data: [0x40, 0x00, 0xC0, 0x00]))

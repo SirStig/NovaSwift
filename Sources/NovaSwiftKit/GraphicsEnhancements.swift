@@ -450,12 +450,22 @@ extension GameLibrary {
         let layers = resolveLayers(baseFiles: [], plugins: plugins, flat: flatPluginOrder)
         var rank: [String: Int] = [:]
         for (i, layer) in layers.plugins.enumerated() { rank[layer.id] = i }
-        // Graphics-only plug-ins have no files to rank; they layer after the
-        // file plug-ins while switched on (and, like other plug-ins, not under
-        // a total conversion, whose sprite ids mean different art).
-        if !plugins.contains(where: { $0.isEnabled && $0.isTotalConversion }) {
-            var next = layers.plugins.count
-            for p in plugins where p.isEnabled && p.folderURL != nil { rank[p.id] = next; next += 1 }
+        // Graphics-only plug-ins have no files to rank. With no total conversion
+        // they layer after the file plug-ins. Under a total conversion they apply
+        // only when that pack is on the conversion's add-on list: its sprite ids
+        // belong to that scenario, so a global HD pack must not paint over it.
+        var next = (rank.values.max() ?? -1) + 1
+        if let tc = plugins.last(where: { $0.isEnabled && $0.isTotalConversion }) {
+            let allowed = Set(tc.addOnIDs)
+            for p in plugins where p.isEnabled && p.folderURL != nil && allowed.contains(p.id) && rank[p.id] == nil {
+                rank[p.id] = next
+                next += 1
+            }
+        } else {
+            for p in plugins where p.isEnabled && p.folderURL != nil && rank[p.id] == nil {
+                rank[p.id] = next
+                next += 1
+            }
         }
 
         var owned: [(rank: Int, pack: URL, origin: String)] = []

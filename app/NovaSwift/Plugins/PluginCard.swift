@@ -103,7 +103,7 @@ struct PluginStateLabel: View {
         if let t = model.store.transfer(for: entry) {
             switch t {
             case .working(let p):
-                pill(p.map { "\(Int($0 * 100))%" } ?? "Working", "arrow.down.circle", pluginAccent)
+                pill(p.map { "\(Int($0 * 100))%" } ?? "Downloading…", "arrow.down.circle", pluginAccent)
             case .failed:
                 pill("Failed", "exclamationmark.triangle.fill", .orange)
             }
@@ -124,39 +124,61 @@ struct PluginCard: View {
 
     var body: some View {
         Button(action: onOpen) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .center, spacing: 12) {
-                    PluginIconTile(entry: entry)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(entry.name).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
-                        Text("by \(entry.author)").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            VStack(alignment: .leading, spacing: 0) {
+                ZStack(alignment: .bottomLeading) {
+                    RemoteImage(url: entry.screenshotURLs.first, contentMode: .fill) {
+                        ZStack {
+                            LinearGradient(colors: [tint.opacity(0.55), tint.opacity(0.2)],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing)
+                            Text(entry.name)
+                                .font(.title3.weight(.bold))
+                                .foregroundStyle(.white.opacity(0.9))
+                                .lineLimit(2)
+                                .padding(14)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                        }
                     }
-                    Spacer(minLength: 0)
-                }
-                Text(entry.summary)
-                    .font(.subheadline).foregroundStyle(.secondary)
-                    .lineLimit(2).multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
-                if case .working(let p)? = model.store.transfer(for: entry) {
-                    PluginProgressBar(progress: p)
-                }
-                HStack(spacing: 6) {
+                    .frame(height: 148)
+                    .frame(maxWidth: .infinity)
+                    .clipped()
                     if entry.isTotalConversion {
-                        PluginBadge(text: "Total conversion", systemImage: "sparkles", color: pluginTCTint)
+                        PluginBadge(text: "Total conversion", systemImage: "sparkles", color: .white)
+                            .padding(10)
                     }
-                    ForEach(entry.tags.prefix(entry.isTotalConversion ? 1 : 2), id: \.self) { PluginBadge(text: $0) }
-                    Spacer(minLength: 0)
-                    PluginStateLabel(entry: entry)
                 }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(entry.name).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
+                    Text(entry.summary)
+                        .font(.subheadline).foregroundStyle(.secondary)
+                        .lineLimit(3).multilineTextAlignment(.leading)
+                    HStack(spacing: 6) {
+                        ForEach(entry.tags.prefix(2), id: \.self) { PluginBadge(text: $0) }
+                        Spacer(minLength: 0)
+                        PluginStateLabel(entry: entry)
+                    }
+                    if case .working(let p)? = model.store.transfer(for: entry) {
+                        PluginProgressBar(progress: p)
+                    }
+                }
+                .padding(14)
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 156, alignment: .topLeading)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
             .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(.novaPlain)
         .accessibilityLabel("\(entry.name) by \(entry.author)")
+    }
+
+    private var tint: Color {
+        switch entry.kind {
+        case .totalConversion: return pluginTCTint
+        case .patch: return .teal
+        case .gameplay: return .orange
+        default: return pluginAccent
+        }
     }
 }
 

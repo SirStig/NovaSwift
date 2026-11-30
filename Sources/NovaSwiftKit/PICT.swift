@@ -43,7 +43,8 @@ public enum PICTError: Swift.Error, CustomStringConvertible {
 ///   ignored;
 /// - v1 (byte opcodes) and v2 (word opcodes, word aligned) are both read;
 /// - every opcode it doesn't draw is skipped by the exe's length table
-///   (0x570344) and range rules; only the pattern opcodes 0x12-0x14 fail;
+///   (0x570344) and range rules; pattern opcodes 0x12-0x14 are skipped so a
+///   bitmap after a pen pattern still decodes;
 /// - the FIRST of 0x90/0x91/0x98/0x99/0x9A/0x9B is decoded, then reading stops;
 ///   indexed PixMaps use their clut over a default palette of white at 0 and
 ///   black everywhere else; a plain BitMap is 1 bit, 0 = white, 1 = black;
@@ -106,6 +107,37 @@ public enum PICT {
             return Int(b[p]) << 24 | Int(b[p + 1]) << 16 | Int(b[p + 2]) << 8 | Int(b[p + 3])
         }
 
+        /// Skip a PnPat / BkPat / TxPat. Version 1 is 8 pattern bytes. Version 2 is a
+        /// PixPat: type 1 is those 8 bytes, type 2 is a PixMap, a colour table, and pixels.
+        func skipPattern(version: Int, at p: inout Int, opcode: Int) throws {
+            if version == 1 {
+                guard p + 8 <= b.count else { throw PICTError.truncated(at: p) }
+                p += 8
+                return
+            }
+            let patType = try u16(p)
+            if patType != 2 {
+                guard p + 10 <= b.count else { throw PICTError.truncated(at: p) }
+                p += 10
+                return
+            }
+            let map = try u32(p + 2)
+            let pixOffset = try u32(p + 6)
+            let base = p
+            guard map > 0, pixOffset > 0 else { throw PICTError.unsupportedPattern(opcode) }
+            let rowBytes = try u16(base + map + 4) & 0x3FFF
+            let height = try i16(base + map + 10) - i16(base + map + 6)
+            guard height > 0, rowBytes > 0 else { throw PICTError.unsupportedPattern(opcode) }
+            let clut = try u32(base + map + 42)
+            guard clut > 0 else { throw PICTError.unsupportedPattern(opcode) }
+            let colors = try i16(base + clut + 6) + 1
+            let clutEnd = clut + 8 + max(0, colors) * 8
+            let pixEnd = pixOffset + height * rowBytes
+            let end = max(clutEnd, pixEnd)
+            guard end > 0, base + end <= b.count else { throw PICTError.unsupportedPattern(opcode) }
+            p = base + end
+        }
+
         mutating func decode() throws -> SpriteSheet {
             // Picture frame (top,left,bottom,right) after the 2-byte size word.
             var width = try u16(8) - u16(4)
@@ -147,7 +179,9 @@ public enum PICT {
                         }
                         p += size
                     case 0x12, 0x13, 0x14:
-                        throw PICTError.unsupportedPattern(op)
+                        // Pen, background, or text pattern. The Windows reader stops
+                        // here; a bitmap often follows, so skip the pattern and continue.
+                        try skipPattern(version: version, at: &p, opcode: op)
                     case 0x1B:
                         p += 6
                     case 0x70...0x77:

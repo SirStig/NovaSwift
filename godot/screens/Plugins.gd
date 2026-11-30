@@ -1259,45 +1259,93 @@ func _name_label(parent: Control, text: String, size: int) -> Label:
 	return l
 
 
-## PluginCard: icon tile, name + "by author", a two-line summary, then badges and the state
-## control. Pressing the card opens its details.
+## A catalog card: screenshot (or a title band) on top, then the name, what it does, and Get.
 func _card(parent: Control, e: Dictionary) -> void:
-	var b := NC.card_button(parent, T.CARD_BG, T.CARD_BORDER, 16, 14)
-	b.custom_minimum_size = Vector2(0, 166)
+	var b := NC.card_button(parent, T.CARD_BG, T.CARD_BORDER, 16, 0)
+	b.custom_minimum_size = Vector2(0, 248)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 	b.pressed.connect(_open_detail.bind(str(e.id)))
 	b.tooltip_text = "%s by %s" % [e.name, e.author]
 	b.set_meta("fkey", "card:" + str(e.id))
 	if first_control == null:
 		first_control = b
-	var v := _vbox(b.get_meta("content"), 8)
-	var top := _hbox(v, 12)
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_icon(top, str(e.icon), 52, _entry_tint(e), _entry_symbol(e))
-	var col := _vbox(top, 1)
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_name_label(col, str(e.name), 16)
-	var by := _t(col, "by " + str(e.author), 12, "regular", T.SECONDARY)
-	by.clip_text = true
-	by.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	var sum := _note(v, str(e.summary), 13)
-	sum.max_lines_visible = 2
+	var v := _vbox(b.get_meta("content"), 0)
+	_shot_banner(v, e, 148)
+	var body := MarginContainer.new()
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for s in ["left", "right", "top", "bottom"]:
+		body.add_theme_constant_override("margin_" + s, 14)
+	v.add_child(body)
+	var inner := _vbox(body, 8)
+	_name_label(inner, str(e.name), 16)
+	var sum := _note(inner, str(e.summary), 13)
+	sum.max_lines_visible = 3
 	sum.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	var fill := Control.new()
-	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(fill)
-	var foot := _hbox(v, 6)
+	var foot := _hbox(inner, 6)
 	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if e.tc:
-		_badge(foot, "Total conversion", T.INDIGO, "sparkles")
 	var tags: Array = e.tags
-	for i in mini(tags.size(), 1 if e.tc else 2):
+	for i in mini(tags.size(), 2):
 		_badge(foot, str(tags[i]).capitalize())
 	NC.hspacer(foot)
 	_action_button(foot, e, true)
+
+
+## Wide picture at the top of a card or detail page. Falls back to a tinted title band.
+func _shot_banner(parent: Control, e: Dictionary, height: int) -> void:
+	var frame := PanelContainer.new()
+	frame.custom_minimum_size = Vector2(0, height)
+	frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	var tint: Color = _entry_tint(e)
+	frame.add_theme_stylebox_override("panel", T.box(Color(tint.r, tint.g, tint.b, 0.35), 0))
+	parent.add_child(frame)
+	var tr := TextureRect.new()
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	frame.add_child(tr)
+	var shots: Array = e.get("shots", [])
+	if shots.is_empty():
+		var cap := _t(frame, str(e.name), 20, "bold", Color(1, 1, 1, 0.92))
+		cap.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		cap.offset_left = 12
+		cap.offset_bottom = -10
+		cap.offset_right = -12
+	else:
+		var url := str(shots[0])
+		if not _icons.has(url):
+			_icons[url] = []
+		_icons[url].append(tr)
+		_try_icon(url)
+
+
+func _shot_row(shots: Array) -> void:
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.custom_minimum_size = Vector2(0, 236)
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_content.add_child(sc)
+	var row := _hbox(sc, 12)
+	for s in shots:
+		var frame := PanelContainer.new()
+		frame.custom_minimum_size = Vector2(360, 220)
+		frame.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+		frame.add_theme_stylebox_override("panel", T.box(Color(0, 0, 0, 0.4), 12))
+		row.add_child(frame)
+		var tr := TextureRect.new()
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+		frame.add_child(tr)
+		var url := str(s)
+		if not _icons.has(url):
+			_icons[url] = []
+		_icons[url].append(tr)
+		_try_icon(url)
 
 
 ## A featured total conversion: wide card over procedural SVG artwork.
@@ -1408,12 +1456,13 @@ func _action_button(parent: Control, e: Dictionary, compact := false) -> void:
 				var h := _hbox(parent, 6)
 				h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				NC.progress(h, prog if prog >= 0.0 else 0.5, 64)
-				_t(h, "" if prog < 0.0 else "%d%%" % int(prog * 100.0), 12, "semibold", T.AMBER)
+				var lab := _t(h, "Downloading…" if prog < 0.0 else "%d%%" % int(prog * 100.0), 12, "semibold", T.AMBER)
+				lab.set_meta("fkey", "prog:" + id)
 			else:
-				var pct := "" if prog < 0.0 else " %d%%" % int(prog * 100.0)
 				var pb := NC.progress(parent, prog if prog >= 0.0 else 0.5, 220)
 				pb.custom_minimum_size.y = 8
-				_t(parent, "Downloading" + pct if prog >= 0.0 else "Working...", 13, "regular", T.SECONDARY)
+				var lab := _t(parent, "Downloading…" if prog < 0.0 else "Downloading %d%%" % int(prog * 100.0), 13, "regular", T.SECONDARY)
+				lab.set_meta("fkey", "prog:" + id)
 				_btn(parent, "Cancel", func(): _pl.cancel_install(id); _render(), 0, "bordered", "xmark")
 		else:
 			if compact:
@@ -1462,12 +1511,27 @@ func _action_button(parent: Control, e: Dictionary, compact := false) -> void:
 
 
 func _start_install(id: String) -> void:
+	# Paint "Downloading…" on the button that was just pressed, then start the
+	# fetch on the next frame. Rebuilding the whole list inside the click is
+	# what made Get feel stuck.
+	for b in _content.find_children("*", "Button", true, false):
+		if b.has_meta("fkey") and str(b.get_meta("fkey")) == "act:" + id:
+			b.text = "Downloading…"
+			b.disabled = true
+	call_deferred("_begin_install", id)
+
+
+func _begin_install(id: String) -> void:
 	if not _pl.install(id):
 		var cat := _catalog()
 		for e in cat.entries:
 			if e.id == id and e.transfer.is_empty():
 				_set_status("Can't download right now (offline or no direct HTTPS link).")
-	_render()
+		_render()
+		return
+	var pos := _scroll.scroll_vertical
+	_render(false)
+	_scroll.scroll_vertical = pos
 
 
 func _update_all() -> void:
@@ -1514,6 +1578,9 @@ func _render_detail() -> void:
 		_empty_state(_content, "puzzlepiece.extension", T.AMBER, "Plug-in not found", "This plug-in is not in the catalog.")
 		return
 	_title.text = str(e.name)
+	var shots: Array = e.get("shots", [])
+	if not shots.is_empty():
+		_shot_row(shots)
 	var tint: Color = _entry_tint(e)
 	var by_id := {}
 	for x in cat.entries:
@@ -1936,29 +2003,50 @@ func _process(delta: float) -> void:
 		_tc_was_analysing = now_analysing
 	var cat := _catalog()
 	var working := false
+	var failed := false
 	for e in cat.entries:
-		if not e.transfer.is_empty():
+		var t: Dictionary = e.transfer
+		if t.is_empty():
+			continue
+		if bool(t.get("working", true)):
 			working = true
+		else:
+			failed = true
 	_refresh_label.visible = bool(cat.refreshing)
-	if cat.busy or cat.refreshing or working:
-		# Refresh progress / catalog arrival, unless the player is typing or mid-click:
-		# rebuilding between press and release frees the button and loses the click.
+	if failed:
+		_render(false)
+	elif cat.busy or cat.refreshing or working:
 		var mid_click: bool = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_action_pressed("ui_accept")
 		if (tab == "Browse" or detail_id != "") and not mid_click and not (get_viewport().gui_get_focus_owner() is LineEdit):
-			var pos := _scroll.scroll_vertical
-			var f := get_viewport().gui_get_focus_owner()
-			var focus_key := ""
-			if f != null and f.has_meta("fkey"):
-				focus_key = str(f.get_meta("fkey"))
-			elif f is Button:
-				focus_key = (f as Button).text
-			_render(false)
-			_scroll.scroll_vertical = pos
-			_keep_scroll.call_deferred(pos)
-			_restore_focus(focus_key)
+			if working and not cat.refreshing:
+				_paint_progress(cat)
+			else:
+				var pos := _scroll.scroll_vertical
+				var f := get_viewport().gui_get_focus_owner()
+				var focus_key := ""
+				if f != null and f.has_meta("fkey"):
+					focus_key = str(f.get_meta("fkey"))
+				elif f is Button:
+					focus_key = (f as Button).text
+				_render(false)
+				_scroll.scroll_vertical = pos
+				_keep_scroll.call_deferred(pos)
+				_restore_focus(focus_key)
 	elif cat.needsReload and not cat.busy and _installed_changed_by_store(cat):
 		await _apply("Installing...")
 		_render()
+
+
+func _paint_progress(cat: Dictionary) -> void:
+	for e in cat.entries:
+		var t: Dictionary = e.transfer
+		if t.is_empty() or not bool(t.get("working", false)):
+			continue
+		var prog: float = float(t.get("progress", -1))
+		var text := "Downloading…" if prog < 0.0 else "%d%%" % int(prog * 100.0)
+		for n in _content.find_children("*", "Label", true, false):
+			if n.has_meta("fkey") and str(n.get_meta("fkey")) == "prog:" + str(e.id):
+				n.text = text
 
 
 func _keep_scroll(pos: int) -> void:

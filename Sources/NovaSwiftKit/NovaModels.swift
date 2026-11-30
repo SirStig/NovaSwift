@@ -1245,6 +1245,11 @@ public struct NovaGame {
         } else if let data = resources.resource(NovaType.rleD, rleID)?.data {
             sheet = try? RLED.decode(data)
             if let sheet { disk?.store(rleID, sheet) }
+        } else if let data = resources.resource(NovaType.rle8, rleID)?.data {
+            // Direct colour, so the original would have wanted an rlëD. A plug-in
+            // that only shipped the 8-bit sheet still has art to show.
+            sheet = try? RLE8.decode(data)
+            if let sheet { disk?.store(rleID, sheet) }
         }
 
         cache.lock.lock()
@@ -1260,7 +1265,14 @@ public struct NovaGame {
         cache.lock.lock()
         if let hit = cache.rleMasks[rleID] { cache.lock.unlock(); return hit }
         cache.lock.unlock()
-        let mask = resources.resource(NovaType.rleD, rleID).flatMap { try? RLED.decodeMasks($0.data) }
+        let mask: SpriteMaskSet?
+        if let data = resources.resource(NovaType.rleD, rleID)?.data {
+            mask = try? RLED.decodeMasks(data)
+        } else if let data = resources.resource(NovaType.rle8, rleID)?.data, let sheet = try? RLE8.decode(data) {
+            mask = SpriteMaskSet.opaquePixels(of: sheet)
+        } else {
+            mask = nil
+        }
         cache.lock.lock(); cache.rleMasks[rleID] = .some(mask); cache.lock.unlock()
         return mask
     }
@@ -1268,7 +1280,8 @@ public struct NovaGame {
     /// A hull's base-sprite collision mask, resolved like `shipSprite`.
     public func shipCollisionMask(_ shipID: Int) -> SpriteMaskSet? {
         guard let shan = shan(shipID) else { return nil }
-        if resources.resource(NovaType.rleD, shan.baseSpriteID) != nil {
+        if resources.resource(NovaType.rleD, shan.baseSpriteID) != nil
+            || resources.resource(NovaType.rle8, shan.baseSpriteID) != nil {
             return collisionMask(rleID: shan.baseSpriteID)
         }
         return shipSprite(shipID).map(PICTSpriteSheet.masks(of:))
@@ -1688,7 +1701,9 @@ public struct NovaGame {
 
     private func loadSpriteSheet(spriteID: Int, maskID: Int, frameWidth: Int, frameHeight: Int,
                                  frameCount: Int) -> SpriteSheet? {
-        if resources.resource(NovaType.rleD, spriteID) != nil { return decodedRLE(spriteID) }
+        if resources.resource(NovaType.rleD, spriteID) != nil || resources.resource(NovaType.rle8, spriteID) != nil {
+            return decodedRLE(spriteID)
+        }
         let key = "\(spriteID)/\(maskID)/\(frameWidth)/\(frameHeight)/\(frameCount)"
         cache.lock.lock()
         if let hit = cache.pictSheets[key] { cache.lock.unlock(); return hit }

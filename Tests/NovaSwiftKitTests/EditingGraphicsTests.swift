@@ -148,6 +148,43 @@ final class EditingGraphicsTests: XCTestCase {
         }
     }
 
+    func testPICTPenPatternDoesNotAbortThePicture() throws {
+        let px: [UInt8] = [
+            10, 20, 30, 255, 40, 50, 60, 255,
+            70, 80, 90, 255, 1, 2, 3, 255,
+        ]
+        var data = [UInt8](try PICTEncoder.encode(rgba: px, width: 2, height: 2))
+        var at: Int?
+        for i in 0..<(min(data.count, 120) - 1) where data[i] == 0x00 && data[i + 1] == 0x9A {
+            at = i
+            break
+        }
+        let opcode = try XCTUnwrap(at)
+        // PnPat, type 1, eight pattern bytes, then the same DirectBitsRect.
+        data.insert(contentsOf: [0x00, 0x12, 0x00, 0x01] + [UInt8](repeating: 0, count: 8), at: opcode)
+        let back = try PICT.decode(Data(data))
+        XCTAssertEqual(back.rgba, px)
+    }
+
+    func testEightBitRLEDecodesThroughTheDeepDecoder() throws {
+        var d = Data()
+        func u16(_ v: Int) { d.append(UInt8((v >> 8) & 0xFF)); d.append(UInt8(v & 0xFF)) }
+        func u32(_ v: UInt32) {
+            d.append(UInt8((v >> 24) & 0xFF)); d.append(UInt8((v >> 16) & 0xFF))
+            d.append(UInt8((v >> 8) & 0xFF)); d.append(UInt8(v & 0xFF))
+        }
+        u16(1); u16(1); u16(8); u16(0); u16(1)
+        d.append(contentsOf: [UInt8](repeating: 0, count: 6))
+        u32(0x0100_0000)          // line start
+        u32(0x0200_0001); d.append(0)  // one literal pixel, index 0 (white)
+        d.append(contentsOf: [0, 0, 0])
+        u32(0x0000_0000)          // end of frame
+        let sheet = try RLED.decode(d)
+        XCTAssertEqual(sheet.frameWidth, 1)
+        XCTAssertEqual(sheet.rgba[0], 255)
+        XCTAssertEqual(sheet.rgba[3], 255)
+    }
+
     func testPICTWidthOne32FallsBackToSixteenBit() throws {
         let px: [UInt8] = [247, 0, 8, 255, 0, 247, 0, 255]
         let back = try PICT.decode(PICTEncoder.encode(rgba: px, width: 1, height: 2))

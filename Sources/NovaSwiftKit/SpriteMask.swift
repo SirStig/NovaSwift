@@ -20,6 +20,30 @@ public struct SpriteMaskSet: Sendable {
     public let wordsPerRow: Int
     public let bits: [UInt64]
 
+    /// Opaque pixels of a decoded sheet, one mask per frame. Used when the only
+    /// sprite is an `rlë8` (its alpha is 255 where the stream drew a pixel).
+    /// Called from `NovaGame.collisionMask`.
+    public static func opaquePixels(of sheet: SpriteSheet) -> SpriteMaskSet {
+        let wordsPerRow = (sheet.frameWidth + 63) >> 6
+        var bits = [UInt64](repeating: 0, count: wordsPerRow * sheet.frameHeight * sheet.frameCount)
+        for frame in 0..<sheet.frameCount {
+            let col = frame % SpriteSheet.framesPerRow
+            let row = frame / SpriteSheet.framesPerRow
+            for y in 0..<sheet.frameHeight {
+                for x in 0..<sheet.frameWidth {
+                    let sx = col * sheet.frameWidth + x
+                    let sy = row * sheet.frameHeight + y
+                    let alpha = sheet.rgba[(sy * sheet.surfaceWidth + sx) * 4 + 3]
+                    if alpha != 0 {
+                        bits[(frame * sheet.frameHeight + y) * wordsPerRow + (x >> 6)] |= UInt64(1) << UInt64(x & 63)
+                    }
+                }
+            }
+        }
+        return SpriteMaskSet(width: sheet.frameWidth, height: sheet.frameHeight,
+                             frameCount: sheet.frameCount, bits: bits)
+    }
+
     public init(width: Int, height: Int, frameCount: Int, bits: [UInt64]) {
         self.width = width
         self.height = height

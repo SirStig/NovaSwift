@@ -63,6 +63,8 @@ final class PluginRuntime: @unchecked Sendable {
     private var imageQueue: [URL] = []
     private var imageWorkerRunning = false
     private var imageCache: RemoteImageCache?
+    /// Disk scan of installed plug-in folders. Reused by every catalog paint; cleared when an install finishes.
+    private var installedCache: [String: String]?
 
     // MARK: Locations
 
@@ -318,7 +320,7 @@ final class PluginRuntime: @unchecked Sendable {
     func addDir(_ d: URL) { lock.lock(); extraDirs.append(d); needsReload = true; lock.unlock() }
     func clearDirs() { lock.lock(); extraDirs.removeAll(); lock.unlock() }
     func setStateFile(_ u: URL?) { lock.lock(); stateFileOverride = u; stateLoaded = false; lock.unlock() }
-    func setInstallDir(_ u: URL?) { lock.lock(); installDirOverride = u; lock.unlock() }
+    func setInstallDir(_ u: URL?) { lock.lock(); installDirOverride = u; installedCache = nil; lock.unlock() }
     func markDirty() { lock.lock(); needsReload = true; lock.unlock() }
 
     func isUnderInstallDir(_ bundle: PluginBundle) -> Bool {
@@ -338,6 +340,7 @@ final class PluginRuntime: @unchecked Sendable {
         if fm.fileExists(atPath: folder.path) { try? fm.removeItem(at: folder) }
         else { for u in b.fileURLs { try? fm.removeItem(at: u) } }
         markDirty()
+        lock.lock(); installedCache = nil; lock.unlock()
         return true
     }
 
@@ -422,6 +425,15 @@ final class PluginRuntime: @unchecked Sendable {
     }
 
     private func installedVersions() -> [String: String] {
+        lock.lock()
+        if let installedCache { lock.unlock(); return installedCache }
+        lock.unlock()
+        let scanned = scanInstalled()
+        lock.lock(); installedCache = scanned; lock.unlock()
+        return scanned
+    }
+
+    private func scanInstalled() -> [String: String] {
         var out: [String: String] = [:]
         let dir = installDir
         lock.lock(); let list = entries; lock.unlock()
@@ -451,6 +463,7 @@ final class PluginRuntime: @unchecked Sendable {
                 "sizeBytes": e.sizeBytes ?? 0, "license": e.license ?? "",
                 "homepage": e.homepageURL?.absoluteString ?? "",
                 "icon": e.iconURL?.absoluteString ?? "",
+                "shots": e.screenshotURLs.map(\.absoluteString),
                 "downloadHost": e.downloadHost, "popularity": e.popularity, "recency": e.recencyDate,
                 "dependencies": e.dependencies, "missingDependencies": browser.missingDependencies(of: e),
                 "downloadable": !e.downloadURLs.isEmpty && e.downloadURLs.allSatisfy { $0.scheme?.lowercased() == "https" },
@@ -492,7 +505,7 @@ final class PluginRuntime: @unchecked Sendable {
                     try await PluginInstallPipeline.install(dep, into: root, progress: { p in self.setProgress(id, p) })
                 }
                 try await PluginInstallPipeline.install(entry, into: root, progress: { p in self.setProgress(id, p) })
-                lock.lock(); transfers[id] = nil; needsReload = true; tasks[id] = nil; lock.unlock()
+                lock.lock(); transfers[id] = nil; needsReload = true; tasks[id] = nil; installedCache = nil; lock.unlock()
             } catch is CancellationError {
                 lock.lock(); transfers[id] = nil; tasks[id] = nil; lock.unlock()
             } catch {

@@ -204,6 +204,29 @@ public enum GameLibrary {
         if files.isEmpty, packs.isEmpty, subs.count == 1 {
             return bundles(forFolder: subs[0], id: id, name: name)
         }
+        // A scenario whose data sits in a folder that is not named `Nova Files`
+        // (Aftermath: "AM Data Folder", one wrapper down, beside images and a
+        // readme). Those files replace the stock scenario. Episodes stay opt-in.
+        if files.isEmpty, let dataDir = scenarioDataDirectory(in: folder) {
+            let base = topLevelResourceFiles(in: dataDir)
+            if !base.isEmpty {
+                let plugDir = subs.first { ["NOVA PLUG-INS", "PLUG-INS"].contains($0.lastPathComponent.uppercased()) }
+                var out = [PluginBundle(id: id, name: name, kind: .totalConversion,
+                                        fileURLs: plugDir.map(topLevelResourceFiles(in:)) ?? [],
+                                        novaFilesURLs: base)]
+                var used = Set([dataDir.standardizedFileURL.path])
+                if let plugDir { used.insert(plugDir.standardizedFileURL.path) }
+                for sub in subs where !used.contains(sub.standardizedFileURL.path) {
+                    let inner = bundles(forFolder: sub, id: id + "/" + sub.lastPathComponent,
+                                        name: name + " – " + sub.lastPathComponent)
+                    for var b in inner where !b.isTotalConversion {
+                        b.isOptional = true
+                        out.append(b)
+                    }
+                }
+                return out
+            }
+        }
         var out: [PluginBundle] = []
         if !files.isEmpty { out.append(PluginBundle(id: id, name: name, fileURLs: files)) }
         else if !packs.isEmpty {
@@ -213,15 +236,42 @@ public enum GameLibrary {
             b.folderURL = folder
             out.append(b)
         }
+        var buriedScenario: PluginBundle?
         for sub in subs {
             let inner = bundles(forFolder: sub, id: id + "/" + sub.lastPathComponent,
                                 name: name + " – " + sub.lastPathComponent)
-            for var b in inner where !b.isTotalConversion {
-                b.isOptional = true
-                out.append(b)
+            for var b in inner {
+                if b.isTotalConversion, files.isEmpty, buriedScenario == nil {
+                    // The download wrapped the scenario in an extra folder. Keep the
+                    // install folder's id, so it stays one plug-in.
+                    buriedScenario = PluginBundle(id: id, name: name, kind: .totalConversion,
+                                                  fileURLs: b.fileURLs, novaFilesURLs: b.novaFilesURLs)
+                } else if !b.isTotalConversion {
+                    b.isOptional = true
+                    out.append(b)
+                }
             }
         }
+        if let buriedScenario { out.insert(buriedScenario, at: 0) }
         return out
+    }
+
+    /// A child folder that holds the scenario under a name other than `Nova Files`.
+    /// "AM Data Folder" qualifies; a one-file tweak, or a folder that is just called "data", does not.
+    private static func scenarioDataDirectory(in folder: URL) -> URL? {
+        let candidates = subdirectories(of: folder).filter { dir in
+            guard isScenarioDataName(dir.lastPathComponent) else { return false }
+            return topLevelResourceFiles(in: dir).count >= 8
+        }
+        return candidates.max { topLevelResourceFiles(in: $0).count < topLevelResourceFiles(in: $1).count }
+    }
+
+    /// Names like "AM Data Folder" or "Nova Data", not "Plug-Ins", "Episodes", or "Images".
+    private static func isScenarioDataName(_ name: String) -> Bool {
+        let n = name.lowercased()
+        guard n.contains("data"), n.contains("folder") || n.contains("file") || n.hasPrefix("nova") else { return false }
+        let blocked = ["plug-in", "plug-ins", "optional", "episode", "image", "doc", "pilot"]
+        return !blocked.contains { n.contains($0) }
     }
 
     /// Each top-level item in `directory` becomes one `PluginBundle`: a folder

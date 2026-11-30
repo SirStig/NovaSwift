@@ -22,11 +22,11 @@ struct PluginDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
+                if !entry.screenshotURLs.isEmpty { screenshots }
                 header
                 actions
-                if !entry.screenshotURLs.isEmpty { screenshots }
-                facts
                 about
+                facts
                 compatibility
             }
             .padding(.horizontal, 20).padding(.vertical, 16)

@@ -80,4 +80,30 @@ final class PluginCompatTests: XCTestCase {
         XCTAssertEqual(found[0].fileURLs.map(\.lastPathComponent), ["Pack - Data.rez"])
         XCTAssertFalse(found[0].isTotalConversion)
     }
+
+    /// Aftermath's layout: the scenario is `AM Data Folder`, one directory down,
+    /// beside an images folder and an Episodes folder. It replaces stock Nova Files.
+    /// Episodes stay opt-in. A normal `My Mod/data.ndat` is unchanged by this.
+    func testNestedScenarioDataFolderBecomesTheTotalConversion() throws {
+        for i in 0..<8 {
+            try put("shïp", [(128 + i, "D\(i)")], at: "plugins/Aftermath/AftermathV0.3.5/AM Data Folder/core\(i).rez")
+        }
+        try put("shïp", [(200, "Episode")], at: "plugins/Aftermath/AftermathV0.3.5/Episodes/Neo.rez")
+        let images = root.appendingPathComponent("plugins/Aftermath/Aftermath Images")
+        try FileManager.default.createDirectory(at: images, withIntermediateDirectories: true)
+        try Data("readme".utf8).write(to: root.appendingPathComponent("plugins/Aftermath/Read Me.txt"))
+
+        let found = GameLibrary.discoverPlugins(in: root.appendingPathComponent("plugins"))
+        let scenario = try XCTUnwrap(found.first { $0.id == "Aftermath" })
+        XCTAssertTrue(scenario.isTotalConversion)
+        XCTAssertFalse(scenario.isOptional)
+        XCTAssertEqual(scenario.novaFilesURLs.count, 8)
+        let episode = try XCTUnwrap(found.first { $0.id.contains("Episodes") })
+        XCTAssertTrue(episode.isOptional)
+        XCTAssertFalse(episode.isTotalConversion)
+
+        let ordered = GameLibrary.originalPluginOrder(found)
+        XCTAssertEqual(ordered.filter(\.isEnabled).map(\.id), [], "a total conversion starts off, same as any other")
+        XCTAssertFalse(ordered.first { $0.id == "Aftermath" }?.isOptional ?? true)
+    }
 }

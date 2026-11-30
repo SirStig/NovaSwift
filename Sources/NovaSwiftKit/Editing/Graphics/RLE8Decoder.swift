@@ -68,7 +68,8 @@ public enum RLE8 {
         let pal = palette ?? macSystemPalette
         guard pal.count >= 768 else { throw ResourceFileError.corrupt("rlë8 palette needs 256 RGB entries") }
         guard let h = header(data) else { throw ResourceFileError.corrupt("rlë8 header truncated") }
-        guard h.depth == 8 else { throw ResourceFileError.corrupt("rlë8 colour depth \(h.depth) unsupported (only 8-bit)") }
+        if h.depth == 16 { return try RLED.decode(data) }
+        guard h.depth == 8 else { throw ResourceFileError.corrupt("rlë8 colour depth \(h.depth) unsupported (8-bit or 16-bit)") }
         let width = h.width, height = h.height, frameCount = h.frameCount
         guard width > 0, height > 0, frameCount > 0, width < 4096, height < 4096 else {
             throw ResourceFileError.corrupt("rlë8 implausible geometry \(width)x\(height) × \(frameCount)")

@@ -45,7 +45,7 @@ public enum SndDecoder {
             case .unsupportedCommand: return "snd has no immediate buffer command"
             case .nonImmediateSample: return "snd uses a non-immediate sample pointer"
             case .unsupportedEncoding(let e): return "snd sample encoding 0x\(String(e, radix: 16)) unsupported"
-            case .unsupportedCompression(let f): return "snd compression '\(f)' unsupported (only NONE/ima4)"
+            case .unsupportedCompression(let f): return "snd compression '\(f)' unsupported (NONE, twos, sowt, raw, ulaw, ima4)"
             case .multiChannel: return "snd has more than one channel (the original plays nothing)"
             }
         }
@@ -124,7 +124,8 @@ public enum SndDecoder {
             guard let fmt = u32(h + 0x28), let size = u16(h + 0x3E) else { throw Error.unsupportedEncoding(encoding) }
             let name = String(macRoman: [UInt8(fmt >> 24), UInt8((fmt >> 16) & 0xFF),
                                       UInt8((fmt >> 8) & 0xFF), UInt8(fmt & 0xFF)])
-            guard name == "NONE" || name == "ima4" else { throw Error.unsupportedCompression(name) }
+            let known = ["NONE", "ima4", "twos", "sowt", "raw ", "ulaw"]
+            guard known.contains(name) else { throw Error.unsupportedCompression(name) }
             dataStart = h + 0x40; bits = size; compression = name
         default:
             throw Error.unsupportedEncoding(encoding)
@@ -135,12 +136,18 @@ public enum SndDecoder {
             let out = decodeIMA4(payload, packets: payload.count / 34)
             return NovaSound(sampleRate: rate, samples: out)
         }
+        if compression == "ulaw" {
+            return NovaSound(sampleRate: rate, samples: payload.map { decodeULaw($0) })
+        }
         var out = [Float]()
         if bits == 16 {
+            let little = compression == "sowt"
             out.reserveCapacity(payload.count / 2)
             var i = 0
             while i + 1 < payload.count {
-                let s = Int16(bitPattern: UInt16(payload[i]) << 8 | UInt16(payload[i+1]))
+                let hi = UInt16(little ? payload[i + 1] : payload[i])
+                let lo = UInt16(little ? payload[i] : payload[i + 1])
+                let s = Int16(bitPattern: hi << 8 | lo)
                 out.append(Float(s) / 32768.0)
                 i += 2
             }
@@ -148,6 +155,15 @@ public enum SndDecoder {
             out = payload.map { (Float($0) - 127.5) / 127.5 }
         }
         return NovaSound(sampleRate: rate, samples: out)
+    }
+
+    /// ITU-T G.711 μ-law byte to a sample in about [-1, 1].
+    private static func decodeULaw(_ u: UInt8) -> Float {
+        let v = ~u
+        let t = ((Int(v) & 0x0F) << 3) + 0x84
+        let shifted = t << ((Int(v) & 0x70) >> 4)
+        let linear = (v & 0x80) != 0 ? (0x84 - shifted) : (shifted - 0x84)
+        return Float(linear) / 32768.0
     }
 
     // MARK: IMA-4 (ADPCM) decode — 34-byte packets → 64 samples each

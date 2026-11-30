@@ -68,31 +68,40 @@ final class PluginsModel: ObservableObject {
         guard tasks[entry.id] == nil, !entry.downloadURLs.isEmpty, !isOffline else { return }
         transfers[entry.id] = .working(nil)
         let root = data.importedPluginsDir
-        tasks[entry.id] = Task { [weak self] in
-            guard let self else { return }
+        let deps = browser.missingDependencies(of: entry).compactMap { self.entry(id: $0) }
+        let target = entry
+        tasks[entry.id] = Task.detached { [weak self] in
             do {
-                for depID in self.browser.missingDependencies(of: entry) {
-                    guard let dep = self.entry(id: depID) else { continue }
+                for dep in deps {
                     try await PluginInstallPipeline.install(dep, into: root, progress: { p in
-                        Task { @MainActor in self.transfers[entry.id] = .working(p) }
+                        Task { @MainActor in self?.transfers[target.id] = .working(p) }
                     })
                 }
-                try await PluginInstallPipeline.install(entry, into: root, progress: { p in
-                    Task { @MainActor in self.transfers[entry.id] = .working(p) }
+                try await PluginInstallPipeline.install(target, into: root, progress: { p in
+                    Task { @MainActor in self?.transfers[target.id] = .working(p) }
                 })
-                self.transfers[entry.id] = nil
-                self.refresh(data: data)
-                let installed = root.appendingPathComponent(entry.id, isDirectory: true)
-                let packs = GameLibrary.discoverGraphicsPacks(in: [installed])
-                let tagged = entry.tags.contains { $0.caseInsensitiveCompare("HD Graphics") == .orderedSame }
-                if tagged || !packs.isEmpty { self.onHDContentInstalled?(packs) }
-                data.reload()
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    self.transfers[target.id] = nil
+                    self.refresh(data: data)
+                    let installed = root.appendingPathComponent(target.id, isDirectory: true)
+                    let packs = GameLibrary.discoverGraphicsPacks(in: [installed])
+                    let tagged = target.tags.contains { $0.caseInsensitiveCompare("HD Graphics") == .orderedSame }
+                    if tagged || !packs.isEmpty { self.onHDContentInstalled?(packs) }
+                    data.reload()
+                    self.tasks[target.id] = nil
+                }
             } catch is CancellationError {
-                self.transfers[entry.id] = nil
+                await MainActor.run { [weak self] in
+                    self?.transfers[target.id] = nil
+                    self?.tasks[target.id] = nil
+                }
             } catch {
-                self.transfers[entry.id] = .failed(error.localizedDescription)
+                await MainActor.run { [weak self] in
+                    self?.transfers[target.id] = .failed(error.localizedDescription)
+                    self?.tasks[target.id] = nil
+                }
             }
-            self.tasks[entry.id] = nil
         }
     }
 

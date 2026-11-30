@@ -232,6 +232,33 @@ final class GraphicsEnhancementTests: XCTestCase {
         XCTAssertNoThrow(try GameLibrary.merge(baseFiles: [], plugins: bundles))
     }
 
+    /// An HD-only pack applies under a total conversion only when that conversion
+    /// lists it as an add-on. A global pack stays off, because its sprite ids
+    /// would paint the wrong art.
+    func testGraphicsPackAppliesUnderTotalConversionOnlyAsAddOn() throws {
+        _ = try write(RezWriter.write(ResourceCollection()), "Plug-ins/Scenario/Nova Files/base.rez")
+        _ = try pack("Plug-ins/hd-pack/Art/Art.nsx",
+                     [GraphicsEnhancement(kind: .sprite, sprite: 22, file: "r.png")], files: ["r.png": png])
+        _ = try pack("Plug-ins/other-pack/Art/Art.nsx",
+                     [GraphicsEnhancement(kind: .sprite, sprite: 23, file: "o.png")], files: ["o.png": png])
+
+        var bundles = GameLibrary.discoverPlugins(in: root.appendingPathComponent("Plug-ins"))
+        for i in bundles.indices { bundles[i].isEnabled = true }
+        let packs = GameLibrary.discoverGraphicsPacks(in: [root.appendingPathComponent("Plug-ins")])
+        let off = GameLibrary.graphicsCatalog(resources: ResourceCollection(), plugins: bundles, graphicsPacks: packs)
+        XCTAssertNil(off[22], "a global HD pack does not apply under a total conversion")
+        XCTAssertNil(off[23])
+
+        guard let tc = bundles.firstIndex(where: \.isTotalConversion) else {
+            XCTFail("scenario was not discovered as a total conversion")
+            return
+        }
+        bundles[tc].addOnIDs = ["hd-pack"]
+        let on = GameLibrary.graphicsCatalog(resources: ResourceCollection(), plugins: bundles, graphicsPacks: packs)
+        XCTAssertEqual(on[22]?.origin, "hd-pack")
+        XCTAssertNil(on[23], "a pack that was not added to the conversion stays off")
+    }
+
     /// A mod author repacks an existing plug-in with HD art inside it: the
     /// original resources are untouched, the catalog reads the embedded art
     /// through the normal in-file path, a shared file is stored once, and

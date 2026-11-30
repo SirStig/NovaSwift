@@ -49,8 +49,9 @@ public enum RLED {
         let frameCount = Int(try reader.readI16())
         try reader.advance(6)
 
+        if bpp == 8 { return try RLE8.decode(data) }
         guard bpp == 16 else {
-            throw ResourceFileError.corrupt("rlëD colour depth \(bpp) unsupported (only 16-bit)")
+            throw ResourceFileError.corrupt("rlëD colour depth \(bpp) unsupported (8-bit or 16-bit)")
         }
         guard width > 0, height > 0, frameCount > 0, width < 4096, height < 4096 else {
             throw ResourceFileError.corrupt("rlëD implausible geometry \(width)x\(height) × \(frameCount)")
