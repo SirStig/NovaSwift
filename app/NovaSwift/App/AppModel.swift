@@ -133,6 +133,7 @@ final class AppModel: ObservableObject {
     }
 
     private var dataObserver: AnyCancellable?
+    private var storeObserver: AnyCancellable?
     private var rosterObserver: AnyCancellable?
     private var sessionObserver: AnyCancellable?
     private var dataSetObserver: AnyCancellable?
@@ -173,6 +174,11 @@ final class AppModel: ObservableObject {
                 offerHDGraphics(packs: HDGraphics.shared.lastSearch?.packs ?? [], force: false)
             }
         store.onHDContentInstalled = { [weak self] packs in self?.offerHDGraphics(packs: packs, force: true) }
+        // The Plugins screen reads the catalog, install state and downloads through
+        // `model.store`; without this it only redrew when something else changed.
+        storeObserver = store.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
         // The roster is a nested ObservableObject reached through `model.roster`;
         // SwiftUI only re-renders on the *observed* object's change, so forward
         // its changes (pilot list, selection, iCloud/local state) up to AppModel

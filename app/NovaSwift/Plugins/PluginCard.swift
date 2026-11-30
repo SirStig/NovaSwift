@@ -18,7 +18,7 @@ struct PluginIconTile: View {
     private var isInstalled: Bool { model.store.status(for: entry).isInstalled }
 
     var body: some View {
-        RemoteImage(url: entry.iconURL) {
+        RemoteImage(url: entry.iconURL, maxPixelSize: 256) {
             ZStack {
                 symbolTile
                 if let generated {
@@ -125,27 +125,7 @@ struct PluginCard: View {
     var body: some View {
         Button(action: onOpen) {
             VStack(alignment: .leading, spacing: 0) {
-                ZStack(alignment: .bottomLeading) {
-                    RemoteImage(url: entry.screenshotURLs.first, contentMode: .fill) {
-                        ZStack {
-                            LinearGradient(colors: [tint.opacity(0.55), tint.opacity(0.2)],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing)
-                            Text(entry.name)
-                                .font(.title3.weight(.bold))
-                                .foregroundStyle(.white.opacity(0.9))
-                                .lineLimit(2)
-                                .padding(14)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                        }
-                    }
-                    .frame(height: 148)
-                    .frame(maxWidth: .infinity)
-                    .clipped()
-                    if entry.isTotalConversion {
-                        PluginBadge(text: "Total conversion", systemImage: "sparkles", color: .white)
-                            .padding(10)
-                    }
-                }
+                PluginHeroImage(entry: entry, height: 148)
                 VStack(alignment: .leading, spacing: 8) {
                     Text(entry.name).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
                     Text(entry.summary)
@@ -169,7 +149,47 @@ struct PluginCard: View {
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(.novaPlain)
+        .environment(\.cursorHoverScale, 1.015)
         .accessibilityLabel("\(entry.name) by \(entry.author)")
+    }
+}
+
+/// The picture strip at the top of a plug-in card: its first screenshot, else its
+/// icon over generated space art. The frame is fixed before the image is laid in,
+/// so a wide screenshot can never widen the card past its grid column.
+struct PluginHeroImage: View {
+    let entry: PluginCatalogEntry
+    var height: CGFloat
+
+    var body: some View {
+        Color.clear
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
+            .overlay {
+                RemoteImage(url: entry.screenshotURLs.first, contentMode: .fill, maxPixelSize: 700) { fallback }
+            }
+            .overlay(alignment: .topLeading) {
+                if entry.isTotalConversion {
+                    PluginBadge(text: "Total conversion", systemImage: "sparkles", color: .white)
+                        .background(Color.black.opacity(0.55), in: Capsule())
+                        .padding(10)
+                }
+            }
+            .clipped()
+    }
+
+    private var fallback: some View {
+        ZStack {
+            PluginSpaceArt(tint: tint, seed: pluginArtSeed(entry.id))
+            if entry.iconURL != nil {
+                PluginIconTile(entry: entry, size: height * 0.48)
+                    .shadow(color: .black.opacity(0.5), radius: 10, y: 4)
+            } else {
+                Image(systemName: entry.kind.symbolName)
+                    .font(.system(size: height * 0.26, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.55))
+            }
+        }
     }
 
     private var tint: Color {
@@ -188,42 +208,53 @@ struct PluginFeaturedCard: View {
     let entry: PluginCatalogEntry
     let onOpen: () -> Void
 
+    private var tint: Color { entry.isTotalConversion ? pluginTCTint : pluginAccent }
+
     var body: some View {
         Button(action: onOpen) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .center, spacing: 14) {
-                    PluginIconTile(entry: entry, size: 64)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(entry.name).font(.title3.weight(.bold)).lineLimit(2).multilineTextAlignment(.leading)
-                        Text("by \(entry.author)").font(.subheadline).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+            VStack(alignment: .leading, spacing: 0) {
+                PluginHeroImage(entry: entry, height: 190)
+                    .overlay {
+                        LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .center, endPoint: .bottom)
                     }
-                    Spacer(minLength: 0)
-                }
-                Text(entry.summary).font(.subheadline).foregroundStyle(.white.opacity(0.8))
-                    .lineLimit(2).multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
-                if case .working(let p)? = model.store.transfer(for: entry) { PluginProgressBar(progress: p) }
-                HStack(spacing: 6) {
-                    if entry.isTotalConversion {
-                        PluginBadge(text: "Total conversion", systemImage: "sparkles", color: pluginTCTint)
-                    } else if let tag = entry.tags.first {
-                        PluginBadge(text: tag, systemImage: "sparkles", color: pluginAccent)
+                    .overlay(alignment: .bottomLeading) {
+                        HStack(alignment: .center, spacing: 12) {
+                            if entry.iconURL != nil && !entry.screenshotURLs.isEmpty {
+                                PluginIconTile(entry: entry, size: 44)
+                            }
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(entry.name).font(.title3.weight(.bold)).lineLimit(1)
+                                Text("by \(entry.author)").font(.subheadline)
+                                    .foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                            }
+                        }
+                        .foregroundStyle(.white)
+                        .padding(14)
                     }
-                    ForEach(entry.tags.prefix(entry.isTotalConversion ? 1 : 0), id: \.self) { PluginBadge(text: $0) }
-                    Spacer(minLength: 0)
-                    PluginStateLabel(entry: entry)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(entry.summary).font(.subheadline).foregroundStyle(.secondary)
+                        .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
+                    if case .working(let p)? = model.store.transfer(for: entry) { PluginProgressBar(progress: p) }
+                    HStack(spacing: 6) {
+                        if !entry.isTotalConversion, let tag = entry.tags.first {
+                            PluginBadge(text: tag, systemImage: "sparkles", color: pluginAccent)
+                        } else if let tag = entry.tags.first {
+                            PluginBadge(text: tag)
+                        }
+                        Spacer(minLength: 0)
+                        PluginStateLabel(entry: entry)
+                    }
                 }
+                .padding(14)
             }
-            .foregroundStyle(.white)
-            .padding(16)
-            .frame(maxWidth: .infinity, minHeight: 170, alignment: .topLeading)
-            .background(PluginSpaceArt(tint: entry.isTotalConversion ? pluginTCTint : pluginAccent,
-                                       seed: pluginArtSeed(entry.id)))
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .background(tint.opacity(0.12))
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(pluginTCTint.opacity(0.35)))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(tint.opacity(0.4)))
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(.novaPlain)
+        .environment(\.cursorHoverScale, 1.015)
         .accessibilityLabel("Featured: \(entry.name) by \(entry.author)")
     }
 }

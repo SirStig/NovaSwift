@@ -341,6 +341,7 @@ private struct CursorClickable: ViewModifier {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.cursorHost) private var host
     @Environment(\.cursorLayer) private var layer
+    @Environment(\.cursorHoverScale) private var hoverScale
     /// Re-renders this target when the cursor's hover/press target changes
     /// (an occasional event, not a per-tick one — see `setHovered`).
     @ObservedObject private var registry = CursorTargets.shared
@@ -355,7 +356,7 @@ private struct CursorClickable: ViewModifier {
         content
             // The pointer affordances a mouse gets for free: grow a touch
             // under the cursor, squish while Ⓐ is held.
-            .scaleEffect(pressed ? 0.92 : (hovered ? 1.07 : 1))
+            .scaleEffect(pressed ? 1 - (hoverScale - 1) : (hovered ? hoverScale : 1))
             .animation(.spring(response: 0.22, dampingFraction: 0.65), value: hovered)
             .animation(.spring(response: 0.18, dampingFraction: 0.6), value: pressed)
             .background(
@@ -401,6 +402,19 @@ private struct CursorClickable: ViewModifier {
             // focused button somewhere else on screen.
             .focusable(false)
             #endif
+    }
+}
+
+private struct CursorHoverScaleKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 1.07
+}
+
+extension EnvironmentValues {
+    /// How much a cursor-clickable view grows under the cursor. Large cards in a
+    /// grid use a smaller value: 7% of a 300 pt card spills onto its neighbours.
+    var cursorHoverScale: CGFloat {
+        get { self[CursorHoverScaleKey.self] }
+        set { self[CursorHoverScaleKey.self] = newValue }
     }
 }
 

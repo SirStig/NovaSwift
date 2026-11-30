@@ -92,6 +92,7 @@ struct ModernMainMenuView: View {
             withAnimation { appeared = true }
             model.audio.play(.uiSelect)
             model.prepareAudioAndData()   // ensure menu music is playing
+            if ProcessInfo.processInfo.environment["TMP_OPEN_PLUGINS"] != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 12) { sheet = .plugins } } // TMPHACK
         }
         .frame(width: geo.size.width, height: geo.size.height)
         }

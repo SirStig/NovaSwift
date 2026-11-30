@@ -30,34 +30,70 @@ final class PluginsModel: ObservableObject {
     var onHDContentInstalled: (([URL]) -> Void)?
     private let provider = PluginCatalogProvider()
     private var didLoad = false
+    /// When the online catalog last arrived. The screen re-asks on open once this is stale.
+    private var lastRemoteLoad: Date?
+    private static let staleAfter: TimeInterval = 120
 
     var browser: PluginBrowser { PluginBrowser(entries: entries, installedVersions: installedVersions) }
 
     func entry(id: String) -> PluginCatalogEntry? { entries.first { $0.id == id } }
 
-    /// Shows the last good catalog straight away, then asks the network.
+    /// Shows the last good catalog straight away, then asks the network. Opening the
+    /// screen again re-asks when the last online copy is old or the last try failed.
     func loadCatalog(force: Bool = false) async {
         if !didLoad {
             didLoad = true
-            let local = provider.offline()
+            let provider = self.provider
+            let local = await Task.detached(priority: .userInitiated) { provider.offline() }.value
             entries = local.document.plugins
             source = local.source
-        } else if !force { return }
+        }
+        guard !isRefreshing else { return }
+        if !force, let last = lastRemoteLoad, Date().timeIntervalSince(last) < Self.staleAfter { return }
         isRefreshing = true
-        let result = await provider.load()
-        entries = result.document.plugins
+        let provider = self.provider
+        let result = await Task.detached(priority: .userInitiated) { await provider.load() }.value
+        if entries != result.document.plugins {
+            entries = result.document.plugins
+            rescanInstalled()
+        }
         source = result.source
         remoteError = result.remoteError
+        if result.source == .remote { lastRemoteLoad = Date() }
         isRefreshing = false
     }
 
-    /// Re-reads what is installed from disk (the folders are the state).
+    private var scanGeneration = 0
+    private var pluginsRoot: URL?
+
+    /// Re-reads what is installed from disk (the folders are the state), off the main thread.
     func refresh(data: GameDataController) {
-        var versions: [String: String] = [:]
-        for entry in entries where PluginInstaller.isInstalled(id: entry.id, in: data.importedPluginsDir) {
-            versions[entry.id] = PluginInstaller.info(id: entry.id, in: data.importedPluginsDir)?.version ?? ""
+        pluginsRoot = data.importedPluginsDir
+        rescanInstalled()
+    }
+
+    private func rescanInstalled() {
+        guard let root = pluginsRoot else { return }
+        scanGeneration += 1
+        let generation = scanGeneration
+        let ids = entries.map(\.id)
+        Task {
+            let versions = await Task.detached(priority: .userInitiated) {
+                var versions: [String: String] = [:]
+                for id in ids where PluginInstaller.isInstalled(id: id, in: root) {
+                    versions[id] = PluginInstaller.info(id: id, in: root)?.version ?? ""
+                }
+                return versions
+            }.value
+            guard generation == scanGeneration, versions != installedVersions else { return }
+            installedVersions = versions
         }
-        installedVersions = versions
+    }
+
+    /// Download progress arrives per network chunk; only a visible change is published.
+    private func report(_ id: String, _ progress: Double?) {
+        if case .working(let old)? = transfers[id], old.map({ Int($0 * 100) }) == progress.map({ Int($0 * 100) }) { return }
+        transfers[id] = .working(progress)
     }
 
     func status(for entry: PluginCatalogEntry) -> PluginInstallStatus { browser.status(for: entry) }
@@ -74,15 +110,16 @@ final class PluginsModel: ObservableObject {
             do {
                 for dep in deps {
                     try await PluginInstallPipeline.install(dep, into: root, progress: { p in
-                        Task { @MainActor in self?.transfers[target.id] = .working(p) }
+                        Task { @MainActor in self?.report(target.id, p) }
                     })
                 }
                 try await PluginInstallPipeline.install(target, into: root, progress: { p in
-                    Task { @MainActor in self?.transfers[target.id] = .working(p) }
+                    Task { @MainActor in self?.report(target.id, p) }
                 })
                 await MainActor.run { [weak self] in
                     guard let self else { return }
                     self.transfers[target.id] = nil
+                    self.installedVersions[target.id] = target.version
                     self.refresh(data: data)
                     let installed = root.appendingPathComponent(target.id, isDirectory: true)
                     let packs = GameLibrary.discoverGraphicsPacks(in: [installed])

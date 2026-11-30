@@ -15,6 +15,11 @@ public actor RemoteImageCache {
     private let fetch: Fetch
     private var memory: [URL: Data] = [:]
     private var inFlight: [URL: Task<Data, Error>] = [:]
+    /// Links that just failed, so a dead host isn't hit again by every card that scrolls by.
+    private var failedAt: [URL: Date] = [:]
+    private static let retryAfter: TimeInterval = 600
+
+    public enum CacheError: Error { case recentlyFailed }
 
     public init(directory: URL? = nil, fetch: @escaping Fetch = RemoteImageCache.defaultFetch) {
         self.directory = directory ?? FileManager.default
@@ -24,7 +29,9 @@ public actor RemoteImageCache {
     }
 
     public static let defaultFetch: Fetch = { url in
-        let (data, response) = try await URLSession.shared.data(from: url)
+        var req = URLRequest(url: url, timeoutInterval: 20)
+        req.setValue("NovaSwift", forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await URLSession.shared.data(for: req)
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
             throw PluginCatalogError.badStatus(http.statusCode)
         }
@@ -44,11 +51,21 @@ public actor RemoteImageCache {
             return disk
         }
         if let task = inFlight[url] { return try await task.value }
+        if let when = failedAt[url], Date().timeIntervalSince(when) < Self.retryAfter {
+            throw CacheError.recentlyFailed
+        }
         let fetch = self.fetch
         let task = Task<Data, Error> { try await fetch(url) }
         inFlight[url] = task
         defer { inFlight[url] = nil }
-        let data = try await task.value
+        let data: Data
+        do {
+            data = try await task.value
+        } catch {
+            failedAt[url] = Date()
+            throw error
+        }
+        failedAt[url] = nil
         memory[url] = data
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try? data.write(to: file, options: .atomic)
@@ -57,6 +74,7 @@ public actor RemoteImageCache {
 
     public func removeAll() {
         memory.removeAll()
+        failedAt.removeAll()
         try? FileManager.default.removeItem(at: directory)
     }
 }

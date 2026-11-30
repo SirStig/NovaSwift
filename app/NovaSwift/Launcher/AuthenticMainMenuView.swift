@@ -279,6 +279,7 @@ struct AuthenticMainMenuView: View {
             menuFocused = true
             startSlideAnimation()               // cölr Slide1-3 shutter flourish
             model.prepareAudioAndData()         // ensure main-menu background music is playing
+            if ProcessInfo.processInfo.environment["TMP_OPEN_PLUGINS"] != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 12) { sheet = .plugins } } // TMPHACK
         }
     }
 

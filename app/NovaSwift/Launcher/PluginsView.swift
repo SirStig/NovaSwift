@@ -27,6 +27,7 @@ struct PluginsView: View {
     @State private var filter: PluginFilter = .popular
     @State private var query = ""
     @State private var selected: PluginCatalogEntry?
+    @State private var viewer: PluginImageViewerItem?
     @State private var showingImporter = false
     @State private var importMessage: String?
     #if os(iOS)
@@ -55,6 +56,7 @@ struct PluginsView: View {
     }
 
     var body: some View {
+        let _ = NSLog("TMPHACK body entries=%d src=%@ refreshing=%d", model.store.entries.count, model.store.source.rawValue, model.store.isRefreshing ? 1 : 0)
         ZStack {
             LinearGradient(colors: [Color(white: 0.06), Color(white: 0.11)], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
@@ -63,11 +65,26 @@ struct PluginsView: View {
                 if selected == nil && !shortScreen { tabBar }
                 content
             }
+            if viewer != nil {
+                PluginImageViewer(item: $viewer)
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+                    .zIndex(1)
+            }
         }
+        .animation(.easeOut(duration: 0.18), value: viewer != nil)
         .foregroundStyle(.primary)
         .task {
             await model.store.loadCatalog()
             model.store.refresh(data: model.data)
+            if ProcessInfo.processInfo.environment["TMP_RELOAD_LOOP"] != nil { // TMPHACK
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(6))
+                    NSLog("TMPHACK reload start")
+                    await model.store.loadCatalog(force: true)
+                    NSLog("TMPHACK reload done \(model.store.entries.count) \(model.store.source)")
+                }
+            }
         }
         .onReceive(model.data.$plugins) { _ in model.store.refresh(data: model.data) }
         .novaFileImporter(isPresented: $showingImporter,
@@ -79,7 +96,9 @@ struct PluginsView: View {
                    message: importMessage,
                    buttons: [NovaAlertButton(title: "OK") { importMessage = nil }])
         // Ⓑ steps back out of a plug-in's detail page first, then closes the screen.
-        .cursorCancel { if selected != nil { selected = nil } else { onClose() } }
+        .cursorCancel {
+            if viewer != nil { viewer = nil } else if selected != nil { selected = nil } else { onClose() }
+        }
         .cursorModal()
     }
 
@@ -169,7 +188,7 @@ struct PluginsView: View {
 
     @ViewBuilder private var content: some View {
         if let entry = selected {
-            PluginDetailView(entry: entry)
+            PluginDetailView(entry: entry, onOpenImage: { viewer = $0 })
         } else {
             switch tab {
             case .browse: browse
@@ -212,12 +231,16 @@ struct PluginsView: View {
                                                 ? "Whole new games on the Nova engine"
                                                 : "Standout plug-ins, then the big total conversions",
                                             tint: pluginTCTint)
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: featuredMinimum), spacing: 16, alignment: .top)],
-                                  spacing: 16) {
-                            ForEach(featured) { entry in
-                                PluginFeaturedCard(entry: entry) { selected = entry }
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(alignment: .top, spacing: 16) {
+                                ForEach(featured) { entry in
+                                    PluginFeaturedCard(entry: entry) { selected = entry }
+                                        .frame(width: featuredWidth)
+                                }
                             }
+                            .padding(.vertical, 4)
                         }
+                        .cursorScrollable()
                         PluginSectionHeader(symbol: "square.grid.2x2", title: "All plug-ins",
                                             note: "\(results.count) plug-ins")
                     }
@@ -244,7 +267,7 @@ struct PluginsView: View {
                     Label("Retry", systemImage: "arrow.clockwise")
                 }.novaBorderedButton()
             }
-        } else if model.store.isRefreshing {
+        } else if model.store.isRefreshing && model.store.source != .remote {
             PluginBanner(symbol: "arrow.clockwise", tint: .blue, title: "Refreshing the catalog...", showsSpinner: true)
         }
         let updates = model.store.browser.updatesAvailable
@@ -259,11 +282,11 @@ struct PluginsView: View {
         }
     }
 
-    private var featuredMinimum: CGFloat {
+    private var featuredWidth: CGFloat {
         #if os(tvOS)
         return 560
         #else
-        return 380
+        return compact ? 300 : 380
         #endif
     }
 

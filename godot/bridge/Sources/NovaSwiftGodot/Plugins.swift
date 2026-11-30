@@ -61,7 +61,12 @@ final class PluginRuntime: @unchecked Sendable {
     private var images: [URL: Data] = [:]
     private var imageTasks: Set<URL> = []
     private var imageQueue: [URL] = []
-    private var imageWorkerRunning = false
+    private var imageWorkers = 0
+    #if os(Linux)
+    private static let maxImageWorkers = 2
+    #else
+    private static let maxImageWorkers = 4
+    #endif
     private var imageCache: RemoteImageCache?
     /// Disk scan of installed plug-in folders. Reused by every catalog paint; cleared when an install finishes.
     private var installedCache: [String: String]?
@@ -541,14 +546,15 @@ final class PluginRuntime: @unchecked Sendable {
     /// detached URLSession request per icon (~22, many github.com → release-asset redirects) on
     /// top of the catalog refresh; corelibs FoundationNetworking (libcurl multi handle) on Linux
     /// is not robust to that burst and could take the whole game down right after the screen
-    /// filled in. Icons are small, so a serial queue costs a second or two of pop-in.
+    /// filled in. A few workers share the queue (two on Linux): with full screenshots on every
+    /// card, a single worker took minutes to fill the grid.
     func image(_ url: URL) -> Data {
         lock.lock()
         if let d = images[url] { lock.unlock(); return d }
         guard url.scheme?.lowercased() == "https", imageTasks.insert(url).inserted else { lock.unlock(); return Data() }
         imageQueue.append(url)
-        let startWorker = !imageWorkerRunning
-        imageWorkerRunning = true
+        let startWorker = imageWorkers < Self.maxImageWorkers
+        if startWorker { imageWorkers += 1 }
         if imageCache == nil {
             imageCache = RemoteImageCache(directory: root.appendingPathComponent("PluginImages", isDirectory: true))
         }
@@ -558,7 +564,7 @@ final class PluginRuntime: @unchecked Sendable {
         Task.detached { [self] in
             while true {
                 lock.lock()
-                guard !imageQueue.isEmpty else { imageWorkerRunning = false; lock.unlock(); return }
+                guard !imageQueue.isEmpty else { imageWorkers -= 1; lock.unlock(); return }
                 let next = imageQueue.removeFirst()
                 lock.unlock()
                 // A failed fetch leaves the URL in imageTasks, so it is not retried this session
