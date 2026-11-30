@@ -56,7 +56,6 @@ struct PluginsView: View {
     }
 
     var body: some View {
-        let _ = NSLog("TMPHACK body entries=%d src=%@ refreshing=%d", model.store.entries.count, model.store.source.rawValue, model.store.isRefreshing ? 1 : 0)
         ZStack {
             LinearGradient(colors: [Color(white: 0.06), Color(white: 0.11)], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
@@ -77,14 +76,6 @@ struct PluginsView: View {
         .task {
             await model.store.loadCatalog()
             model.store.refresh(data: model.data)
-            if ProcessInfo.processInfo.environment["TMP_RELOAD_LOOP"] != nil { // TMPHACK
-                while !Task.isCancelled {
-                    try? await Task.sleep(for: .seconds(6))
-                    NSLog("TMPHACK reload start")
-                    await model.store.loadCatalog(force: true)
-                    NSLog("TMPHACK reload done \(model.store.entries.count) \(model.store.source)")
-                }
-            }
         }
         .onReceive(model.data.$plugins) { _ in model.store.refresh(data: model.data) }
         .novaFileImporter(isPresented: $showingImporter,
