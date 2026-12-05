@@ -28,8 +28,6 @@ static var _theora: int = -1                  # -1 unknown, 0 no, 1 yes
 static var _jobs: Dictionary = {}             # cache key -> WorkerThreadPool task id
 
 
-# --- ffmpeg discovery ----------------------------------------------------------
-
 static func find_ffmpeg() -> String:
 	if ffmpeg_override == MISSING:
 		return ""
@@ -75,8 +73,6 @@ static func has_theora(ff: String) -> bool:
 		_theora = 1 if _has_encoder(ff, "libtheora") else 0
 	return _theora == 1
 
-
-# --- locating a clip -----------------------------------------------------------
 
 ## A clip by filename, case-insensitively, the way the Apple app does: plug-in folders
 ## first, then the base data (direct hit in a folder, then nested). `roots` are the
@@ -128,8 +124,6 @@ static func search_roots(data_dir: String) -> PackedStringArray:
 		out.append(data_dir)
 	return out
 
-
-# --- cache ---------------------------------------------------------------------
 
 static func cache_dir() -> String:
 	var d: String = ProjectSettings.globalize_path(cache_root)
@@ -257,7 +251,6 @@ static func convert_async(src: String) -> void:
 	_jobs[key] = WorkerThreadPool.add_task(func(): transcode(src))
 
 
-# --- audio-only extraction (title music named as a ".mov") -----------------------------------
 # Apple plays the STR# 130 #2 track through AVFoundation, which decodes a QuickTime file's audio
 # track. Godot can't, so the audio track is pulled out once into a cached 16-bit WAV
 # (AudioStreamWAV.load_from_file) and played like an mp3. No ffmpeg / no audio track = silence.

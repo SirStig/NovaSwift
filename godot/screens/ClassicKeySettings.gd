@@ -55,8 +55,6 @@ var _cells: Array = []        # [{box: ColorRect, label: Label, outline: Referen
 var _closing: bool = false
 
 
-# --- binding model (pure; the self-check drives these without any UI) ----------------------
-
 ## Every physical input the action's keyboard binding holds, as "field:code" strings.
 static func signatures(action: String) -> Array[String]:
 	var out: Array[String] = []
@@ -136,8 +134,6 @@ static func first_conflict() -> int:
 				return i
 	return -1
 
-
-# --- window --------------------------------------------------------------------------------
 
 func setup(nova: Object) -> void:
 	_nova = nova

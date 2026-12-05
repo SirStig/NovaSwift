@@ -125,7 +125,6 @@ final class ChangesModel: ObservableObject {
         revision = -1; conflictInput = -1; busy = false
     }
 
-    // MARK: Snapshot
 
     /// Rebuild the grouped rows for the model's current data revision (debounced after the
     /// first build; the previous snapshot stays visible meanwhile).
@@ -191,7 +190,6 @@ final class ChangesModel: ObservableObject {
                                overrideCount: o, identicalCount: same, stringListEdits: strEdits, hdCount: hd)
     }
 
-    // MARK: Lazy details
 
     /// Compute the one-line summaries for a section (called when it is expanded). Cheap
     /// header reads for graphics; schema diffs for records. Stays off the main actor.

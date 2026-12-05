@@ -51,7 +51,6 @@ func _init() -> void:
 	for f in DirAccess.get_files_at(pdir) if DirAccess.dir_exists_absolute(pdir) else PackedStringArray():
 		DirAccess.remove_absolute(pdir + "/" + f)
 
-	# --- prefs ---------------------------------------------------------------------------------
 	_ok(not Prefs.fullscreen_map() and Prefs.ui_mode() == Prefs.UI_CLASSIC, "fullscreen_galaxy_map defaults off; Classic")
 	Prefs.set_value("presentation", "fullscreen_galaxy_map", true)
 	_ok(Prefs.ui_mode() == Prefs.UI_ENHANCED, "Classic + full-screen map = Enhanced")
@@ -60,7 +59,6 @@ func _init() -> void:
 	Prefs.apply_ui_mode(Prefs.UI_CLASSIC)
 	_ok(not Prefs.fullscreen_map(), "Classic stamps the map toggle off")
 
-	# --- main menu -------------------------------------------------------------------------------
 	var mm = MainMenu.new()
 	root.add_child(mm)
 	mm.setup(nova, dir, true)
@@ -114,7 +112,6 @@ func _init() -> void:
 	mm2.queue_free()
 	Prefs.set_value("presentation", "modern_menu", false)
 
-	# --- pilot dialogs -------------------------------------------------------------------------------
 	nova.pilot_delete(pdir, pid)
 	var pm = PilotMenu.new()
 	root.add_child(pm)
@@ -174,7 +171,6 @@ func _init() -> void:
 	pm3.queue_free()
 	Prefs.set_value("presentation", "modern_dialogs", false)
 
-	# --- galaxy map ------------------------------------------------------------------------------------------
 	nova.pilot_load(pdir, rows[0].id)
 	_ok(nova.make_world(-1), "make_world")
 	var gm = GalaxyMap.new()
@@ -206,7 +202,6 @@ func _init() -> void:
 	_ok(not gm._framed and gm._frame == null and gm._canvas.get_parent() == gm, "full-screen toggle keeps the plain map")
 	gm.close()
 
-	# --- starfield rules (shared OriginalRendering) ------------------------------------------------------
 	_ok(nova.star_count(720.0) == 20 and nova.star_count(800.0) == 20 and nova.star_count(300.0) == 10 and nova.star_count(0.0) == 0,
 		"star count: 720/800 px views -> 20 (pool cap), 300 -> 10")
 	var fok := true
@@ -238,8 +233,6 @@ func _click() -> InputEventMouseButton:
 	e.pressed = true
 	return e
 
-
-# --- PNG previews -------------------------------------------------------------------------------
 
 func _put(dst: Image, src: Image, at: Vector2i) -> void:
 	dst.blend_rect(src, Rect2i(Vector2i.ZERO, src.get_size()), at)

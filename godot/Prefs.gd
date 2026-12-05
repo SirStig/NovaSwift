@@ -249,8 +249,6 @@ static func engine_settings() -> Dictionary:
 	}
 
 
-# --- HUD options (Apple GameSettings showRadar / hudOpacity / largerHUD / highContrastHUD) -----
-
 static func show_radar() -> bool:
 	return bool(get_value("interface", "show_radar"))
 
@@ -276,8 +274,6 @@ static func apply_engine(nova: Object) -> void:
 		nova.apply_settings(JSON.stringify(engine_settings()))
 	apply_saving(nova)
 
-
-# --- tutorial hints (Apple HintTracker / TutorialProgress) -----------------------------------
 
 static func hints_enabled() -> bool:
 	return bool(get_value("hints", "enabled"))
@@ -352,8 +348,6 @@ static func apply_video() -> void:
 		DisplayServer.window_set_size(size)
 
 
-# --- presentation presets (Apple GameSettings.UIMode) ---------------------------
-
 const UI_CLASSIC := "classic"
 const UI_ENHANCED := "enhanced"
 const UI_NOVA_SWIFT := "nova_swift"
@@ -391,8 +385,6 @@ static func apply_ui_mode(mode: String) -> void:
 static func fullscreen_map() -> bool:
 	return bool(get_value("presentation", "fullscreen_galaxy_map"))
 
-
-# --- game data location -------------------------------------------------------
 
 ## Folders searched for EV Nova data, first hit wins: NOVA_DATA_DIR, the folder
 ## chosen in the data-setup screen, the repo's git-ignored data/base, the managed

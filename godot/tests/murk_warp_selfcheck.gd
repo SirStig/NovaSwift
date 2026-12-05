@@ -33,7 +33,6 @@ func _run() -> void:
 	var holder := Node2D.new()
 	root.add_child(holder)
 
-	# --- F1: find a system with murk and fly in it ------------------------------------------------
 	var murky: int = -1
 	var ids: PackedInt32Array = nova.debug_system_ids()
 	for id in ids:
@@ -84,7 +83,6 @@ func _run() -> void:
 		_ok(nova.star_tint(-5) >= 0, "star_tint accepts a negative murk (stars are hidden by the drawer)")
 		rend.queue_free()
 
-	# --- F2: warp effects equal the Apple scene's (none), gate fade is hidden + white -------------------
 	_ok(nova.make_world(-1), "make_world for the warp checks")
 	rend = Renderer.new()
 	holder.add_child(rend)

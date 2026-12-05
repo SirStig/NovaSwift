@@ -258,7 +258,6 @@ struct GraphicEditor: View {
     }
 }
 
-// MARK: - Import
 
 struct GraphicImportSheet: View {
     let key: ResourceKey

@@ -3,7 +3,6 @@ import Foundation
 // Security primitives shared by the dedicated server, the ENet host, and every client (Apple and, by mirror, Godot).
 // See docs/SECURITY.md for the threat model.
 
-// MARK: - Token bucket
 
 /// A refilling allowance: `burst` tokens at most, `perSecond` added continuously. Not thread-safe; callers lock.
 public struct TokenBucket: Sendable {
@@ -25,7 +24,6 @@ public struct TokenBucket: Sendable {
     }
 }
 
-// MARK: - NSQ1 anti-amplification
 
 /// Decides whether (and how big) an `NSQ1` status query may be answered. A UDP reply to a spoofed source is the
 /// classic reflection attack, so the rules are: the request must be padded (a reply can never be larger than the
@@ -111,7 +109,6 @@ public final class QueryGuard: @unchecked Sendable {
     }
 }
 
-// MARK: - Packet limits
 
 /// Size caps on the ENet wire (first byte = kind) so a hostile peer can't make the host allocate or parse huge things.
 public enum NetLimits {
@@ -132,7 +129,6 @@ public enum NetLimits {
     public static let chatBurst = 4.0, chatPerSecond = 2.0
 }
 
-// MARK: - Receiver-side validation
 
 /// Plausibility checks applied by a receiver to what other peers claim. A malicious authority or client can still lie
 /// inside the limits (see docs/SECURITY.md) but cannot send values that would wreck the receiver's world.

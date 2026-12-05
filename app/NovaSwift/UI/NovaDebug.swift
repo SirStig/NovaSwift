@@ -15,7 +15,6 @@ import SwiftUI
 /// `.novaPlace(...)` call to paste in. Toggle it from Settings ▸ Developer or
 /// with ⇧⌘D. It's off by default and ships nothing visible until enabled.
 
-// MARK: - Ambient flag
 
 private struct NovaDebugKey: EnvironmentKey { static let defaultValue = false }
 
@@ -33,7 +32,6 @@ extension View {
     func novaDebugEnabled(_ on: Bool) -> some View { environment(\.novaDebugEnabled, on) }
 }
 
-// MARK: - Grid overlay
 
 /// A measurement grid for one coordinate space. Maps design units to the view
 /// via `origin` (where design `(0,0)` sits) + `scale`, so it aligns pixel-exact
@@ -79,7 +77,6 @@ struct NovaDebugGrid: View {
         .frame(width: viewSize.width, height: viewSize.height, alignment: .topLeading)
     }
 
-    // design → view
     private func toView(_ dx: CGFloat, _ dy: CGFloat) -> CGPoint {
         CGPoint(x: origin.x + dx * scale, y: origin.y + dy * scale)
     }
@@ -92,7 +89,6 @@ struct NovaDebugGrid: View {
 
     private func draw(_ ctx: inout GraphicsContext) {
         let g = Color.green
-        // Frame border.
         let frame = CGRect(origin: toView(0, 0),
                            size: CGSize(width: designSize.width * scale, height: designSize.height * scale))
         ctx.stroke(Path(frame), with: .color(g.opacity(0.55)), lineWidth: 1)

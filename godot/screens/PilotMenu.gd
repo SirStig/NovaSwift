@@ -126,7 +126,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-# --- helpers ---------------------------------------------------------------
 
 var _ndlg := {}            # the NovaDialog currently up (plain screens)
 
@@ -173,7 +172,6 @@ func _focus(b: Control) -> void:
 	(func(): if is_instance_valid(b) and b.is_inside_tree(): b.grab_focus()).call_deferred()
 
 
-# --- open pilot (picker + recent) ----------------------------------------------------
 
 func _refresh_pilots() -> void:
 	var parsed = JSON.parse_string(_nova.pilot_list(_dir))
@@ -331,7 +329,6 @@ func _notice(text: String) -> void:
 		"buttons": [{"title": "OK", "role": "cancel", "cb": _show_list}]})
 
 
-# --- manage pilots (the Pilots folder, one row per pilot) ------------------------------------
 
 func _show_manage() -> void:
 	_show_roster()
@@ -364,7 +361,6 @@ func _confirm_delete(p: Dictionary) -> void:
 				_show_roster()}]})
 
 
-# --- new pilot -----------------------------------------------------------------
 
 func _show_new() -> void:
 	creating_changed.emit(true)
@@ -552,7 +548,6 @@ static func _commas(n: int) -> String:
 	return ("-" if n < 0 else "") + out
 
 
-# --- Classic dialogs ---------------------------------------------------------------------
 
 func _c_show(d: Control) -> void:
 	if not _ndlg.is_empty() and is_instance_valid(_ndlg.root):
@@ -716,7 +711,6 @@ func _c_start(nm: String, ship_name: String) -> void:
 	_finish_new(int(s.id))
 
 
-# --- save slots and backups (Apple PilotGroupDetailView / PilotBackupsView) ---------------------
 #
 # A pilot is a group of up to 3 independent save slots (Slot 1 is the original), each with its own
 # rotating backup history. The group screen plays a slot, adds one (a copy of the most recent),

@@ -74,7 +74,6 @@ struct ShanEditorView: View {
         .task(id: TaskKey(key: key, revision: model.dataRevision)) { await loader.load(model: model, id: key.id) }
     }
 
-    // MARK: Canvas
 
     private func canvas(_ s: ShanRes) -> some View {
         let ep = exitPoints(s)
@@ -123,7 +122,6 @@ struct ShanEditorView: View {
 
     private func drawPoints(_ ctx: GraphicsContext, center: CGPoint, ep: ShipExitPoints, heading: Int, headings: Int) {
         let a = angle(heading, headings)
-        // nose arrow
         let nose = screenPos(Vec2.heading(a) * 40, center)
         var arrow = Path(); arrow.move(to: center); arrow.addLine(to: nose)
         ctx.stroke(arrow, with: .color(.white.opacity(0.25)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
@@ -142,7 +140,6 @@ struct ShanEditorView: View {
         }
     }
 
-    // MARK: Dragging
 
     private func dragChanged(_ g: DragGesture.Value, center: CGPoint, ep: ShipExitPoints, headings: Int) {
         let a = angle(heading, headings)
@@ -198,7 +195,6 @@ struct ShanEditorView: View {
                         coalesce: "shan-pt/\(key.id)/\(cls.rawValue)/\(i)/\(serial)")
     }
 
-    // MARK: Controls
 
     private func controls(_ s: ShanRes) -> some View {
         SpecSection(title: "View") {

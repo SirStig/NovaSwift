@@ -29,7 +29,6 @@ final class GameHUDModel: ObservableObject {
     @Published var headingDegrees = 0.0
     @Published var controllerConnected = false
     @Published var systemName = ""
-    // Loadout readout.
     @Published var weaponName = ""      // selected secondary weapon (empty = none fitted/selected)
     @Published var weaponAmmo = -1      // rounds left; -1 = unlimited / n/a
     /// Whether the ship has a secondary fitted at all — distinct from

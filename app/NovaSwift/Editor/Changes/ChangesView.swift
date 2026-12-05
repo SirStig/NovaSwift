@@ -74,7 +74,6 @@ struct ChangesView: View {
         .onChange(of: changes.snapshot?.revision, initial: true) { _, _ in seedCollapse() }
     }
 
-    // MARK: Header
 
     private var header: some View {
         let snap = changes.snapshot
@@ -150,7 +149,6 @@ struct ChangesView: View {
         .contentShape(Capsule())
     }
 
-    // MARK: Content
 
     @ViewBuilder private var content: some View {
         if !model.dataReady || changes.snapshot == nil {
@@ -256,7 +254,6 @@ struct ChangesView: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: Filtering
 
     private var lowerQuery: String { search.trimmingCharacters(in: .whitespaces).lowercased() }
 
@@ -315,7 +312,6 @@ struct ChangesView: View {
     }
 }
 
-// MARK: - Rows
 
 private struct KindBadge: View {
     let text: String

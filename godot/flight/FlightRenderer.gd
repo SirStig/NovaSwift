@@ -66,7 +66,6 @@ var live_3d := false                 # apple/hull_presentation, and only while H
 var live_hulls
 var _hd_sig := ""
 
-# Frame state.
 var background := Color(0.02, 0.02, 0.06)
 var base_xf := Transform2D.IDENTITY   # engine-local (y flipped by w2l) -> screen
 var cam_base := Vector2.ZERO          # camera position before shake (engine space)
@@ -229,8 +228,6 @@ func refresh_background() -> void:
 		background = Color(0.02, 0.02, 0.06)   # pure black lifted a hair so the starfield has something to sit on
 
 
-# MARK: Prewarm
-
 ## Queue (and start the bridge's background decode of) the sprites system `system_id` needs; -1 = the live
 ## system. A no-op when that manifest is already queued.
 func _prewarm_world(system_id: int) -> void:
@@ -254,8 +251,6 @@ func prewarm_step(budget_ms: float) -> void:
 	if sprites.pending() > 0:
 		sprites.pump(budget_ms, nova.prewarm_progress())
 
-
-# MARK: Coordinates
 
 ## Engine (y-up) world position -> the layers' local space (y-down, camera-relative).
 func w2l(p: Vector2) -> Vector2:
@@ -467,8 +462,6 @@ func _snapshot() -> void:
 	target_id = nova.player_target_id()
 	selected_spob = nova.selected_stellar_id() if has_data else -1
 
-
-# MARK: Layers
 
 func set_active(on: bool) -> void:
 	if on != active:

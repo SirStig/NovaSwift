@@ -59,7 +59,6 @@ struct HDTabView: View {
     @StateObject private var previewer = HDModelPreviewer()
     @State private var status: String?
 
-    // Sprite attach form
     @State private var pngURL: URL?
     @State private var pngData: Data?
     @State private var scale = "2"
@@ -68,7 +67,6 @@ struct HDTabView: View {
     @State private var overlays = 0     // 0 default, 1 keep, 2 hide
     @State private var pngValidation: (ok: Bool, message: String)?
 
-    // Model attach form
     @State private var usdzURL: URL?
     @State private var usdzData: Data?
     @State private var pitch = ""
@@ -110,7 +108,6 @@ struct HDTabView: View {
         .task(id: "\(heading)-\(model.dataRevision)") { renderModelFrame() }
     }
 
-    // MARK: Resolve + load
 
     nonisolated private static func resolve(_ d: SpecData, key: ResourceKey) -> Target? {
         let c = d.collection
@@ -183,7 +180,6 @@ struct HDTabView: View {
                                       headingDegrees: Double(heading % frames) * 360 / Double(frames), size: 240)
     }
 
-    // MARK: Compare
 
     private func compare(_ t: Target) -> some View {
         let frames = max(1, t.framesPerSet)
@@ -240,7 +236,6 @@ struct HDTabView: View {
         .frame(maxWidth: .infinity)
     }
 
-    // MARK: Attachments
 
     private func attachmentList(_ t: Target) -> some View {
         SpecSection(title: "Attachments", trailing: "NSgx / NSbl — ignored by the original game") {
@@ -282,7 +277,6 @@ struct HDTabView: View {
         return parts.joined(separator: " · ")
     }
 
-    // MARK: Forms
 
     private func num(_ s: String) -> Double? { Double(s.trimmingCharacters(in: .whitespaces)) }
     private func int(_ s: String) -> Int? { Int(s.trimmingCharacters(in: .whitespaces)) }
@@ -355,7 +349,6 @@ struct HDTabView: View {
         }
     }
 
-    // MARK: Actions
 
     private func pickPNG() {
         let p = NSOpenPanel(); p.allowedContentTypes = [.png]; p.canChooseDirectories = false

@@ -5,8 +5,8 @@
 # (the code Apple's HireEscortView rules were extracted into); the racing game is
 # `RaceSession` (GamblingView's odds: standard wager min(credits, 1000), typed
 # wager up to min(credits, 10000), a win pays four times the wager, a repeat of
-# the previous winner is a guaranteed loss). This file only lays out Controls and
-# routes input; both screens are overlays on the Spaceport (its overlay plumbing).
+# the previous winner is a guaranteed loss). Both screens are overlays on the
+# Spaceport (its overlay plumbing).
 #
 # Controller-first with Godot focus: d-pad / stick move focus, A / Enter press,
 # B / Esc closes (Spaceport's overlay back). Mouse works everywhere.
@@ -33,11 +33,9 @@ const COL_BAD := Color(1.0, 0.5, 0.5)
 var _sp: Node          # the Spaceport (overlay plumbing, textures, labels)
 var _nova: Object
 
-# Hire Escort
 var _hire_sel := -1
 var _hire_msg := ""
 
-# Gambling
 var _pick := -1
 var _gamble_msg := ""
 
@@ -58,8 +56,6 @@ func _begin(width: float) -> VBoxContainer:
 	_sp._overlay = _sp._make_overlay()
 	return _sp._overlay_box(Vector2(width, 0))
 
-
-# --- Hire Escort -----------------------------------------------------------------------
 
 func open_hire() -> void:
 	_hire_sel = -1
@@ -185,8 +181,6 @@ func _close_overlay_beep() -> void:
 	_sp._close_overlay()
 
 
-# --- Gambling --------------------------------------------------------------------------
-
 func open_gamble() -> void:
 	_pick = -1
 	_gamble_msg = ""
@@ -297,8 +291,6 @@ func _bet(wager: int) -> void:
 	_play_race(r)
 
 
-# --- Race holovid ------------------------------------------------------------------------
-
 # Classic "QuickTime Movies" pref (Prefs [classic] play_movies; Ui_PlayMovieFileModal
 # 0x0049db00 returns at once when it is off).
 func _movies_on() -> bool:
@@ -385,8 +377,6 @@ func _show_result(r: Dictionary) -> void:
 	_sp._overlay_back = _close_overlay_beep
 	_sp._focus(again)
 
-
-# --- Classic (original UI) versions ------------------------------------------------------------
 
 var _hire_dlg: Control
 var _hire_top := 0

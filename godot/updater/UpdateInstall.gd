@@ -22,8 +22,6 @@ const JOURNAL := "journal.json"
 const STATE_PATH := "user://update/state.json"
 
 
-# --- small file helpers ------------------------------------------------------------------------
-
 static func abs_path(p: String) -> String:
 	return ProjectSettings.globalize_path(p) if p.begins_with("user://") or p.begins_with("res://") else p
 
@@ -111,8 +109,6 @@ static func _walk(root: String, rel: String, out: PackedStringArray) -> void:
 	for sub in d.get_directories():
 		_walk(root, sub if rel == "" else rel + "/" + sub, out)
 
-
-# --- extraction --------------------------------------------------------------------------------
 
 ## Extract `archive` (.zip or .tar.gz / .tgz) into `dest`. Blocking: run it on a Thread. {ok, error}.
 static func extract(archive: String, dest: String) -> Dictionary:
@@ -204,8 +200,6 @@ static func missing_required(root: String, required: Array) -> PackedStringArray
 			f.close()
 	return out
 
-
-# --- swap + rollback ---------------------------------------------------------------------------
 
 static func backup_dir(install: String) -> String:
 	return install.path_join(UpdateConfig.BACKUP_DIRNAME)
@@ -320,8 +314,6 @@ static func is_swapping(install: String) -> bool:
 static func discard_backup(install: String) -> void:
 	remove_tree(backup_dir(install))
 
-
-# --- updater -> game note ----------------------------------------------------------------------
 
 static func write_state(state: Dictionary) -> void:
 	DirAccess.make_dir_recursive_absolute(abs_path("user://update"))

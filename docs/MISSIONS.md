@@ -1,13 +1,12 @@
 # Missions & Story
 
-The story layer — bar/computer missions, the control-bit ("NCB") scripting
-language, background `crön` events, ranks, and the campaign save-state. It is a
-**self-contained module** (`Sources/NovaSwiftStory`) that depends only on
-`NovaSwiftKit`, so it plugs into the game as combat, AI, audio, and the authentic
-UI come online. Everything it can't do itself goes through one protocol,
-`GameServices`, which starts as a logging stub.
-
-This is roadmap item **5 (Missions & story)**.
+The story layer is bar and computer missions, the control-bit (NCB) scripting
+language, background `crön` events, ranks, and the campaign save. It lives in
+`Sources/NovaSwiftStory`, which depends on `NovaSwiftKit` and `NovaSwiftEngine`.
+Anything the story layer cannot do itself goes through `GameServices`. The Apple
+app implements that in `app/NovaSwift/Story/AppGameServices.swift`. The Godot
+bridge implements it in `godot/bridge/Sources/NovaSwiftGodot/Story.swift`.
+`LoggingGameServices` is the fallback when nothing else is installed.
 
 ## What's done
 

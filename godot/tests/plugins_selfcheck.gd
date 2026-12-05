@@ -80,14 +80,12 @@ func _run() -> void:
 	pl.set_state_file(scratch + "/state.json")
 	pl.set_install_dir(scratch + "/user/Plug-ins")
 
-	# --- baseline: no plug-ins anywhere -------------------------------------------------
 	_check("load_game (base only)", nova.load_game(data))
 	var base_count: int = pl.loaded_resource_count()
 	_check("no plug-ins discovered next to data/base", JSON.parse_string(pl.list()).is_empty())
 	var base_ships: int = pl.loaded_type_count("shïp")
 	_check("base has ships", base_ships > 0, str(base_ships))
 
-	# --- a game folder with a sibling "Nova Plug-ins" holding two copies of one plug-in --
 	var game := scratch + "/game"
 	DirAccess.make_dir_recursive_absolute(game + "/Nova Files")
 	DirAccess.make_dir_recursive_absolute(game + "/Nova Plug-ins")
@@ -109,7 +107,6 @@ func _run() -> void:
 	_check("state lists the searched Nova Plug-ins folder", st.dirs.any(func(d): return str(d).ends_with("Nova Plug-ins")))
 	_check("base excludes plug-in folders (no double load)", not st.failures.size() > 0)
 
-	# --- manual order: enable switches + move -------------------------------------------
 	_check("ordinary plug-ins can't be switched without manual order", not pl.set_enabled("A.rez", false))
 	pl.set_manual_order(true)
 	l1 = JSON.parse_string(pl.list())
@@ -146,7 +143,6 @@ func _run() -> void:
 		and saved.plugins.map(func(p): return p.id) == ["B.rez", "A.rez"]
 		and saved.plugins.map(func(p): return p.isEnabled) == [false, true], str(saved))
 
-	# --- user plug-in folder: import, local install, delete -----------------------------
 	_check("import a loose .rez", JSON.parse_string(pl.import_from(src_rez)).ok)
 	_check("import is under the user folder", FileAccess.file_exists(scratch + "/user/Plug-ins/Collision Damage.rez"))
 	pl.rescan()
@@ -173,7 +169,6 @@ func _run() -> void:
 	_check("installed plug-in id == catalog id (looked through the wrapper folder)", fx.size() == 1, str(_ids(l4)))
 	_check("install marks a reload as needed", pl.needs_reload())
 
-	# --- catalog from a fixture file: no network ----------------------------------------
 	var cat_path := scratch + "/catalog.json"
 	var cf := FileAccess.open(cat_path, FileAccess.WRITE)
 	cf.store_string(JSON.stringify({"schemaVersion": 1, "plugins": [
@@ -201,7 +196,6 @@ func _run() -> void:
 	cat = JSON.parse_string(pl.catalog_state())
 	_check("offline catalog lists the shipped entries", cat.entries.size() > 0 and cat.source in ["bundled", "cache"], str(cat.source))
 
-	# --- reload with the installed + game plug-ins; story lane names ---------------------
 	pl.set_manual_order(false)
 	_check("reload with original rules", pl.reload())
 	_check("needs_reload cleared by a load", not pl.needs_reload())
@@ -217,7 +211,6 @@ func _run() -> void:
 	_check("async load includes plug-ins (same data as load_game)", st_a.get("ok", false) and pl.loaded_resource_count() == sync_count,
 		"%d vs %d" % [pl.loaded_resource_count(), sync_count])
 
-	# --- the Plugins screen ---------------------------------------------------------------
 	var scr = PluginsScreen.new()
 	root.add_child(scr)
 	scr.setup(nova)

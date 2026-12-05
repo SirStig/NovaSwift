@@ -129,7 +129,6 @@ struct PadBindings: Codable, Equatable {
         // Navigation on the d-pad.
         .hyperjump: .dpadUp, .land: .dpadDown,
         .hailTarget: .dpadLeft, .board: .dpadRight,
-        // Interface.
         .openMenu: .buttonMenu, .galaxyMap: .buttonOptions,
     ]
 
@@ -149,7 +148,6 @@ struct PadBindings: Codable, Equatable {
 
     mutating func resetToDefaults() { map = PadBindings.defaults }
 
-    // MARK: Persistence
 
     static let storageKey = "com.novaswift.padbindings.v1"
 

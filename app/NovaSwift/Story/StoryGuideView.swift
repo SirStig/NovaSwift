@@ -80,7 +80,6 @@ struct StoryGuideView: View {
         }
     }
 
-    // MARK: Content
 
     /// The whole window: header, body (sidebar + hero + timeline), input-hint footer.
     @ViewBuilder private var chrome: some View {
@@ -152,7 +151,6 @@ struct StoryGuideView: View {
         selectedKey = lanes[((i + delta) % lanes.count + lanes.count) % lanes.count].key
     }
 
-    // MARK: Headers
 
     private var bookTile: some View {
         Image(systemName: "book.pages.fill")
@@ -265,7 +263,6 @@ struct StoryGuideView: View {
         return parts.joined(separator: " · ")
     }
 
-    // MARK: States
 
     private var loadingState: some View {
         VStack(spacing: 12) {
@@ -315,7 +312,6 @@ struct StoryGuideView: View {
     }
 }
 
-// MARK: - Hero (progress ring, badges, next-up callout)
 
 private struct StoryHero: View {
     @ObservedObject var model: StoryGuideModel
@@ -405,7 +401,6 @@ private struct StoryLegend: View {
     }
 }
 
-// MARK: - Footer (input hints that follow the connected device)
 
 private struct StoryGuideFooter: View {
     @ObservedObject private var padState = PadState.shared
@@ -463,7 +458,6 @@ private struct StoryGuideFooter: View {
     }
 }
 
-// MARK: - Sidebar (wide layout only)
 
 /// The storyline picker for the wide/macOS layout: one row per campaign (tag
 /// stripe, capsule progress, "n/N steps", status badge), grouped under a section
@@ -619,7 +613,6 @@ private struct PadCycleMenu<Items: View, Label: View>: View {
     }
 }
 
-// MARK: - Shared palette
 
 /// A tiny self-contained palette so the Story UI stays visually consistent and
 /// doesn't hard-depend on other agents' branding code.

@@ -21,9 +21,8 @@ public struct GameDate: Codable, Hashable, Comparable, Sendable, CustomStringCon
     /// EV Nova's default campaign start date (1 Jan 1177 NC).
     public static let defaultStart = GameDate(day: 1, month: 1, year: 1177)
 
-    // MARK: Julian Day Number (proleptic Gregorian)
 
-    /// Linear day index; lets us compare dates and add/subtract day counts.
+    /// Linear day index (proleptic Gregorian); lets us compare dates and add/subtract day counts.
     public var julianDay: Int {
         let a = (14 - month) / 12
         let y = year + 4800 - a

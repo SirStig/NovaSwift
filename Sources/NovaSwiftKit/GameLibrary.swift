@@ -113,7 +113,6 @@ public enum GameLibrary {
     /// `/..namedfork/rsrc`; here we key on data-fork containers.)
     public static let resourceExtensions: Set<String> = ["rez", "ndat"]
 
-    // MARK: Discovery
 
     /// All resource-container files under `directory`, recursively, sorted by path
     /// (so the base "Nova Files" load order is deterministic).
@@ -307,7 +306,6 @@ public enum GameLibrary {
         return bundles
     }
 
-    // MARK: Classification (optional, parses the bundle — call lazily)
 
     /// Guess a bundle's kind by how much world it defines. Parses its files, so
     /// call it on demand (e.g. when the launcher first shows a plug-in), not for
@@ -329,7 +327,6 @@ public enum GameLibrary {
         return .unknown
     }
 
-    // MARK: Load order
 
     /// The original's base-file precedence: `nv_WinMain` 0x004d2a80 opens
     /// `Nova.rez` before scanning Nova Files, and a later archive wins, so
@@ -410,7 +407,6 @@ public enum GameLibrary {
         return (base, files)
     }
 
-    // MARK: Merge (the override chain)
 
     /// Resolve base + enabled plug-ins into one collection. Base files load in
     /// `baseLoadOrder`; plug-ins are applied in the given order and
@@ -466,7 +462,6 @@ public enum GameLibrary {
         return results
     }
 
-    // MARK: Plug-in content hash (multiplayer compatibility)
 
     /// A content hash of a plug-in's resource bytes — its *version* identity, for
     /// verifying two players run the same plug-in in multiplayer. Unlike
@@ -493,7 +488,6 @@ public enum GameLibrary {
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    // MARK: Data-set fingerprint
 
     /// A stable hash of the exact set of container files (base + enabled plug-ins)
     /// and their size/mtime. Two launches over the same data set produce the same

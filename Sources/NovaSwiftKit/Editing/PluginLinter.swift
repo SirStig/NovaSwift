@@ -65,7 +65,6 @@ public enum PluginLinter {
         }
     }
 
-    // MARK: Context
 
     private struct Context {
         let effective: ResourceCollection
@@ -101,7 +100,6 @@ public enum PluginLinter {
         }
     }
 
-    // MARK: Container-level rules
 
     private static func checkContainer(_ r: Resource, key: ResourceKey,
                                        add: (LintIssue.Severity, String, String?, String) -> Void) {
@@ -163,7 +161,6 @@ public enum PluginLinter {
         return d[(d.startIndex + off)..<(d.startIndex + off + n)].contains(0)
     }
 
-    // MARK: References
 
     /// Targets whose absence costs the player a picture, sound or line of text
     /// rather than breaking a gameplay link.
@@ -206,7 +203,6 @@ public enum PluginLinter {
         }
     }
 
-    // MARK: Type-specific rules
 
     private static func checkSystem(_ r: Resource, key: ResourceKey, ctx: Context,
                                     add: (LintIssue.Severity, String, String?, String) -> Void) {

@@ -12,11 +12,11 @@ storylines through, board and capture ships, dominate planets, hire escorts, and
 die with the original's consequences. Plug-ins and total conversions load in the
 original's order.
 
-The Godot frontend for Linux, Steam Deck and Windows is in public beta:
-v1.0.0-beta.1 was released on 2026-10-14 for Linux x86_64 / Steam Deck, Windows
-x86_64 and macOS arm64 (v0.7.0-beta.1 and -beta.2 came before it), and the earlier
-betas were played on real hardware on all three. It
-runs the same engine, so it plays the same game. Its status table is under
+The Godot frontend for Linux, Steam Deck and Windows is in public beta.
+The version in this tree is v1.0.0-beta.4 (Linux x86_64 and Steam Deck, Windows
+x86_64, macOS arm64). v1.0.0-beta.1 shipped on 2026-10-14. v0.7.0-beta.1 and
+-beta.2 came before that, and those builds were played on real hardware on all
+three platforms. It runs the same engine, so it plays the same game. Its status table is under
 [Linux and Windows](#linux-and-windows), with the packaging, the auto-updater and
 the dedicated server.
 
@@ -48,7 +48,7 @@ against its output.
 The plan has 179 items in eight areas, and all 179 are done. A later read of the
 executable reopened 16 items whose heading said done (and added EC-27 and
 EC-28). All 16 were implemented in both apps on 2026-10-13 and built and tested
-by the maintainer on 2026-10-14; they shipped in v0.7.0-beta.2 and are in v1.0.0-beta.1.
+by the maintainer on 2026-10-14. They shipped in v0.7.0-beta.2.
 
 | Area | Items | Open |
 |---|---:|---:|
@@ -261,13 +261,13 @@ None of these change the game's rules:
 
 The Godot frontend ([GODOT_LAYER.md](GODOT_LAYER.md)) runs the same engine and calls the same Swift helpers as the Apple app, so the fidelity work above applies to both frontends. This section is only about frontend wiring and distribution. The row-by-row list is [GODOT_FIDELITY_GAPS.md](GODOT_FIDELITY_GAPS.md).
 
-Releases: v1.0.0-beta.1 (2026-10-14, the latest; v0.7.0-beta.1 and -beta.2 are the earlier betas) on [GitHub Releases](https://github.com/SirStig/NovaSwift/releases) ships `NovaSwift-linux-x86_64.tar.gz` (Linux and Steam Deck), `NovaSwift-windows-x86_64.zip` (not code-signed) and `NovaSwift-macos-arm64.zip` (not notarised), with a signed `update.json`. The maintainer has played the beta builds on a real Windows PC, on Linux hardware and on a Steam Deck, and played multiplayer across two machines.
+Releases: the tag in this tree is v1.0.0-beta.4 on [GitHub Releases](https://github.com/SirStig/NovaSwift/releases). Archives are `NovaSwift-linux-x86_64.tar.gz` (Linux and Steam Deck), `NovaSwift-windows-x86_64.zip` (unsigned) and `NovaSwift-macos-arm64.zip` (not notarised), with a signed `update.json`. v1.0.0-beta.1 (2026-10-14) and the v0.7.0 betas came before it. The maintainer has played the beta builds on a real Windows PC, on Linux hardware and on a Steam Deck, and played multiplayer across two machines.
 
 Packaging is local, with no CI ([PACKAGING.md](PACKAGING.md)): the Linux package is built on a Linux machine, the Windows package on a Windows 11 PC with Swift 6.3.3 (`scripts/package-windows.ps1`; under Windows PowerShell 5.1 the script stops on a harmless Godot warning, so the steps can be run by hand), and the macOS package on the Mac.
 
 Auto-updater ([UPDATER.md](UPDATER.md), `godot/updater/`): releases carry a manifest signed with `scripts/release-sign.sh` (the public key is in `godot/updater/`, the private key is outside the repository). It offers Skip This Version / Later / Update Now, has a stable and an experimental channel (Settings ▸ Support ▸ Updates), and can return to stable from an experimental build. An installed build updating itself has not yet been verified end to end. It does not touch the Apple app.
 
-Dedicated server ([DEDICATED_SERVER.md](DEDICATED_SERVER.md)): released as server-v1.0.0-beta.1 (2026-10-14) for Linux x86_64, Linux arm64, macOS arm64 and Windows x86_64; its version now matches the game's. Earlier: server-v0.1.0. It listens on IPv4 and IPv6; the admin panel is IPv4 only. The official server, "NovaSwift Official West" (Google Cloud), runs it. The Windows build uses Winsock paths for discovery, HTTP and UPnP and tar.exe for zips (ZIPFoundation does not build there).
+Dedicated server ([DEDICATED_SERVER.md](DEDICATED_SERVER.md)): the tag in this tree is server-v1.0.0-beta.2 (`ServerVersion.current` in `Sources/NovaSwiftServerCore/GameServer.swift`). The game tag is v1.0.0-beta.4. The two strings are independent. Earlier server tags: server-v1.0.0-beta.1 (2026-10-14) and server-v0.1.0. It listens on IPv4 and IPv6. The admin panel is IPv4 only. The official server, "NovaSwift Official West" (Google Cloud), runs it. The Windows build uses Winsock paths for discovery, HTTP and UPnP, and tar.exe for zips. ZIPFoundation is Apple and Linux only in `Package.swift`.
 
 | Subsystem | State |
 |---|---|
@@ -277,7 +277,7 @@ Dedicated server ([DEDICATED_SERVER.md](DEDICATED_SERVER.md)): released as serve
 | Status line, messages, HUD icons, original status-line text, travel hint chain, `përs` quote gates | Done |
 | Controls and targeting checklist, controller action wheels, performance (release bridge, sprite cache and prewarm, asteroid layout) | Done |
 | Data Setup wizard (import your own EV Nova data) | Done |
-| Plug-ins: all 13 catalog plug-ins load with the same counts as the shared merge and pass `scripts/plugins-check.sh` | Done |
+| Plug-ins: the 13 zips `scripts/fetch-plugins.sh` downloads load with the same counts as the shared merge and pass `scripts/plugins-check.sh`. `PluginCatalog.json` lists more entries than that download set | Done |
 | Total-conversion add-on lists, `dësc` movies, intro movie and GIF, total-conversion fonts, bar race movies | Done, in both apps |
 | Hypergate and wormhole entry movies | Done, in both apps |
 | Galaxy map: borders, mission markers, Tab and backslash link cycle | Done. The cycle is an inference (handlers not decompiled) |

@@ -2,7 +2,7 @@
 # file, save, validation, test run), sidebar (tools + resource types by category), and eight
 # tools — Overview, Resources (list + inspector), Galaxy Map, Star System, Story & Bits,
 # Validation, Project & Export, Bundle Files.
-# The document lives in NovaEditor (the bridge). This file only draws and forwards edits.
+# The document lives in NovaEditor (the bridge). This scene draws it and forwards edits.
 extends CanvasLayer
 
 const EdTheme = preload("res://editor/EditorTheme.gd")
@@ -17,7 +17,6 @@ const RECENTS_PATH := "user://editor_recents.json"
 signal closed
 signal test_requested
 
-## id, label, icon, subtitle
 const TOOLS := [
 	["overview", "Overview", "square.stack.3d.up", "Your plug-in at a glance: every resource it adds or changes."],
 	["resources", "Resources", "cylinder", "Browse any resource type and edit its fields."],
@@ -93,8 +92,6 @@ func setup(world: Object, base_dir: String) -> void:
 	_refresh_lint()
 	_show_tool("overview")
 
-
-# --- shell --------------------------------------------------------------------------------------
 
 func _build() -> void:
 	_root = Control.new()
@@ -355,8 +352,6 @@ func _toast_show(text: String, bad := false) -> void:
 	_toast_tween.tween_callback(func() -> void: _toast.visible = false)
 
 
-# --- document state -----------------------------------------------------------------------------
-
 func _pull() -> void:
 	if ed == null:
 		_status.text = "The plug-in editor bridge is not in this build."
@@ -445,8 +440,6 @@ func _refresh_lint() -> void:
 	for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		_badge.add_theme_color_override(st, color)
 
-
-# --- resource types sidebar ---------------------------------------------------------------------
 
 func _load_types() -> void:
 	_types = []
@@ -558,8 +551,6 @@ func _pick_type(code: String) -> void:
 	_show_tool("resources")
 
 
-# --- tools --------------------------------------------------------------------------------------
-
 func _show_tool(which: String) -> void:
 	var was := tool
 	tool = which
@@ -616,8 +607,6 @@ func _page(max_w := 920.0) -> VBoxContainer:
 	fit.call()
 	return v
 
-
-# --- Overview ---
 
 func _tool_overview() -> void:
 	var page := _page()
@@ -767,8 +756,6 @@ func _getting_started(page: VBoxContainer) -> void:
 		ob.add_child(b)
 
 
-# --- Resources ---
-
 func _prov_dot(prov: String) -> Texture2D:
 	return EdTheme.icon("circle.fill", 8, EdTheme.prov_color(prov) if prov != "base" else Color(0, 0, 0, 0))
 
@@ -916,8 +903,6 @@ func _do_renumber() -> void:
 		_toast_show(err, true)
 
 
-# --- Galaxy ---
-
 func _tool_galaxy() -> void:
 	var parsed: Variant = JSON.parse_string(ed.galaxy())
 	var stack := Control.new()
@@ -1045,8 +1030,6 @@ func _floating(parent: Control, preset: int, offset: Vector2) -> PanelContainer:
 	p.offset_bottom += offset.y
 	return p
 
-
-# --- Star system ---
 
 func _tool_system() -> void:
 	if _system_id < 0:
@@ -1200,8 +1183,6 @@ func _remove_stellar(sid: int) -> void:
 	_show_tool("system")
 
 
-# --- Story ---
-
 func _tool_story() -> void:
 	var parsed: Variant = JSON.parse_string(ed.story())
 	var data: Dictionary = parsed if parsed is Dictionary else {}
@@ -1346,8 +1327,6 @@ func _tool_story() -> void:
 		grid.add_child(b)
 
 
-# --- Validation ---
-
 func _tool_lint() -> void:
 	_refresh_lint()
 	_tool_actions.add_child(EdTheme.button("Check Again", func() -> void: _show_tool("lint"), "plain", "arrow.clockwise"))
@@ -1413,8 +1392,6 @@ func _issue_row(row: Dictionary) -> Control:
 	EdTheme.fill_row(b, h, 12, 9)
 	return b
 
-
-# --- Project ---
 
 func _tool_project() -> void:
 	var page := _page(760)
@@ -1519,8 +1496,6 @@ func _tool_project() -> void:
 			cb.add_child(b)
 
 
-# --- Bundle ---
-
 func _tool_bundle() -> void:
 	var parsed: Variant = JSON.parse_string(ed.bundle())
 	var info: Dictionary = parsed if parsed is Dictionary else {}
@@ -1558,8 +1533,6 @@ func _tool_bundle() -> void:
 		h.add_child(EdTheme.chip("HD pack" if pack else "Data", EdTheme.TERTIARY))
 		fb.add_child(EdTheme.margin(h, 6, 4, 6, 4))
 
-
-# --- commands -----------------------------------------------------------------------------------
 
 func _create_current() -> void:
 	if type_code == "" or ed == null:

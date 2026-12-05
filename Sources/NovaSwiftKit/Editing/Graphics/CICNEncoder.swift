@@ -77,7 +77,6 @@ public enum CICNEncoder {
         }
         out.append(contentsOf: mask)
         out.append(contentsOf: [UInt8](repeating: 0, count: maskRowBytes * height))
-        // Colour table.
         out.appendBE32(0); out.appendBE16(0); out.appendBE16(palette.count - 1)
         for (i, c) in palette.enumerated() {
             out.appendBE16(i)
@@ -86,7 +85,6 @@ public enum CICNEncoder {
                 out.appendBE16(v * 257)
             }
         }
-        // Pixels.
         for y in 0..<height {
             for x in 0..<width {
                 let i = (y * width + x) * 4

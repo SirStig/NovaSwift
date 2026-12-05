@@ -185,8 +185,6 @@ static func assign(action: String, field: String, code: int) -> String:
 	return swapped
 
 
-# --- picker choices (persisted in Prefs [input]) -------------------------------------------
-
 const PRESETS := ["full", "tkl", "compact"]
 const PRESET_NAMES := ["Full", "Tenkeyless", "Compact"]
 const PAD_STYLES := ["xbox", "playstation", "switch", "deck"]

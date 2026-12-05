@@ -393,7 +393,6 @@ final class GameScene: SKScene {
     /// Monotonic clock for looping shot-spin / effect animation.
     private var effectClock: Double = 0
 
-    // MARK: Effects pipeline — particles, smoke, real explosion sprites
 
     /// A single lightweight CPU-stepped particle: a pooled `SKSpriteNode` given a
     /// velocity, lifetime, and size/alpha curve, advanced in `updateParticles`.
@@ -469,7 +468,6 @@ final class GameScene: SKScene {
     /// only case that should show the player's own warp-in effect.
     private var arrivedViaJump = false
 
-    // MARK: Hyperspace jump sequence
     /// Phases of the player's own hyperspace jump. `.none` = ordinary flight.
     /// `.engaged` is the original's jump (FL-04): the engine's `PlayerHyperjump`
     /// flies the brake, the cue-timed spin-up and the tunnel, and the scene only
@@ -605,7 +603,6 @@ final class GameScene: SKScene {
     // adjustable in Settings for anyone who wants more of the system visible.
     private var cameraZoom: CGFloat { CGFloat(settings.cameraZoom) }
 
-    // MARK: Camera views (presentation only; `CameraRig.swift`)
 
     /// Eased rotation, lead and tilt of the flight camera.
     private var cameraRig = CameraRig()
@@ -842,7 +839,6 @@ final class GameScene: SKScene {
     /// `Frame_CancelCombatChatter` (0x004313c0), run when the player lands.
     func cancelCombatChatter() { world?.cancelCombatChatter() }
 
-    // MARK: Hypergate / wormhole state
     /// Hypergates the player has switched on this session (wormholes are always
     /// live and need no activation). Drives the gate's on-screen glow and whether
     /// landing on it opens the gate map. Cleared per-system on reload.
@@ -850,10 +846,6 @@ final class GameScene: SKScene {
     /// spöb id → its render node, so gate glow/flash can find the right planet
     /// node without a linear scan. Rebuilt in `buildPlanets`, cleared on reload.
     private var planetNodeByID: [Int: SKNode] = [:]
-    /// Shared clock for animated `spöb` frame cycling (see `updateAnimatedStellars`).
-    /// Set by `reloadSystem` when the arrival is *out of a gate*, consumed by the
-    /// gate open→close flourish once the new system's nodes are built.
-    private var pendingGateArrivalID: Int?
     /// A body the player can set down on: anything with real landing art
     /// (`isLandable` — inhabited port or bare/uninhabited rock alike) OR any
     /// gate, which you land on to use even when flagged uninhabited. Unlike
@@ -1219,7 +1211,6 @@ final class GameScene: SKScene {
     private var freeflightNodes: [Int: AsteroidNode] = [:]
     private var freeflightTextureCache: [Int: [SKTexture]] = [:]
 
-    // MARK: Setup
 
     func configure(player ship: Ship, textures: [SKTexture], engineTextures: [SKTexture] = [],
                    shieldTextures: [SKTexture] = [],
@@ -1336,7 +1327,6 @@ final class GameScene: SKScene {
         audio?.play(.hyperspaceArrive)
     }
 
-    // MARK: Click/tap-to-select
     //
     // Handled natively here (not via a SwiftUI `.gesture()` on the hosting
     // `SpriteView`) because a SwiftUI gesture layered on top of the real
@@ -1740,7 +1730,6 @@ final class GameScene: SKScene {
         }
     }()
 
-    // MARK: Loop
 
     /// End of SpriteKit's per-frame work (after actions, physics and
     /// constraints): closes the CPU-work timing `update` opened.
@@ -2148,7 +2137,6 @@ final class GameScene: SKScene {
         updateRedAlertBlink()
     }
 
-    // MARK: Escort Commands panel
 
     /// `TickCount` now, in 60 Hz ticks.
     private var tickCount60: Double { effectClock * 60 }
@@ -2487,7 +2475,6 @@ final class GameScene: SKScene {
         return nil
     }
 
-    // MARK: Player escorts (command window)
 
     /// A snapshot of one player escort for the command UI.
     struct EscortInfo: Identifiable {
@@ -2550,7 +2537,6 @@ final class GameScene: SKScene {
             world.originalAI.commandPlayerEscortGroup(category: category, command: command, world: world) != nil
     }
 
-    // MARK: Persistent escort roster ↔ live wing
 
     /// entityID → persistent `EscortRecord.id`, so a destroyed escort can be
     /// removed from the pilot save even after its `Ship` is gone from the world.
@@ -3045,7 +3031,6 @@ final class GameScene: SKScene {
         }
     }
 
-    // MARK: Boarding
 
     /// How close (world units) the player must be to a disabled hulk to board it.
     private let boardingRange: Double = 280
@@ -3325,7 +3310,6 @@ final class GameScene: SKScene {
         return false
     }
 
-    // MARK: Hypergate / wormhole gameplay
 
     private enum GateGlowKind { case hypergate, wormhole }
 
@@ -3484,18 +3468,6 @@ final class GameScene: SKScene {
         hud.noTargetText = misc(349)
     }
 
-    /// Name-resolve a `Ship.cargo` dict (commodity/junk id → tons) into
-    /// display-ready rows, tons > 0 only — shared by the player's own cargo
-    /// readout and the density-scanner target reveal.
-    private func cargoBreakdown(_ cargo: [Int: Int]) -> [(name: String, tons: Int)] {
-        guard let game = galaxy?.game else { return [] }
-        return cargo.compactMap { id, tons in
-            guard tons > 0 else { return nil }
-            let name = Commodity(rawValue: id).map { game.commodityName($0) } ?? game.junk(id)?.name ?? "Cargo #\(id)"
-            return (name, tons)
-        }.sorted { $0.name < $1.name }
-    }
-
     /// The original nav panel (0x0045e400; UI-10): "Hyperspace" (#345) with
     /// the armed next hop (dimmed until clear of the no-jump zone with a jump
     /// of fuel), or "Hyperspace" / "No Destination" (#344) in travel mode 3
@@ -3536,7 +3508,6 @@ final class GameScene: SKScene {
         hud.navTargetLandable = world.systemContext.bodies.first { $0.id == id }.map(isPlayerLandTarget) ?? false
     }
 
-    // MARK: Screen shake
 
     /// Remaining shake time and its peak magnitude (points). Refreshed by each
     /// nearby explosion; decays to nothing over `shakeDuration`.
@@ -4130,7 +4101,6 @@ final class GameScene: SKScene {
         return SKTexture(cgImage: img)
     }
 
-    // MARK: NPC ships
 
     /// Reconcile the scene's NPC nodes with the world's live NPC roster: spawn
     /// nodes for arrivals, update transforms/plume/damage for the living, and
@@ -4220,7 +4190,6 @@ final class GameScene: SKScene {
         return CGPoint(x: px + (CGFloat(curr.x) - px) * a,
                        y: py + (CGFloat(curr.y) - py) * a)
     }
-    // MARK: - Live 3D hulls
 
     private var livePresentationOn: Bool { settings.hdGraphics && settings.hullPresentation == .live }
 
@@ -4709,7 +4678,6 @@ final class GameScene: SKScene {
         return n
     }
 
-    // MARK: Hyperspace jump (player)
 
     /// Build the two camera-space overlays a jump uses: a full-viewport white
     /// flash and a fan of radial star-streak lines. Both start hidden and are
@@ -5114,7 +5082,6 @@ final class GameScene: SKScene {
     }
 
     #if os(macOS)
-    // MARK: - Plugin Editor hooks (macOS only; used by app/NovaSwift/Editor/Run/)
 
     /// The live simulation world, for the editor's debug panel (spawn, AI freeze,
     /// traffic toggle). Read-mostly; the scene still owns it.
@@ -5399,7 +5366,6 @@ final class GameScene: SKScene {
         weaponCoronaTextureCache.removeAll()
     }
 
-    // MARK: Jump / landing effects
 
     /// Fade + scale a freshly-built node in, either as a hyperspace jump-in (a
     /// quick bright pop) or a launch that grows up out of a planet.
@@ -5649,7 +5615,6 @@ final class GameScene: SKScene {
         for child in node.children { applySpriteFiltering(to: child) }
     }
 
-    // MARK: Hyperspace no-jump zone
 
     /// EV Nova's "no-jump zone": you can't enter hyperspace within this radius of
     /// the system centre (Bible: the standard radius is 1000px, adjustable by the
@@ -5977,7 +5942,6 @@ final class GameScene: SKScene {
         }
     }
 
-    // MARK: Selection brackets
 
     /// Four disconnected L-shaped corner marks around a `size`-wide square —
     /// the classic viewfinder/targeting-bracket look.
@@ -6203,7 +6167,6 @@ final class GameScene: SKScene {
         }
     }
 
-    // MARK: Combat effects
 
     /// An explosion effect: plays the real `bööm` sprite animation when `boomID`
     /// resolves to authored art, always with a short spark accent and a soft
@@ -6395,7 +6358,6 @@ final class GameScene: SKScene {
         }
     }
 
-    // MARK: Smoke sprites (cicn 1000 / 1008 sets, pool of 64)
 
     private struct SmokePuff { let node: SKSpriteNode; var age: Double; let life: Double; let frames: [SKTexture] }
     private var smokePuffs: [SmokePuff] = []
@@ -6814,7 +6776,6 @@ final class GameScene: SKScene {
         }
     }
 
-    // MARK: - Debug suite: performance instrumentation
 
     /// Accumulate this frame's timing and, roughly twice a second, flush a
     /// windowed sample up to the `DebugController` — fps, average/worst frame ms,
@@ -6906,7 +6867,6 @@ final class GameScene: SKScene {
         return count(self)
     }
 
-    // MARK: - Debug suite: performance stress test
 
     /// Flood the current system with `shipCount` mutually-hostile combatants
     /// and let them fight — the port's built-in worst case for measuring and
@@ -6996,7 +6956,6 @@ final class GameScene: SKScene {
         return Array(chosen.prefix(cap))
     }
 
-    // MARK: - HD / 3D debug tools
 
     /// Draw, on every ship, whether it is using HD art, its frame bounds and
     /// its real weapon exit points (where shots leave the hull) — for checking
@@ -7142,7 +7101,6 @@ final class GameScene: SKScene {
         }
     }
 
-    // MARK: - Debug suite: live game-state actions
 
     /// Spawn `count` armed ships right on top of the player, each provoked and
     /// locked onto the player so they attack immediately — the debug suite's
@@ -7285,7 +7243,6 @@ final class GameScene: SKScene {
         world.emitExplosion(at: player.position, radius: radius, boomID: boomID)
     }
 
-    // MARK: - Debug suite: live cheats
 
     /// Hold the debug suite's continuous cheats against the world each frame.
     /// God mode marks the player ship invulnerable (the world's damage handler
@@ -7308,7 +7265,6 @@ final class GameScene: SKScene {
         }
     }
 
-    // MARK: - Debug suite: fleet & escorts
 
     /// Spawn `count` friendly ships of the given hull already recruited into the
     /// player's escort wing (flying formation, defending the player). Returns how
@@ -7519,7 +7475,6 @@ final class GameScene: SKScene {
         world?.playerCombatRating = rating
     }
 
-    // MARK: - Debug suite: AI overlay
 
     /// Draw every NPC's live AI "thoughts" over the flight scene when the debug
     /// suite has it on: a state label above each ship, a red line to its combat

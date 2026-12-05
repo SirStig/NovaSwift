@@ -126,7 +126,6 @@ enum KeyboardLayouts {
         }
     }
 
-    // MARK: Builder
 
     private enum Item {
         case key(String, CGFloat, String?)
@@ -167,7 +166,6 @@ enum KeyboardLayouts {
     private static let letters2 = "asdfghjkl".map { String($0) }
     private static let letters3 = "zxcvbnm".map { String($0) }
 
-    // MARK: Row groups (shared by every preset)
 
     private static func functionRow(_ b: inout Builder, x: CGFloat, y: CGFloat) {
         b.row([k("escape"), .gap(1)]
@@ -199,7 +197,6 @@ enum KeyboardLayouts {
         b.add("right", nil, x: x + 2, y: y + 1)
     }
 
-    // MARK: Presets
 
     static func layout(_ size: KeyboardSize) -> KeyboardLayout {
         var b = Builder()

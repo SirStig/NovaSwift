@@ -113,7 +113,6 @@ struct GalaxyEditorView: View {
         }
     }
 
-    // MARK: Input
 
     private var surface: some View {
         MapInputSurface(
@@ -294,7 +293,6 @@ struct GalaxyEditorView: View {
         if l != hover.link { hover.link = l }
     }
 
-    // MARK: Actions
 
     private func flash(_ s: String) {
         toast = s
@@ -406,7 +404,6 @@ struct GalaxyEditorView: View {
         }
     }
 
-    // MARK: View control
 
     private func fit() {
         let b = data.bounds
@@ -447,7 +444,6 @@ struct GalaxyEditorView: View {
         return nil
     }
 
-    // MARK: Context menu
 
     private func contextItems(at p: CGPoint) -> [MapMenuItem] {
         let hit = data.systemAt(screen: p, vp: vp, size: size, radius: hitRadius + 2)
@@ -487,7 +483,6 @@ struct GalaxyEditorView: View {
         ]
     }
 
-    // MARK: Drawing
 
     private func pos(_ s: MapSystem, moving: Set<Int>) -> CGPoint {
         if moving.contains(s.id) { return CGPoint(x: s.x + moveDelta.width, y: s.y + moveDelta.height) }
@@ -511,14 +506,12 @@ struct GalaxyEditorView: View {
             while y <= br.y { let sy = vp.toScreen(CGPoint(x: 0, y: y), sz).y; g.move(to: CGPoint(x: 0, y: sy)); g.addLine(to: CGPoint(x: sz.width, y: sy)); y += gridStep }
             ctx.stroke(g, with: .color(.white.opacity(0.05)), lineWidth: 0.5)
         }
-        // Origin crosshair.
         let o = vp.toScreen(.zero, sz)
         var axes = Path()
         axes.move(to: CGPoint(x: o.x - 6, y: o.y)); axes.addLine(to: CGPoint(x: o.x + 6, y: o.y))
         axes.move(to: CGPoint(x: o.x, y: o.y - 6)); axes.addLine(to: CGPoint(x: o.x, y: o.y + 6))
         ctx.stroke(axes, with: .color(.white.opacity(0.15)), lineWidth: 1)
 
-        // Nebulae.
         for n in data.nebulae {
             var r = n.rect
             if let l = nebLive, l.id == n.id { r = l.rect }
@@ -555,7 +548,6 @@ struct GalaxyEditorView: View {
             ctx.stroke(Path(sr), with: .color(.purple), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
         }
 
-        // Links.
         var normal = Path(), hot = Path(), oneWay = Path(), dim = Path()
         for l in data.pairs {
             guard let ai = data.index[l.a], let bi = data.index[l.b] else { continue }
@@ -576,7 +568,6 @@ struct GalaxyEditorView: View {
         ctx.stroke(normal, with: .color(.white.opacity(onlyTouched ? 0.12 : 0.28)), lineWidth: 1)
         ctx.stroke(hot, with: .color(novaAmber.opacity(0.75)), lineWidth: 1.4)
         ctx.stroke(oneWay, with: .color(.red.opacity(0.8)), style: StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
-        // Rubber band.
         if case let .link(from) = drag, let s = data.system(from), let t = linkTo {
             var end = t
             if let h = data.systemAt(screen: t, vp: vp, size: size, radius: hitRadius + 3), h != from, let hs = data.system(h) {
@@ -659,7 +650,6 @@ struct GalaxyEditorView: View {
         }
     }
 
-    // MARK: Overlays
 
     private var overlays: some View {
         ZStack {
@@ -808,7 +798,6 @@ struct GalaxyEditorView: View {
     }
 }
 
-// MARK: - Hover (isolated from the main view's invalidation)
 
 /// Pointer-hover state for the map editors. Held in `@State` by the owning view
 /// (which does not subscribe to it); only `GalaxyHoverLayer` / `MapCursorReadout`

@@ -118,7 +118,6 @@ struct LauncherView: View {
         }
     }
 
-    // MARK: No data yet — a slim invite into the setup wizard
 
     /// The launcher's only job without data is to invite the player into the
     /// full setup assistant (`DataSetupWizard`), which does the real teaching.
@@ -173,7 +172,6 @@ struct LauncherView: View {
         .shadow(color: novaAmber.opacity(0.35), radius: 10, y: 4)
     }
 
-    // MARK: Partial data — some files landed, essentials still missing
 
     /// Behind the auto-reopened wizard on tvOS, and the manual route back into
     /// the Import step everywhere else. Says exactly what's still missing
@@ -198,7 +196,6 @@ struct LauncherView: View {
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.1)))
     }
 
-    // MARK: Data present — the moment before `RootView` advances to the real menu
 
     /// Only ever on screen for a beat: `RootView` watches `isBaseDataComplete`
     /// and advances to `.mainMenu` as soon as it flips true. Kept as real
@@ -222,7 +219,6 @@ struct LauncherView: View {
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.1)))
     }
 
-    // MARK: About / links / legal
 
     private var bottomRow: some View {
         VStack(spacing: 12) {

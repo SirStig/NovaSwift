@@ -66,8 +66,6 @@ func _run() -> void:
 	quit(0 if ok else 1)
 
 
-# --- 1. the original's keys -----------------------------------------------------
-
 func _test_keys() -> void:
 	print("-- keys")
 	Controls.layout = Controls.LAYOUT_ORIGINAL
@@ -111,8 +109,6 @@ func _test_keys() -> void:
 	Controls.register()
 	_check("layout defaults to original", Controls.layout == Controls.LAYOUT_ORIGINAL)
 
-
-# --- 2. planet select, land on the selected one ----------------------------------
 
 func _landable_ids() -> Array:
 	var xf: PackedFloat32Array = nova.body_transforms()
@@ -182,8 +178,6 @@ func _test_planet_select_and_land() -> void:
 	nova.launch()
 
 
-# --- 3. refusal, bribe, landing ---------------------------------------------------
-
 func _test_refusal_and_bribe() -> void:
 	print("-- refused landing, bribe, allowed")
 	var pairs: PackedInt32Array = nova.debug_refused_stellars()
@@ -242,8 +236,6 @@ func _test_refusal_and_bribe() -> void:
 		break
 	_check("a refusal + bribe + landing case was exercised", done)
 
-
-# --- 4. hypergate travel ---------------------------------------------------------
 
 func _gate_pos(spob: int) -> Vector2:
 	var xf: PackedFloat32Array = nova.body_transforms()
@@ -316,8 +308,6 @@ func _test_gate() -> void:
 		print("  (no independent wormhole in this data)")
 
 
-# --- UI-06: the Land key's nearest search ----------------------------------------------
-
 func _test_nearest_stellar() -> void:
 	print("-- nearest travel stellar")
 	var gates: PackedInt32Array = nova.debug_gates(false)
@@ -331,8 +321,6 @@ func _test_nearest_stellar() -> void:
 	print("  nearest travel stellar at the gate: ", near)
 	_check("the Land search returns a nav stellar or none", near == -1 or near > 0)
 
-
-# --- 5. the map's Find ------------------------------------------------------------
 
 func _test_find() -> void:
 	print("-- map find")
@@ -355,8 +343,6 @@ func _test_find() -> void:
 	_check("gate links are available for the map", nova.nav_gate_links().size() % 3 == 0)
 
 
-# --- 6. NPC death bursts ----------------------------------------------------------
-
 func _test_death_bursts() -> void:
 	print("-- death bursts")
 	nova.make_world(-1)
@@ -373,8 +359,6 @@ func _test_death_bursts() -> void:
 	_check("bursts are staggered (1 at once, ~5 by 0.8 s)", counts[0] == 1 and counts[7] >= 4 and counts[7] <= 6 and counts[3] < counts[7])
 	_check("ten bursts in all (nine + the final blast)", counts[24] == 10)
 
-
-# --- 7. escorts across a jump and a launch ---------------------------------------
 
 func _jump_once() -> bool:
 	var tries := 0

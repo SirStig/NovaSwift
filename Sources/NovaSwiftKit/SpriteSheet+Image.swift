@@ -54,7 +54,6 @@ public extension SpriteSheet {
         return (try? data.write(to: url)) != nil
     }
 
-    // MARK: - Helpers
 
     private func makeCGImage(width: Int, height: Int, pixels: [UInt8]) -> CGImage? {
         guard width > 0, height > 0, pixels.count == width * height * 4 else { return nil }

@@ -72,7 +72,6 @@ const UNAUTH_WINDOW := 60.0
 const UNAUTH_BLOCK_SECS := 60.0
 
 var peer: ENetMultiplayerPeer = null
-## "none" | "server" | "client"
 var mode: String = "none"
 ## "idle" | "connecting" | "handshaking" | "connected" | "closed"
 var state: String = "idle"
@@ -132,8 +131,6 @@ var _reconnect_attempt: int = 0
 var _reconnect_started: float = 0.0
 var _reconnect_next: float = 0.0
 
-
-# --- lifecycle ---------------------------------------------------------------------------------------
 
 ## Start listening. opts: {port, max_players, name (server), display_name (host player), password, rules_json,
 ## has_local_player}. Returns OK or an Error code.
@@ -371,8 +368,6 @@ func _attach(p: ENetMultiplayerPeer) -> void:
 	_closed_reason = ""
 
 
-# --- per-frame ---------------------------------------------------------------------------------------
-
 func poll(delta: float) -> void:
 	if peer == null and _probe != null:
 		_clock += delta
@@ -565,8 +560,6 @@ func _fail_client(kind: String, message: String, detail: Dictionary = {}) -> voi
 		_emit({"type": "disconnected", "reason": message})
 
 
-# --- packets -----------------------------------------------------------------------------------------
-
 func _handle_packet(from: int, ch: int, pkt: PackedByteArray) -> void:
 	if pkt.size() < 1:
 		return
@@ -706,8 +699,6 @@ func _send_raw(to: int, pkt: PackedByteArray, reliable: bool) -> void:
 	peer.transfer_mode = MultiplayerPeer.TRANSFER_MODE_RELIABLE if reliable else MultiplayerPeer.TRANSFER_MODE_UNRELIABLE
 	peer.put_packet(pkt)
 
-
-# --- server side -------------------------------------------------------------------------------------
 
 func _on_peer_connected(id: int) -> void:
 	if mode == "server":
@@ -1071,8 +1062,6 @@ func find_peer(token: String) -> int:
 	return -1
 
 
-# --- client side -------------------------------------------------------------------------------------
-
 func _client_welcome(w: Dictionary) -> void:
 	if state != "handshaking" or w.is_empty():
 		return
@@ -1208,8 +1197,6 @@ func _client_chat(b: Dictionary) -> void:
 		nm = Proto.clean_player_name(b.get("name", ""), "?")
 	_emit({"type": "chat", "id": id, "name": nm, "text": text})
 
-
-# --- bridge pump -------------------------------------------------------------------------------------
 
 func _bridge_begin(id: int, name: String, is_host: bool, rules: String) -> bool:
 	if bridge == null or not bridge.has_method("net_begin"):

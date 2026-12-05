@@ -174,7 +174,6 @@ final class GameCenterManager: NSObject, ObservableObject {
     }
 }
 
-// MARK: - Invite delivery
 
 /// The half of `GKLocalPlayerListener` that matters for real-time matches. Both
 /// callbacks are the *only* way an invite reaches the app.

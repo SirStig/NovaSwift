@@ -113,7 +113,6 @@ struct EscortsView: View {
         .cursorCancel(onClose)
     }
 
-    // MARK: - The authentic frame + placed items
 
     /// DITL #1022 resolved from the loaded data (stock rects as fallback), so a
     /// plug-in's replacement layout moves these items.
@@ -175,7 +174,6 @@ struct EscortsView: View {
         .frame(width: Self.frameW, height: Self.frameH)
     }
 
-    // MARK: - Roster list (item 10)
 
     @ViewBuilder
     private var roster: some View {
@@ -257,7 +255,6 @@ struct EscortsView: View {
         }
     }
 
-    // MARK: - Command buttons (items 0–3)
 
     /// A 146×26 authentic command button. Enabled only when there's a wing to
     /// command; the wing's current standing order is shown in the order panel.
@@ -314,7 +311,6 @@ struct EscortsView: View {
         }
     }
 
-    // MARK: - Action strip (captured-escort economy, below the frame)
 
     /// The strip under the frame. One row when everything fits the 424 pt
     /// window; otherwise (a selected escort's status line plus three or four

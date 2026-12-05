@@ -114,7 +114,6 @@ struct StorylineFlowView: View {
     }
 }
 
-// MARK: - Timeline rail
 
 /// Everything the gutter beside a card needs to draw its spine, elbow and node.
 struct StoryRailInfo {
@@ -197,7 +196,6 @@ private struct StoryTimelineRail: View {
     }
 }
 
-// MARK: - Row
 
 private struct StoryFlowRowView: View {
     let row: StoryFlowRow
@@ -280,7 +278,6 @@ private struct StoryFlowRowView: View {
                   : EVTheme.card.blended(with: step.status.tint, by: isExpanded ? 0.16 : (row.isCurrent ? 0.11 : 0.06)))
     }
 
-    // MARK: Summary + detail
 
     private var summaryLine: String {
         switch step.status {
@@ -365,7 +362,6 @@ private struct StoryFlowRowView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    // MARK: Chips (dead-ends, jumps, cross-links)
 
     private struct Chip: Identifiable {
         let id: String
@@ -409,7 +405,6 @@ private struct StoryFlowRowView: View {
     }
 }
 
-// MARK: - Small components
 
 /// The branch label ("On refuse", "50/50 chance", ...) that heads a non-linear
 /// step, so the reader sees at a glance why the flow forked here.

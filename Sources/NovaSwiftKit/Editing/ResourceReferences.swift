@@ -77,7 +77,6 @@ public struct ResourceReferences: Sendable {
         }
     }
 
-    // MARK: Extraction
 
     /// Types whose absence can be covered by an alternative with the same id:
     /// a sprite id resolves to an `rlëD`, an `rlë8`, or a PICT sheet.
@@ -155,7 +154,6 @@ public struct ResourceReferences: Sendable {
         return (obj["blob"] as? NSNumber)?.intValue
     }
 
-    // MARK: Rewriting (renumber support)
 
     /// `r` with every reference to `from` replaced by `to`, or nil when nothing
     /// pointed at it. Implicit (id-arithmetic) relations can't be rewritten.

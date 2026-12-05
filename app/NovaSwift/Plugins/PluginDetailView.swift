@@ -70,7 +70,6 @@ struct PluginDetailView: View {
                    ])
     }
 
-    // MARK: Hero
 
     @ViewBuilder private func hero(width: CGFloat) -> some View {
         let shots = entry.screenshotURLs
@@ -181,7 +180,6 @@ struct PluginDetailView: View {
         withAnimation(.easeOut(duration: 0.2)) { heroIndex = (min(heroIndex, n - 1) + delta + n) % n }
     }
 
-    // MARK: Title and actions
 
     @ViewBuilder private func titleRow(wide: Bool) -> some View {
         if wide {
@@ -327,7 +325,6 @@ struct PluginDetailView: View {
         }
     }
 
-    // MARK: Body sections
 
     private var about: some View {
         VStack(alignment: .leading, spacing: 10) {

@@ -4,7 +4,6 @@ import AppKit
 import NovaSwiftKit
 import NovaSwiftEngine
 
-// MARK: - Shared plumbing for the specialised inspectors (ship / weapon / outfit /
 // shän / HD). Everything here is read-only over `EditorModel.effective`; writes go
 // through `EditorModel.setValue` / `writeData` so they stay undoable.
 
@@ -61,7 +60,6 @@ enum SpecCache {
     }
 }
 
-// MARK: - Layered ship sprites
 
 /// A hull's decoded `shän` layers (frame sheets), ready to composite.
 struct ShipLayerSet: @unchecked Sendable {
@@ -180,7 +178,6 @@ enum ShipCompositor {
     }
 }
 
-// MARK: - Small shared views
 
 /// "Test fly" etc. use this to hand a request to the shell.
 struct SpecSection<Content: View>: View {

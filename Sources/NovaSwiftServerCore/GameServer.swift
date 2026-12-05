@@ -68,7 +68,6 @@ public final class GameServer {
         manifest = plugins.manifest(enabled: store.config.enabledPlugins)
     }
 
-    // MARK: Lifecycle
 
     /// Open the game port. Throws a plain-language `ServerError` when it can't.
     public func start() throws {
@@ -145,7 +144,6 @@ public final class GameServer {
         return c
     }
 
-    // MARK: Moderation wiring
 
     private func applyModeration(_ cfg: ServerConfig) {
         moderation.config = ModerationCenter.Config(voteKick: cfg.voteKick, voteKickPercent: cfg.voteKickPercent,
@@ -211,7 +209,6 @@ public final class GameServer {
         for c in host?.clients ?? [] where c.id != except { sendChat(text, to: String(c.id)) }
     }
 
-    // MARK: Live settings
 
     public struct ApplyReport: Equatable {
         public var applied: [String] = []
@@ -274,7 +271,6 @@ public final class GameServer {
         }
     }
 
-    // MARK: Events
 
     private func handle(_ e: ENetHostTransport.Event) {
         switch e {
@@ -357,7 +353,6 @@ public final class GameServer {
         if let peer { host.send(data, to: peer, channel: .reliable) } else { host.broadcast(data, channel: .reliable) }
     }
 
-    // MARK: Queries
 
     public func players() -> [Player] {
         queue.sync {
@@ -398,7 +393,6 @@ public final class GameServer {
         statsTimer = t
     }
 
-    // MARK: Moderation
 
     /// Find a connected player by numeric id or (case-insensitive) name.
     public func findPlayer(_ key: String) -> Player? {
@@ -441,7 +435,6 @@ public final class GameServer {
         log.info("Unbanned \(ip).")
     }
 
-    // MARK: Mutes, allowlist, temporary blocks
 
     /// Mute a connected player (by id or name): their chat is dropped for everyone, and it persists by address and name.
     @discardableResult

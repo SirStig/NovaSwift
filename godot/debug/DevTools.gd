@@ -117,8 +117,6 @@ func _exit_tree() -> void:
 		_logger = null
 
 
-# --- gating ---------------------------------------------------------------------
-
 ## Apple GameSettings.debugModeEnabled (Settings > Developer > Debug mode).
 func debug_enabled() -> bool:
 	return bool(Prefs.get_value("developer", "debug_mode"))
@@ -238,8 +236,6 @@ func open_hd_viewer() -> void:
 	_hd.closed.connect(func() -> void: _hd = null)
 
 
-# --- open / close ----------------------------------------------------------------
-
 func open_tab(tab: String) -> void:
 	if tab != "report" and not debug_enabled():
 		return
@@ -281,8 +277,6 @@ func _apply_visibility() -> void:
 	_chip.visible = debug_enabled() and not is_open and dbg != null and live
 	_overlay.visible = debug_enabled() and dbg != null
 
-
-# --- input -----------------------------------------------------------------------
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -329,8 +323,6 @@ func _step_tab(delta: int) -> void:
 	var i: int = ids.find(current)
 	_show_tab(ids[posmod(i + delta, ids.size())])
 
-
-# --- per-frame -------------------------------------------------------------------
 
 func _process(delta: float) -> void:
 	if _chip != null:
@@ -413,8 +405,6 @@ func overlay_state() -> Dictionary:
 	var st = JSON.parse_string(dbg.state_json()) if dbg != null else {}
 	return st if st is Dictionary else {}
 
-
-# --- UI --------------------------------------------------------------------------
 
 func _build_overlay() -> void:
 	_overlay = Overlay.new()

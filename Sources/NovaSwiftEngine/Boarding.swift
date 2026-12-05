@@ -1,7 +1,6 @@
 import Foundation
 import NovaSwiftKit
 
-// MARK: - Fuel & ammunition plunder
 //
 // The EV Nova "Plunder Dialog" (`DLOG`/`DITL` #1011) offers six actions, whose
 // labels are the six consecutive `STR#` 150 entries "Cargo · Credits · Ammo ·

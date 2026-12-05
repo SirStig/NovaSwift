@@ -11,7 +11,6 @@ public enum OriginalAudio {
     public static let slotCount = 16
     public static let audibleVoices = 8
 
-    // MARK: Volume
 
     /// `NovaAudio_UpdateCenteredGainFromPreference` (0x0046ab60): the global
     /// effects volume is the sound preference × 8, clamped to 0…256.
@@ -51,7 +50,6 @@ public enum OriginalAudio {
     /// `nv_PlaySound`: the voice plays at the rounded average of both channels.
     public static func monoVolume(left: Int, right: Int) -> Int { (left + right + 1) >> 1 }
 
-    // MARK: Priorities (call sites of nv_PlaySound / PlaySpatialByDistance)
 
     public enum Priority {
         /// NPC weapon fire, linked sub-shots (0x00414550, 0x00420d30).
@@ -83,7 +81,6 @@ public enum OriginalAudio {
         public static let menuTransition = 10
     }
 
-    // MARK: Voice list
 
     /// One virtual voice in the original's sorted list.
     public struct Voice<Payload> {
@@ -150,7 +147,6 @@ public enum OriginalAudio {
         public static func isAudible(index: Int) -> Bool { index < OriginalAudio.audibleVoices }
     }
 
-    // MARK: Data ranges
 
     /// wëap `Sound` (0..255 → snd 200+n): the original plays it only when the
     /// field is ≥ 0 (0x00414550, 0x00455150).
@@ -186,7 +182,6 @@ public enum OriginalAudio {
         return base + random(variantCount / 2) * 2 + gender
     }
 
-    // MARK: Music
 
     /// The candidate paths `FUN_004ab5d0` tries for the title music named in
     /// `STR# 130` #2: the plug-ins folder first, then Nova Files, each as the

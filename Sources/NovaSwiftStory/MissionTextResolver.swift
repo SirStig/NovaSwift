@@ -97,7 +97,6 @@ enum MissionText {
         return out
     }
 
-    // MARK: - Tag values
 
     private static func stellarName(_ spobID: Int?, _ game: NovaGame) -> String {
         guard let spobID, let spob = game.spob(spobID) else { return errorText }

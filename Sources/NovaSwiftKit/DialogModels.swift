@@ -26,7 +26,6 @@ import Foundation
 //
 //   STR#:  int16 count, then `count` Pascal strings back to back
 
-// MARK: - Items
 
 /// What kind of control a `DITL` entry describes. EV Nova draws its own chrome,
 /// so in practice nearly every item in `Nova.rez` is a `.userItem` whose rect is
@@ -288,7 +287,6 @@ public struct DLOGRes: Equatable, Sendable {
     }
 }
 
-// MARK: - Composed dialog
 
 /// A `DLOG` paired with its `DITL` — everything needed to lay one EV Nova
 /// screen out at its authored size.
@@ -328,7 +326,6 @@ public struct NovaSize: Equatable, Sendable {
     public init(width: Int, height: Int) { self.width = width; self.height = height }
 }
 
-// MARK: - Game accessors
 
 public extension NovaGame {
     /// The dialog item list for `id` — the authoritative pixel layout of a screen.

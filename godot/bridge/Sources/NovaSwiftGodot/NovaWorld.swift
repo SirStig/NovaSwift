@@ -62,7 +62,6 @@ private typealias DecodedSheet = (sheet: SpriteSheet, animationRate: Int)
 @Godot
 class NovaWorld: Node2D {
 
-    // MARK: Engine state
 
     private var world: World?
     /// Multiplayer session (nil = single-player; every hook below is then a no-op). See Net.swift.
@@ -133,7 +132,6 @@ class NovaWorld: Node2D {
         var saveID: UUID?
     }
 
-    // MARK: Fixed-step simulation
     //
     // The simulation runs on a fixed 30 Hz tick, exactly like the Apple app's
     // `GameScene.update` accumulator — NOT on the display's frame delta. This is
@@ -203,7 +201,6 @@ class NovaWorld: Node2D {
         flightVisuals.reset()        // overlay clocks / stellar animators
     }
 
-    // MARK: World setup
 
     /// Discover + merge the player's own EV Nova data (BYO-data, same as the
     /// Apple app). Returns false if the directory holds no readable game data.
@@ -278,7 +275,6 @@ class NovaWorld: Node2D {
         return true
     }
 
-    // MARK: Input
 
     /// Map one frame of Godot input onto the engine's `ControlIntent`. Applied to
     /// the world at the next `step`.
@@ -306,7 +302,6 @@ class NovaWorld: Node2D {
         intent.desiredHeading = active ? heading : nil
     }
 
-    // MARK: Tick
 
     /// Feed one display frame's `dt` into the fixed-step accumulator and run
     /// however many whole 30 Hz ticks it buys — the same `World.step` the Apple
@@ -392,7 +387,6 @@ class NovaWorld: Node2D {
         }
     }
 
-    // MARK: Multiplayer
     //
     // The same NetSession + SystemSyncDriver the Apple app runs; GDScript owns the sockets (ENet)
     // and pumps bytes through net_receive / net_outgoing. Peer ids are Godot multiplayer peer ids
@@ -489,7 +483,6 @@ class NovaWorld: Node2D {
         nb.session.kick(String(peerId), ban: ban)
     }
 
-    // MARK: Multiplayer trade (the shared TradeCoordinator; holdings rules are PilotEconomy's)
 
     /// Hold contents right now: docked = the pilot's, in flight = the live ship's.
     private func tradeCargo() -> [Int: Int] {
@@ -626,7 +619,6 @@ class NovaWorld: Node2D {
     /// animates itself (a beam welded to a moving muzzle, say).
     @Callable(autoSnakeCase: true) func renderAlpha() -> Double { interpolationAlpha }
 
-    // MARK: Render interpolation
 
     private func lerp(_ a: Double, _ b: Double, _ t: Double) -> Double { a + (b - a) * t }
 
@@ -649,7 +641,6 @@ class NovaWorld: Node2D {
              lerp(p.renderPrevPosition.y, p.position.y, interpolationAlpha))
     }
 
-    // MARK: Event collection
 
     /// Fold one tick's `WorldEvent`s into the two pending buffers. Names keep the
     /// reflected case-name form the message log already keys off, so a new engine
@@ -714,7 +705,6 @@ class NovaWorld: Node2D {
         }
     }
 
-    // MARK: Player readback
 
     /// Interpolated, like every pose below — the camera follows this, so reading
     /// the raw sim position here would judder the whole scene at 30 Hz even
@@ -763,7 +753,6 @@ class NovaWorld: Node2D {
         world?.player.isAlive ?? false
     }
 
-    // MARK: All-ship readback
 
     /// Number of live ships this frame (player + living NPCs).
     @Callable(autoSnakeCase: true) func shipCount() -> Int {
@@ -825,7 +814,6 @@ class NovaWorld: Node2D {
         return 1
     }
 
-    // MARK: Targeting
 
     /// Lock the nearest eligible ship in `World.targetLockRange` (excludes the
     /// player's own fleet). `hostileOnly` narrows to ships that would actually
@@ -882,7 +870,6 @@ class NovaWorld: Node2D {
         return (t.position - world.player.position).length
     }
 
-    // MARK: Weapons
 
     /// The EV Nova flight HUD's weapon readout tracks the selected *secondary*
     /// (guns/primaries are "always available" and never occupy it) — a
@@ -914,7 +901,6 @@ class NovaWorld: Node2D {
         return player.effectiveSecondaryMount?.spec.name ?? ""
     }
 
-    // MARK: Sensors
 
     /// `baseRange` (frontend's own radar-circle radius, e.g. 4500) shrunk by the
     /// system's interference/jamming outfits for the player — mirrors the
@@ -924,7 +910,6 @@ class NovaWorld: Node2D {
         return world.effectiveSensorRange(baseRange, for: world.player)
     }
 
-    // MARK: Fuel
 
     @Callable(autoSnakeCase: true) func playerFuelFraction() -> Double {
         guard let p = world?.player, p.maxFuel > 0 else { return 0 }
@@ -937,7 +922,6 @@ class NovaWorld: Node2D {
         return Int((p.fuel / ShipFuel.perJump).rounded(.down))
     }
 
-    // MARK: Landing
 
     /// The nearest body the player could conceivably land on right now, in
     /// reach regardless of speed — mirrors `GameScene.updateLanding`'s
@@ -1126,7 +1110,6 @@ class NovaWorld: Node2D {
         return true
     }
 
-    // MARK: Trade (Commodity Exchange)
     //
     // All pricing/mass/affordability math is `PilotEconomy`'s (see that type's
     // doc comment) — this section only resolves the docked `spöb` and marshals
@@ -1206,7 +1189,6 @@ class NovaWorld: Node2D {
                                           game: galaxy.game)
     }
 
-    // MARK: Navigation & hyperjump
     //
     // The galaxy map and the hyperspace jump. Routing, fog-of-war, fuel and the
     // jump maneuver itself are shared code (`StarMapRoute`, `StarMapNavigator`,
@@ -1361,7 +1343,6 @@ class NovaWorld: Node2D {
         nav.route.armed ? min(navMaxJumpHops(), nav.route.hops.count) : 0
     }
 
-    // Jump action.
 
     /// Engage the hyperdrive along the armed route. Returns the status-line text
     /// when refused ("" = engaged, or refused silently — check `hyperjump_active`):
@@ -1544,7 +1525,6 @@ class NovaWorld: Node2D {
         _ = autosave(.jump)                                        // `frequentAutosave` only (UI-01)
     }
 
-    // MARK: Performance
     //
     // Window size for the engine's asteroid field, a counter the frontend's sprite cache keys its
     // validity on, and the per-system sprite manifest + background decode (see Perf.swift).
@@ -1583,7 +1563,6 @@ class NovaWorld: Node2D {
 
     @Callable(autoSnakeCase: true) func prewarmProgress() -> Int { prewarmer.progress }
 
-    // MARK: Spaceport (outfitter/shipyard)
     //
     // The landed screens (godot/screens/Spaceport.gd). Every rule — which outfits
     // and hulls are listed, what can be bought, prices, trade-ins, refuelling,
@@ -1738,7 +1717,6 @@ class NovaWorld: Node2D {
                                       unitPrice: rows[row].price, game: c.game)
     }
 
-    // Outfitter.
 
     /// Snapshot what's owned now (call when the outfitter opens).
     @Callable(autoSnakeCase: true) func outfitterOpen() {
@@ -1831,7 +1809,6 @@ class NovaWorld: Node2D {
         return n
     }
 
-    // Shipyard.
 
     /// `{credits, tradeIn}`.
     @Callable(autoSnakeCase: true) func shipyardState() -> String {
@@ -1919,7 +1896,6 @@ class NovaWorld: Node2D {
         PilotEconomy.beginShipPurchase(&pilot, s)
     }
 
-    // MARK: Event drains
     //
     // Both of these genuinely *drain*: they hand over what has accumulated since
     // the last call and empty the buffer. Reading `World.events` directly (as
@@ -1964,7 +1940,6 @@ class NovaWorld: Node2D {
     /// was told rather than one it hardcoded.
     @Callable(autoSnakeCase: true) func effectStride() -> Int { Self.effectRowFloats }
 
-    // MARK: Projectiles
 
     /// Every live shot as `[x, y, facing]`, render-interpolated. Shots are the
     /// fastest things on screen — at 30 Hz a torpedo moves visibly far per tick,
@@ -1997,7 +1972,6 @@ class NovaWorld: Node2D {
         return PackedInt32Array(flat)
     }
 
-    // MARK: Beams
 
     /// Every live beam segment as
     /// `[x0, y0, x1, y1, width, alpha, r, g, b, coronaR, coronaG, coronaB, coronaFalloff]`
@@ -2049,7 +2023,6 @@ class NovaWorld: Node2D {
         return PackedFloat32Array(flat)
     }
 
-    // MARK: Asteroids
 
     /// Every live rock as `[x, y, radius, angle]`. Asteroids don't move under
     /// their own power between ticks in any way the eye catches, so these are the
@@ -2079,7 +2052,6 @@ class NovaWorld: Node2D {
         return PackedInt32Array(flat)
     }
 
-    // MARK: Per-ship visual state
 
     /// Per live ship, SAME order and count as `shipTransforms()`:
     /// `[cloak, ionize, thrusting]`.
@@ -2119,7 +2091,6 @@ class NovaWorld: Node2D {
         return PackedFloat32Array([Float(c.r) / 255, Float(c.g) / 255, Float(c.b) / 255])
     }
 
-    // MARK: Real-data render queries
     //
     // All nil-safe: they return empty/sentinel values until game data is loaded,
     // so the frontend can call them unconditionally and fall back to primitives.
@@ -2150,7 +2121,6 @@ class NovaWorld: Node2D {
         return PackedInt32Array(flat)
     }
 
-    // MARK: System geometry (stellar bodies)
 
     /// The system's hyperspace-jump radius (0 before data is loaded).
     @Callable(autoSnakeCase: true) func jumpRadius() -> Double { world?.systemContext.jumpRadius ?? 0 }
@@ -2182,7 +2152,6 @@ class NovaWorld: Node2D {
         return PackedInt32Array(world.systemContext.bodies.map { Int32($0.id) })
     }
 
-    // MARK: Sprite export (raw RGBA the frontend uploads as a Godot Image)
     //
     // The decoders (RLED/PICT) produce a plain RGBA8 buffer with no Apple
     // dependency, so this path is fully cross-platform. GDScript turns the bytes
@@ -2424,7 +2393,6 @@ class NovaWorld: Node2D {
         return e
     }
 
-    // MARK: Pilots & saves
     //
     // The same `.evpilot` files the Apple app writes: `PilotArchive` (one
     // `<uuid>.evpilot` per save + rotating `Backups/`), driven through the portable
@@ -2568,7 +2536,6 @@ class NovaWorld: Node2D {
         return game.system(id)?.displayName ?? ""
     }
 
-    // MARK: New-pilot flow (intro, death, slots and backups, frequent autosave, training)
     //
     // Mirrors Apple's `IntroSequenceView`, `GameContainerView.onPlayerDestroyed`,
     // `PilotGroupDetailView` / `PilotBackupsView`, `frequentAutosave` and the flight-training
@@ -2820,7 +2787,6 @@ class NovaWorld: Node2D {
                                        "key": NovaHints.storageKey($0.id)] as [String: Any] })
     }
 
-    // MARK: Pilot files
     //
     // Pilots are real files: `<Pilots folder>/<uuid>.evpilot` (the Apple app's format). These
     // let the frontend open one from anywhere (the OS file picker) and bring in an original
@@ -2901,7 +2867,6 @@ class NovaWorld: Node2D {
         return written.id.uuidString
     }
 
-    // MARK: Game data import
     //
     // The Godot frontend's Data Setup wizard (godot/screens/DataSetup.gd): inspect what the player
     // picked, copy it into the managed data folder (progress / cancel / disk check / atomic swap).
@@ -2925,7 +2890,6 @@ class NovaWorld: Node2D {
     /// Drop temporary zip extractions (call when leaving the wizard).
     @Callable(autoSnakeCase: true) func dataImportDiscard() { dataImport.discard() }
 
-    // MARK: Async data load
     //
     // `load_game` blocks for as long as the ~60 MB of containers take to read and merge. This
     // runs the same work on a worker thread so the frontend's loading screen can animate;
@@ -3029,7 +2993,6 @@ class NovaWorld: Node2D {
         return PilotSaves.persist(archive: a, id: id, state: pilot, game: game, backup: backup)
     }
 
-    // MARK: Interactions
     //
     // The in-flight dialogs (godot/screens/Interactions.gd): hailing a ship or a
     // stellar, boarding + the Plunder window, the Escort Commands panel and the
@@ -3368,7 +3331,6 @@ class NovaWorld: Node2D {
         if let world, game != nil { interact.escorts.respawn(world: world, pilot: pilot) }
     }
 
-    // MARK: Flight travel
     //
     // What the Apple app's `GameScene` + `GameContainerView` do around the travel
     // channel: the ship-target keys of the original's table (cycle ` / Shift-` /
@@ -3434,7 +3396,6 @@ class NovaWorld: Node2D {
         travel.selectedSpob = id
     }
 
-    // MARK: Targets and the travel selection
 
     private func beepForNearestTarget(found: Ship?, was: Int?) {
         if found == nil { beep(4) } else if found?.entityID != was { beep(3) }   // 0x0044b120
@@ -3811,7 +3772,6 @@ class NovaWorld: Node2D {
         return landJSON("landed", spob: id)
     }
 
-    // MARK: Hypergates and wormholes
 
     /// Landing on a gate, after the Land-press ladder passed (EC-04/EC-05). The gate fee is taken
     /// first, even when the hypergate then does nothing (0x00457580 charges it before
@@ -4097,7 +4057,6 @@ class NovaWorld: Node2D {
         }
     }
 
-    // MARK: Story & missions
     //
     // Missions, crons and story text in the Godot build. Every rule is shared
     // code the Apple app calls too — `StoryEngine` (offers, lanes, accept /
@@ -4320,7 +4279,6 @@ class NovaWorld: Node2D {
         }
     }
 
-    // --- texts and offers ---
 
     /// A story text is waiting (a briefing, completion text, refusal, …).
     @Callable(autoSnakeCase: true) func storyTextPending() -> Bool { !storyState.services.texts.isEmpty }
@@ -4424,7 +4382,6 @@ class NovaWorld: Node2D {
         pilot = engine.player
     }
 
-    // --- Mission BBS ---
 
     /// The Mission BBS button (0x0043c470): JSON `{open, text, date}` — when it can't
     /// open, `text` (maybe empty) says why; with `announce` it is also queued as a
@@ -4490,7 +4447,6 @@ class NovaWorld: Node2D {
         if let engine = storyEngine() { engine.clearLaneOfferContext(); pilot = engine.player }
     }
 
-    // --- Bar and Holovid ---
 
     /// The bar window opened: the previous race's winner resets every time the
     /// services window opens (0x0047c8e0, EC-26), so the repeat-winner
@@ -4524,7 +4480,6 @@ class NovaWorld: Node2D {
                    "jettison": buttonLabel(61, "Jettison Cargo")] as [String: String])
     }
 
-    // --- Player Info and Mission Info ---
 
     /// The Player Info window (UI-13): `{general:{left,right,economy}, cargo,
     /// extras, honors, canJettison, date}` — rows are `[label, value]`. The stat
@@ -4596,7 +4551,6 @@ class NovaWorld: Node2D {
         return true
     }
 
-    // --- drains and flags ---
 
     /// Status-line lines the story raised (overlay messages, notices), drained.
     @Callable(autoSnakeCase: true) func drainStoryMessages() -> PackedStringArray {
@@ -4653,7 +4607,6 @@ class NovaWorld: Node2D {
     /// Test seam (OS-08): the bomb fuse's current value, or -1 with none aboard.
     @Callable(autoSnakeCase: true) func debugBombFuse() -> Int { gaps.bombFuse ?? -1 }
 
-    // MARK: Story Map (Story Guide)
     //
     // The Apple Story Guide, minus SwiftUI: `StorylineAnalyzer.storyMap(for:)` over the
     // live pilot, built on a background queue (`StoryMapState`), each lane linearized by
@@ -4715,7 +4668,6 @@ class NovaWorld: Node2D {
         return pilot.completedMissions.contains(id)
     }
 
-    // MARK: Flight visuals
     //
     // Per-ship overlay state (shän layers), animated + destroyed stellars, weapon visual specs and the
     // target reticle for the Godot flight renderer (godot/flight/). The rules are the Apple Classic
@@ -4847,7 +4799,6 @@ class NovaWorld: Node2D {
         return PackedByteArray(d.rgba)
     }
 
-    // MARK: Gameplay gaps
     //
     // What the Apple app does around hire / escorts / gambling / scans / përs
     // offers / the eject, cloak and self-destruct keys / click-to-select that the
@@ -4860,7 +4811,6 @@ class NovaWorld: Node2D {
 
     private var gaps = GapsState()
 
-    // --- Hire Escort (the bar) ---
 
     /// The bar's Hire Escort browser (HireEscortView): `{ships: [{id, name, category,
     /// shield, armor, guns, turrets, price, perDay, description, pict, locked,
@@ -4891,7 +4841,6 @@ class NovaWorld: Node2D {
         return EscortHire.hire(&pilot, ship, spob: c.spob, galaxy: c.galaxy)
     }
 
-    // --- Escorts window: Upgrade / Sell marks (processed leaving a shipyard) ---
 
     @discardableResult
     @Callable(autoSnakeCase: true) func escortRequestUpgrade(record: Int) -> Bool {
@@ -4935,7 +4884,6 @@ class NovaWorld: Node2D {
         pilot = engine.player
     }
 
-    // --- Gambling (the bar) ---
 
     /// The Galaxy Racing Network chooser: `{colors: [{name, idle, chosen, win, lose}]
     /// (PICT ids, -1 = none), chooser, credits, standard, max, prompt, winLabel,
@@ -4981,7 +4929,6 @@ class NovaWorld: Node2D {
                           "net": o.net, "credits": pilot.credits, "text": line] as [String: Any])
     }
 
-    // --- Contraband scans and junk cargo in flight ---
 
     /// A government ship finished scanning the player (`GameScene.onPlayerScanned`):
     /// fail-if-scanned smuggling missions, then the `ScanFine` / `SmugPenalty`.
@@ -5064,7 +5011,6 @@ class NovaWorld: Node2D {
         }
     }
 
-    // --- World events the section reacts to (called from collectEvents) ---
 
     private func gapsNote(_ event: WorldEvent) {
         guard let game else { return }
@@ -5180,7 +5126,6 @@ class NovaWorld: Node2D {
         FlightPersOffer.afterAccept(personID: pid, offer: offer, engine: engine, state: &pilot, world: world, game: game)
     }
 
-    // --- Flight keys ---
 
     /// Alt-− is held (the self-destruct command, UI-15): the countdown runs while it stays down.
     @Callable(autoSnakeCase: true) func setSelfDestruct(held: Bool) { gaps.selfDestructHeld = held }
@@ -5204,7 +5149,6 @@ class NovaWorld: Node2D {
         world.playerRecallFighters()
     }
 
-    // --- Jettisoned cargo pods and resource boxes ---
 
     /// Every floating box (a jettison's pods, a destroyed rock's yield) as `[x, y]`, eased
     /// between ticks.
@@ -5242,7 +5186,6 @@ class NovaWorld: Node2D {
         }
     }
 
-    // --- Click to select (GameScene.selectAt) ---
 
     /// A click at world point (`x`, `y`): the first targetable ship under it is locked; else the
     /// nearest stellar within its radius + 15 takes the travel selection (a hypergate
@@ -5296,7 +5239,6 @@ class NovaWorld: Node2D {
         }
     }
 
-    // --- Test seams (godot/tests/gameplay_gaps_selfcheck.gd). Not used by the game. ---
 
     @Callable(autoSnakeCase: true) func debugSetCredits(amount: Int) { pilot.credits = amount }
 
@@ -5426,7 +5368,6 @@ class NovaWorld: Node2D {
         return storyState.services.pendingOffer != nil
     }
 
-    // --- Live-wiring test seams (godot/tests/live_wiring_selfcheck.gd). Not used by the game. ---
 
     /// `{rating, legal, strict, seed}` of the pilot AFTER folding the live world into it.
     @Callable(autoSnakeCase: true) func debugStanding() -> String {
@@ -5601,7 +5542,6 @@ class NovaWorld: Node2D {
     /// Whether përs `id` is recorded as never to appear again.
     @Callable(autoSnakeCase: true) func debugPersDefeated(id: Int) -> Bool { pilot.isPersDefeated(id) }
 
-    // MARK: Settings plumbing
     //
     // The Settings that change how the world plays. GDScript (`SettingsPlumbing.gd`, an autoload
     // watching `Prefs`) packs the engine-relevant ones into one JSON object -- Apple's
@@ -5822,7 +5762,6 @@ class NovaWorld: Node2D {
         return landJSON("none")
     }
 
-    // MARK: Audio
     //
     // Sound for the frontend, in three parts. (1) Decoded PCM per `snd ` id
     // (`NovaSwiftKit`'s SndDecoder → 16-bit mono, native rate; GDScript wraps it
@@ -5952,7 +5891,6 @@ class NovaWorld: Node2D {
         }
     }
 
-    // MARK: Classic UI
     //
     // Data for godot/ui/classic/ (the authentic-UI kit). Thin forwards into
     // ClassicUI.swift; PICT pixels come from `pict_info` / `pict_rgba` (Spaceport
@@ -6249,7 +6187,6 @@ class NovaWorld: Node2D {
         return world.radarStaticChance(for: world.player)
     }
 
-    // MARK: App shell
 
     /// The title-music file name from `STR# 130` #2 (`FUN_004ab5d0`), or "" when
     /// absent. The frontend does the file lookup (`OriginalAudio.musicCandidates`).
@@ -6257,7 +6194,6 @@ class NovaWorld: Node2D {
         game?.stringList(130)?.string(at: 2) ?? ""
     }
 
-    // MARK: UI polish
     //
     // Original message lines and the generic `dësc` dialog's shared rules. The Apple
     // app posts these from GameScene.processWorldEvents / GameContainerView; the
@@ -6552,7 +6488,6 @@ class NovaWorld: Node2D {
         DescDialogLayout.shrink(textHeight: textHeight, textItemHeight: textItemHeight)
     }
 
-    // MARK: Plugin editor test run + debug pick
     //
     // Test run swaps the loaded game for the open plug-in's merged view and a throwaway pilot,
     // the same way training does, then the frontend calls `make_world`. Ending puts the real
@@ -6631,7 +6566,6 @@ class NovaWorld: Node2D {
     }
 }
 
-// MARK: Debug suite
 //
 // Internal (non-@Callable) accessors for `Debug.swift`'s `NovaDebug` class, which owns the whole
 // dev-console / diagnostics / bug-report surface. They live here only because `world`, `game`,

@@ -113,7 +113,6 @@ extension View {
     }
 }
 
-// MARK: - Dialog keys (C I-10)
 
 extension View {
     /// The original's dialog loop (0x004cfdd0) sends Return to the dialog's

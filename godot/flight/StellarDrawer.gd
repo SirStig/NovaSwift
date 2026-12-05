@@ -100,8 +100,6 @@ func draw_freeflight(ci: CanvasItem) -> void:
 		n += 1
 
 
-# MARK: Selection (fx layer)
-
 ## The travel-selected stellar's mark. Classic: the original nav cursor; otherwise a corner bracket.
 func draw_selection(ci: CanvasItem, dt: float) -> void:
 	var sel: int = r.selected_spob

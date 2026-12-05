@@ -21,7 +21,6 @@ import Foundation
 import NovaSwiftEngine
 
 struct SettingsPlumbing {
-    // MARK: The settings (Apple defaults)
 
     var difficulty: GameDifficulty = .normal
     var traffic: SystemTrafficLevel = .original
@@ -32,7 +31,6 @@ struct SettingsPlumbing {
     var invertTurn = false
     var enhancements = GameplayEnhancements()
 
-    // MARK: Runtime state
 
     /// The Caps Lock toggle, pushed by the frontend (Godot has no lock-state query).
     var capsLock = false
@@ -51,7 +49,6 @@ struct SettingsPlumbing {
     /// The primary trigger was held last frame (auto-target-after-firing fires on the rising edge).
     var wasFiring = false
 
-    // MARK: Derived engine values
 
     var landingRules: LandingRules { LandingRules(forgiving: enhancements.forgivingLanding) }
     var flightTuning: FlightTuning { FlightTuning(enhancements: enhancements) }
@@ -61,7 +58,6 @@ struct SettingsPlumbing {
         return t
     }
 
-    // MARK: JSON in / out
 
     /// Replace every setting from `json` (missing keys take Apple's default). False if it isn't an object.
     mutating func apply(json: String) -> Bool {
@@ -105,7 +101,6 @@ struct SettingsPlumbing {
         return s
     }
 
-    // MARK: Pushing onto a world
 
     /// Settings that live on the `World` / its `Spawner` (Apple `GameScene.init` and `applyDisplaySettings`).
     func configure(_ world: World) {
@@ -117,7 +112,6 @@ struct SettingsPlumbing {
         }
     }
 
-    // MARK: The speed clock (Apple GameScene.update / evaluateX2Flag)
 
     /// The original's 2x flag: Caps Lock, held off for a jump that began at 1x, held on for one that began at 2x.
     func evaluateX2Flag(_ world: World) -> Bool {

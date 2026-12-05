@@ -430,7 +430,6 @@ final class GameHost {
         startMemoryPressureMonitoring()
     }
 
-    // MARK: Flight-training sandbox
 
     /// Build a throwaway host for the flight-training tutorial: the scenario's
     /// starting hull, fully outfitted, dropped into the starting system with the

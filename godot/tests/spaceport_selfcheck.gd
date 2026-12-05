@@ -61,7 +61,6 @@ func _shop_checks() -> void:
 	else:
 		print("  (no landing PICT for this stellar — sprite fallback)")
 
-	# Trade Center
 	if info.trade:
 		var tv = JSON.parse_string(nova.trade_view())
 		_check("trade rows listed", tv.rows.size() > 0)
@@ -78,7 +77,6 @@ func _shop_checks() -> void:
 		_check("typed quantity capped by credits/space",
 			nova.trade_quantity(0, true, 32000) == mini(mini(c0 / price, free0), 32000))
 
-	# Outfitter
 	if info.outfitter:
 		nova.outfitter_open()
 		var list = JSON.parse_string(nova.outfitter_list())
@@ -108,7 +106,6 @@ func _shop_checks() -> void:
 			print("  outfit picture PICT: ", nova.spaceport_picture_id(2, int(pick.id)))
 			break
 
-	# Shipyard
 	if info.shipyard:
 		var ships = JSON.parse_string(nova.shipyard_list())
 		_check("shipyard lists hulls", ships.size() > 0, "%d" % ships.size())
@@ -137,7 +134,6 @@ func _shop_checks() -> void:
 			var c3: int = nova.player_credits()
 			_check("unaffordable hull refused, credits untouched",
 				not nova.shipyard_buy(int(ships[ships.size() - 1].id)) and nova.player_credits() == c3)
-	# Not offered here -> refused
 	_check("outfitter_buy of a bogus id refused", nova.outfitter_buy(999999, 1) == 0)
 
 

@@ -117,7 +117,6 @@ public enum TutorialCurriculum {
         return steps
     }
 
-    // MARK: Control-aware instruction text
 
     private static func flyText(_ style: TutorialControlStyle, _ key: (TutorialAction) -> String) -> String {
         switch style {

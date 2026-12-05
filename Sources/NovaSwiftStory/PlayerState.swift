@@ -294,7 +294,6 @@ public struct StockRerolls: Codable, Sendable, Equatable {
 /// is the single source of truth the story engine reads and mutates; combat,
 /// trading and the UI layer share it too.
 public struct PlayerState: Codable, Sendable {
-    // Identity
     public var pilotName: String
     /// The pilot's nickname, the new-pilot dialog's second name field —
     /// `<PNN>`. nil or empty (older saves) reads as the full name.
@@ -313,7 +312,6 @@ public struct PlayerState: Codable, Sendable {
     public var datePrefix: String?
     public var dateSuffix: String?
 
-    // Assets
     public var credits: Int
     public var shipType: Int              // shïp id
     public var shipName: String
@@ -329,7 +327,6 @@ public struct PlayerState: Codable, Sendable {
     /// Optional so older saves without this field still decode (like `fuel`).
     public var rosterID: UUID?
 
-    // Position & exploration
     public var currentSystem: Int
     /// The stellar object (`spöb`) id the player was docked at when the game was
     /// last saved, or `nil` if saved while in flight. EV Nova only ever saves
@@ -387,7 +384,6 @@ public struct PlayerState: Codable, Sendable {
     /// `pêrs` ids whose one-time quote has already been shown (`Flags 0x0080`).
     public var shownPersQuotes: Set<Int>?
 
-    // Reputation
     public var combatRating: Int
     /// The player's legal record, as the original keeps it: one reputation per
     /// **system** (system id → value, ±32000; a missing system is 0), with no
@@ -493,7 +489,6 @@ public struct PlayerState: Codable, Sendable {
         }
     }
 
-    // Story
     public var setBits: Set<Int>          // the NCB control-bit vector
     public var date: GameDate
     public var activeMissions: [ActiveMission]
@@ -634,7 +629,6 @@ public struct PlayerState: Codable, Sendable {
         self.activeDisasters = [:]
     }
 
-    // MARK: Convenience queries
 
     public func activeMission(_ id: Int) -> ActiveMission? {
         activeMissions.first { $0.missionID == id }
@@ -644,7 +638,6 @@ public struct PlayerState: Codable, Sendable {
     /// Total cargo tons currently held (for free-hold checks on cargo missions).
     public var usedCargoSpace: Int { cargo.values.reduce(0, +) }
 
-    // MARK: Mutation helpers used by the SET-op executor
 
     public mutating func setBit(_ n: Int)    { setBits.insert(n) }
     public mutating func clearBit(_ n: Int)  { setBits.remove(n) }
@@ -689,7 +682,6 @@ public struct PlayerState: Codable, Sendable {
     /// Release stellar `id` from domination (it stops paying tribute).
     public mutating func releaseDomination(_ id: Int) { dominatedStellars?.remove(id) }
 
-    // MARK: Escort roster helpers
 
     /// The player's escort wing (empty for pilots saved before the roster).
     public var escortWing: [EscortRecord] { escorts ?? [] }
@@ -782,7 +774,6 @@ public struct PlayerState: Codable, Sendable {
         legalRecord[govt, default: 0] + (localLegalRecord?[govt]?[system] ?? 0)
     }
 
-    // MARK: pêrs interaction helpers
     public func persHoldsGrudge(_ id: Int) -> Bool { persGrudges?.contains(id) ?? false }
     public func isPersDefeated(_ id: Int) -> Bool { defeatedPers?.contains(id) ?? false }
     public mutating func recordPersGrudge(_ id: Int) { persGrudges = (persGrudges ?? []).union([id]) }
@@ -791,8 +782,8 @@ public struct PlayerState: Codable, Sendable {
     public func wasPersQuoteShown(_ id: Int) -> Bool { shownPersQuotes?.contains(id) ?? false }
 }
 
-// MARK: NCBTestContext conformance — lets any NCB test evaluate against a pilot.
 
+/// Lets any NCB test evaluate against a pilot.
 extension PlayerState: NCBTestContext {
     public func isBitSet(_ n: Int) -> Bool { setBits.contains(n) }
     public func hasOutfit(_ id: Int) -> Bool { ownedCount(id) > 0 }

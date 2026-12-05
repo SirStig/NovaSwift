@@ -38,7 +38,6 @@ enum CrashDiagnostics {
         return try? String(contentsOf: url, encoding: .utf8)
     }
 
-    // MARK: Files
 
     private static var directory: URL? {
         try? FileManager.default.url(for: .cachesDirectory, in: .userDomainMask,
@@ -56,7 +55,6 @@ enum CrashDiagnostics {
         Log.scene.fault("Previous run ended in an uncaught exception:\n\(text, privacy: .public)")
     }
 
-    // MARK: Writing
 
     private static func write(_ exception: NSException) {
         guard let url = currentURL else { return }

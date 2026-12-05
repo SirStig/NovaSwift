@@ -127,7 +127,6 @@ public final class ENetHostTransport: Transport, TransportDelegate {
         }
     }
 
-    // MARK: State
 
     public private(set) var config: Config
     public let inner = ExternalTransport(localPeerID: ENetTransport.Wire.serverID)
@@ -186,7 +185,6 @@ public final class ENetHostTransport: Transport, TransportDelegate {
 
     deinit { teardown() }
 
-    // MARK: Transport
 
     public func send(_ data: Data, to peer: PeerID, channel: NetChannel) { inner.send(data, to: peer, channel: channel) }
     public func broadcast(_ data: Data, channel: NetChannel) { inner.broadcast(data, channel: channel) }
@@ -210,7 +208,6 @@ public final class ENetHostTransport: Transport, TransportDelegate {
         conns.removeAll()
     }
 
-    // MARK: Lifecycle
 
     public func start() throws {
         guard host == nil else { throw HostError.alreadyStarted }
@@ -278,7 +275,6 @@ public final class ENetHostTransport: Transport, TransportDelegate {
         beaconLock.lock(); beaconPlayers = n; beaconLock.unlock()
     }
 
-    // MARK: Roster / beacon
 
     /// Players that finished the handshake (host not included).
     public var clients: [PeerInfo] {
@@ -319,7 +315,6 @@ public final class ENetHostTransport: Transport, TransportDelegate {
         return true
     }
 
-    // MARK: Pump
 
     public func service() {
         guard let host, isRunning else { return }
@@ -415,7 +410,6 @@ public final class ENetHostTransport: Transport, TransportDelegate {
         conns[id] = nil
     }
 
-    // MARK: Packets
 
     private enum Kind {
         static let hello = ENetTransport.Wire.kHello, welcome = ENetTransport.Wire.kWelcome, reject = ENetTransport.Wire.kReject
@@ -572,7 +566,6 @@ public final class ENetHostTransport: Transport, TransportDelegate {
         emit(.report(reporter: id, target: target, reason: reason, detail: String(detail.prefix(120))))
     }
 
-    // MARK: Abuse handling
 
     /// A connection broke a limit. Weighted strikes accumulate in a 30 s window; past `NetLimits.violationsToKick` it is
     /// kicked, and an address kicked `abuseKicksToTempBan` times in 10 minutes is blocked for `tempBanSeconds`.
@@ -637,7 +630,6 @@ public final class ENetHostTransport: Transport, TransportDelegate {
         emit(.peerLeft(id: id, name: c.name, reason: reason))
     }
 
-    // MARK: Sending
 
     private func flushOutgoing() {
         for m in inner.drainOutgoing() {
@@ -673,7 +665,6 @@ public final class ENetHostTransport: Transport, TransportDelegate {
         if enet_peer_send(c.peer, channel, packet) != 0 { enet_packet_destroy(packet) }
     }
 
-    // MARK: Helpers
 
     private func teardown() {
         if let host { enet_host_destroy(host) }

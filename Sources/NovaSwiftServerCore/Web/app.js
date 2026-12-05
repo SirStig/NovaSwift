@@ -31,7 +31,6 @@ const fmtRate = n => n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB/s' : n >= 1e3 ? (n /
 const fmtDur = s => { s = Math.floor(s); const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s}s`; };
 async function copy(text) { try { await navigator.clipboard.writeText(text); toast('Copied.', 'ok'); } catch (e) { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); toast('Copied.', 'ok'); } catch (e2) { toast('Select and copy it by hand.', 'bad'); } t.remove(); } }
 
-/* ---------- boot / routing ---------- */
 async function boot() {
   const params = new URLSearchParams(location.search);
   try {
@@ -66,7 +65,6 @@ function renderLogin() {
   };
 }
 
-/* ---------- wizard ---------- */
 function renderWizard() {
   if (!state.wiz) {
     api('settings').then(s => { state.settings = s; state.wiz = { step: 0, s: { ...s }, pick: new Set(), catalog: null, q: '' }; renderWizard(); }).catch(fail);
@@ -154,7 +152,6 @@ async function wizPlugins() {
   }
 }
 
-/* ---------- shell ---------- */
 const PAGES = [['dashboard', 'Dashboard'], ['players', 'Players'], ['settings', 'Settings'], ['plugins', 'Plug-ins'], ['public', 'Public listing'], ['network', 'Network'], ['logs', 'Logs'], ['audit', 'Audit'], ['bans', 'Bans']];
 function renderShell() {
   app.innerHTML = `<div class="shell"><aside class="side">
@@ -183,7 +180,6 @@ const pageEl = () => $('#page');
 function head(title, extra = '') { return `<div class="top"><h1>${title}</h1>${extra}</div>`; }
 function loopPage(fn, ms) { fn(); state.timer = setInterval(fn, ms); }
 
-/* ---------- dashboard ---------- */
 function pgDashboard() {
   pageEl().innerHTML = head('Dashboard', '<span id="d-state"></span>') + '<div id="d-body"><div class="boot">Loading...</div></div>';
   loopPage(async () => {
@@ -219,7 +215,6 @@ function pgDashboard() {
   }, 2000);
 }
 
-/* ---------- players ---------- */
 function pgPlayers() {
   pageEl().innerHTML = head('Players') + `<div class="card" id="pl"><div class="boot">Loading...</div></div>
     <div class="card"><h3>Announce to everyone</h3><div class="row" style="align-items:end"><label style="flex:4 1 300px;margin:0"><span class="l">Message (shown in chat as [Server])</span><input type="text" id="say" maxlength="240"></label><button class="primary" id="say-go" style="flex:0 0 auto">Send</button></div></div>`;
@@ -246,7 +241,6 @@ async function kick(id, ban) {
   try { await api('players/kick', 'POST', { id, ban, reason: why }); toast(ban ? 'Banned.' : 'Kicked.', 'ok'); } catch (e) { fail(e); }
 }
 
-/* ---------- settings ---------- */
 async function pgSettings() {
   pageEl().innerHTML = head('Settings') + '<div class="boot">Loading...</div>';
   let s; try { s = state.settings = await api('settings'); } catch (e) { return fail(e); }
@@ -309,7 +303,6 @@ async function pgSettings() {
   const as = $('#as'); if (as) as.onchange = async () => { try { const r = await api('autostart', 'POST', { enabled: as.checked }); toast(r.message, 'ok'); } catch (e) { as.checked = !as.checked; fail(e); } };
 }
 
-/* ---------- plug-ins ---------- */
 function pgPlugins() {
   pageEl().innerHTML = head('Plug-ins', '<button id="pl-refresh" class="small">Refresh catalog</button>') + `<div class="tabs"><button data-t="enabled">On this server</button><button data-t="catalog">Browse catalog</button><button data-t="file">Add a file</button></div><div id="pl-body"></div>`;
   $$('.tabs button').forEach(b => b.onclick = () => { state.plugTab = b.dataset.t; draw(); });
@@ -355,7 +348,6 @@ function pgPlugins() {
   loopPage(() => { if (state.page === 'plugins' && state.plugTab !== 'file' && !(document.activeElement && document.activeElement.id === 'pq')) load(); }, 2500);
 }
 
-/* ---------- public listing ---------- */
 async function pgPublic() {
   pageEl().innerHTML = head('Public listing') + '<div class="boot">Loading...</div>';
   let p, s; try { [p, s] = await Promise.all([api('public'), api('settings')]); } catch (e) { return fail(e); }
@@ -375,7 +367,6 @@ async function pgPublic() {
   $('#pl-save').onclick = async () => { try { await api('settings', 'POST', { publicListed: $('#pl-on').checked, publicAddress: $('#pl-addr').value, website: $('#pl-web').value, ownerName: $('#pl-own').value, ownerContact: $('#pl-con').value }); toast('Saved.', 'ok'); pgPublic(); } catch (e) { fail(e); } };
 }
 
-/* ---------- network ---------- */
 async function pgNetwork() {
   pageEl().innerHTML = head('Network - can players reach me?') + '<div id="nw"><div class="boot">Loading...</div></div>';
   const draw = async () => {
@@ -405,7 +396,6 @@ async function pgNetwork() {
   draw();
 }
 
-/* ---------- logs ---------- */
 function pgLogs() {
   pageEl().innerHTML = head('Logs', '<span class="actions" style="margin-left:auto"><button class="small" id="lg-pause">Pause</button><button class="small" id="lg-clear">Clear</button><label style="margin:0"><select id="lg-f"><option value="all">Everything</option><option value="warn">Warnings and errors</option></select></label></span>') + '<div class="log" id="log"></div><small class="muted">Also saved to <code>logs/server.log</code> in the data folder.</small>';
   state.logAfter = 0; state.logPaused = false;
@@ -424,7 +414,6 @@ function pgLogs() {
   }, 1200);
 }
 
-/* ---------- audit ---------- */
 async function pgAudit() {
   pageEl().innerHTML = head('Audit') + '<div class="card" id="au"><div class="boot">Loading...</div></div><small class="muted">What administrators did: sign-ins, kicks, bans, mutes, settings. Also saved to <code>logs/audit.log</code>. Passwords are never recorded.</small>';
   let d; try { d = await api('audit'); } catch (e) { return fail(e); }
@@ -441,7 +430,6 @@ async function pgAudit() {
   box.appendChild(t);
 }
 
-/* ---------- bans ---------- */
 async function pgBans() {
   pageEl().innerHTML = head('Bans') + '<div id="bn"></div>';
   const draw = async () => {

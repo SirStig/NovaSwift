@@ -48,7 +48,6 @@ enum StuffIt {
         }
     }
 
-    // MARK: Fork decoding
 
     /// `budget` is what the whole archive may still unpack to: every codec
     /// allocates the length the header claims, so a few bytes of header could
@@ -79,7 +78,6 @@ enum StuffIt {
         return out
     }
 
-    // MARK: Classic
 
     private static func classic(_ b: [UInt8], budget initialBudget: Int) throws -> [MacFile] {
         let total = MacBytes.u32(b, 6)
@@ -114,7 +112,6 @@ enum StuffIt {
         return out
     }
 
-    // MARK: StuffIt 5
 
     private static func version5(_ b: [UInt8], budget initialBudget: Int) throws -> [MacFile] {
         guard b.count >= 100 else { throw MacArchiveError.corrupt("StuffIt 5 header too short") }

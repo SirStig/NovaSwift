@@ -283,8 +283,6 @@ static func manifest_signature(json_text: String) -> String:
 	return t
 
 
-# --- framing ---------------------------------------------------------------------------------------
-
 ## Largest whole packet accepted for a kind (0 = unknown kind: ignore). `from_server` = the receiver is a client.
 static func packet_limit(kind: int, from_server: bool = false) -> int:
 	match kind:
@@ -415,8 +413,6 @@ static func unpack_data(pkt: PackedByteArray) -> Dictionary:
 	return {"id": pkt.decode_s32(1), "data": pkt.slice(5)}
 
 
-# --- LAN beacon --------------------------------------------------------------------------------------
-
 ## {name, players, max, ver, pw, port, rules, dedicated} -> "NSB1" + JSON. `with_cert` adds the DTLS certificate and
 ## (unless `with_list` is false) the plug-in list + add-ons: those only go in unicast status replies.
 static func encode_beacon(info: Dictionary, with_cert: bool = false, with_list: bool = true) -> PackedByteArray:
@@ -532,7 +528,6 @@ const QUERY_LEGACY_IP_GAP := 5.0
 const QUERY_BURST := 5.0
 const QUERY_REFILL := 2.0
 const QUERY_MAX_IPS := 4096
-## admit() verdicts
 const Q_DROP := 0
 const Q_LEGACY := 1
 const Q_V2 := 2

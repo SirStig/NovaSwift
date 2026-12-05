@@ -80,7 +80,6 @@ struct EditorTestRunView: View {
         return parts.isEmpty ? "Building test game\u{2026}" : "Building test game\u{2026}\n" + parts.joined(separator: " \u{2022} ")
     }
 
-    // MARK: Layout
 
     @ViewBuilder
     private func content(_ session: EditorTestSession) -> some View {
@@ -126,7 +125,6 @@ private struct TestRunLoadingView: View {
     }
 }
 
-// MARK: - The game viewport + HUD + overlays
 
 private struct GameArea: View {
     @ObservedObject var session: EditorTestSession
@@ -254,7 +252,6 @@ private struct GameArea: View {
         return min(style.nativeSize.width * scale, size.width * 0.35)
     }
 
-    // MARK: Landed + dialogs
 
     /// The real spaceport (frame PICT 8500 and its services) over the play viewport, so the
     /// status-bar HUD stays visible exactly as in the game. It works on the sandbox pilot.
@@ -343,7 +340,6 @@ private struct GameArea: View {
         return "Cargo"
     }
 
-    // MARK: Input
 
     private func handleDiscrete(_ action: GameAction) {
         guard let scene = session.host?.scene else { return }
@@ -398,7 +394,6 @@ private struct GameArea: View {
     }
 }
 
-// MARK: - Landing stub
 
 /// Fallback landing card for data sets without the spaceport interface PICTs: what you landed on, and Take Off.
 private struct LandedStub: View {

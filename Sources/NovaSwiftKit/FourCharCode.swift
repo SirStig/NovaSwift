@@ -89,7 +89,6 @@ public enum NovaType {
     public static let dlog       = FourCharCode("DLOG")! // dialog window template
 }
 
-// MARK: Loader normalisation
 
 extension NovaType {
     /// The size every record of a scenario type is zero-padded to before any

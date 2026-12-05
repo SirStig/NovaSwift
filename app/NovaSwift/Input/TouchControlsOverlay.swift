@@ -206,7 +206,6 @@ struct TouchControlsOverlay: View {
         return t
     }
 
-    // MARK: Actions menu (top-right by default)
 
     /// The action tiles, in reading order. Kept as data so the grid can lay all
     /// of them out at a definite height (row count derives from `.count`).

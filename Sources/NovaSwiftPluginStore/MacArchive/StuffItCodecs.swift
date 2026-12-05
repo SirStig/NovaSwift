@@ -18,7 +18,6 @@ enum StuffItCodecs {
         }
     }
 
-    // MARK: Method 2 — "compress" style LZW (LSB-first, block mode, 9...maxBits)
 
     static func lzw(_ src: ArraySlice<UInt8>, outLen: Int, maxBits: Int) throws -> [UInt8] {
         let s = Array(src)
@@ -95,7 +94,6 @@ enum StuffItCodecs {
         return out
     }
 
-    // MARK: Method 3 — static Huffman, tree stored in the stream (MSB-first)
 
     static func huffman(_ src: ArraySlice<UInt8>, outLen: Int) throws -> [UInt8] {
         let s = Array(src)
@@ -443,7 +441,6 @@ enum StuffItCodecs {
         138, 191, 222, 208, 131, 52, 244, 23
     ]
 
-    // MARK: Method 5 — LZAH
     //
     // 4 KiB LZSS (matches of 3...60) plus one 314-symbol adaptive Huffman tree,
     // and a fixed 64-symbol code for the top 6 bits of the distance. The
@@ -629,7 +626,6 @@ enum StuffItCodecs {
         }
     }
 
-    // MARK: Method 13 — LZ + Huffman
     //
     // 64 KiB LZSS. Literals and match lengths share two canonical Huffman trees
     // (321 symbols); distances use a third. The first byte selects five published
@@ -751,7 +747,6 @@ enum StuffItCodecs {
         return try canonicalTree(lengths)
     }
 
-    // MARK: Method 15 — Arsenic
     //
     // Arithmetic-coded Burrows–Wheeler block sort, move-to-front, and a 4-byte
     // run expansion. Matthew Russotto's format note (XADMaster wiki,
@@ -1014,7 +1009,6 @@ enum StuffItCodecs {
         return c
     }
 
-    // MARK: Bit and prefix-code helpers
 
     private struct BitIO {
         let bytes: [UInt8]

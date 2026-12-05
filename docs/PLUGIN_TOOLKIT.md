@@ -22,9 +22,10 @@ Two rules shape everything below:
 
 ## Part 1: the plug-in editor
 
-A Mission Computer / ResForge-class editor built into the app, on macOS and
-iPad, working on the same `ResourceCollection` the engine plays, so "edit, then
-fly it" is one click.
+A Mission Computer / ResForge-class editor built into the macOS app, working
+on the same `ResourceCollection` the engine plays, so editing a plug-in and
+flying it is one step. The editor target is `#if os(macOS)` in
+`app/NovaSwift/Editor/EditorModel.swift`.
 
 ### Foundation (needed by everything else)
 

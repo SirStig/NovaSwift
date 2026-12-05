@@ -152,7 +152,6 @@ final class EditorModel: ObservableObject {
         }
     }
 
-    // MARK: Editing conveniences (all undoable via the document)
 
     @discardableResult
     func setValue(_ value: FieldValue, field: String, of key: ResourceKey) -> Bool {

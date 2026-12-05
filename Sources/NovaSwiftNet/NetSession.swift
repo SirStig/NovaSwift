@@ -114,7 +114,6 @@ public final class NetSession: TransportDelegate {
         transport.delegate = self
     }
 
-    // MARK: - Presence
 
     /// Set/replace the local player's presence and broadcast it. Call on spawn
     /// and on every system change.
@@ -143,7 +142,6 @@ public final class NetSession: TransportDelegate {
         return players(inSystem: mine.currentSystemID, excluding: localPlayerID)
     }
 
-    // MARK: - Rules & chat
 
     /// Host pushes the session rules to all peers.
     public func broadcastRules(_ rules: SessionRules) {
@@ -151,7 +149,6 @@ public final class NetSession: TransportDelegate {
         broadcast(.sessionRules(rules))
     }
 
-    // MARK: - Moderation (host)
 
     /// Remove a player from the lobby (host action): tell them they're kicked and
     /// drop their presence locally. `ban` also blacklists the id so a rejoin is
@@ -166,7 +163,6 @@ public final class NetSession: TransportDelegate {
     /// Ban a player: kick them and refuse their presence for the rest of the session.
     public func ban(_ playerID: String) { kick(playerID, ban: true) }
 
-    // MARK: - Trade
 
     /// Send a trade handshake message to a specific peer (reliable — trade state
     /// must not be lost).
@@ -203,7 +199,6 @@ public final class NetSession: TransportDelegate {
         onChat?(message)
     }
 
-    // MARK: - Layer 2 (per-system sim sync)
 
     /// Client → authority: this frame's control input. Sent on the **unreliable**
     /// channel — inputs are a high-rate stream where the freshest frame wins, so a
@@ -237,7 +232,6 @@ public final class NetSession: TransportDelegate {
         send(.ncb(NCBUpdate(setBits: setBits)), to: peer, channel: .reliable)
     }
 
-    // MARK: - Send helpers
 
     private func broadcast(_ message: NetMessage, channel: NetChannel = .reliable) {
         guard let data = try? NetCodec.encode(message) else { return }
@@ -249,7 +243,6 @@ public final class NetSession: TransportDelegate {
         transport.send(data, to: peer, channel: channel)
     }
 
-    // MARK: - TransportDelegate
 
     /// Presence heartbeat: while any traffic is flowing, re-send our presence (reliable) at most this often. A
     /// reliable presence/rules packet the relay once refused or lost then heals itself instead of leaving a ghost.

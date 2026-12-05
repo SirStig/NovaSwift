@@ -162,7 +162,6 @@ struct PlayerInfoView: View {
             .ditlPlace(NovaSpace(width: frameSize.width, height: frameSize.height), ditl, rect)
     }
 
-    // MARK: - Pane text
 
     private var pages: PlayerInfoPages { PlayerInfoPages(game: game, player: pilot.state) }
 

@@ -51,8 +51,6 @@ func _init() -> void:
 	quit(0 if _fails == 0 else 1)
 
 
-# --- semver ------------------------------------------------------------------------------------
-
 func _semver() -> void:
 	_ok(Semver.compare("1.0.0", "1.0.0") == 0, "semver equal")
 	_ok(Semver.compare("1.0.1", "1.0.0") == 1, "semver patch")
@@ -74,8 +72,6 @@ func _semver() -> void:
 	_ok(not Semver.is_newer("garbage", "1.0.0") and not Semver.is_newer("1.0.1", "garbage"), "invalid never newer")
 
 
-# --- URLs --------------------------------------------------------------------------------------
-
 func _urls() -> void:
 	_ok(UpdateConfig.url_allowed("https://api.github.com/repos/SirStig/NovaSwift/releases"), "api.github.com allowed")
 	_ok(UpdateConfig.url_allowed("https://github.com/SirStig/NovaSwift/releases/download/v1/a.zip"), "github.com allowed")
@@ -89,8 +85,6 @@ func _urls() -> void:
 	_ok(not UpdateConfig.url_allowed("ftp://github.com/x"), "other scheme refused")
 	_ok(not UpdateConfig.url_allowed("//github.com/x") and not UpdateConfig.url_allowed("/relative"), "relative refused")
 
-
-# --- release selection -------------------------------------------------------------------------
 
 func _rel(tag: String, pre: bool, draft: bool, with_assets: bool) -> Dictionary:
 	var assets: Array = []
@@ -117,8 +111,6 @@ func _release_selection() -> void:
 	var notes: String = UpdateChecker.clean_notes("## Changes\n- **Fast** [link](http://x)\n")
 	_ok(notes.contains("CHANGES") and notes.contains("\u2022 Fast link") and not notes.contains("http"), "release notes cleaned: '%s'" % notes)
 
-
-# --- channels ----------------------------------------------------------------------------------
 
 func _channels() -> void:
 	var flagged: Dictionary = _rel("v1.3.0", true, false, true)           # GitHub pre-release flag, plain tag
@@ -149,8 +141,6 @@ func _channels() -> void:
 	_ok(not bool(UpdateManifest.parse('{"schema":1,"version":"1.3.0","channel":"nightly","platforms":{}}'.to_utf8_buffer())["ok"]), "unknown channel rejected")
 	_ok(UpdateManifest.channel_of(UpdateManifest.parse('{"schema":1,"version":"1.3.0","channel":"stable","platforms":{}}'.to_utf8_buffer())["manifest"], "experimental") == "stable", "signed stable overrides a flagged release")
 
-
-# --- manifest + signature ----------------------------------------------------------------------
 
 func _manifest_bytes(extra: Dictionary = {}) -> PackedByteArray:
 	var plat: Dictionary = {"asset": "NovaSwift-linux-x86_64.tar.gz", "size": 1234, "sha256": "ab".repeat(32),
@@ -198,8 +188,6 @@ func _manifest_and_signature() -> void:
 	_ok(not UpdateConfig.has_signing_key() or UpdateConfig.pubkey_pem().contains("BEGIN PUBLIC KEY"), "placeholder / real key handled")
 
 
-# --- sha256 + size -----------------------------------------------------------------------------
-
 func _hashes() -> void:
 	var p: String = _scratch.path_join("blob.bin")
 	_write(p, "hello update")
@@ -209,8 +197,6 @@ func _hashes() -> void:
 	_ok(not bool(UpdateManifest.check_file(p, {"size": 13, "sha256": good["sha256"]})["ok"]), "size mismatch rejected")
 	_ok(not bool(UpdateManifest.check_file(_scratch.path_join("nope.bin"), good)["ok"]), "missing file rejected")
 
-
-# --- extraction --------------------------------------------------------------------------------
 
 func _extraction() -> void:
 	var zp: String = _scratch.path_join("pkg.zip")
@@ -258,8 +244,6 @@ func _extraction() -> void:
 		else:
 			print("SKIP tar.gz (tar unavailable, exit %d)" % code)
 
-
-# --- swap, rollback, recovery ------------------------------------------------------------------
 
 func _make_install(name: String) -> Array:
 	var base: String = _scratch.path_join(name)
@@ -326,8 +310,6 @@ func _swap() -> void:
 	UpdateInstall.clear_state()
 	_ok(UpdateInstall.read_state().is_empty(), "state cleared")
 
-
-# --- updater mode args -------------------------------------------------------------------------
 
 func _args() -> void:
 	var o: Dictionary = UpdaterMode.parse_args(PackedStringArray(["--", "--updater", "--install-dir", "/opt/NovaSwift", "--staging",

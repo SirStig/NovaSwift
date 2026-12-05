@@ -72,7 +72,6 @@ public final class TravelHintTracker {
         public init(name: String, isStation: Bool) { self.name = name; self.isStation = isStation }
     }
 
-    // MARK: Transitions
 
     /// A freshly created pilot (`new_pilot_flow.cpp:1168`).
     public func beginNewPilot() { state = -3; frames = 0; evaluations = 0 }
@@ -91,7 +90,6 @@ public final class TravelHintTracker {
         return true
     }
 
-    // MARK: The per-second check
 
     /// Advance `rawCalls` raw sim calls and run the check when the counter
     /// crosses a multiple of 60. `distanceSquared` is the player's squared

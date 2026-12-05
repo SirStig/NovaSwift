@@ -75,7 +75,6 @@ public enum NetworkTools {
         return o[0] == 100 && (64...127).contains(o[1])
     }
 
-    // MARK: Public IP
 
     /// The address the internet sees, via a plain HTTPS text lookup. nil when offline. Blocking (<= ~6 s).
     public static func publicIP(timeout: TimeInterval = 4) -> String? {
@@ -121,7 +120,6 @@ public enum NetworkTools {
         return result
     }
 
-    // MARK: UPnP
 
     public struct UPnPResult: Equatable {
         public var ok: Bool

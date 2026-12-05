@@ -5,7 +5,7 @@
 # prices, trade-ins, whether a purchase is allowed, refuelling — lives in shared
 # Swift (SpaceportShops / PilotEconomy / LandedServices, reached through
 # NovaWorld's "Spaceport" bridge section), the same code the Apple SwiftUI
-# spaceport calls. This file only lays out Controls and routes input.
+# spaceport calls.
 #
 # Controller-first, using only Godot focus navigation: arrows / d-pad / left
 # stick move focus, Enter / A press, Esc / B back out (from the landing screen B
@@ -45,10 +45,8 @@ var _info := {}
 var _tex := {}                    # PICT id -> Texture2D (or null)
 var _spob_tex := {}               # spöb id -> Texture2D (or null)
 
-# Trade
 var _trade_sel := 0
 var _trade_data := {}
-# Outfitter / shipyard
 var _items: Array = []
 var _sel_id := -1
 var _detail: Dictionary = {}      # nodes updated when the selection changes
@@ -218,8 +216,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				_bbs_accept()
 
 
-# --- widgets -------------------------------------------------------------------
-
 func _clear(title: String, back: Callable) -> void:
 	_close_overlay()
 	for c in _col.get_children():
@@ -345,8 +341,6 @@ func _spob_sprite_tex(spob_id: int) -> Texture2D:
 	return tex
 
 
-# --- landing screen ------------------------------------------------------------
-
 func _show_hub() -> void:
 	# Closing a shop resets the lane-offer context (0x00448660); leaving the
 	# Mission BBS drops its shown listing.
@@ -430,8 +424,6 @@ func _recharge() -> void:
 			("Refuelled." if cost == 0 else "")
 	_show_hub()
 
-
-# --- trade center ----------------------------------------------------------------
 
 func _show_trade() -> void:
 	if _screen != "trade":
@@ -521,8 +513,6 @@ func _trade_prompt(buying: bool) -> void:
 		_message = "%s %d t of %s." % ["Bought" if buying else "Sold", got, rows[row].name]
 		_show_trade())
 
-
-# --- quantity prompt ---------------------------------------------------------------
 
 # A modal "how many?" box, prefilled with the maximum as the original's is.
 # Left/right ±1, up/down ±10, digits type, Backspace erases; OK / Cancel.
@@ -621,8 +611,6 @@ func _close_overlay() -> void:
 	if had:
 		_c.overlay_closed()
 
-
-# --- outfitter ---------------------------------------------------------------------
 
 func _show_outfitter() -> void:
 	if _screen != "outfitter":
@@ -808,8 +796,6 @@ func _outfit_prompt(buying: bool) -> void:
 			_outfit_sell(q))
 
 
-# --- shipyard ------------------------------------------------------------------------
-
 func _show_shipyard() -> void:
 	if _screen != "shipyard":
 		_shop_opened("shipyard")
@@ -963,8 +949,6 @@ func _ship_info() -> void:
 	_focus(done)
 
 
-# --- story: lane offers, Bar, Mission BBS, Holovid -------------------------------------
-
 # The original ticks these at 60 Hz: the bar's first patron 15 ticks after walking
 # in, each next 30 + Rand(30) ticks after the last offer closes; an open shop makes
 # its next offer on the same 30 + Rand(30) idle timer (0x00448670, 0x0048d190).
@@ -1105,8 +1089,6 @@ func _close_holovid() -> void:
 	_close_overlay()
 
 
-# --- Mission BBS ------------------------------------------------------------------------
-
 func _open_bbs() -> void:
 	var r = JSON.parse_string(_nova.bbs_open(true))
 	if r is Dictionary and r.get("open", false):
@@ -1231,8 +1213,6 @@ func _bbs_accept() -> void:
 func _bbs_after_accept() -> void:
 	_reopen_bbs_pending = true
 
-
-# --- misc ----------------------------------------------------------------------------
 
 func _hint(pad: String, keys: String) -> String:
 	var pad_on := not Input.get_connected_joypads().is_empty()

@@ -74,7 +74,6 @@ final class GameAudioEngine {
         // Music is (re)connected with the file's own format when a track starts.
     }
 
-    // MARK: Lifecycle
 
     /// Start the engine (idempotent). Configures the iOS audio session for game
     /// playback that mixes politely and honours the ring/silent switch appropriately.
@@ -135,7 +134,6 @@ final class GameAudioEngine {
         }
     }
 
-    // MARK: Volume (0…1)
 
     var masterVolume: Float {
         get { engine.mainMixerNode.outputVolume }
@@ -150,7 +148,6 @@ final class GameAudioEngine {
         set { musicBus.outputVolume = newValue }
     }
 
-    // MARK: SFX playback
 
     private static func now() -> TimeInterval { ProcessInfo.processInfo.systemUptime }
 
@@ -238,7 +235,6 @@ final class GameAudioEngine {
         relevel()
     }
 
-    // MARK: Looping SFX (continuous-fire weapons, etc.)
 
     /// Start (or, if already looping under this `id`, just re-level) a real
     /// gapless loop of `buffer` on a dedicated voice. Use for `loopSound`
@@ -288,7 +284,6 @@ final class GameAudioEngine {
         loopVoices.removeAll()
     }
 
-    // MARK: Music playback (streamed from a file, played once)
 
     /// Bumped on every start/stop so a stale volume step or fade from an
     /// earlier track never touches the current one.

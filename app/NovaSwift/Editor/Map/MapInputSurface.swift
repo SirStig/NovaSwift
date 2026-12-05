@@ -32,7 +32,7 @@ struct MapInputSurface: NSViewRepresentable {
     var onDrag: (MapPointer) -> Void = { _ in }
     var onUp: (MapPointer) -> Void = { _ in }
     var onMove: (CGPoint) -> Void = { _ in }
-    /// (cursor, scrollDelta, isTrackpad, ctrlOrCmd)
+    /// `(cursor, scrollDelta, isTrackpad, ctrlOrCmd)`
     var onScroll: (CGPoint, CGSize, Bool, Bool) -> Void = { _, _, _, _ in }
     var onMagnify: (CGPoint, CGFloat) -> Void = { _, _ in }
     /// Middle-button drag translation since last event.
@@ -163,7 +163,6 @@ struct MapInputSurface: NSViewRepresentable {
     }
 }
 
-// MARK: - Viewport
 
 /// World↔screen transform shared by both canvases. World y is DOWN (map and
 /// system data coordinates); `center` is the world point at the view centre.
@@ -191,7 +190,6 @@ struct MapViewport: Equatable {
     }
 }
 
-// MARK: - Shared chrome
 
 /// Small floating palette button.
 struct MapToolButton: View {

@@ -79,7 +79,6 @@ public enum Munitions {
         }
     }
 
-    // MARK: -
 
     private static func isFighterBay(_ weaponID: Int, ship: Ship) -> Bool {
         ship.fighterBays.contains { $0.spec.bayWeaponID == weaponID }

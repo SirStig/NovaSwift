@@ -57,8 +57,6 @@ var _rules_name: String = "safe"
 var _rules: Dictionary = {}
 
 
-# --- option parsing (static: unit-tested) --------------------------------------------------------------
-
 ## Defaults < server.cfg < command line. Returns the final option dictionary.
 static func parse_args(args: PackedStringArray, cfg_override: String = "") -> Dictionary:
 	var o: Dictionary = {"port": Proto.DEFAULT_PORT, "name": "NovaSwift Server", "password": "", "max_players": 8,
@@ -140,8 +138,6 @@ static func _apply_cfg(o: Dictionary, path: String) -> void:
 		if not c.has_section_key("server", "rules"):
 			o["rules"] = "custom"
 
-
-# --- run ----------------------------------------------------------------------------------------------------
 
 func setup(options: Dictionary) -> void:
 	opts = options
@@ -334,8 +330,6 @@ func _exit(code: int) -> void:
 	get_tree().quit(code)
 
 
-# --- console ------------------------------------------------------------------------------------------
-
 func print_status() -> void:
 	if transport == null:
 		return
@@ -412,8 +406,6 @@ func _on_event(ev: Dictionary) -> void:
 		"report": _log("! report from %s: target %d %s [%s] %s (%s)" % [str(ev.get("from_name", "?")), int(ev.get("target", 0)), str(ev.get("target_name", "")), str(ev.get("reason", "")), str(ev.get("detail", "")), str(ev.get("message", ""))])
 		"command": _log("chat command from %s: %s (ignored unless /report)" % [str(ev.get("name", "?")), str(ev.get("text", ""))])
 
-
-# --- stdin thread -------------------------------------------------------------------------------------
 
 func _start_stdin() -> void:
 	_stdin_open = true

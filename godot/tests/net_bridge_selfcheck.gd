@@ -87,7 +87,6 @@ func _run() -> void:
 	ok = _check("guest adopted host rules", not bool(rb.pvp_damage_real)) and ok
 	ok = _check("manifest json", JSON.parse_string(a.net_ready_manifest()) is Dictionary) and ok
 
-	# Leaving.
 	a.net_peer_left(2000)
 	var after: Dictionary = JSON.parse_string(a.net_state())
 	ok = _check("guest dropped from roster", after.players.size() <= 1) and ok

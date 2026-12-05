@@ -115,7 +115,6 @@ func _slider(parent: Node, key: String, title: String, stat: String) -> void:
 
 
 func _build() -> void:
-	# Pilot
 	var pilot := _section("Pilot")
 	var r := DevUI.flow(pilot, 6)
 	var k := DevUI.label(r, "Credits", 12, DevUI.DIM)
@@ -141,7 +140,6 @@ func _build() -> void:
 	_kv(pilot, "date", "Date")
 	_kv(pilot, "where", "System")
 
-	# Ship
 	var ship := _section("Ship", "Hull and outfit changes apply the next time the ship is rebuilt (takeoff, jump, or landing/departure) — or run `rebuild`.")
 	var sr := DevUI.flow(ship, 6)
 	var sk := DevUI.label(sr, "Current ship", 12, DevUI.DIM)
@@ -151,7 +149,6 @@ func _build() -> void:
 	DevUI.button(sr, "Choose…  ›", func(): _tools.open_tab("ships"), DevUI.GREEN)
 	_chip(sr, "Rebuild now", "rebuild")
 
-	# Health
 	var health := _section("Ship health", "Shield, armor and fuel act on the ship you're flying right now.")
 	_slider(health, "shield", "Shield", "shield")
 	_slider(health, "armor", "Armor (hull)", "armor")
@@ -161,7 +158,6 @@ func _build() -> void:
 	_chip(hr, "Refuel", "refuel")
 	_chip(hr, "Damage", "damage", DevUI.RED)
 
-	# Cheats
 	var cheats := _section("Cheats", "Toggles take effect the moment you're flying.")
 	for t in [["God mode — no damage", "god"], ["Infinite fuel", "fuel"]]:
 		var c := DevUI.toggle_row(cheats, t[0])
@@ -171,7 +167,6 @@ func _build() -> void:
 				_run("%s %s" % [cmd, "on" if on else "off"]))
 		_w["cheat_" + cmd] = c
 
-	# Fleet
 	var fleet := _section("Fleet")
 	_kv(fleet, "fleet", "Escorts · hostile")
 	var fr := DevUI.flow(fleet, 6)
@@ -184,7 +179,6 @@ func _build() -> void:
 	_chip(fr2, "Destroy hostiles", "hostiles destroy", DevUI.RED)
 	_chip(fr2, "Clear all NPCs", "clearnpcs", DevUI.RED)
 
-	# Time
 	var time := _section("Time")
 	var tr := DevUI.flow(time, 6)
 	for part in [["Day", "day", 1, 31], ["Month", "month", 1, 12], ["Year", "year", 0, 9999]]:
@@ -195,7 +189,6 @@ func _build() -> void:
 	_chip(tr2, "+30 days", "date +30")
 	_chip(tr2, "+1 year", "date +365")
 
-	# Relations
 	var rel := _section("Relations")
 	_kv(rel, "rep", "Legal record here")
 	var rl := DevUI.flow(rel, 6)
@@ -211,7 +204,6 @@ func _build() -> void:
 			_run("relation %d" % int(t)))
 	rl.add_child(rv)
 
-	# Control bits
 	var bits := _section("Mission control bits (NCB)", "Browse every bit and what sets / tests it in the Bits tab.")
 	var br := DevUI.flow(bits, 6)
 	DevUI.label(br, "Bit", 12, DevUI.DIM).size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -223,7 +215,6 @@ func _build() -> void:
 	_w["bits_title"] = DevUI.label(bits, "—", 11, DevUI.DIM, true)
 	_bits_box = DevUI.vbox(bits, 3)
 
-	# Outfits
 	var outfits := _section("Outfits", "Browse and grant individual outfits in the Outfits tab.")
 	_w["outfits_title"] = DevUI.label(outfits, "—", 11, DevUI.DIM, true)
 	var orow := DevUI.flow(outfits, 6)
@@ -231,7 +222,6 @@ func _build() -> void:
 	_chip(orow, "Clear all", "outfits clear", DevUI.RED)
 	_outfits_box = DevUI.vbox(outfits, 3)
 
-	# Spawn
 	var spawn := _section("Spawn enemies", "Armed ships appear near you, provoked and locked on.")
 	var sp := DevUI.flow(spawn, 6)
 	DevUI.label(sp, "Count", 12, DevUI.DIM).size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -273,7 +263,6 @@ func _refresh() -> void:
 	var d := str(p.date)
 	var parts := d.replace("/", "-").split("-")
 	_set_date_spins(d)
-	# bits
 	var bits: Array = p.bits
 	_w["bits_title"].text = "%d bit(s) held" % bits.size()
 	var bsig := str(bits)
@@ -284,7 +273,6 @@ func _refresh() -> void:
 		for b in bits.slice(0, 120):
 			var bn: int = int(b)
 			DevUI.button(flow, "b%d ✕" % bn, func(): _run("bit clear %d" % bn), DevUI.DIM)
-	# outfits
 	var outfits: Array = p.outfits
 	var total := 0
 	for o in outfits:

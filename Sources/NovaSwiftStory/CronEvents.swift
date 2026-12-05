@@ -196,7 +196,6 @@ extension StoryEngine {
         return strings[random(strings.count)]
     }
 
-    // MARK: Salaries
 
     /// Rank salaries (0x00466cb0): each active rank pays unless the player is
     /// at or above its SalaryCap (a cap below 1 is no cap), and credits are

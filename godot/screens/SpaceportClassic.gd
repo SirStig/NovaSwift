@@ -54,8 +54,6 @@ func str150(i: int, fallback: String) -> String:
 	return T.string_at(150, i, fallback)
 
 
-# --- window plumbing ---------------------------------------------------------------------
-
 func clear_all() -> void:
 	_free(win_host)
 	win_host = null
@@ -415,8 +413,6 @@ func select(id: int) -> void:
 	n.desc.scroll_vertical = 0
 
 
-# --- quantity prompt (the original's native "how many?" box) -------------------------------------
-
 func prompt(title: String, maxv: int, initial: int, on_ok: Callable, on_cancel := Callable()) -> void:
 	var d: Control = CD._make(nova, Vector2i(172, 72), CD.Chrome.NATIVE)
 	d._add_background(null)
@@ -538,8 +534,6 @@ func bar(b: Dictionary) -> void:
 	_want_key = ""
 	finish_focus("bar_holovid")
 
-
-# --- Holovid news ---------------------------------------------------------------------------------------
 
 func holovid(h: Dictionary) -> void:
 	var pid := int(h.pict)

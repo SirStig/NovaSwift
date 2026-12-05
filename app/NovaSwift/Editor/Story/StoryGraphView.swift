@@ -35,7 +35,6 @@ final class StoryGraphScene {
             if let s = k.storyline, node.storyline != s { hidden[i] = true }
             if k.onlyComponent, let c = comp, node.component != c { hidden[i] = true }
         }
-        // Selection neighbourhood.
         switch k.inspect {
         case let .node(key):
             if let s = g.indexByKey[key] {
@@ -141,7 +140,6 @@ struct StoryGraphView: View {
         .onChange(of: model.revision) { _, _ in if ui.colorMode == .government { loadGovtColors() } }
     }
 
-    // MARK: Fit
 
     private func fitIfNeeded(force: Bool) {
         let g = analysis.graph
@@ -183,7 +181,6 @@ struct StoryGraphView: View {
         }
     }
 
-    // MARK: Drawing
 
     private func color(_ n: StoryGraph.Node) -> Color {
         switch ui.colorMode {
@@ -248,7 +245,6 @@ struct StoryGraphView: View {
             }
         }
 
-        // Nodes.
         for (i, n) in g.nodes.enumerated() {
             if scene.hidden[i] { continue }
             let w = CGRect(x: CGFloat(n.x), y: CGFloat(n.y) - Self.nodeH / 2, width: Self.nodeW, height: Self.nodeH)
@@ -307,7 +303,6 @@ struct StoryGraphView: View {
         return nil
     }
 
-    // MARK: Controls
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: 6) {

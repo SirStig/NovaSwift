@@ -2,7 +2,6 @@ import Foundation
 import NovaSwiftKit
 import NovaSwiftEngine
 
-// MARK: - Mission ships in flight (frontend-neutral)
 //
 // The glue between the mission runtime (`StoryEngine`) and a live `World`:
 // dropping an active mission's special and auxiliary ships into the system the

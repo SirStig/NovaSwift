@@ -161,7 +161,6 @@ public struct PluginSavePlan: Sendable {
 
 public enum PluginBundleLoader {
 
-    // MARK: Layouts
 
     /// Layout of an installed bundle (see `GameLibrary.discoverPlugins`).
     public static func layout(of bundle: PluginBundle) -> PluginLayout {
@@ -281,7 +280,6 @@ public enum PluginBundleLoader {
         return out.sorted { $0.path < $1.path }
     }
 
-    // MARK: Loading
 
     public struct LoadResult: Sendable {
         public var files: [LoadedPluginFile]
@@ -343,7 +341,6 @@ public enum PluginBundleLoader {
     }
 }
 
-// MARK: Copying a bundle's other files
 
 extension PluginBundleLoader {
 

@@ -2,11 +2,6 @@
 # The Godot counterpart of the Apple MultiplayerHubView / MultiplayerLobbyViews, for the ENet transport
 # (net/NetService.gd): LAN, direct IP:port and player-run dedicated servers. No Game Center here.
 #
-# Built like the Plug-ins hub: gradient backdrop, a header (icon tile, title, connection pill, Done), an icon
-# segmented tab bar (LB / RB on a pad), a centred content column (max ~940 px so large windows stay readable),
-# server rows as kit cards (status tile, name + badges, address, players, ping pill, Join / star), empty states
-# with art + an action, a grouped Host form with rules preset cards, and a footer hint bar when a pad is attached.
-#
 # Tabs:  Browse   (default) ONE list of every server you can reach: Saved (pinned on top, filled star), LAN games and the
 #                 public directory, merged by address, each row tagged with its sources. Search + chips (All / Saved / LAN /
 #                 Public, Compatible only, Has players, No password, region). Quick Connect (header button, X on a pad) is
@@ -204,8 +199,6 @@ func _main_action() -> bool:
 	return false
 
 
-# --- small builders ------------------------------------------------------------------------------------------------
-
 ## A label in the system font (same helper shape as the Plug-ins hub).
 func _t(parent: Control, text: String, size: int = 14, weight: String = "regular", color: Color = T.WHITE, wrap: bool = false) -> Label:
 	var l := Label.new()
@@ -383,8 +376,6 @@ func _clear(n: Node) -> void:
 		c.queue_free()
 
 
-# --- frame ---------------------------------------------------------------------------------------------------------
-
 func _gutter(m: MarginContainer, top: int = 0, bottom: int = 0) -> MarginContainer:
 	m.add_theme_constant_override("margin_left", 20)
 	m.add_theme_constant_override("margin_right", 20)
@@ -451,11 +442,9 @@ func _build_frame() -> void:
 	done.custom_minimum_size.x = 76
 	first_control = done
 
-	# Tab bar
 	_tabs_host = _gutter(MarginContainer.new(), 0, 10)
 	box.add_child(_tabs_host)
 
-	# Banner slot (errors, connecting)
 	var bw := _gutter(MarginContainer.new(), 0, 6)
 	_banner_box = VBoxContainer.new()
 	_banner_box.add_theme_constant_override("separation", 8)
@@ -566,8 +555,6 @@ func _sync_tabs() -> void:
 	for k in _tab_buttons:
 		(_tab_buttons[k] as Button).set_pressed_no_signal(str(k) == tab)
 
-
-# --- render --------------------------------------------------------------------------------------------------------
 
 func _focus_key(c: Control) -> String:
 	if c == null:
@@ -772,8 +759,6 @@ func _tick() -> void:
 		_refresh_dynamic()
 
 
-# --- empty states ----------------------------------------------------------------------------------------------------
-
 ## Illustration + title + body + action buttons ([{text, kind, glyph, cb}]), centred in a soft card.
 func _empty(parent: Control, glyph: String, tint: Color, title: String, body: String, actions: Array) -> Control:
 	var card: PanelContainer = NC.card(parent, 16, 18, true)
@@ -807,8 +792,6 @@ func _empty(parent: Control, glyph: String, tint: Color, title: String, body: St
 			_btn(row, str(d["text"]), d["cb"], str(d.get("kind", "bordered")), str(d.get("glyph", "")), "empty:" + str(d["text"]))
 	return card
 
-
-# --- form helpers ------------------------------------------------------------------------------------------------------
 
 func _row(g: NC.Group, title: String, c: Control, min_h: float = 44.0, expand: bool = true) -> void:
 	var h := HBoxContainer.new()
@@ -855,8 +838,6 @@ func _first_local_address() -> String:
 	var all: String = _local_addresses()
 	return all.split(",")[0].strip_edges() if all != "unknown" else ""
 
-
-# --- Host --------------------------------------------------------------------------------------------------------------
 
 func _rules_from_form() -> Dictionary:
 	match str(_form.get("preset", "safe")):
@@ -967,8 +948,6 @@ func _start_host() -> void:
 		_render()
 
 
-# --- Join ----------------------------------------------------------------------------------------------------------------
-
 func _begin_join(host: String, port: int, pw: String) -> void:
 	var nm: String = _my_name() if _name_edit != null else NetPrefs.display_name()
 	_svc.last_error = ""
@@ -979,8 +958,6 @@ func _begin_join(host: String, port: int, pw: String) -> void:
 		_svc.last_error_code = "error"
 	_render_banner()
 
-
-# --- server cards --------------------------------------------------------------------------------------------------------
 
 ## One server as a kit card. `d`: name, host, port, kind ("lan" | "public" | "saved"), state ("online" | "checking" | "offline"),
 ## pw, dedicated, rules, region, ver, mismatch (version differs), players (-1 unknown), max, ping (-1 unknown),
@@ -1131,10 +1108,6 @@ func _join_row(host: String, port: int, needs_pw: bool, saved_pw: String) -> voi
 		_begin_join(host, port, saved_pw)
 
 
-# --- LAN ---------------------------------------------------------------------------------------------------------------
-
-# --- Public --------------------------------------------------------------------------------------------------------------
-
 func _directory() -> Node:
 	if _dir == null:
 		_dir = (load("res://net/ServerDirectory.gd") as GDScript).new()
@@ -1175,8 +1148,6 @@ func _query_public(force: bool) -> void:
 		_svc.lan.query(str(e["host"]), int(e["port"]))
 
 
-# --- Saved ---------------------------------------------------------------------------------------------------------------
-
 func _query_saved(force: bool) -> void:
 	var now: float = Time.get_ticks_msec() / 1000.0
 	if not force and now - _last_query < 5.0:
@@ -1187,8 +1158,6 @@ func _query_saved(force: bool) -> void:
 		_svc.lan.query(str(e["host"]), int(e["port"]))
 
 
-# --- Browse --------------------------------------------------------------------------------------------------------------
-
 const SOURCE_TINT := {"Saved": Color(1.0, 0.78, 0.30), "LAN": Color(0.35, 0.85, 0.75), "Public": Color(0.55, 0.65, 1.0)}
 
 
@@ -1198,7 +1167,6 @@ func _page_browse() -> void:
 	NC.hspacer(h)
 	_pub_status = _t(h, _pub_status_text(), 12, "regular", T.SECONDARY)
 	_btn(h, "Refresh", func() -> void: _refresh_action(), "bordered", "arrow.clockwise", "refresh")
-	# search + chips
 	var fcard: PanelContainer = NC.card(_page, 12, 10, true)
 	var fv := _vbox(fcard, 8)
 	var se: LineEdit = NC.search_field(fv, "Search name, address or description", str(_br["search"]), func(t: String) -> void:
@@ -1399,8 +1367,6 @@ func _dyn_browse(into: Control) -> void:
 		_server_card(into, r)
 
 
-# --- Quick Connect -------------------------------------------------------------------------------------------------------
-
 ## A small kit dialog: address (host or host:port), optional password, "Save this server" (+ a name), recent addresses as chips.
 func _quick_connect() -> void:
 	if _svc == null or _svc.is_active() or _has_alert():
@@ -1455,8 +1421,6 @@ func _quick_connect() -> void:
 	body.add_child(name_edit)
 	ae.grab_focus.call_deferred()
 
-
-# --- Session ---------------------------------------------------------------------------------------------------------------
 
 func _page_session() -> void:
 	var hosting: bool = _svc.is_hosting()
@@ -1667,8 +1631,6 @@ func _dyn_chat(into: Control) -> void:
 			_t(top, stamp, 11, "regular", T.TERTIARY)
 		_t(v, str(c["text"]), 14, "regular", T.WHITE, true)
 
-
-# --- live (rebuilt-when-changed) lists ------------------------------------------------------------------------------
 
 func _make_dyn(dyn_name: String, sep: int) -> VBoxContainer:
 	var v := VBoxContainer.new()

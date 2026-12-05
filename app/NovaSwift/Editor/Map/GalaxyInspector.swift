@@ -39,7 +39,6 @@ struct GalaxyInspector: View {
         .onDisappear { sprites.teardown() }
     }
 
-    // MARK: Empty / multi
 
     private var emptyPanel: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -88,7 +87,6 @@ struct GalaxyInspector: View {
         }
     }
 
-    // MARK: System
 
     private func systemPanel(_ id: Int) -> some View {
         let key = ResourceKey(NovaType.syst, id)
@@ -216,7 +214,6 @@ struct GalaxyInspector: View {
         }
     }
 
-    // MARK: Nebula
 
     private func nebulaPanel(_ id: Int) -> some View {
         let key = ResourceKey(NovaType.nebula, id)

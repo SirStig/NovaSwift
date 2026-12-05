@@ -125,7 +125,6 @@ func _run() -> void:
 	pane.scroll_vertical = 100
 	await _frames()
 	_ok(pane.scroll_vertical > 0 and pane.size.y == 185.0, "hub description scrolls and stays clipped to its rect")
-	# --- 1. list highlight geometry ---------------------------------------------------------
 	sp._show_trade()
 	await _frames()
 	var win = sp._c.win_dlg
@@ -151,7 +150,6 @@ func _run() -> void:
 	sp._show_hub()
 	await _frames()
 
-	# --- 2. no focus outline for the mouse; indicator after keyboard / pad -----------------------
 	sp._show_trade()
 	await _frames()
 	win = sp._c.win_dlg
@@ -203,7 +201,6 @@ func _run() -> void:
 	for bad in ["Target destroyed", "Cargo scanned", "Boarding complete", "Docked at", "\"Launched\"", "Secondary: "]:
 		_ok(not main_src.contains(bad), "Main.gd no longer invents '%s'" % bad)
 
-	# --- 4. About / desc dialog ------------------------------------------------------------------
 	var about: String = nova.about_nova_text("1.0.0")
 	_ok(about.begins_with("NovaSwift 1.0.0") and about.contains("unofficial port") and about.contains("github.com/SirStig/NovaSwift"), "About header")
 	_ok(not about.contains("<REG>") and not about.contains("\r"), "<REG> and \\r resolved")
@@ -245,7 +242,6 @@ func _run() -> void:
 		"%.0f in %.0f" % [m2.scroll.label.get_minimum_size().y, m2.scroll.size.y])
 	d2.free()
 
-	# --- 5. dialog lifecycle: About via OK / Esc / click, twice; classic dialogs open+close twice ---
 	var MainMenu = load("res://screens/MainMenu.gd")
 	var mm_scr = MainMenu.new()
 	root.add_child(mm_scr)
@@ -306,7 +302,6 @@ func _run() -> void:
 			await _frames(2)
 			_ok(not is_instance_valid(host) or host.is_queued_for_deletion(), "dialog closes cleanly (round %d)" % rep)
 	_ok(script_errors == before, "no script errors across dialog open/close cycles", str(script_errors - before))
-	# --- 6. no ellipsized captions in the outfitter / shipyard ---
 	nova.debug_dock_at(spob)
 	sp._show_outfitter()
 	await _frames(3)
@@ -322,7 +317,6 @@ func _run() -> void:
 			if w > 83.0 and t.lbl.get_theme_font_size("font_size") > 5:
 				ell += 1
 	_ok(ell == 0, "outfitter tile captions are never ellipsized and fit (shrunk: %d)" % shrunk)
-	# --- 7. classic galaxy map ---
 	sp.close()
 	var GM = load("res://screens/GalaxyMap.gd")
 	var gm = GM.new()

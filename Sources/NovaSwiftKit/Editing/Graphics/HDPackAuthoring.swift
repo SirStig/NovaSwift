@@ -37,7 +37,6 @@ public enum HDPackAuthoring {
         public var kind: GraphicsEnhancement.Kind { descriptor.kind }
     }
 
-    // MARK: Resolving a resource to its sprite id
 
     /// The sprite id an enhancement for `(type, id)` should be keyed to:
     /// `rlëD`/`PICT` -> itself; `spïn` -> its sprite; `shän` -> its base image;
@@ -56,7 +55,6 @@ public enum HDPackAuthoring {
         }
     }
 
-    // MARK: Attach
 
     /// Attach an HD sprite atlas (PNG bytes, the classic sheet's layout at
     /// `scale`× size) to `spriteID`.
@@ -139,7 +137,6 @@ public enum HDPackAuthoring {
         return Attachment(spriteID: spriteID, descriptor: d, blobID: blobID, assetByteCount: asset.count)
     }
 
-    // MARK: List / remove
 
     /// Every readable `NSgx` descriptor in the collection, by sprite id.
     public static func attachments(in c: ResourceCollection) -> [Attachment] {

@@ -46,7 +46,6 @@ func storyStatusText(_ s: ControlBitIndex.Status) -> String {
     }
 }
 
-// MARK: - Bits
 
 struct StoryBitList: View {
     @ObservedObject var model: EditorModel
@@ -168,7 +167,6 @@ struct StoryBitRowView: View {
     }
 }
 
-// MARK: - Missions & crons
 
 struct StoryNodeList: View {
     @ObservedObject var model: EditorModel

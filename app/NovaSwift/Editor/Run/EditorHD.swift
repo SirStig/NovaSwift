@@ -104,7 +104,6 @@ final class EditorHD: @unchecked Sendable {
         return dirty
     }
 
-    // MARK: Restoring the game's own HD state
 
     /// An editor game (preview or test run) is using the HD layer.
     @MainActor

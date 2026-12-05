@@ -128,7 +128,6 @@ struct StoryState {
     var deferred = StoryWorldOps()
 }
 
-// MARK: - Story Map / Story Guide state
 //
 // Plain-Swift backing for NovaWorld's "Story Map" callables. The Apple
 // `StoryGuideModel` builds the campaign graph off the main thread, memoizes each
@@ -197,7 +196,6 @@ final class StoryMapState: @unchecked Sendable {
     var isBuilding: Bool { lock.lock(); defer { lock.unlock() }; return pending > 0 }
     var hasMap: Bool { lock.lock(); defer { lock.unlock() }; return map != nil }
 
-    // MARK: Tags
 
     /// The mission's storyline tag; nil while the table is still prewarming (and
     /// the first call starts that prewarm, off-thread, through the disk cache).
@@ -232,7 +230,6 @@ final class StoryMapState: @unchecked Sendable {
 
     var tagsReady: Bool { lock.lock(); defer { lock.unlock() }; return tags != nil }
 
-    // MARK: Read-out
 
     private func rgb(_ govt: Int?) -> [Double] {
         guard let govt, let palette else { return GovernmentMapPalette.independent }

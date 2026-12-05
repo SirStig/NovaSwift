@@ -62,8 +62,6 @@ var _host: Control
 var _dirty_focus := true
 
 
-# --- construction -----------------------------------------------------------------
-
 static func _make(nova_obj: Object, size: Vector2i, chrome_kind: int) -> Control:
 	var d: Control = (load("res://ui/classic/ClassicDialog.gd") as GDScript).new()
 	d.nova = nova_obj
@@ -378,8 +376,6 @@ func close() -> void:
 		n.queue_free()
 
 
-# --- items ---------------------------------------------------------------------------
-
 func _add_background(frame_tex: Texture2D) -> void:
 	match chrome:
 		Chrome.NATIVE:
@@ -578,8 +574,6 @@ func add_picture(pict_id: int, rect: Rect2i, index := -1) -> TextureRect:
 	return tr
 
 
-# --- access ---------------------------------------------------------------------------
-
 func item(index: int) -> Control:
 	return items.get(index)
 
@@ -633,8 +627,6 @@ func _activate(index: int) -> void:
 	if index >= 0 and index == cancel_item:
 		cancelled.emit()
 
-
-# --- layout / input ---------------------------------------------------------------------
 
 func _ready() -> void:
 	_wire_focus()

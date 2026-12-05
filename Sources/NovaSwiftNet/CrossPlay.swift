@@ -140,7 +140,6 @@ public enum CrossPlayProtocol {
     }
 }
 
-// MARK: - Address parsing
 
 /// "host", "host:port", "1.2.3.4:5", "[::1]:5" (`NetProto.parse_address`).
 public struct CrossPlayAddress: Equatable, Hashable, Codable, Sendable {
@@ -197,7 +196,6 @@ public struct CrossPlayAddress: Equatable, Hashable, Codable, Sendable {
     }
 }
 
-// MARK: - Required plug-ins (advertised by servers)
 
 /// The gameplay content a server requires, as advertised in beacons / `NSQ1` replies / directory entries: the
 /// enabled gameplay plug-ins (id, name, content hash), the total conversion among them and its add-ons.
@@ -300,7 +298,6 @@ public struct PluginCompatibility: Equatable, Sendable {
     }
 }
 
-// MARK: - Beacon / status query payload
 
 /// The `NSB1` beacon: broadcast on the LAN by every hosting game and returned as the reply to an `NSQ1` query.
 /// `NetProto.encode_beacon` / `decode_beacon`.
@@ -398,8 +395,6 @@ public struct ServerBeacon: Equatable, Sendable {
     }
 }
 
-
-// MARK: - Public directory (servers.json)
 
 /// One entry of the community server list (`servers/servers.schema.json` in SirStig/NovaSwift-Plugins).
 public struct DirectoryServer: Identifiable, Equatable, Sendable {

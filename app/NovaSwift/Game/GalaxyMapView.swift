@@ -425,7 +425,6 @@ struct GalaxyMapView: View {
         return Color(white: 0.75)
     }
 
-    // MARK: Drawing
 
     private func drawMap(ctx: inout GraphicsContext, size: CGSize, blinkOn: Bool) {
         // Story-hidden systems are dropped up front, so every downstream pass
@@ -902,7 +901,6 @@ struct GalaxyMapView: View {
         return path
     }
 
-    // MARK: Interaction
 
     private func handleTap(at location: CGPoint, viewSize: CGSize) {
         guard let cur = nav.current else { return }
@@ -1318,7 +1316,6 @@ struct GalaxyMapView: View {
             .padding(.leading, 5)
     }
 
-    // MARK: Classic text — QuickDraw MoveTo + DrawString, Geneva 9
 
     /// 0x00733b50 (light grey, 0xC000) — labels.
     static let themeLight = Color(white: 0xC000 / 65535.0)
@@ -1625,7 +1622,6 @@ struct GalaxyMapView: View {
         }.buttonStyle(.novaPlain)
     }
 
-    // MARK: Chrome — full-screen (Enhanced / Nova Swift)
 
     /// The map filling the whole screen, its controls floating over it on
     /// top/bottom gradient scrims (and the side panel / legend on their own

@@ -100,7 +100,6 @@ struct MissionGeography {
     /// that follows an empty slot into the wrong position.)
     func shareClass(_ a: Int, _ b: Int) -> Bool { GovtRelations.shareClass(a, b, govts: govts) }
 
-    // MARK: Stellars
 
     /// Twins: the same id, or two stellars at the same spot with the same
     /// name (0x0046efd0).

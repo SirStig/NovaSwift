@@ -100,7 +100,6 @@ extension OriginalAI {
         }
     }
 
-    // MARK: Government arrival window, shared by 3 and 4
 
     /// Inside the arrival window `(−900, 0]` of the jump timer: a government
     /// that never attacks the player (Flags 0x0040) drops a player threat; one

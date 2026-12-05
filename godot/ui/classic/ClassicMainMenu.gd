@@ -235,8 +235,6 @@ func focus_default() -> void:
 		b.grab_focus()
 
 
-# --- the shutter run -----------------------------------------------------------------
-
 func _begin_slides() -> void:
 	_slide_frame = 0
 	slides_done = _slide_last <= 0
@@ -305,8 +303,6 @@ func _menu_sound(id: int) -> void:
 		nova.sound_menu(id)
 
 
-# --- the pilot readout ------------------------------------------------------------------
-
 ## Show the readout for save `id` in `dir` ("" = no pilot loaded). `state`: "" (the normal readout),
 ## "killed" ("<name> has been killed", or the Kenny line) or "creating" ("Creating Pilot...") -- the
 ## two single-line states of Apple's AuthenticMainMenuView.pilotStatus.
@@ -362,8 +358,6 @@ class _Readout extends Control:
 			var w := font.get_string_size(centred, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 			draw_string(font, Vector2(cx - w / 2.0, cy + 0x136), centred, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, dim, 3, 0, 0, _os)
 
-
-# --- input ----------------------------------------------------------------------------------
 
 ## A menu command: snd 600, then 601, then the choice (`FUN_0048bc20`).
 func press(action: String) -> void:

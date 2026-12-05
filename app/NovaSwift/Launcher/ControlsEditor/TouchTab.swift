@@ -24,7 +24,6 @@ struct TouchTab: View {
     private static let edgeSnap: CGFloat = 10
     private static let space = "touchCanvas"
 
-    // MARK: Geometry
 
     /// The device in landscape (flight is landscape), in points.
     private var device: CGSize {
@@ -51,7 +50,6 @@ struct TouchTab: View {
         return layout.controls.first { $0.id == id }
     }
 
-    // MARK: Body
 
     var body: some View {
         GeometryReader { geo in
@@ -66,7 +64,6 @@ struct TouchTab: View {
         .onChange(of: model.touchLayout) { _, _ in model.commitTouchLayout() }
     }
 
-    // MARK: Preview canvas
 
     private var canvasView: some View {
         GeometryReader { geo in
@@ -166,7 +163,6 @@ struct TouchTab: View {
             )
     }
 
-    // MARK: Dragging
 
     private func dragGesture(_ id: String) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
@@ -234,7 +230,6 @@ struct TouchTab: View {
         model.touchLayout.controls[i].place(r, in: area, unit: u, reanchor: true)
     }
 
-    // MARK: Inspector
 
     private var inspector: some View {
         ScrollView {

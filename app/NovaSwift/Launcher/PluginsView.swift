@@ -93,7 +93,6 @@ struct PluginsView: View {
         .cursorModal()
     }
 
-    // MARK: Chrome
 
     private var topBar: some View {
         HStack(spacing: 12) {
@@ -191,7 +190,6 @@ struct PluginsView: View {
         }
     }
 
-    // MARK: Browse
 
     private var results: [PluginCatalogEntry] { model.store.browser.results(filter: filter, query: query) }
 
@@ -352,7 +350,6 @@ struct PluginsView: View {
         .frame(maxWidth: .infinity).padding(.vertical, 30)
     }
 
-    // MARK: Import
 
     private func handleImport(_ result: Result<[URL], Error>) {
         do {

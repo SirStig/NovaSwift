@@ -60,7 +60,6 @@ struct OverrideDiffPanel: View {
         }
     }
 
-    // MARK: Rows
 
     @ViewBuilder private func rows(_ p: Payload) -> some View {
         switch p {
@@ -148,7 +147,6 @@ struct OverrideDiffPanel: View {
         model.writeData(TextResourceCodec.encodeStringList(list), for: key, label: "Revert string \(c.index + 1)")
     }
 
-    // MARK: Compute
 
     private func compute() async {
         guard let layerRes = model.document.layerResource(key.type, key.id),

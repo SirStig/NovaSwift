@@ -81,8 +81,9 @@ frontend, bridged with [SwiftGodot](https://github.com/migueldeicaza/SwiftGodot)
 runs the same `World.step` as the Apple build.
 
 Prebuilt Godot packages are on
-[GitHub Releases](https://github.com/SirStig/NovaSwift/releases). The current
-build is 1.0.0-beta.3.
+[GitHub Releases](https://github.com/SirStig/NovaSwift/releases). The version
+in this tree is 1.0.0-beta.4 (`godot/project.godot` and
+`CrossPlay.appVersion`).
 
 - `NovaSwift-linux-x86_64.tar.gz`: Linux x86_64 and Steam Deck.
 - `NovaSwift-macos-arm64.zip`: macOS on Apple silicon, for testing. On a Mac,
@@ -108,11 +109,14 @@ Sources/
   NovaSwiftStory/        Missions, crön events, NCB scripting, pilots, economy
   NovaSwiftNet/          Multiplayer transports (Game Center, local Wi-Fi), sessions, cross-play protocol
   NovaSwiftENet/         ENet client, host and LAN discovery (cross-play with the Godot builds)
+  CENet/                 Vendored ENet, linked only through NovaSwiftENet
   NovaSwiftSync/         Multiplayer world-state sync
-  NovaSwiftHD/           HD sprites, 3D models and HD packs
+  NovaSwiftHD/           HD sprites and 3D models
   NovaSwiftPluginStore/  Plug-in catalog, download and install
-  NovaSwiftServer/       Standalone dedicated server (+ NovaSwiftServerCore)
-  novaswift-extract/     Command-line inspector and test harness
+  NovaSwiftServerCore/   Dedicated server library
+  NovaSwiftServer/       novaswift-server main
+  novaswift-extract/     Command-line inspector
+  novaswift-hd/          HD pack tool
 Tests/                   Unit tests per library
 app/NovaSwift/           SwiftUI/SpriteKit app, including the Plug-in Editor
 godot/                   Godot 4 frontend and SwiftGodot bridge

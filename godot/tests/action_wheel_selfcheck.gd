@@ -155,7 +155,6 @@ func _run() -> void:
 	ctr.watch = ["secondary_prev", "secondary_next", "toggle_cloak", "escort_hold", "fire_secondary", "galaxy_map"]
 	root.add_child(ctr)
 
-	# Tap
 	_btn(JOY_BUTTON_LEFT_SHOULDER, true)
 	await _frames(3)
 	_check("tap: nothing fires on press", int(ctr.counts.get("secondary_prev", 0)) == 0 and not wheel.is_open())

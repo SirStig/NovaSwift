@@ -46,7 +46,6 @@ final class EditorTestSession: ObservableObject {
         var id: String { rawValue }
     }
 
-    // MARK: Published state
 
     @Published private(set) var phase: Phase = .loading
     @Published private(set) var host: GameHost?
@@ -78,7 +77,6 @@ final class EditorTestSession: ObservableObject {
     private(set) var missionPicks: [EditorPick] = []
     private(set) var govtPicks: [EditorPick] = []
 
-    // MARK: Collaborators
 
     let debug = DebugController()
     let console = ConsoleController()
@@ -132,7 +130,6 @@ final class EditorTestSession: ObservableObject {
     /// Speed multiplier the scene should use, or nil to leave the player's setting alone.
     var speedOverride: Double? { timeScale == 1 ? nil : timeScale }
 
-    // MARK: Lifecycle
 
     func start(app: AppModel) async {
         guard !started else { return }
@@ -207,7 +204,6 @@ final class EditorTestSession: ObservableObject {
         EditorHD.shared.release(self, app: app)
     }
 
-    // MARK: Sandbox pilot
 
     private struct InitialState: @unchecked Sendable {
         let state: PlayerState
@@ -251,7 +247,6 @@ final class EditorTestSession: ObservableObject {
 
     func touch() { stateRevision &+= 1 }
 
-    // MARK: Host construction
 
     struct Pose { var position: Vec2; var angle: Double; var velocity: Vec2 }
 
@@ -365,7 +360,6 @@ final class EditorTestSession: ObservableObject {
         }
     }
 
-    // MARK: Flight actions (called by the view)
 
     func landKeyPressed() {
         guard landedSpobID == nil, let scene = host?.scene else { return }
@@ -380,7 +374,6 @@ final class EditorTestSession: ObservableObject {
 
     // `land(_:)`, `takeOff()` and `attemptJump()` live in EditorTestSession+Story.swift.
 
-    // MARK: Debug actions — cheats & world
 
     func setGod(_ on: Bool) { debug.godMode = on; touch() }
     func setInfiniteFuel(_ on: Bool) { debug.infiniteFuel = on; touch() }
@@ -459,7 +452,6 @@ final class EditorTestSession: ObservableObject {
         return true
     }
 
-    // MARK: Debug actions — spawning
 
     /// World position for a spawn: around the player, or around the pointer.
     private func spawnCentre(_ placement: Placement, world: World) -> (Vec2, ring: ClosedRange<Double>) {
@@ -553,7 +545,6 @@ final class EditorTestSession: ObservableObject {
         return n
     }
 
-    // MARK: Debug actions — hull & outfits
 
     func setShip(_ id: Int) {
         guard let game, game.ship(id) != nil else { return }
@@ -589,7 +580,6 @@ final class EditorTestSession: ObservableObject {
             .sorted { $0.id < $1.id }
     }
 
-    // MARK: Debug actions — travel
 
     func jump(to id: Int) -> Bool {
         guard let game, game.system(id) != nil, let host, landedSpobID == nil else { return false }
@@ -602,7 +592,6 @@ final class EditorTestSession: ObservableObject {
         return true
     }
 
-    // MARK: Debug actions — story
 
     func setBit(_ n: Int, _ op: String) {
         switch op {
@@ -658,7 +647,6 @@ final class EditorTestSession: ObservableObject {
         pilot.state.activeMissions.map { game?.mission($0.missionID)?.displayName ?? "#\($0.missionID)" }
     }
 
-    // MARK: Catalogs
 
     private func buildCatalogs(_ game: NovaGame) {
         shipPicks = game.ships().map { EditorPick(id: $0.id, title: $0.displayName, subtitle: "shïp") }

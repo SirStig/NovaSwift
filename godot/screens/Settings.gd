@@ -1,10 +1,4 @@
-# NOVA Swift — Settings screen: the Godot form of the Apple app's Launcher/SettingsView.swift, drawn
-# with the NovaSwift UI kit (ui/novaswift/): DialogChrome card (660 x 620, the original dialog frame
-# in Classic presentation / the modern steel-and-blue panel with "Modern dialog chrome" / a plain
-# dark card without game data), an amber "Settings" title, a category sidebar (NovaSelectRow chips
-# with a pinned red "Reset All Settings") and, on the right, the selected category's grouped
-# sections: amber icon headers over dark rounded groups, amber check boxes, "title .... 70%" slider
-# rows, value-chip menu pickers, segmented pickers, footers in muted caption text.
+# Settings screen, the Godot form of Launcher/SettingsView.swift.
 #
 # Pages, in Apple's order (page key -> sidebar title):
 #   Presentation -> Interface      Presentation preset, Interface Options, HUD & Interface
@@ -186,7 +180,6 @@ func _mark_changed() -> void:
 	changed.emit()
 
 
-# --- pages ---------------------------------------------------------------------
 
 func _on_tab_focus(p: String) -> void:
 	if p != page:
@@ -240,7 +233,6 @@ func _link_focus(p: String) -> void:
 			first_control.focus_neighbor_left = first_control.get_path_to(tab)).call_deferred()
 
 
-# --- kit wrappers: rows bound to Prefs ----------------------------------------------------
 
 func _section(title_text: String, footer := "", icon := "") -> NC.Group:
 	_group = NC.section(_content, title_text, icon, footer)
@@ -423,7 +415,6 @@ func _rebuild() -> void:
 	show_page.call_deferred(page)
 
 
-# --- Interface (Presentation) ----------------------------------------------------------
 
 const PRESET_BLURB := {
 	"classic": "The faithful EV Nova look, rendered from your own game data.",
@@ -506,7 +497,6 @@ func open_classic_preferences() -> Node:
 	return classic_prefs
 
 
-# --- Gameplay -------------------------------------------------------------------------------
 
 func _build_gameplay() -> void:
 	_section("Gameplay", "Game speed sets the overall pace — Authentic is the faithful, unhurried EV Nova cruise; drop to 0.5× for more room to react in a dogfight, or step it up to 8× when you'd rather not wait. Every speed applies the rules of EV Nova's own Caps Lock 2× mode (jumps take the same real time, beams hit as often) at its own multiplier, and turning Caps Lock on in flight doubles whichever speed you pick, as in the original; a co-op session uses the host's speed and ignores Caps Lock. Auto-target locks onto the nearest hostile the moment you open fire. Tutorial hints show one-time tips as you play — “Show all hints again” brings them back. Difficulty, traffic and other options the original didn't have are under Enhancements.", "gamecontroller")
@@ -524,7 +514,6 @@ func _build_gameplay() -> void:
 	_check("Pause when app loses focus", "gameplay", "pause_on_focus_loss")
 
 
-# --- Enhancements ---------------------------------------------------------------------------
 
 func _manual_order_handle() -> Object:
 	if _pl == null and ClassDB.class_exists("NovaPlugins") and _nova != null:
@@ -588,7 +577,6 @@ func _build_enhancements() -> void:
 	_caption("Pressing Land flies you to the target and sets down. The original has no autopilot.")
 
 
-# --- Controls ------------------------------------------------------------------------
 
 func _build_controls() -> void:
 	_section("Controls", "The dead zone is how far a stick or drag must move before it registers. Sticks and triggers are fixed; the keys and pad buttons below can be rebound.", "dpad")
@@ -633,7 +621,6 @@ func open_controls_editor() -> Node:
 	return ed
 
 
-# --- Graphics ------------------------------------------------------------------------
 
 func _build_video() -> void:
 	_section("Graphics", "Camera zoom is world pixels shown per screen point; 1.0 is the original's own native scale (higher shows more of the system at once, everything reading smaller). Camera view changes only how flight is framed: Classic is the original's fixed, north-up view; Look ahead drifts the view toward where you're heading; Ship up turns the view with your ship; Chase, with live 3D ships, lays the view back behind your ship (falls back to Ship up without them). Ships fly and fight the same in every view. In flight, Alt+O changes the view and [ and ] zoom. EV Nova's art is pixel art — leave smooth scaling off for the crisp, faithful look. Hyperspace jumps fade to white as on the Mac; the Windows look skips the fade and only flashes.", "sparkles")
@@ -677,7 +664,6 @@ func _build_video() -> void:
 		func(x: float): return "%dx%d" % [roundi(1280 * x), roundi(720 * x)])
 
 
-# --- Audio ---------------------------------------------------------------------------
 
 func _build_audio() -> void:
 	_section("Audio", "Master is the original's sound-volume step and scales everything; Effects and Interface balance weapon/engine sounds and interface beeps beneath it. The title music plays once over the main menu only, as in the original (if your data has the track as an mp3); its slider only turns it off at 0.", "speaker.wave.2")
@@ -703,7 +689,6 @@ func _build_audio() -> void:
 		mute.toggled.emit(true)
 
 
-# --- Accessibility ----------------------------------------------------------------------
 
 func _build_accessibility() -> void:
 	_section("Accessibility", "Reduce flashing calms the exhaust flicker, screen shake and jump flash. (Larger HUD, high-contrast HUD and UI scale are under HUD & Interface.)", "accessibility")
@@ -711,7 +696,6 @@ func _build_accessibility() -> void:
 	_enum_menu("Colorblind mode", "accessibility", "colorblind_mode", ["none", "protanopia", "deuteranopia", "tritanopia"], ["Off", "Protanopia (red-weak)", "Deuteranopia (green-weak)", "Tritanopia (blue-weak)"])
 
 
-# --- Data & Advanced (Support) ---------------------------------------------------------
 
 func _build_support() -> void:
 	_section("Saved Games", "Pilots are ordinary .evpilot files — copy them, back them up, or open one from anywhere with Open Pilot. Changing the folder copies the pilots already in the old one across (the originals stay). Rotating backups live in a Backups folder beside them. There is no iCloud here: the Apple app's iCloud pilot and game-data sync rows do not exist on this platform.", "externaldrive")
@@ -775,7 +759,6 @@ func _show_about() -> void:
 		Alert.show(self, {"title": "About NovaSwift", "message": "NovaSwift %s — a free, unofficial port by Joshua Kac (SirStig). Not affiliated with or endorsed by Ambrosia Software or ATMOS. github.com/SirStig/NovaSwift" % version})
 
 
-# --- resets ----------------------------------------------------------------------------
 
 func _reset_page() -> void:
 	match page:

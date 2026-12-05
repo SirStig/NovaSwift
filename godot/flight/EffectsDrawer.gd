@@ -69,8 +69,6 @@ static func _radial_texture(d: int) -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-# MARK: Advance + drain
-
 func advance(dt: float) -> void:
 	_clock += dt
 	_age_all(dt)
@@ -177,8 +175,6 @@ func _spawn_row(kind: int, pos: Vector2, p0: float, p1: float, col: Color) -> vo
 			pass   # kinds 5 (destroyed) and 6 (muzzle): the Apple app draws nothing for them
 
 
-# MARK: Spawners (Apple names)
-
 ## GameScene.spawnExplosion: the bööm sprite when it resolves, always a spark accent and under-glow.
 func spawn_explosion(at: Vector2, radius: float, boom_id: int) -> void:
 	var played := false
@@ -272,8 +268,6 @@ func spawn_smoke(at: Vector2, weapon_id: int, big: bool) -> bool:
 	smokes.append({"pos": at, "age": 0.0, "life": 0.9 if big else 0.55, "base": base})
 	return true
 
-
-# MARK: Draw
 
 ## Additive layer: boom sprites, flashes, ember particles, disable rings.
 func draw_add(ci: CanvasItem) -> void:

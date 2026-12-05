@@ -190,7 +190,6 @@ struct ResourceListView: View {
         Button("Show References") { model.selection = e.key; ui.refsTick += 1 }
     }
 
-    // MARK: Actions (also used by keyboard shortcuts through EditorActions)
 
     private func newResource(_ type: NovaSwiftKit.FourCharCode) { EditorActions.newResource(model, type) }
     private func duplicate(_ k: ResourceKey) { EditorActions.duplicate(model, k) }
@@ -238,7 +237,6 @@ struct EditorEmptyState: View {
     }
 }
 
-/// Renumber sheet.
 struct RenumberSheet: View {
     @ObservedObject var model: EditorModel
     let key: ResourceKey

@@ -77,7 +77,6 @@ public struct OriginalText {
         return date(player.date, long: long, prefix: a.prefix, suffix: a.suffix)
     }
 
-    // MARK: Status-bar lines
 
     /// Hyperspace arrival with no buoy (0x0044f3d0): "Entering the" /
     /// "Jumping into the" / "Arriving in the" (#43–45, by `rand(3)`; a gate
@@ -229,7 +228,6 @@ public struct OriginalText {
         return "\(misc(61)) \(misc(33)) \(misc(tail))"
     }
 
-    // MARK: Numbers and counts
 
     /// The original's digit grouping for credits ("1,234,567").
     public static func grouped(_ n: Int) -> String {

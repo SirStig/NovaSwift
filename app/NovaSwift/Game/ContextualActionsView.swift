@@ -183,7 +183,6 @@ struct ContextualActionsView: View {
         #endif
     }
 
-    // MARK: - Pills (iOS)
 
     /// How much text a pill carries — stepped down by `ViewThatFits` until
     /// the row fits the gap between the touch clusters.
@@ -287,7 +286,6 @@ struct ContextualActionsView: View {
         withAnimation(.easeOut(duration: 0.15)) { escortOrdersOpen = false }
     }
 
-    // MARK: - Passive hint (all platforms)
 
     private func hint(_ text: String) -> some View {
         Text(text)

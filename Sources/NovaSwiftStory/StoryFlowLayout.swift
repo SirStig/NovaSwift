@@ -196,7 +196,6 @@ public func buildStoryFlow(nodes: [StoryMapNode],
     return rows
 }
 
-// MARK: - Whole-map helpers (moved out of StoryGuideModel)
 
 /// Per-map derivations the Story Guide view-models memoize: cross-campaign links,
 /// each lane's "you are here" step, and a lane's linearized flow.

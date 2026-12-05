@@ -1,6 +1,5 @@
 import Foundation
 
-// MARK: - Layer 1: presence (always on)
 
 /// A player's galaxy-level presence — the always-on Layer 1 broadcast. Cheap;
 /// sent on each system change plus a slow heartbeat. Drives galaxy-map markers
@@ -19,7 +18,6 @@ public struct PlayerPresence: Codable, Equatable, Sendable {
     }
 }
 
-// MARK: - Layer 2: per-system simulation sync (wire types; fully wired in P1/P2)
 
 /// Engine-agnostic mirror of the sim's `ControlIntent`. The app maps this to/from
 /// `NovaSwiftEngine.ControlIntent` at the boundary so the net layer keeps zero
@@ -374,7 +372,6 @@ public struct NCBUpdate: Codable, Equatable, Sendable {
     public init(setBits: [Int]) { self.setBits = setBits }
 }
 
-// MARK: - Trade / item hand-off
 
 /// One side's proposed contribution to a trade: credits plus item bundles keyed
 /// by their game ids (`cargo` = commodity id → tons, `outfits` = oütf id → count).
@@ -406,7 +403,6 @@ public enum TradeSignal: Codable, Equatable, Sendable {
     case cancel
 }
 
-// MARK: - Envelope
 
 /// The tagged wire envelope. Swift synthesizes `Codable` as a single-key object
 /// per case (e.g. `{"presence": {...}}`), which is fine for the JSON spine; a
@@ -423,7 +419,6 @@ public enum NetMessage: Codable, Equatable, Sendable {
     case input(InputFrame)
     /// Layer 2: authority → client world snapshot.
     case snapshot(WorldSnapshot)
-    /// Session chat.
     case chat(ChatMessage)
     /// Co-op story: control bits earned together, to union into the receiver's save.
     case ncb(NCBUpdate)

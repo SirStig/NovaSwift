@@ -5,7 +5,6 @@ import NovaSwiftKit
 import NovaSwiftEngine
 import NovaSwiftStory
 
-// MARK: - Plugin Editor run layer — public surface
 //
 // This folder (`app/NovaSwift/Editor/Run/`) turns any `ResourceCollection`
 // (base game ⊕ the author's plugin layer) into playable, debuggable sessions
@@ -246,7 +245,6 @@ final class EditorSpriteSync: @unchecked Sendable {
     }
 }
 
-// MARK: - Sandbox GameHost
 
 /// How to start an editor sandbox session.
 struct EditorHostOptions {

@@ -327,7 +327,6 @@ public final class ModelStage {
         }
     }
 
-    // MARK: Effect layers
 
     /// What to draw: the hull (its glowing parts switched off, except the
     /// layers in `baked`, which have no classic overlay to live in), or one

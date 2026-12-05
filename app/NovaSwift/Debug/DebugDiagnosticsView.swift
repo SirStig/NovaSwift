@@ -69,7 +69,6 @@ struct DebugDiagnosticsView: View {
         hasRun = true
     }
 
-    // MARK: Rows
 
     private var summaryRow: some View {
         let all = sections.flatMap(\.results)
@@ -120,7 +119,6 @@ struct DebugDiagnosticsView: View {
     }
 }
 
-// MARK: - Result model
 //
 // `DiagnosticStatus` / `DiagnosticResult` / `DiagnosticSection` / `DebugDiagnostics` moved to
 // NovaSwiftStory/DebugDiagnostics.swift (shared with the Godot debug suite). Only the SwiftUI

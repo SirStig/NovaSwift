@@ -52,8 +52,6 @@ static func frame(nova: Object, ditl_id: int, frame_pict: int, opts := {}) -> Co
 	return CD.from_ditl(nova, ditl_id, o)
 
 
-# --- items ---------------------------------------------------------------------------
-
 static func text(d: Control, s: String, r: Rect2i, size := BODY, color := Color(), align := HORIZONTAL_ALIGNMENT_LEFT,
 		bold := false, index := -1) -> Label:
 	var l: Label = d.add_label(s, r, index, size, color, bold)
@@ -137,8 +135,6 @@ static func credits_abbr(n: int) -> String:
 	return credits(n)
 
 
-# --- flat focusable list row ------------------------------------------------------------
-
 ## A BaseButton (NOT a Button: Button's minimum height is the theme font's line, which
 ## stretched every 13 px list row to ~19 px so the highlight hung below the text).
 ## The highlight is the cölr listHilite over exactly the row rect; a keyboard/pad-focused
@@ -201,8 +197,6 @@ static func cell(parent: Control, s: String, x: int, w: int, h: int, color: Colo
 	return l
 
 
-# --- focus bookkeeping ----------------------------------------------------------------------
-
 ## Enable / disable keyboard-pad focus for every focusable of `d` (a dialog under a modal).
 static func set_enabled(d: Control, on: bool) -> void:
 	if d == null or not is_instance_valid(d):
@@ -239,8 +233,6 @@ static func focus_by_key(d: Control, key: String) -> bool:
 			return true
 	return false
 
-
-# --- the 4x5 item grid ------------------------------------------------------------------------
 
 const TILE := Vector2i(83, 54)
 const COLS := 4

@@ -94,7 +94,6 @@ struct OnlineLobbyInfo: Equatable {
 /// favourites + recent addresses, and the plug-in "borrow the server's set" flow.
 @MainActor
 final class CrossPlayModel: ObservableObject {
-    // Server lists
     @Published private(set) var savedServers: [SavedServer]
     @Published private(set) var recent: [CrossPlayAddress]
     @Published private(set) var directoryStatus: ServerDirectoryClient.Status = .idle
@@ -136,7 +135,6 @@ final class CrossPlayModel: ObservableObject {
         recent = savedStore.recent
     }
 
-    // MARK: Lifecycle (hub appears / disappears)
 
     func start() {
         directory = directoryClient.servers
@@ -191,7 +189,6 @@ final class CrossPlayModel: ObservableObject {
         }
     }
 
-    // MARK: Favourites / recent
 
     func save(_ s: SavedServer) { savedServers = savedStore.save(s); probe() }
     func removeSaved(host: String, port: Int) { savedServers = savedStore.remove(host: host, port: port) }
@@ -199,7 +196,6 @@ final class CrossPlayModel: ObservableObject {
     func noteRecent(_ a: CrossPlayAddress) { recent = savedStore.addRecent(a) }
     func clearRecent() { savedStore.clearRecent(); recent = [] }
 
-    // MARK: Combined list
 
     private func key(_ a: CrossPlayAddress) -> String { "\(a.host.lowercased()):\(a.port)" }
 
@@ -239,14 +235,12 @@ final class CrossPlayModel: ObservableObject {
                         requirements: row.requirements, rules: row.rules)
         }
 
-        // Saved
         for s in savedServers {
             let dir = directory.first { $0.key == key(s.address) }
             let r = row(address: s.address, name: s.name, entry: dir)
             var rr = r; rr.name = s.name
             add(enet(rr, source: .saved, detail: s.address.formatted), key: key(s.address))
         }
-        // Nearby: ENet beacons
         for l in lan {
             let r = ServerRow(address: l.address, name: l.beacon.name, live: l.beacon, rtt: nil, checking: false)
             add(enet(r, source: .nearby, detail: l.address.formatted + (l.beacon.dedicated ? " · dedicated" : "")), key: key(l.address))
@@ -259,7 +253,6 @@ final class CrossPlayModel: ObservableObject {
                             compatible: compatible, differentVersion: false, region: "", kind: .multipeer(m),
                             requirements: nil, rules: ""), key: nil)
         }
-        // Public directory
         for d in directory {
             let r = row(address: d.address, name: d.name, entry: d)
             let detail = [ServerDirectory.regionTitle(d.region), d.ownerName.isEmpty ? nil : "by \(d.ownerName)"].compactMap { $0 }.joined(separator: " · ")

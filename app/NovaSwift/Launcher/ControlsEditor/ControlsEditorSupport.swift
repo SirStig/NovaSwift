@@ -24,7 +24,6 @@ struct ControlsEditorPrefs: Codable, Equatable {
     }
 }
 
-// MARK: - Category colours and short names
 
 extension GameAction.Category {
     /// One fixed colour per category — keys and pad buttons are tinted by the
@@ -103,7 +102,6 @@ extension GameAction {
     }
 }
 
-// MARK: - Shared chrome
 
 /// `onHover` doesn't exist on tvOS (pointer-less); the cursor is the only pointer there.
 extension View {

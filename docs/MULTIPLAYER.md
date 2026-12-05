@@ -858,8 +858,7 @@ files and fails when they drift.
    proto}` or **REJECT** `{code, message, detail}` with `code` in `proto | version | password | full | plugins |
    banned | bad_request`, then drops the connection. Client timeouts: 10 s to connect, 8 s for the handshake, 20 s of
    silence; the client sends **PING** `{t, rtt}` unreliably every 2 s and the server returns **PONG** `{t}`.
-5. *Version and plug-in gate.* (`version` is informational; see Protocol changes.) Historically `version` had to equal the server's `application/config/version` exactly (the
-   Apple build must report the Godot project's version string, currently `1.0.0-beta.1`), and `proto` must be 1.
+5. *Version and plug-in gate.* (`version` is informational; see Protocol changes.) Historically `version` had to equal the server's string exactly. The Apple build reports `CrossPlay.appVersion`, kept equal to `godot/project.godot` `config/version` (currently `1.0.0-beta.4`). `proto` must be 1.
    `manifest` is the `net_ready_manifest()` JSON `{plugins:[{id,name,contentHash}], signature, count}`; the server
    compares canonical forms (sorted keys), so the plug-in set and **content hashes** must be identical.
 6. *Game data.* `DATA` = `0x10` + **int32 little-endian peer id** + payload (the same `NetSession` bytes as

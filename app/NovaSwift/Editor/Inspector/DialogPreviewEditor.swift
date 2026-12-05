@@ -52,7 +52,6 @@ struct DialogPreviewEditor: View {
         .onChange(of: key) { _, _ in selected = nil; hovered = nil; draft = [:]; loaded = nil; finished = false }
     }
 
-    // MARK: Loading
 
     private func load() async {
         let k = key, eff = model.effective, previous = loaded?.pictures ?? [:]
@@ -109,7 +108,6 @@ struct DialogPreviewEditor: View {
                                dialog: NovaDialogRes(window: window, items: items), pictures: pictures))
     }
 
-    // MARK: Chrome
 
     private func controls(_ l: Loaded) -> some View {
         HStack(spacing: 12) {
@@ -246,7 +244,6 @@ struct DialogPreviewEditor: View {
         .controlSize(.small)
     }
 
-    // MARK: Editing
 
     private func commit(_ index: Int, _ rect: NovaRect, _ l: Loaded) {
         guard let current = model.document.resource(NovaType.ditl, l.ditlKey.id),
@@ -258,7 +255,6 @@ struct DialogPreviewEditor: View {
                         coalesce: "ditl/\(l.ditlKey.id)/\(index)")
     }
 
-    // MARK: Labels
 
     static func kindName(_ k: DITLItemKind) -> String {
         switch k {

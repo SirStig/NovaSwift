@@ -59,7 +59,6 @@
     return memo[key];
   }
 
-  /* ================= Releases ================= */
   function pickAsset(release, kind) {
     var tests = {
       linux: /linux.*\.(tar\.gz|tgz|zip|AppImage)$/i,
@@ -126,7 +125,6 @@
     }).catch(function () {});
   }
 
-  /* ================= Servers ================= */
   function loadServers() {
     // Just the directory. Live status (online, players, ping) is shown in the game's Browse tab, which
     // queries each server directly; browsers can't send that UDP query.
@@ -197,7 +195,6 @@
   }
   document.querySelectorAll("[data-servers]").forEach(serverBrowser);
 
-  /* ================= Plug-in catalog ================= */
   function pluginCard(p) {
     var ico = safeURL(p.iconURL);
     var pic = ico ? '<img src="' + ico + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" />' : "";
@@ -266,7 +263,6 @@
   }
   document.querySelectorAll("[data-catalog]").forEach(catalogBrowser);
 
-  /* ================= Counters ================= */
   var counters = document.querySelectorAll("[data-count]");
   if (counters.length) {
     var need = {};

@@ -192,8 +192,6 @@ func on_command(_line: String) -> void:
 	_hist = -1
 
 
-# --- command line -----------------------------------------------------------------
-
 func _submit(text: String) -> void:
 	if text.strip_edges() == "":
 		return
@@ -277,8 +275,6 @@ func _update_suggestions() -> void:
 			b.add_theme_font_override("font", DevUI.mono())
 			b.add_theme_font_size_override("font_size", 11)
 
-
-# --- log view ---------------------------------------------------------------------
 
 func _filter_json() -> String:
 	var lv := []
@@ -499,8 +495,6 @@ func _append_row(e: Dictionary) -> void:
 			_select(row, kind, raw))
 	_rows.add_child(row)
 
-
-# --- row selection ------------------------------------------------------------------
 
 func _select(row: PanelContainer, kind: String, text: String) -> void:
 	if _sel_panel == row:

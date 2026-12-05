@@ -16,7 +16,6 @@ public struct PilotSave: Codable, Sendable, Identifiable {
     /// File extension for a single pilot save.
     public static let fileExtension = "evpilot"
 
-    // MARK: Metadata
     public var formatVersion: Int
     public var id: UUID
     /// Groups multiple independent saves as "the same pilot" — a save slot.
@@ -33,10 +32,10 @@ public struct PilotSave: Codable, Sendable, Identifiable {
     /// save, so the UI can warn when it's opened against a different data set.
     public var dataFingerprint: String
 
-    // MARK: List snapshot (kept in sync on save)
+    /// List snapshot, refreshed on save.
     public var snapshot: Snapshot
 
-    // MARK: Payload — the live pilot the engine reads/mutates.
+    /// The live pilot the engine reads and mutates.
     public var player: PlayerState
 
     /// Cheap-to-render summary of the pilot for list rows.
@@ -57,7 +56,6 @@ public struct PilotSave: Codable, Sendable, Identifiable {
         }
     }
 
-    // MARK: Init
 
     public init(id: UUID = UUID(),
                 pilotGroupID: UUID? = nil,
@@ -116,7 +114,6 @@ public struct PilotSave: Codable, Sendable, Identifiable {
                         ratingTitle: CombatRating.title(forRating: player.combatRating))
     }
 
-    // MARK: Resilient decoding (missing keys → defaults)
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)

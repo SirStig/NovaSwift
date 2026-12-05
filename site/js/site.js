@@ -3,7 +3,6 @@
 (function () {
   "use strict";
 
-  /* ---- Mobile menu ---- */
   var toggle = document.querySelector(".menu-toggle");
   var links = document.getElementById("nav-links");
   if (toggle && links) {
@@ -17,7 +16,6 @@
     });
   }
 
-  /* ---- Current page in the nav ---- */
   var page = document.body.getAttribute("data-page");
   if (page) {
     document.querySelectorAll('.nav-links a[data-nav="' + page + '"]').forEach(function (a) {
@@ -29,7 +27,6 @@
     if (a.getAttribute("href") === file) a.setAttribute("aria-current", "page");
   });
 
-  /* ---- Copy buttons on code blocks ---- */
   document.querySelectorAll("pre.code").forEach(function (pre) {
     if (pre.hasAttribute("data-nocopy")) return;
     var b = document.createElement("button");
@@ -46,7 +43,6 @@
     pre.appendChild(b);
   });
 
-  /* ---- Tabs ---- */
   document.querySelectorAll(".tabs").forEach(function (box) {
     var tabs = Array.prototype.slice.call(box.querySelectorAll('[role="tab"]'));
     function select(tab, focus) {
@@ -83,7 +79,6 @@
   }
   window.NovaOS = detectOS;
 
-  /* ---- Lightbox for [data-lightbox] galleries ---- */
   var groups = document.querySelectorAll("[data-lightbox]");
   if (groups.length) {
     var lb = document.createElement("div");

@@ -70,7 +70,6 @@ struct OutfitOverviewView: View {
         }
     }
 
-    // MARK: Modifiers in plain language
 
     private struct Slot: Identifiable { let id: Int; let type: Int; let value: Int; let typeField: String; let valueField: String }
 
@@ -132,7 +131,6 @@ struct OutfitOverviewView: View {
         }
     }
 
-    // MARK: Economy & availability
 
     private func economy(_ o: OutfRes) -> some View {
         SpecSection(title: "Economy") {
@@ -173,7 +171,6 @@ struct OutfitOverviewView: View {
         }
     }
 
-    // MARK: Before / after
 
     private func compare(_ o: OutfRes) -> some View {
         SpecSection(title: "Effect on a ship", trailing: "stock loadout vs. + this outfit") {

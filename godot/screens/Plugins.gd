@@ -1,17 +1,7 @@
-# NOVA Swift — Plug-ins screen: browse the online catalog (search, filter chips, a featured row, a
-# card grid, detail pages, install / update), the installed list (enable / reveal / delete / import)
-# and the load order. The Godot counterpart of the Apple app's Launcher/PluginsView.swift +
-# Plugins/{InstalledPluginsView,PluginCard,PluginDetailView,TCAddOnsSection,RemoteImage}.swift,
-# drawn with the NovaSwift UI kit (ui/novaswift/): a full-window dark gradient, a top bar (back
-# chevron on a detail page, title, Import, refresh, Apply, Done), an icon segmented picker
-# (Browse / Installed / Load order), a pinned search field + compact filter chips, a responsive
-# grid of plug-in cards with SVG artwork, and SVG illustrations for the empty states.
-# All rules live in the shared Swift core behind the bridge's `NovaPlugins` class (Plugins.swift):
-# discovery, the original-vs-manual load order, the merge, the catalog, download + checksum +
-# unpack. This file is presentation only.
+# Plug-ins screen. Rules live in NovaPlugins (Plugins.swift): discovery, load order, the merge,
+# the catalog, download, checksum and unpack. This scene draws that and forwards input.
 #
-# Reach it with `Plugins.new()` + `add_child` + `setup(nova)`; it emits `closed` when done.
-# Wiring (main menu "Plug-ins" button, Settings button) is in docs/GODOT_LAYER.md.
+# Reach it with `Plugins.new()` + `add_child` + `setup(nova)`. It emits `closed` when done.
 #
 # Behaviour copied from Apple:
 #   * Without the "Manual plug-in order" enhancement every installed plug-in loads automatically
@@ -264,8 +254,6 @@ func setup(nova: Object, start_tab := "Browse") -> void:
 	_render()
 
 
-# ------------------------------------------------------------------ small UI helpers
-
 func _set_status(text: String) -> void:
 	_status.text = text
 	_status_wrap.visible = text != ""
@@ -480,8 +468,6 @@ func _section_header(text: String, glyph: String, caption := "", tint: Color = T
 	return h
 
 
-# ------------------------------------------------------------------ SVG artwork
-
 ## Procedural banner art for a plug-in: a nebula glow, a ringed planet and a star field in the
 ## kind's tint. Deterministic per (tint, variant); drawn as one SVG and cached.
 static func _art_svg(tint: Color, variant: int, w: int, h: int) -> String:
@@ -576,8 +562,6 @@ func _grad_tex(tint: Color, a0: float, a1: float) -> GradientTexture2D:
 	_grads[key] = gt
 	return gt
 
-
-# ------------------------------------------------------------------ state helpers
 
 func _installed() -> Array:
 	return JSON.parse_string(_pl.list())
@@ -705,8 +689,6 @@ func _banner(tint: Color, glyph: String, title: String, body: String, parent: Co
 	return c
 
 
-# ------------------------------------------------------------------ icon tiles and entry art
-
 ## PluginIconTile: the catalog icon over a tinted gradient tile carrying the plug-in kind's glyph.
 func _icon(parent: Control, url: String, size := 44, tint: Color = T.SECONDARY, symbol := "puzzlepiece.extension") -> Control:
 	var tile := PanelContainer.new()
@@ -804,8 +786,6 @@ static func _entry_kind(e: Dictionary) -> String:
 	return "Plug-in"
 
 
-# ------------------------------------------------------------------ empty state
-
 func _empty_state(parent: Control, glyph: String, tint: Color, title: String, body: String) -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -833,8 +813,6 @@ func _empty_state(parent: Control, glyph: String, tint: Color, title: String, bo
 	parent.add_child(m)
 	return v
 
-
-# ------------------------------------------------------------------ Installed
 
 func _short_path(p: String) -> String:
 	var home := OS.get_environment("HOME")
@@ -1140,8 +1118,6 @@ func _delete(id: String) -> void:
 		await _apply("Removing plug-in...")
 	_render()
 
-
-# ------------------------------------------------------------------ Browse
 
 func _render_browse() -> void:
 	var cat: Dictionary = _catalog()
@@ -1540,8 +1516,6 @@ func _update_all() -> void:
 	_render()
 
 
-# ------------------------------------------------------------------ Detail
-
 func _open_detail(id: String) -> void:
 	detail_id = id
 	_render()
@@ -1688,7 +1662,6 @@ func _render_detail() -> void:
 			_svg(eh, "checkmark.circle.fill", 18, T.GREEN)
 			_note(eh, "This plug-in loads automatically with the others, in file-name order, as in the original game. Turn on Manual plug-in order (Load order tab) to pick which ones load.", 13)
 
-	# Facts grid
 	_detail_h2("Details", "info.circle")
 	var fg := GridContainer.new()
 	fg.columns = 3 if _scroll.size.x > 900.0 else 2
@@ -1706,7 +1679,6 @@ func _render_detail() -> void:
 	if not (e.tags as Array).is_empty():
 		_fact_tile(fg, "pl.layers", "Tags", ", ".join(PackedStringArray((e.tags as Array).map(func(t): return str(t).capitalize()))))
 
-	# About
 	_detail_h2("About", "book")
 	var ac := NC.card(_content, 16, 16, true)
 	var long_text: String = str(e.description) if str(e.description) != "" else str(e.summary)
@@ -1718,7 +1690,6 @@ func _render_detail() -> void:
 		li.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		_note(lh, str(e.license), 11, T.TERTIARY)
 
-	# Compatibility
 	_detail_h2("Compatibility", "checkmark.seal.fill")
 	var cc := NC.card(_content, 16, 14, true)
 	var cv := _vbox(cc, 10)
@@ -1753,8 +1724,6 @@ func _delete_entry(id: String) -> void:
 		await _apply("Removing plug-in...")
 	_render()
 
-
-# ------------------------------------------------------------------ Load order
 
 func _render_order() -> void:
 	var manual: bool = _pl.manual_order()
@@ -1891,8 +1860,6 @@ func _move(id: String, offset: int) -> void:
 		_pl.move(id, offset)
 	_render()
 
-
-# ------------------------------------------------------------------ import / apply / close
 
 func _open_import() -> void:
 	var home := OS.get_environment("HOME")

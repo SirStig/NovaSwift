@@ -49,7 +49,6 @@ public final class FrameProfiler {
     /// used for per-frame spike capture. Cleared at each `endFrame`.
     private var current: [(name: String, ms: Double)] = []
 
-    // MARK: Recording
 
     /// Monotonic timestamp in nanoseconds. Pair with `lap` to time a linear
     /// stretch of the loop without a closure.
@@ -89,7 +88,6 @@ public final class FrameProfiler {
         return (frameMs, phases)
     }
 
-    // MARK: Flush
 
     /// Snapshot the window as per-frame averages (sorted most-expensive first)
     /// and reset it. Returns `[]` if no frames were recorded since the last call.

@@ -153,7 +153,6 @@ public enum SystemReputation {
     /// write: the mission-reward paths add without clamping and wrap.
     static func int16(_ value: Int) -> Int { Int(Int16(truncatingIfNeeded: value)) }
 
-    // MARK: Crimes
 
     /// `Government_ProcessFactionCombatEvent` 0x00466fc0 →
     /// `Government_PropagateFactionCombatInfluenceToNearbySystems` 0x00467140
@@ -296,7 +295,6 @@ public enum SystemReputation {
         }
     }
 
-    // MARK: Clean records
 
     /// Which systems a "clean legal record" wipes.
     public enum CleanScope: Sendable {
@@ -329,7 +327,6 @@ public enum SystemReputation {
         }
     }
 
-    // MARK: New pilots and old saves
 
     /// A new pilot's reputations. `Game_ResetReputationAndAvailability`
     /// 0x004b4220 raises each system to its owner's `gövt` InitialRec (an

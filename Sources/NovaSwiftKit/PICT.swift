@@ -87,7 +87,6 @@ public enum PICT {
         }
     }
 
-    // MARK: - Reader
 
     struct Reader {
         let b: [UInt8]
@@ -222,7 +221,6 @@ public enum PICT {
             }
         }
 
-        // MARK: Bits opcodes
 
         func decodeBits(op: Int, at start: Int, width: Int, height: Int) throws -> SpriteSheet {
             guard width > 0, height > 0, width < 8192, height < 8192 else {
@@ -418,7 +416,6 @@ public enum PICT {
         }
     }
 
-    // MARK: - Helpers
 
     /// Expand 1/2/4-bit pixels MSB-first to a byte each (0x004fcac0); other
     /// depths pass through.

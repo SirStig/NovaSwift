@@ -212,7 +212,6 @@ struct PlunderView: View {
     }
 }
 
-// MARK: - Preview
 
 #Preview("Freighter, full hold") {
     PlunderView(

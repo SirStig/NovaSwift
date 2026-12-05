@@ -65,7 +65,6 @@ public enum EVNovaPilotFile {
         public var containerName: String?
     }
 
-    // MARK: Cipher
 
     /// The block transform (symmetric). The key advances per 32-bit word as
     /// `key = (key + 0xDEADBEEF) ^ 0xDEADBEEF`; words are big-endian regardless
@@ -92,7 +91,6 @@ public enum EVNovaPilotFile {
         return out
     }
 
-    // MARK: Entry points
 
     /// Read a pilot file from disk (never modifies it).
     public static func load(url: URL) throws -> Blocks {
@@ -136,7 +134,6 @@ public enum EVNovaPilotFile {
         throw FileError.unrecognized
     }
 
-    // MARK: Windows
 
     static func decodeWindows(_ b: [UInt8]) throws -> Blocks {
         let n1 = Int(le32(b, 0))
@@ -183,7 +180,6 @@ public enum EVNovaPilotFile {
 
     private static func plausibleJump(_ v: UInt16) -> Bool { v < 0x800 || v == 0xFFFF }
 
-    // MARK: Classic Mac
 
     static func decodeResourceFork(_ fork: Data, containerName: String?) throws -> Blocks {
         guard let rc = try? ClassicResourceFork.parse(fork) else { throw FileError.unrecognized }
@@ -237,7 +233,6 @@ public enum EVNovaPilotFile {
         return (name, Data(b[resOff..<(resOff + resLen)]))
     }
 
-    // MARK: Byte helpers
 
     static func le16(_ b: [UInt8], _ o: Int) -> UInt16 { UInt16(b[o]) | UInt16(b[o + 1]) << 8 }
     static func be16(_ b: [UInt8], _ o: Int) -> UInt16 { UInt16(b[o]) << 8 | UInt16(b[o + 1]) }

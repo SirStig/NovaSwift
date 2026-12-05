@@ -130,7 +130,6 @@ public struct MissionRes: Sendable {
     /// (`""` = base game). See `Resource.pluginID`.
     public let sourcePlugin: String
 
-    // Availability
     public let availStellar: Int      // spob/special code where offered (-1 = any inhabited)
     public let availLocation: MissionOfferLocation
     public let availRecord: Int       // minimum legal record required
@@ -139,7 +138,6 @@ public struct MissionRes: Sendable {
     public let availShipType: Int     // required player ship (<128 / -1 = any)
     public let availBits: String      // NCB test expression gating availability
 
-    // Travel / cargo
     public let travelStellar: Int
     public let returnStellar: Int
     public let cargoType: Int
@@ -148,7 +146,6 @@ public struct MissionRes: Sendable {
     public let cargoDropoff: MissionCargoDropoff
     public let scanMask: Int
 
-    // Reward
     public let pay: Int
     public let compRewardGovt: Int    // govt whose standing improves on completion
     public let compLegalReward: Int   // legal-record change on completion

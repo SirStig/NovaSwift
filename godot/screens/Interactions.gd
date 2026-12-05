@@ -5,7 +5,7 @@
 # Every rule and every string is shared Swift (FlightComm / FlightPlunder /
 # FlightEscorts, reached through NovaWorld's "Interactions" bridge section — the
 # code the Apple app's HailDialogView / PlunderView / EscortsView rules were
-# extracted into). This file only lays out Controls and routes input.
+# extracted into).
 #
 # Controller-first with Godot focus: d-pad / stick move focus, A / Enter press,
 # B / Esc close (Abort in the plunder window). Mouse works everywhere. While a

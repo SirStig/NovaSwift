@@ -12,7 +12,6 @@ import UIKit
 /// adding options never invalidates a player's saved settings.
 struct GameSettings: Codable, Equatable {
 
-    // MARK: Enums
 
     enum ControlScheme: String, Codable, CaseIterable, Identifiable {
         case virtualCockpit  // turn zone + thrust/fire buttons
@@ -321,7 +320,6 @@ struct GameSettings: Codable, Equatable {
         }
     }
 
-    // MARK: Gameplay
 
     var difficulty: Difficulty = .normal
     /// System traffic density/landing frequency (see `SystemAliveness`).
@@ -344,13 +342,11 @@ struct GameSettings: Codable, Equatable {
     /// Pause the simulation when the window/app loses focus.
     var pauseOnFocusLoss: Bool = true
 
-    // MARK: Enhancements
 
     /// Opt-in behaviours the original game doesn't have, all off by default
     /// (see `GameplayEnhancements`). Carried into the engine's `World`.
     var enhancements = GameplayEnhancements()
 
-    // MARK: Controls
 
     var controlScheme: ControlScheme = .virtualCockpit
     var invertTurn: Bool = false
@@ -367,7 +363,6 @@ struct GameSettings: Codable, Equatable {
     /// Aim toward the mouse cursor (macOS) — off keeps the original no-auto-follow feel.
     var mouseAiming: Bool = false
 
-    // MARK: Graphics
 
     var starfieldDensity: Double = 1.0
     var showFPS: Bool = false
@@ -436,7 +431,6 @@ struct GameSettings: Codable, Equatable {
         #endif
     }
 
-    // MARK: Audio
 
     var masterVolume: Double = 1.0
     var musicVolume: Double = 0.7
@@ -445,7 +439,6 @@ struct GameSettings: Codable, Equatable {
     var musicEnabled: Bool = true
     var muteAll: Bool = false
 
-    // MARK: Interface
 
     /// Individual interface toggles. Independently adjustable; the `UIMode` presets
     /// are just one-tap templates that stamp these (see `applyPreset`). Each was
@@ -523,7 +516,6 @@ struct GameSettings: Codable, Equatable {
     /// (or live with ⇧⌘D).
     var uiDebugOverlay: Bool = false
 
-    // MARK: Storage
 
     /// Store pilot saves in iCloud so they sync across the player's devices.
     /// When on but iCloud is unavailable (not signed in, or the entitlement
@@ -538,7 +530,6 @@ struct GameSettings: Codable, Equatable {
     /// unavailability is a transparent no-op — nothing depends on it.
     var iCloudGameData: Bool = true
 
-    // MARK: Accessibility
 
     var largerHUD: Bool = false
     var highContrastHUD: Bool = false
@@ -580,7 +571,6 @@ struct GameSettings: Codable, Equatable {
     /// "Brightness" 0...6 (DAT_005914e4), default 3; labels STR# 139.
     var brightnessStep: Int = 3
 
-    // MARK: Persistence
 
     // Kept at v1: the resilient decoder above fills any field a v1 blob lacks, so
     // existing players keep their saved volumes/controls when new options land.
@@ -603,7 +593,6 @@ struct GameSettings: Codable, Equatable {
     /// Reset every option to its default.
     mutating func resetToDefaults() { self = GameSettings() }
 
-    // MARK: Resilient decoding (missing keys → defaults)
 
     init() {}
 

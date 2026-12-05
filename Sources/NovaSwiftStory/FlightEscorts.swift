@@ -62,7 +62,6 @@ public final class FlightEscorts {
         droppedRecords = []
     }
 
-    // MARK: Panel
 
     public enum PressE: Equatable, Sendable { case opened, noEscorts(String), closed }
 
@@ -151,7 +150,6 @@ public final class FlightEscorts {
         return PanelDisplay(title: s(133), rows: rows, level: panel.level)
     }
 
-    // MARK: Escorts window
 
     public func members(world: World, pilot: PlayerState) -> [Member] {
         world.playerEscorts.map { s in
@@ -184,7 +182,6 @@ public final class FlightEscorts {
         }
     }
 
-    // MARK: Roster ↔ live wing
 
     private var recordByEntity: [Int: Int] = [:]
     /// Records of escorts that dropped out of the wing disabled and have not been

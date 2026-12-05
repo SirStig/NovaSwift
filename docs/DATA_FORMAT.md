@@ -72,8 +72,8 @@ Standard **Mac resource types** are also used (plain ASCII codes, no umlauts):
 | `TEXT` | Plain text |
 | `vers` | Version resource (plug-in metadata) |
 
-Tooling for inspecting/authoring these: **MissionComputer**, **ResEdit/Resorcerer** (classic
-Mac), **EVNEW** (Windows), **RezEditor**, and the CLI **vasi/novaswift-utils**.
+Tooling for inspecting and authoring these: **MissionComputer**, **ResEdit/Resorcerer** (classic
+Mac), **EVNEW** (Windows), **RezEditor**, and the Perl CLI **evnova-utils** (`scripts/setup.sh` clones it).
 
 ---
 
@@ -284,7 +284,7 @@ from RLE. For sprite objects that use PICT, a companion mask PICT supplies trans
 
 Reference tooling / clones worth studying for a parser:
 - NovaJS (TypeScript parser + engine): https://github.com/mattsoulanille/NovaJS
-- vasi/novaswift-utils (Perl inspection tools): https://github.com/vasi/novaswift-utils
+- evnova-utils (Perl inspection tools): https://github.com/vasi/evnova-utils
 - OpenNova project blog: https://opennovablog.wordpress.com/
 - andrews05 EV stuff (Bible + tools): https://andrews05.github.io/evstuff/
 

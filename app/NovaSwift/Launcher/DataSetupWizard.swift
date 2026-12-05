@@ -88,7 +88,6 @@ struct DataSetupWizard: View {
         #endif
     }
 
-    // MARK: Flow / navigation
 
     /// The active linear path through the wizard, adapting to the ownership
     /// answer and the target device. Drives Back/Next and the progress dots.
@@ -140,7 +139,6 @@ struct DataSetupWizard: View {
         if !sequence.contains(step) { step = .locate }
     }
 
-    // MARK: Footer buttons (live on the dialog's control strip)
 
     private var footerButtons: [NovaDialogButton] {
         switch step {
@@ -177,7 +175,6 @@ struct DataSetupWizard: View {
         }
     }
 
-    // MARK: Import
 
     /// Copies the picked data in and reloads — both **off the main actor**. A
     /// full install is ~100 MB to copy and parse; doing that synchronously in
@@ -271,7 +268,6 @@ struct DataSetupWizard: View {
     }
     #endif
 
-    // MARK: Full-screen (phone) layout
 
     /// The phone presentation: the wizard owns the screen. Progress sits in a
     /// slim top bar, the step scrolls at full width in the middle, and the
@@ -377,7 +373,6 @@ struct DataSetupWizard: View {
         .disabled(!b.enabled)
     }
 
-    // MARK: Progress header
 
     private var progressHeader: some View {
         let seq = sequence
@@ -395,7 +390,6 @@ struct DataSetupWizard: View {
         }
     }
 
-    // MARK: Per-step content
 
     @ViewBuilder private var stepBody: some View {
         switch step {
@@ -580,7 +574,6 @@ struct DataSetupWizard: View {
         }
     }
 
-    // MARK: Shared layout + small components
 
     /// A step's layout: a large centred graphic over left-aligned body text.
     private func scaffold<G: View, T: View>(@ViewBuilder graphic: () -> G,
@@ -710,7 +703,6 @@ struct DataSetupWizard: View {
     }
 }
 
-// MARK: - Step model
 
 private enum WizardStep {
     case welcome, ownership, acquireIntro, acquireRegister, acquireRun
@@ -772,7 +764,6 @@ enum SetupDevice: CaseIterable {
     }
 }
 
-// MARK: - Illustration glyphs
 
 /// Set by the phone layout so the step glyphs shrink to leave room for the
 /// text on a 6–7" screen. Read by the glyph structs below, not by the wizard

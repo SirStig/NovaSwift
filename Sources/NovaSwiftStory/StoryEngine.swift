@@ -58,7 +58,6 @@ public final class StoryEngine {
         return h == 0 ? 0xE7CA11 : h
     }
 
-    // MARK: - NCB evaluation
 
     /// Evaluate a control-bit TEST expression against the current pilot.
     public func evaluate(test expr: String) -> Bool {
@@ -251,7 +250,6 @@ public final class StoryEngine {
         player.clearSiblingRanks(of: rank, lowerWeightOnly: lowerWeightOnly, game: game)
     }
 
-    // MARK: - Ship change (C / E / H)
 
     /// Apply the SET `C`/`E`/`H` ship-change ops to `player.shipType` **and**
     /// `player.outfits`, per the Bible's three distinct modes:
@@ -315,7 +313,6 @@ public final class StoryEngine {
         return o.persistsOnMissionShipChange || o.persistsOnShipTrade
     }
 
-    // MARK: - System visibility (bit-gated map objects)
 
     /// Whether system `systemID` is currently visible on the map / in nav. A
     /// `sÿst`'s `visibility` NCB **test** string gates its presence: blank (the
@@ -380,7 +377,6 @@ public final class StoryEngine {
         return resolveCurrentSystemVisibility()
     }
 
-    // MARK: - Contribute/Require pool
 
     /// The 64-bit `Contribute` pool EV Nova ANDs against `Require` fields on
     /// `mïsn`/`oütf`/`crön` (and `gövt`) resources (Bible §crön
@@ -408,7 +404,6 @@ public final class StoryEngine {
         return bits
     }
 
-    // MARK: - The galaxy clock & crons
 
     /// Advance the clock one day and process background events + deadlines. Call
     /// once per in-game day.
@@ -609,7 +604,6 @@ public final class StoryEngine {
         return defected
     }
 
-    // MARK: - Helpers
 
     /// The system the starmap preselects when opened from the Mission Info
     /// window for this active mission (0x00446150 action 6): only when the

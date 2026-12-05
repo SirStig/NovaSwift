@@ -69,8 +69,6 @@ func _ready() -> void:
 			_nova = n)
 
 
-# --- public API ------------------------------------------------------------------------------------------
-
 ## Configure one field (title, suggestions, style, auto). The global focus hook reads it.
 static func attach(line_edit: LineEdit, opts := {}) -> void:
 	line_edit.set_meta(META_OPTS, opts)
@@ -154,8 +152,6 @@ func text() -> String:
 	return _text
 
 
-# --- focus hook -----------------------------------------------------------------------------------------------
-
 func _on_focus_changed(node: Control) -> void:
 	if not (node is LineEdit) or _layer != null:
 		return
@@ -227,8 +223,6 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			type_text(char(event.unicode))
 
-
-# --- building the keyboard --------------------------------------------------------------------------------------
 
 ## Pad A, whether or not the engine mapped it to ui_accept.
 func _pad_accept(event: InputEvent) -> bool:

@@ -51,7 +51,6 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 
-	# --- Tab / backslash cycling -------------------------------------------------------------
 	_check("bridge has nav_cycle_link", nova.has_method("nav_cycle_link"))
 	_check("Tab no longer means 'add hop'", not InputMap.action_get_events("map_extend").any(
 		func(ev): return ev is InputEventKey and ev.keycode == KEY_TAB))
@@ -77,7 +76,6 @@ func _run() -> void:
 		print("  (start system has no links; cycling not exercised)")
 	_check("cycle_link returns -1 only without links", (gm.cycle_link(true) != -1) == (links >= 1))
 
-	# --- Show / Hide Borders -------------------------------------------------------------------
 	var was: bool = gm.borders_on()
 	gm.toggle_borders()
 	_check("toggle flips the persisted pref", gm.borders_on() == (not was) and bool(Prefs.get_value("map", "show_borders")) == (not was))
@@ -102,7 +100,6 @@ func _run() -> void:
 	if was:
 		gm.toggle_borders()
 
-	# --- Mission-target markers -----------------------------------------------------------------
 	var m = JSON.parse_string(nova.nav_mission_targets())
 	_check("nav_mission_targets is a JSON array", m is Array)
 	_check("a fresh pilot has no mission marks", (m as Array).is_empty())
@@ -111,7 +108,6 @@ func _run() -> void:
 	await process_frame
 	_check("mission marks draw without error", true)
 
-	# --- Gate / wormhole entry movie --------------------------------------------------------------
 	_check("no selection plays nothing", DescMovie.lookup_gate(-1).is_empty() and DescMovie.lookup_gate(127).is_empty())
 	var pl: Object = ClassDB.instantiate("NovaPlugins")
 	_check("NovaPlugins.gate_movie exists", pl != null and pl.has_method("gate_movie"))

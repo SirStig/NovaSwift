@@ -47,7 +47,6 @@ extension World {
     /// single-system); pass the id of a stellar present in `systemContext`.
     @discardableResult
     public func demandTribute(spobID: Int, firstPressInWindow: Bool = true) -> TributeOutcome {
-        // Already ours.
         if dominatedStellars.contains(spobID) {
             emit(.tributeRefused(spobID: spobID, reason: .alreadyDominated))
             return .refused(.alreadyDominated)

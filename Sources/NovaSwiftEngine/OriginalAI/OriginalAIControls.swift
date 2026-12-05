@@ -323,7 +323,6 @@ extension OriginalAI {
         return bearingDeg(ship.position, rock.position + dv * t)
     }
 
-    // MARK: Mode bodies
 
     private func pursuit(_ rec: OriginalAIShipState, ship: Ship, target: Ship, host: OriginalAIHost, flight f: Flight) {
         let M = OriginalAIMode.self
@@ -541,7 +540,6 @@ extension OriginalAI {
         }
     }
 
-    // MARK: Ship_HandleShip movement
 
     /// Apply this frame's thrust command and the jump ramp, count the coast
     /// timer down, and hand `Ship.step` the heading to turn to.

@@ -55,7 +55,6 @@ struct TradeView: View {
         }
     }
 
-    // MARK: Header
 
     private func header(_ trade: MultiplayerSession.TradeState) -> some View {
         HStack {
@@ -76,14 +75,12 @@ struct TradeView: View {
         .padding(16)
     }
 
-    // MARK: My side (editable)
 
     private var mySide: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 columnTitle("YOU GIVE", color: amber, icon: "arrow.up.circle.fill")
 
-                // Credits
                 let held = model.pilot.state.credits
                 offerCard(title: "Credits", trailing: "\(held.formatted()) cr") {
                     HStack(spacing: 10) {
@@ -95,7 +92,6 @@ struct TradeView: View {
                     }
                 }
 
-                // Cargo
                 let cargo = model.pilot.state.cargo.filter { $0.value > 0 }.sorted { $0.key < $1.key }
                 if !cargo.isEmpty {
                     sectionLabel("Cargo")
@@ -105,7 +101,6 @@ struct TradeView: View {
                     }
                 }
 
-                // Outfits
                 let outfits = model.pilot.state.outfits.filter { $0.value > 0 }.sorted { $0.key < $1.key }
                 if !outfits.isEmpty {
                     sectionLabel("Outfits")
@@ -125,7 +120,6 @@ struct TradeView: View {
         .cursorScrollable()
     }
 
-    // MARK: Their side (read-only)
 
     private func theirSide(_ trade: MultiplayerSession.TradeState) -> some View {
         ScrollView {
@@ -157,7 +151,6 @@ struct TradeView: View {
         .cursorScrollable()
     }
 
-    // MARK: Accept bar
 
     private func acceptBar(_ trade: MultiplayerSession.TradeState) -> some View {
         HStack(spacing: 14) {
@@ -180,7 +173,6 @@ struct TradeView: View {
         .padding(16)
     }
 
-    // MARK: Small pieces
 
     private func columnTitle(_ text: String, color: Color, icon: String) -> some View {
         HStack(spacing: 8) {
@@ -260,7 +252,6 @@ struct TradeView: View {
         }
     }
 
-    // MARK: Helpers
 
     /// Binding into `offer.cargo`/`offer.outfits` for a given id (0 when absent).
     private func binding(_ keyPath: WritableKeyPath<TradeOffer, [Int: Int]>, _ id: Int) -> Binding<Int> {

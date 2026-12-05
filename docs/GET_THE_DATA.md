@@ -49,8 +49,8 @@ no extraction, they're already plain files.*
 
 Modern macOS can't use the old resource-fork APIs directly, but you have options:
 
-- **This project's tool:** `novaswift-extract` reads resource-fork and `.ndat`
-  directly (see `tools/extractor/`).
+- **This project's tool:** `novaswift-extract` (`Sources/novaswift-extract`,
+  `swift run novaswift-extract`) reads resource-fork, `.ndat` and `.rez` files.
 - Read a file's resource fork by appending `/..namedfork/rsrc` to its path.
 - **ResForge** (<https://github.com/andrews05/ResForge>) — modern Swift editor
   with full EV Nova templates; good for inspecting/exporting by hand.

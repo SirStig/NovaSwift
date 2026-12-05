@@ -85,7 +85,6 @@ public final class Diplomacy {
         Log.world.error("Diplomacy: no govt record for id \(id) — treating as no-government fallback (peaceful / never hostile)")
     }
 
-    // MARK: Government ↔ government
 
     /// Does government `a` consider `b` an enemy? Directional (mirrors the data),
     /// but combat should treat a pair as enemies if *either* side does — see
@@ -120,7 +119,6 @@ public final class Diplomacy {
         return false
     }
 
-    // MARK: Government ↔ player
 
     /// The player's reputation in the current system.
     public var reputationHere: Int { reputation[currentSystemID] ?? 0 }
@@ -312,7 +310,6 @@ public final class Diplomacy {
         return crimeEvents
     }
 
-    // MARK: Crime events → legal record + combat rating
     //
     // The four live crime events are the kill, disable, board and smuggling
     // penalties; `ShootPenalty` is never raised by the original, so gunfire

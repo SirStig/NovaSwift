@@ -60,8 +60,6 @@ func _run() -> void:
 	quit(0 if ok else 1)
 
 
-# --- A1: combat rating, legal record, rank sync ----------------------------------------
-
 func _standing() -> void:
 	print("-- A1 combat rating / legal record")
 	var s0 = _j(nova.debug_standing())
@@ -105,8 +103,6 @@ func _other_system() -> int:
 			return int(i)
 	return cur
 
-
-# --- A2: mining / scooping --------------------------------------------------------------
 
 func _mining() -> void:
 	print("-- A2 mining scoop")
@@ -176,8 +172,6 @@ func _pers_gating(dir: String, pid: String) -> void:
 		print("  note no hull in this data has an AppearOn test")
 
 
-# --- A4: NPCs boarding the player ---------------------------------------------------------
-
 func _boarded() -> void:
 	print("-- A4 boarded by NPCs")
 	nova.make_world(-1)
@@ -188,8 +182,6 @@ func _boarded() -> void:
 	_check("boarders take credits", int(lost.get("creditsLost", 0)) > 0, str(lost))
 	_check("pilot credits fell", int(_j(nova.debug_standing()).get("credits", 0)) >= 0)
 
-
-# --- A5: garrisons, reinforcements, stellar armor -----------------------------------------
 
 func _defense_persistence(dir: String, pid: String) -> void:
 	print("-- A5 garrisons / reinforcements / stellar armor")
@@ -223,8 +215,6 @@ func _defense_persistence(dir: String, pid: String) -> void:
 	_check("reinforcement delay survives save+reload", int(d3.reinforce.get(str(sys), -1)) == 6, str(d3))
 
 
-# --- A7: Strict Play and the per-day seed --------------------------------------------------
-
 func _strict_and_seed(dir: String, scen_id: int) -> void:
 	print("-- A7 Strict Play / world seed")
 	nova.make_world(-1)
@@ -250,8 +240,6 @@ func _strict_and_seed(dir: String, scen_id: int) -> void:
 	_check("the seed follows the in-game day", str(seed_a.seed) != str(seed_c.seed))
 	_check("a new day builds a different cast", a != c)
 
-
-# --- A6: bombs --------------------------------------------------------------------------------
 
 func _bombs(dir: String, pid: String) -> void:
 	print("-- A6 bombs")

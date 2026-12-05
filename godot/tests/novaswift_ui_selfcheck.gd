@@ -57,7 +57,6 @@ func _init() -> void:
 	ClassicTheme.setup(nova)
 	print("INFO data loaded: ", loaded)
 
-	# --- kit pieces -----------------------------------------------------------------------------
 	var th := T.theme()
 	_ok(th != null and T.font("heading", "bold") != null and T.icon("trash", 16).get_width() == 16, "theme, fonts, icons build")
 	var holder := Control.new()
@@ -70,7 +69,6 @@ func _init() -> void:
 	_ok(cb.button_pressed and is_equal_approx(sl.value, 0.5) and (seg.get_meta("buttons") as Array).size() == 3 and mn.selected == 1, "kit controls build with their initial values")
 	holder.queue_free()
 
-	# --- Settings pages -----------------------------------------------------------------------------
 	Prefs.set_value("presentation", "modern_menu", false)
 	var st = Settings.new()
 	root.add_child(st)
@@ -104,7 +102,6 @@ func _init() -> void:
 		_ok(root.gui_get_focus_owner() == tab, "%s: focus rests on its sidebar entry" % p)
 		if p == "Presentation" or p == "Video":
 			_shot(st, "settings_" + p.to_lower())
-	# controls bound to prefs
 	st.show_page("Audio")
 	await process_frame
 	st.sliders["audio.master"].value = 0.35
@@ -130,7 +127,6 @@ func _init() -> void:
 	st.close()
 	await process_frame
 
-	# --- Plug-ins screen -----------------------------------------------------------------------------
 	var pls = PluginsScreen.new()
 	root.add_child(pls)
 	pls.setup(nova)
@@ -152,7 +148,6 @@ func _init() -> void:
 	pls.queue_free()
 	await process_frame
 
-	# --- pause sidebar --------------------------------------------------------------------------------
 	Prefs.set_value("interface", "sidebar_pause_menu", true)
 	var pm = PauseMenu.new()
 	root.add_child(pm)
@@ -174,7 +169,6 @@ func _init() -> void:
 	pm.queue_free()
 	await process_frame
 
-	# --- pilot screens (kit) ----------------------------------------------------------------------------------
 	var pdir := OS.get_user_data_dir() + "/novaswift_ui_pilots"
 	OS.move_to_trash(pdir) if DirAccess.dir_exists_absolute(pdir) else 0
 	DirAccess.make_dir_recursive_absolute(pdir)
@@ -213,7 +207,6 @@ func _init() -> void:
 	Prefs.set_value("presentation", "modern_dialogs", false)
 	await process_frame
 
-	# --- tutorial offer -------------------------------------------------------------------------------------------
 	Prefs.set_value("presentation", "modern_dialogs", true)
 	var offer = Tutorial.make_offer(nova, root)
 	await process_frame
@@ -223,7 +216,6 @@ func _init() -> void:
 	Prefs.set_value("presentation", "modern_dialogs", false)
 	await process_frame
 
-	# --- alert -----------------------------------------------------------------------------------------
 	var res := [""]
 	var a := Alert.show(root, {"title": "Delete pilot?", "message": "Gone for good.", "buttons": [
 		{"title": "Cancel", "role": "cancel", "cb": func(): res[0] = "cancel"},

@@ -10,7 +10,6 @@ import Foundation
 /// SwiftUI or Godot types — so it also builds on Linux / Windows.
 public enum ClassicUIGeometry {
 
-    // MARK: Dialog scaling
 
     /// The screen the original's dialogs were laid out against — the Apple
     /// app's `novaReferenceScreen`.
@@ -76,7 +75,6 @@ public enum ClassicUIGeometry {
         return (full, max(0, frac - full))
     }
 
-    // MARK: Focus navigation
 
     /// One focusable rect (DITL pixel coordinates).
     public struct FocusRect: Equatable {

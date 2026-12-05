@@ -122,7 +122,6 @@ enum BugReport {
         return dir
     }
 
-    // MARK: Report body
 
     /// The platform-specific rows (app/device/OS, base data, plug-ins) around the shared
     /// `BugReportText.summary` body.

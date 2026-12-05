@@ -29,7 +29,6 @@ import Crypto
 /// Limits: no encryption (the password is sent as a SHA-256 hash, same as Godot).
 public final class ENetTransport: Transport, TransportDelegate {
 
-    // MARK: Wire constants (mirror godot/net/NetProto.gd)
 
     public enum Wire {
         public static let protocolVersion = CrossPlayProtocol.version
@@ -77,7 +76,6 @@ public final class ENetTransport: Transport, TransportDelegate {
         case chat(id: Int, name: String, text: String)
     }
 
-    // MARK: State
 
     public let config: Config
     /// The id the server will use for us (we choose it; ENet carries it as the connect data).
@@ -127,7 +125,6 @@ public final class ENetTransport: Transport, TransportDelegate {
 
     deinit { teardown() }
 
-    // MARK: Transport
 
     public func send(_ data: Data, to peer: PeerID, channel: NetChannel) { inner.send(data, to: peer, channel: channel) }
     public func broadcast(_ data: Data, channel: NetChannel) { inner.broadcast(data, channel: channel) }
@@ -145,7 +142,6 @@ public final class ENetTransport: Transport, TransportDelegate {
         emit(.disconnected(reason: "Left the game."))
     }
 
-    // MARK: TransportDelegate forwarding
 
     public func transport(_ transport: Transport, didReceive data: Data, from peer: PeerID) {
         delegate?.transport(self, didReceive: data, from: peer)
@@ -157,7 +153,6 @@ public final class ENetTransport: Transport, TransportDelegate {
         delegate?.transport(self, peerDidDisconnect: peer)
     }
 
-    // MARK: Connecting
 
     public enum ConnectError: Error, Equatable { case alreadyStarted, cannotResolve(String), enetFailure }
 
@@ -198,7 +193,6 @@ public final class ENetTransport: Transport, TransportDelegate {
         pumpTimer?.cancel(); pumpTimer = nil
     }
 
-    // MARK: Pump
 
     /// One tick: read the socket, run handshake / timers, send what `NetSession` queued.
     public func service() {
@@ -254,7 +248,6 @@ public final class ENetTransport: Transport, TransportDelegate {
         enet_host_flush(host)
     }
 
-    // MARK: Packets
 
     private func handle(_ pkt: [UInt8]) {
         guard let kind = pkt.first else { return }
@@ -361,7 +354,6 @@ public final class ENetTransport: Transport, TransportDelegate {
         if enet_peer_send(peer, reliable ? Wire.chReliable : Wire.chUnreliable, packet) != 0 { enet_packet_destroy(packet) }
     }
 
-    // MARK: Teardown
 
     private func finish(_ s: State) {
         state = s
@@ -376,7 +368,6 @@ public final class ENetTransport: Transport, TransportDelegate {
 
     private func emit(_ e: Event) { onEvent?(e) }
 
-    // MARK: Helpers
 
     /// SHA-256 hex of "novaswift:" + password; "" for no password (godot/net/NetProto.gd `hash_password`).
     public static func hashPassword(_ pw: String) -> String {

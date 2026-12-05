@@ -26,41 +26,11 @@ now mostly carries shared per-ship state (squad leader, target, cadence) for the
 rest of the engine and the app. Where this doc and the plan disagree, the plan
 and the code are right.
 
-## The core idea: NPCs are ships with a brain
+## What actually flies the ship
 
-Every ship — player or NPC — is a `Ship`. The simulation only ever reads a
-`ControlIntent` (turn / thrust / fire / desiredHeading). The player's fingers
-produce one; an NPC's `AIBrain` produces the *same struct*. That symmetry means
-one flight model, one combat model, one collision model drives everything.
+Every ship, player or NPC, is a `Ship`. The simulation reads a `ControlIntent`. The player's input produces one. An NPC's comes from `OriginalAI.think` (`Sources/NovaSwiftEngine/OriginalAI/OriginalAI.swift`). `AIBrain` is the per-ship record the rest of the engine still reads (squad leader, target, government). It does not choose the controls.
 
-**Formations.** In the original, escorts and fleet members fly on their own hull's momentum. The inertialess formation model described here is now the optional "Tight formations" Enhancement, off by default.
-
-**Inertialess AI flight (Tight formations only).**
-EV Nova's escorts "ignore their own speed and maneuverability to hold
-formation" (Nova Bible) — a fleet member glues to its slot far more tightly
-than finite turn/thrust could otherwise manage. We reproduce that by flying
-formation-holding ships (fleet members and escorts) on the engine's driftless
-(inertialess) flight model — the same `Ship.step` path a hull with the real
-`shïp` Flags2 0x0040 flag uses — regardless of whether their hull carries the
-flag. Lone AI ships (no formation to hold) and the player still fly authentic
-Newtonian flight (with inertia) unless *their own* hull/outfits set the flag —
-that's what preserves the reverse-and-fire "Monty Python" maneuver as a
-signature of ambient traffic and combat. This is controlled by
-`FlightTuning.aiInertialess` (`AIInertialessScope`): `.formations` (the
-default — only ships currently holding formation fly driftless), `.all`
-(every NPC, formation or not), or `.off` (strict "identical physics for
-player and AI," only the real hull flag counts). `Ship.fliesInertialess(_:)`
-is the single predicate both `Ship.step` and the `AIBrain` steering
-primitives read. Driving formation-holders driftless is what removes the
-momentum overshoot, wrong-direction drift on turns, and the constant escort
-micro-correction a from-source flight AI wouldn't have — while leaving lone
-traffic and combat feeling Newtonian, as the original does.
-
-```
-perceive world ─▶ AIBrain.think() ─▶ ControlIntent ─▶ Ship.step() ─▶ physics
-                        ▲                                   │
-                        └──────────── world state ◀─────────┘
-```
+Escorts and fleet members in the original fly on their own hull's momentum. Driftless formation flight is the "Tight formations" enhancement. `World.aiInertialess` defaults to `.off`, and becomes `.formations` only when `formationFlying` is on. `.all` applies the driftless model to every NPC. `Ship.fliesInertialess(_:)` is the predicate `Ship.step` reads. The real hull flag is `shïp` Flags2 0x0040.
 
 ## Data it reads (all verified against the real game)
 

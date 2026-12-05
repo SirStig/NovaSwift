@@ -86,8 +86,6 @@ static var _rings: Dictionary = {}
 static var _layouts: Dictionary = {}
 
 
-# --- control names per style ---------------------------------------------------------------
-
 static func button_name(style: String, id: int) -> String:
 	match id:
 		JOY_BUTTON_A: return {"xbox": "A", "playstation": "Cross", "switch": "B", "deck": "A"}[style]
@@ -136,8 +134,6 @@ static func axis_name(style: String, axis: int, sign_v: float) -> String:
 		JOY_AXIS_RIGHT_Y: return "R-stick " + ("up" if sign_v < 0.0 else "down")
 	return ""
 
-
-# --- geometry ------------------------------------------------------------------------------
 
 static func _sample_half(half: Array) -> Array:
 	var out: Array = []
@@ -321,8 +317,6 @@ static func layout(style: String) -> Dictionary:
 	_layouts[style] = out
 	return out
 
-
-# --- drawing -------------------------------------------------------------------------------
 
 static func _closed(p: PackedVector2Array) -> PackedVector2Array:
 	var q := p.duplicate()

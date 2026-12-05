@@ -31,7 +31,6 @@ import Foundation
     return Int(Int32(bitPattern: v))
 }
 
-// MARK: - Standard commodities & price levels
 
 /// EV Nova's six standard trade goods. Display names come from `STR# 4000` at
 /// runtime (see `NovaGame.commodityName`) and base prices from `STR# 4004` (see
@@ -145,7 +144,6 @@ extension SpobRes {
 // The full `chär` starting-scenario decoder (`CharRes`) lives in
 // CharacterModels.swift; `startingChar()` below returns it.
 
-// MARK: - NovaGame economy accessors
 
 extension NovaGame {
     /// The scenario's starting-pilot template (`chär`) — the lowest-id one, which

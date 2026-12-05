@@ -30,8 +30,6 @@ const MAX_RECENT := 8
 static var legacy_dir := "user://pilots"
 
 
-# --- the Pilots folder ---------------------------------------------------------------
-
 static func _writable(dir: String) -> bool:
 	if dir == "":
 		return false
@@ -96,8 +94,6 @@ static func set_dir(new_dir: String) -> String:
 	return now
 
 
-# --- migration & copying -------------------------------------------------------------
-
 static func _copy_file(src: String, dst: String) -> bool:
 	var data := FileAccess.get_file_as_bytes(src)
 	if data.is_empty() and FileAccess.get_open_error() != OK:
@@ -152,8 +148,6 @@ static func migrate_legacy() -> int:
 	return n
 
 
-# --- recent pilots -------------------------------------------------------------------
-
 static func recent_paths() -> Array:
 	var out := []
 	var raw = Prefs.get_value("pilots", "recent")
@@ -194,8 +188,6 @@ static func recent_rows(nova: Object, folder: String, limit := 5) -> Array:
 			rows.append(r)
 	return rows.slice(0, limit)
 
-
-# --- the picker ----------------------------------------------------------------------
 
 ## Steam Deck game mode (gamescope / the Steam UI): the OS file picker can't be driven by the pad.
 static func steam_deck_game_mode() -> bool:

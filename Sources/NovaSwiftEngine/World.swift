@@ -241,7 +241,6 @@ public final class Ship {
     /// data has none — firing then falls back to a point just ahead of centre.
     public var exitPoints: ShipExitPoints?
 
-    // Combat state.
     public var maxShield: Double = 100
     public var shield: Double = 100
     public var maxArmor: Double = 100
@@ -674,7 +673,6 @@ public final class Ship {
         return n
     }
 
-    // AI state.
     public var brain: AIBrain?
 
     /// Co-op **client-side mirror of an NPC** the authority owns. Its pose and
@@ -964,7 +962,6 @@ public final class Ship {
         SpriteFrames.headingFrame(angle: angle, frames: stats.rotationFrames)
     }
 
-    // MARK: Combat helpers
 
     /// One hit's damage, as `Ship_ApplyDamageToShip` (0x004192d0) applies it:
     /// energy comes off the shields; once the shields are at or below zero
@@ -1144,7 +1141,6 @@ public final class Ship {
         let accel = effectiveAcceleration * (1 - ion)
         let topSpeed = effectiveMaxSpeed
 
-        // MARK: Turn
         let continuousTurn = effectiveTurnRate * dt * ionTurn
         // The player turns a whole number of degrees per tick (`trunc` of the
         // turn rate, 0x0044c8d7), so Maneuver 25 turns like 20.
@@ -1180,7 +1176,6 @@ public final class Ship {
             }
         }
 
-        // MARK: Afterburner
         // The player's afterburner (ModType 15) engages while held with fuel
         // for at least one tick's burn. NPCs never burn: the burn rate is 0
         // for every ship but the player (`Ship_GetShipFuelBurnRate` 0x0046e060).
@@ -1202,7 +1197,6 @@ public final class Ship {
         }
         let cruise = topSpeed + entryOverspeed
 
-        // MARK: Speed caps (player)
         // While burning outside a gravity pull both per-axis caps sit at 1.8 ×
         // top speed (0x00575610); after release each decays by thrust × 0.4 per
         // raw call (0x00575680) back down to top speed.
@@ -1239,7 +1233,6 @@ public final class Ship {
             velocity = Vec2(velocity.x + max(-maxDv, min(maxDv, target.x - velocity.x)),
                             velocity.y + max(-maxDv, min(maxDv, target.y - velocity.y)))
         } else if fliesInertialess(tuning) {
-            // MARK: Formation driftless (formationFlying enhancement)
             // The port's own model: a throttle that bleeds off when idle, and a
             // velocity whose direction follows the nose at this frame's turn budget.
             if controllable {
@@ -1257,7 +1250,6 @@ public final class Ship {
             let newSpeed = abs(dSpeed) <= maxDv ? throttleSpeed : speed + (dSpeed > 0 ? maxDv : -maxDv)
             velocity = steered * max(0, newSpeed)
         } else {
-            // MARK: Newtonian
             // Thrust adds along the heading, each axis capped at its share of
             // top speed (`Math_AddPolarVelocityWithClamp` 0x0043b4e0), so a turn
             // under thrust can leave the net speed a little above top speed.
@@ -1504,7 +1496,6 @@ public final class World {
         profiler(name, Double(dtn) / 1_000_000_000)
     }
 
-    // MARK: Domination (Demand Tribute)
 
     /// The player's combat rating (`PlayerState.combatRating`), synced by the
     /// host. Gates whether a planet takes a tribute demand seriously or just
@@ -1596,7 +1587,6 @@ public final class World {
         refreshRoster()
     }
 
-    // MARK: Roster
 
     /// Every live ship, player first. Handy for AI perception. Refreshed once
     /// per `step()` by `refreshRoster()` rather than recomputed on each access —
@@ -1829,7 +1819,6 @@ public final class World {
         refreshRoster()
     }
 
-    // MARK: Co-op kill credit
 
     /// A kill (or disable) a **remote player's** ship earned on the authority, waiting for the sync layer to forward it
     /// to that player (whose own world never simulated the fight). See `drainRemoteKillCredits`.
@@ -2308,7 +2297,6 @@ public final class World {
         }
     }
 
-    // MARK: Asteroids
 
     /// Set up the system's asteroid field: `count` (`sÿst.Asteroids`, at most
     /// 16) rocks of the enabled `typeIDs` (`AstTypes`). The original keeps them
@@ -2475,7 +2463,6 @@ public final class World {
         }
     }
 
-    // MARK: Freeflight objects
 
     /// Live freeflight boxes (asteroid yields), at most 64.
     public private(set) var freeflightObjects: [FreeflightObject] = []
@@ -2556,7 +2543,6 @@ public final class World {
         }
     }
 
-    // MARK: Step
 
     public func step(_ dt: Double) {
         // Frame-profiler bookkeeping: capture the whole-step span up front so the
@@ -2989,7 +2975,6 @@ public final class World {
         }
     }
 
-    // MARK: Weapons
 
     private func fireWeapons(from ship: Ship, intent: ControlIntent) {
         let primary = intent.firePrimary
@@ -3286,8 +3271,6 @@ public final class World {
             : bit == 0x2000 ? spec.flags.turretBlindSides : spec.flags.turretBlindRear
         return weaponBlind || ship.hullFlags & bit != 0
     }
-
-    enum FireQuadrant { case front, sides, rear }
 
     /// `angle` truncated to the whole degree the original stores.
     func wholeDegrees(_ angle: Double) -> Double {
@@ -3867,7 +3850,6 @@ public final class World {
         }
     }
 
-    // MARK: Projectiles
 
     /// One step of every shot (`Shot_HandleShot` 0x00435830 with
     /// `Shot_UpdateShotGuidance` 0x00431530 and `Shot_ResolveCollisions`
@@ -4820,7 +4802,6 @@ public final class World {
         }
     }
 
-    // MARK: Despawn
 
     private func despawnDepartedAndDead(_ dt: Double) {
         var survivors: [Ship] = []
@@ -5042,7 +5023,6 @@ public final class World {
         player.currentTargetID = nil
     }
 
-    // MARK: Player escorts
 
     /// Ships currently under the player's command (captured or hired), i.e. AI
     /// ships whose fleet leader is the player.
@@ -5431,7 +5411,6 @@ public final class World {
         }
     }
 
-    // MARK: Boarding / plunder
 
     /// What a disabled ship yields when boarded — its name, credits aboard, the
     /// cargo in its hold, and the odds of capturing it (nil = uncapturable).
@@ -5892,7 +5871,6 @@ public final class World {
     }
 }
 
-// MARK: - Small vector angle helpers used across the AI/combat code
 
 extension Vec2 {
     /// Compass heading (0 = north/up, clockwise) of this vector.

@@ -18,7 +18,6 @@ extension EVTheme {
     static let focusRing = Color(red: 1.0, green: 0.90, blue: 0.55)
 }
 
-// MARK: - Storyline-level state
 
 /// A storyline's overall state for the sidebar / hero badge.
 enum StoryLaneState {
@@ -66,7 +65,6 @@ extension StoryGuideModel {
     }
 }
 
-// MARK: - Mission-text wildcards
 
 /// Mission-text wildcards (`<RST>`, `<DST>`, …) shown as small amber token chips
 /// with a readable name instead of raw angle brackets. Same table as the Godot
@@ -130,7 +128,6 @@ struct TokenText: View {
     var body: some View { Text(StoryTokens.attributed(text)) }
 }
 
-// MARK: - Small shared components
 
 /// A static tinted capsule: optional icon + text.
 struct StoryPill: View {

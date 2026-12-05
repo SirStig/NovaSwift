@@ -64,8 +64,6 @@ var _has_secondary := false
 var _done := false
 
 
-# --- the offer (TutorialOfferView) ---------------------------------------------------------
-
 const OFFER_TEXT := "New to the cockpit? Take a short practice flight to learn how to fly, fight, switch weapons and land your ship."
 const OFFER_NOTE := "It won't affect your pilot, and you can skip it any time."
 
@@ -112,8 +110,6 @@ class _Offer extends CanvasLayer:
 			get_viewport().set_input_as_handled()
 			skip.emit()
 
-
-# --- the coach ---------------------------------------------------------------------------------
 
 ## Start the course. `shell` answers `is_paused()` / `in_menu()` (the overlay hides while a menu is up).
 func setup(nova: Object, shell: Object, label: String) -> void:
@@ -170,8 +166,6 @@ func _rebaseline() -> void:
 	_last_pos = _nova.player_position()
 	_index_seen = int(state.get("index", 0))
 
-
-# --- the card ----------------------------------------------------------------------------------
 
 func _build_card() -> void:
 	for c in _root.get_children():
@@ -262,8 +256,6 @@ func _footer(step: Dictionary) -> Control:
 		h.add_child(s)
 	return h
 
-
-# --- driving the course --------------------------------------------------------------------------
 
 ## Continue on a manual card; the last card's button ends the course.
 func continue_step() -> void:

@@ -62,7 +62,6 @@ final class EditorBrowseCache: ObservableObject {
         statsBusy = false
     }
 
-    // MARK: Lists
 
     /// The most recent list for `type`, possibly from an older revision (nil if never built).
     func cachedList(_ type: NovaSwiftKit.FourCharCode) -> BrowseList? { lists[type] }
@@ -86,7 +85,6 @@ final class EditorBrowseCache: ObservableObject {
         return result
     }
 
-    // MARK: Sidebar stats
 
     /// Recompute the sidebar counts for the current data revision. Coalesced and debounced
     /// (the first computation runs immediately); stale counts stay on screen meanwhile.
@@ -134,7 +132,6 @@ final class EditorBrowseCache: ObservableObject {
         return out
     }
 
-    // MARK: Labels (dictionary lookups on the already-built effective collection)
 
     func name(_ type: NovaSwiftKit.FourCharCode, _ id: Int, _ model: EditorModel) -> String {
         model.effective.resource(type, id)?.name ?? ""

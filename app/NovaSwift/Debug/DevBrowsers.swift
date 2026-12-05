@@ -15,7 +15,6 @@ import NovaSwiftKit
 /// Rows expand in place rather than pushing a detail screen — the inspector
 /// rail is only ~380pt wide, and a push would hide the log you're watching.
 
-// MARK: - Ships
 
 struct DevShipBrowser: View {
     @EnvironmentObject private var model: AppModel
@@ -71,7 +70,6 @@ struct DevShipBrowser: View {
     }
 }
 
-// MARK: - Outfits
 
 struct DevOutfitBrowser: View {
     @EnvironmentObject private var model: AppModel
@@ -130,7 +128,6 @@ struct DevOutfitBrowser: View {
     }
 }
 
-// MARK: - Governments
 
 struct DevGovtBrowser: View {
     @EnvironmentObject private var model: AppModel
@@ -186,7 +183,6 @@ struct DevGovtBrowser: View {
     }
 }
 
-// MARK: - Shared browser chrome
 
 /// Search field + result count + scrolling list, shared by every browser.
 struct DevBrowserFrame<Content: View>: View {

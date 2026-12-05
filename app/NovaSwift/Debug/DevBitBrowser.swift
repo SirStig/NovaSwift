@@ -107,7 +107,6 @@ struct DevBitBrowser: View {
 
 }
 
-// MARK: - Row
 
 private struct BitRow: View {
     let bit: Int

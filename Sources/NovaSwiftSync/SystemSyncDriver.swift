@@ -57,7 +57,6 @@ public final class SystemSyncDriver {
         self.localSystemID = localSystemID
     }
 
-    // MARK: - Inbound hooks (wire to NetSession.onInput / onSnapshot)
 
     /// Fired when a peer sends something the driver refuses (a snapshot from a non-authority, input from a player who
     /// isn't in our system, malformed values). The app/bridge forwards it to the host/server as a report.
@@ -90,7 +89,6 @@ public final class SystemSyncDriver {
         }
     }
 
-    // MARK: - Role logic
 
     /// Other players sharing the local player's current system.
     public func coLocatedIDs() -> [String] {

@@ -73,8 +73,6 @@ func tick(delta: float) -> void:
 	_refresh_toggles()
 
 
-# --- section scaffolding ------------------------------------------------------------
-
 func _collapsed_list() -> PackedStringArray:
 	return str(Prefs.get_value("developer", "collapsed_sections")).split("|", false)
 
@@ -136,8 +134,6 @@ func _refresh_toggles() -> void:
 				_chip(_stress_box, "%d ships" % n, "perf start %d" % n, DevUI.GREEN, "play.fill")
 
 
-# --- SELECTED ------------------------------------------------------------------------
-
 func _build_selected() -> void:
 	var body := _section("SELECTED", "Selected", "scope", DevUI.BLUE)
 	_sel_body = DevUI.vbox(body, 6)
@@ -174,8 +170,6 @@ func _refresh_selection() -> void:
 	else:
 		_chip(chips, "Conquer", "conquer %d" % int(sel.id), DevUI.AMBER, "crown.fill")
 
-
-# --- PERFORMANCE ---------------------------------------------------------------------
 
 func _tile(parent: Node, key: String, title: String, spark := false) -> void:
 	var p := PanelContainer.new()
@@ -276,8 +270,6 @@ func _set_metric(key: String, text: String, color: Color) -> void:
 	l.text = text
 	l.add_theme_color_override("font_color", color)
 
-
-# --- CHEATS / WORLD / HD / STRESS / EDITORS ------------------------------------------
 
 func _build_cheats() -> void:
 	var body := _section("CHEATS", "Cheats", "bolt.fill", DevUI.AMBER)

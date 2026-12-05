@@ -44,7 +44,6 @@ struct ShipInfoView: View {
         .cursorCancel(onDone)
     }
 
-    // MARK: - Authentic dialog (Classic / Enhanced)
 
     /// The real EV Nova ship-info dialog: photo variant (#1019/#8507) when the
     /// hull has a picture, else the text variant (#1005/#8506). Falls back to the
@@ -166,7 +165,6 @@ struct ShipInfoView: View {
         SpaceportShops.classDescription(s, game: game)
     }
 
-    // MARK: - Modern card (Nova Swift)
 
     private static let frameSize = CGSize(width: 520, height: 480)
 
@@ -278,7 +276,6 @@ struct ShipInfoView: View {
         }
     }
 
-    // MARK: - Shared data
 
     /// The dedicated shipyard art (large, nebula-framed) if the hull has it, else
     /// the small in-flight sprite — the Shipyard's resolution order, `isDedicated`

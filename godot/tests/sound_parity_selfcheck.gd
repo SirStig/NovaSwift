@@ -76,8 +76,6 @@ func _run() -> void:
 	_finish()
 
 
-# --- script-side parity: defaults, music levels, brightness -----------------------------------
-
 func _script_only_checks() -> void:
 	var d: Dictionary = Prefs.DEFAULTS["audio"]
 	ok = _check("defaults: master 5/8, effects 0.9, interface 0.8 (Apple GameSettings)",
@@ -117,8 +115,6 @@ func _script_only_checks() -> void:
 	ok = _check("brightness 0 = black veil 0.30", b0.r == 0.0 and is_equal_approx(b0.a, 0.30)) and ok
 	ok = _check("brightness 6 = white veil 0.15", b6.r == 1.0 and is_equal_approx(b6.a, 0.15)) and ok
 
-
-# --- interface beeps and menu sounds -----------------------------------------------------------
 
 func _beeps() -> void:
 	for n in [1, 2, 3, 4, 5]:
@@ -166,8 +162,6 @@ func _flight_keys() -> void:
 		(hull_has_cloak or (c.size() == 1 and int(c[0].id) == 153))) and ok
 	_drain()
 
-
-# --- landing -------------------------------------------------------------------------------------
 
 func _landing() -> void:
 	var lt: PackedInt32Array = nova.debug_land_targets()
@@ -231,8 +225,6 @@ func _landing() -> void:
 			print("  note: second Land press did not land (", str(r2), "); 390 count ", _count(c4, 390))
 
 
-# --- hyperspace ---------------------------------------------------------------------------------
-
 func _jump() -> void:
 	var seen_up := {}
 	var seen_out := {}
@@ -264,8 +256,6 @@ func _jump() -> void:
 	ok = _check("arrival: Warp out snd 130, priority 0x32, only when silent",
 		not seen_out.is_empty() and int(seen_out.priority) == P_WARP_OUT and bool(seen_out.onlyWhenSilent)) and ok
 
-
-# --- S25 / S26: the open map's link cycle, and J with no route under auto-route ------------------
 
 func _map_sounds() -> void:
 	var Nav = load("res://screens/NavScreens.gd")
@@ -302,8 +292,6 @@ func _map_sounds() -> void:
 	Prefs.set_value("gameplay", "auto_route_plotting", false)
 	nav.queue_free()
 
-
-# --- the spaceport ambient loop (Package C3) ---------------------------------------------------
 
 func _ambient() -> void:
 	if not nova.has_method("landed_ambient_sound"):
@@ -351,8 +339,6 @@ func _ambient() -> void:
 	audio.queue_free()
 	_drain()
 
-
-# --- weapons and explosions through the shared mapping -----------------------------------------
 
 func _combat() -> void:
 	nova.set_intent(false, false, true, false, false, true, false)

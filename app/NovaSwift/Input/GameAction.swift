@@ -3,9 +3,7 @@ import Foundation
 /// Every bindable in-game action, mirroring EV Nova's control set. `continuous`
 /// actions are held (steering, thrust, fire); the rest fire once per press.
 enum GameAction: String, CaseIterable, Codable, Identifiable {
-    // Flight
     case accelerate, decelerate, turnLeft, turnRight, afterburner
-    // Combat
     case firePrimary, fireSecondary, selectSecondaryPrev, selectSecondaryNext, toggleCloak
     /// Fighters launch by selecting a fighter-bay secondary and pulling
     /// `fireSecondary` — a bay is a secondary weapon, not a separate control.
@@ -23,11 +21,8 @@ enum GameAction: String, CaseIterable, Codable, Identifiable {
     /// by hailing a targeted escort/fighter (still works via `hailTarget`);
     /// this is a NovaSwift convenience to pull it up without targeting first.
     case openEscorts
-    // Targeting
     case targetNearest, targetNext, nearestHostile, clearTarget
-    // Navigation
     case land, hyperjump, galaxyMap, autopilot, hailTarget, board
-    // Interface
     case pauseGame, openMenu
     /// Opens the Ship Info card for the currently targeted ship (or your own
     /// hull when nothing is targeted) — a NovaSwift convenience with no original

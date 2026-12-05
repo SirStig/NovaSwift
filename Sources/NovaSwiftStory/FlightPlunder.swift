@@ -77,7 +77,6 @@ public final class FlightPlunder {
 
     public var isOpen: Bool { shipID != nil }
 
-    // MARK: Board
 
     /// The Board command: the targeted hulk if disabled and in range, else the
     /// nearest disabled one in range (`GameScene.attemptBoard`).
@@ -136,7 +135,6 @@ public final class FlightPlunder {
         return pendingMessages
     }
 
-    // MARK: Readout
 
     public func view(world: World, game: NovaGame, pilot: PlayerState, galaxy: Galaxy) -> View? {
         guard let id = shipID, let m = world.boardingManifest(for: id) else { return nil }
@@ -165,7 +163,6 @@ public final class FlightPlunder {
         return "Cargo"
     }
 
-    // MARK: Buttons
 
     /// A loot button. After a loot action the hulk may blow itself up first
     /// (`rand(100) ≤ panic`, STR# 2002 #113), ending the boarding.
@@ -278,7 +275,6 @@ public final class FlightPlunder {
         }
     }
 
-    // MARK: Capture outcomes
 
     /// "Use as escort": the captured hull joins the wing (free — no daily fee)
     /// and is registered in the persistent roster.

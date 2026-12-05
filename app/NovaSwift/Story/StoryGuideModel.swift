@@ -80,7 +80,6 @@ final class StoryGuideModel: ObservableObject {
     private var buildToken = 0
     private let plugins: [PluginBundle]
 
-    // MARK: Memoized per-storyline flow
     //
     // The linearized flow + cross-links for a storyline are pure functions of
     // the (immutable, per-build) `storyMap`, so they're computed once on first
@@ -114,7 +113,6 @@ final class StoryGuideModel: ObservableObject {
 
     static var sample: StoryGuideModel { StoryGuideModel(sample: true) }
 
-    // MARK: Refresh
 
     /// Recompute everything from a new pilot state (call after the game mutates
     /// the pilot). Runs off the main thread; the UI shows its loading state
@@ -151,7 +149,6 @@ final class StoryGuideModel: ObservableObject {
         }
     }
 
-    // MARK: Flow (memoized)
 
     /// The linearized vertical flow for one storyline, built once and cached.
     func flow(for key: String) -> [StoryFlowRow] {
@@ -179,7 +176,6 @@ final class StoryGuideModel: ObservableObject {
         return out
     }
 
-    // MARK: Display helpers
 
     /// Display name for a `StoryMapLane.pluginID` — `""` is the base game; an
     /// unrecognized id falls back to the raw id (still its plug-in folder name).
@@ -198,7 +194,6 @@ final class StoryGuideModel: ObservableObject {
         return game?.govt(governmentID)?.displayName
     }
 
-    // MARK: Pilot summary (built in the background)
 
     private nonisolated static func buildPilotSummary(game: NovaGame, analyzer: StorylineAnalyzer,
                                                       player: PlayerState) -> PilotSummary {
@@ -223,7 +218,6 @@ final class StoryGuideModel: ObservableObject {
             date: player.date.description, ranks: ranks, relations: relations, activeMissions: active)
     }
 
-    // MARK: Sample content (previews)
 
     private static let samplePilot = PilotSummary(
         name: "Ari Vega", credits: 128_450, combatRating: 3, shipName: "IDA Frigate",
@@ -297,7 +291,6 @@ final class StoryGuideModel: ObservableObject {
     }
 }
 
-// MARK: Display helpers
 
 extension MissionStatus {
     var symbolName: String {

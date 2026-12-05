@@ -59,7 +59,6 @@ enum PNGEncoder {
         return png
     }
 
-    // MARK: - Chunks
 
     private static func chunk(_ type: String, _ payload: Data) -> Data {
         var out = Data()
@@ -76,7 +75,6 @@ enum PNGEncoder {
               UInt8(truncatingIfNeeded: v >> 8), UInt8(truncatingIfNeeded: v)])
     }
 
-    // MARK: - zlib stream of stored deflate blocks
 
     /// RFC 1950 wrapper around RFC 1951 stored blocks. A stored block carries at
     /// most 0xFFFF bytes, so the payload is chunked; the last one sets BFINAL.
@@ -103,7 +101,6 @@ enum PNGEncoder {
         return out
     }
 
-    // MARK: - Checksums
 
     private static let crcTable: [UInt32] = {
         (0..<256).map { i -> UInt32 in

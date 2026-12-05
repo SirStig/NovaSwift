@@ -5,7 +5,6 @@ import NovaSwiftEngine
 // Shared behavioural engine tests (formerly in the Apple app's DebugTestsView.swift); the Apple
 // view and the Godot dev tools both run `DebugLiveTests.run()`.
 
-// MARK: - The behavioral battery
 
 /// Live engine tests. Each closure builds an isolated simulation, runs it, and
 /// returns whether the observed behavior matched — the same green-simulation the
@@ -114,7 +113,6 @@ public enum DebugLiveTests {
         ]
     }
 
-    // MARK: Builders & assertion helpers
 
     private static func check(_ name: String, _ block: () -> (Bool, String)) -> DiagnosticResult {
         let (ok, detail) = block()

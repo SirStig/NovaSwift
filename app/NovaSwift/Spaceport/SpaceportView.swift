@@ -205,7 +205,6 @@ struct SpaceportView: View {
         if refused { screen = .hub } else { bbsGeneration += 1 }
     }
 
-    // MARK: Location-triggered mission offers
 
     /// The main spaceport's offer, made once as the player lands — this is what
     /// lets simply touching down hand the player a mission (a new pilot's first
@@ -264,7 +263,6 @@ struct SpaceportView: View {
         showStoryGuide = true
     }
 
-    // MARK: Hub (frame 8500)
 
     @ViewBuilder private var hub: some View {
         if let frame = graphics.frame(.spaceport) {
@@ -383,7 +381,6 @@ struct SpaceportView: View {
         return items
     }
 
-    // MARK: Refuel (paid)
 
     private var maxFuel: Double? {
         PilotEconomy.loadout(pilot.state, galaxy: galaxy)?.maxFuel

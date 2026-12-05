@@ -24,7 +24,6 @@ public enum SoundImport {
 
     public enum BitDepth: Int, Sendable { case eight = 8, sixteen = 16 }
 
-    // MARK: snd  writer
 
     /// Build a `snd ` resource body. `sampleRate` nil keeps the audio's rate
     /// (22050 Hz is typical for EV Nova effects); otherwise the audio is
@@ -85,7 +84,6 @@ public enum SoundImport {
         try makeSnd(parseWAV(wav), bits: bits, sampleRate: sampleRate)
     }
 
-    // MARK: Resampling
 
     /// Linear-interpolation resample (box-averaged first when decimating by > 1.5x).
     public static func resample(_ a: PCMAudio, to rate: Double) -> PCMAudio {
@@ -115,7 +113,6 @@ public enum SoundImport {
         return PCMAudio(sampleRate: rate, samples: out)
     }
 
-    // MARK: Pure-Swift WAV
 
     /// RIFF/WAVE PCM (8/16/24/32-bit integer or 32-bit float), any channel
     /// count (averaged to mono).
@@ -170,7 +167,6 @@ public enum SoundImport {
         return PCMAudio(sampleRate: Double(rate), samples: out)
     }
 
-    // MARK: Pure-Swift AIFF / AIFF-C (uncompressed)
 
     public static func parseAIFF(_ data: Data) throws -> PCMAudio {
         let b = [UInt8](data)
@@ -233,7 +229,6 @@ public enum SoundImport {
         throw GraphicsEncodeError.badInput("not a WAV or AIFF file (use decodeAudioFile for other formats)")
     }
 
-    // MARK: 80-bit extended
 
     static func extended80(_ rate: Double) -> [UInt8] {
         guard rate > 0 else { return [UInt8](repeating: 0, count: 10) }
@@ -252,7 +247,6 @@ public enum SoundImport {
         return Double(mant) / Double(UInt64(1) << 63) * pow(2, Double(exp))
     }
 
-    // MARK: AVFoundation (any format the system reads)
 
     #if canImport(AVFoundation)
     /// Decode any audio file AVFoundation understands (MP3, M4A, FLAC, CAF, ...)

@@ -51,7 +51,6 @@ public enum MacArchive {
         return [f]
     }
 
-    // MARK: Writing
 
     static func sanitize(_ s: String) -> String {
         var t = s.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")

@@ -10,7 +10,6 @@ import SwiftUI
 /// the dev console uses, so the controller cursor can press them and tvOS keeps
 /// them out of the focus engine.
 
-// MARK: - Icon tile
 
 /// A tinted rounded square holding one SF Symbol — the little coloured tile at
 /// the head of every card.
@@ -28,7 +27,6 @@ struct DevIconTile: View {
     }
 }
 
-// MARK: - Pill
 
 /// A coloured status capsule ("SET", "needs clear", "×3", "PASS" …).
 struct DevPill: View {
@@ -54,7 +52,6 @@ struct DevPill: View {
     }
 }
 
-// MARK: - Card
 
 /// A titled card: icon tile + title (and optional trailing widgets) over a
 /// hairline, then the body. `highlight` tints it green (used for "Report ready").
@@ -108,7 +105,6 @@ extension DevCard where Trailing == EmptyView {
 
 let devHairline = Color.white.opacity(0.075)
 
-// MARK: - Chips and buttons
 
 /// The look of a `DevChip`, without the button — so a `ShareLink` or `Menu`
 /// can wear the same chrome.
@@ -219,7 +215,6 @@ struct DevFilterChip: View {
     }
 }
 
-// MARK: - Switch
 
 /// The capsule on/off switch used by the Tools cards. Purely visual — the
 /// caller wraps it in a `CursorButton` that submits the console command.
@@ -240,7 +235,6 @@ struct DevSwitch: View {
     }
 }
 
-// MARK: - Search field
 
 /// The framed search field the browsers and the console filter share. The
 /// border lights up green while it has focus.
@@ -296,7 +290,6 @@ struct DevSearchField: View {
     }
 }
 
-// MARK: - Sparkline
 
 /// A tiny rolling line chart (no Charts dependency) for the metric tiles. The
 /// series is left-anchored and grows to `capacity` samples, like the Godot one.
@@ -339,7 +332,6 @@ struct DevSparkline: View {
     }
 }
 
-// MARK: - Empty state
 
 /// Decorative empty-state art, drawn with a `Canvas` in a fixed 150×112 space
 /// and scaled to fit.
@@ -455,7 +447,6 @@ struct DevEmptyState: View {
     }
 }
 
-// MARK: - Misc
 
 /// Small dim all-caps caption ("CATEGORIES", "QUICK", "FRAME BREAKDOWN").
 struct DevCaption: View {

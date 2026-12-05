@@ -259,7 +259,6 @@ final class AppModel: ObservableObject {
         store.refresh(data: data)
     }
 
-    // MARK: HD graphics prompt
 
     /// Pack names to ask about ("Enable HD Graphics?"), or nil when no prompt is up.
     @Published var hdPromptPacks: [String]?
@@ -300,7 +299,6 @@ final class AppModel: ObservableObject {
     func commitActionWheels() { actionWheels.save() }
     func commitTouchLayout() { touchLayout.save() }
 
-    // MARK: Online sessions
 
     /// Lobby name + stakes the player chose when hosting online. Held from the
     /// host-setup sheet until a match actually forms: matchmaking can take a while,
@@ -409,7 +407,6 @@ final class AppModel: ObservableObject {
     }
     #endif
 
-    // MARK: Multiplayer plug-in compatibility
 
     /// Gameplay hashes + cosmetic flags cached by a per-file stamp (id + size + mtime), so building the manifest
     /// only re-reads plug-ins whose files actually changed. Persisted: classifying parses every container.
@@ -510,7 +507,6 @@ final class AppModel: ObservableObject {
         screen = .game
     }
 
-    // MARK: Flight training
 
     /// After a new pilot's intro, offer flight training — but only the first time
     /// (until completed/skipped once) and only when the tutorial-hints preference
@@ -545,7 +541,6 @@ final class AppModel: ObservableObject {
         if exit == .play { beginPlay() }
     }
 
-    // MARK: Multi-pilot flow (roster + scenarios)
 
     /// Create a new pilot from a chosen starting scenario and adopt it as the
     /// live pilot. Does not change the screen — the new-pilot UI shows the intro
@@ -627,7 +622,6 @@ final class AppModel: ObservableObject {
     }
 
     #if canImport(CloudKit)
-    // MARK: Game-data iCloud sync ("import once, play everywhere")
 
     /// The launch-time sync pass (`RootView.onAppear`). With data present,
     /// make sure the player's private iCloud holds this data set (fingerprint-

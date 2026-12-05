@@ -40,18 +40,15 @@ struct ShipStatSheet {
     var turnDegPerSec = 0.0       // hull turn rate (what NPCs fly)
     var playerTurnDegPerSec = 0.0 // the player's whole-degree-per-tick step × 30
 
-    // Defense.
     var shield = 0.0, armor = 0.0
     var shieldRecharge = 0.0, armorRecharge = 0.0   // per second
 
-    // Capacity.
     var massCapacity = 0, usedMass = 0, freeMass = 0
     var cargo = 0
     var maxFuel = 0.0, jumps = 0, fuelRegenPerSec = 0.0
     var afterburnerFuelPerSec: Double?
     var maxGuns = 0, maxTurrets = 0, usedGuns = 0, usedTurrets = 0
 
-    // Hull data.
     var crew = 0, cost = 0, techLevel = 0
 
     var weapons: [WeaponLine] = []

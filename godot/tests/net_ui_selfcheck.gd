@@ -277,7 +277,6 @@ func _test_enet() -> void:
 	c1.join(c1n, "127.0.0.1", PORT, "Alice", "nope", {"skip_probe": true})
 	var rej: bool = await _wait_for(func() -> bool: return evs.any(func(e: Dictionary) -> bool: return e["type"] == "rejected" and e["code"] == "password"), all, 3.0)
 	_ok(rej, "enet: wrong password is rejected with a reason")
-	# manifest mismatch
 	c1n.manifest = "{\"signature\":\"zzz\",\"plugins\":[{\"id\":\"x\",\"name\":\"X\",\"contentHash\":\"h\"}]}"
 	c1 = Transport.new()
 	c1.connect("event", func(e: Dictionary) -> void: evs.append(e))
@@ -286,7 +285,6 @@ func _test_enet() -> void:
 	all = [srv, c1, c2]
 	rej = await _wait_for(func() -> bool: return evs.any(func(e: Dictionary) -> bool: return e["type"] == "rejected" and e["code"] == "plugins"), all, 3.0)
 	_ok(rej, "enet: plug-in manifest mismatch is rejected")
-	# good joins
 	c1n = FakeNova.new()
 	c1 = Transport.new()
 	c1.connect("event", func(e: Dictionary) -> void: evs.append(e))
@@ -320,12 +318,10 @@ func _test_enet() -> void:
 		all.append(c3)
 		var full: bool = await _wait_for(func() -> bool: return evs3.any(func(e: Dictionary) -> bool: return e["type"] == "rejected" and e["code"] == "full"), all, 3.0)
 		_ok(full, "enet: a full server refuses with 'full'")
-		# leave
 		var gone: int = c2.local_id
 		c2.close("")
 		await _wait_for(func() -> bool: return sn.left.has(gone) and c1n.left.has(gone), [srv, c1], 3.0)
 		_ok(sn.left.has(gone) and c1n.left.has(gone) and c2n.ended, "enet: clean leave reaches the server and the other client; bridge net_end called")
-		# kick
 		var cid: int = c1.local_id
 		srv.kick(cid, "bye")
 		var kicked: bool = await _wait_for(func() -> bool: return evs.any(func(e: Dictionary) -> bool: return e["type"] == "kicked"), [srv, c1], 3.0)

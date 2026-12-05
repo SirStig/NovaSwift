@@ -10,7 +10,6 @@ import NovaSwiftEngine
 /// themselves stay in `PilotEconomy` / `LandedServices`.
 public enum SpaceportShops {
 
-    // MARK: Outfitter
 
     /// The outfitter's list as 0x0046a220 builds it: tech-eligible,
     /// `BuyRandom`-rolled stock for today, with Availability / Require hiding
@@ -45,7 +44,6 @@ public enum SpaceportShops {
             && game.lockState(for: o, pilot: state, at: spob, diplomacy: diplomacy) == .available
     }
 
-    // MARK: Shipyard
 
     /// Tech-level-eligible stock on today's galaxy-wide `BuyRandom` roll (a
     /// purchase redraws its class), with any hulls that opt into full hiding

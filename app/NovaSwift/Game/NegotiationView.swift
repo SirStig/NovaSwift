@@ -112,7 +112,6 @@ struct NegotiationView: View {
     }
 }
 
-// MARK: - Previews
 
 #Preview("Bribe a hostile") {
     NegotiationView(

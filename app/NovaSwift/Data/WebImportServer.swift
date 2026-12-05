@@ -151,7 +151,6 @@ final class WebImportServer: ObservableObject {
         isRunning = false
     }
 
-    // MARK: Connection handling
 
     private func accept(_ connection: NWConnection) {
         connections[ObjectIdentifier(connection)] = connection
@@ -376,7 +375,6 @@ final class WebImportServer: ObservableObject {
         })
     }
 
-    // MARK: LAN address
 
     /// The device's IPv4 address on Wi-Fi/Ethernet (en0/en1), for display.
     static func localIPv4Address() -> String? {
@@ -401,7 +399,6 @@ final class WebImportServer: ObservableObject {
         return best
     }
 
-    // MARK: Upload page
 
     /// The single-page uploader served at `/`. Plain HTML+JS, no dependencies:
     /// pick files, pick (or drop) a whole folder, or drop a .zip — each file

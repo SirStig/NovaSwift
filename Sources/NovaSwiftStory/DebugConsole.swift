@@ -6,7 +6,6 @@ import NovaSwiftKit
 // `ConsoleLogStore` (SwiftUI + OSLogStore); the Godot debug suite drives these. Behaviour is
 // deliberately identical (same tokenizer, same builtins, same severity names).
 
-// MARK: - Command registry
 
 public final class DebugConsole {
     public struct CommandError: Error {
@@ -143,7 +142,6 @@ public final class DebugConsole {
     }
 }
 
-// MARK: - Log buffer
 
 /// Our own severity (same five levels and names as the Apple console's filter UI).
 public enum DebugLogLevel: Int, CaseIterable, Sendable {

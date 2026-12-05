@@ -87,7 +87,6 @@ struct HDViewerView: View {
         .onDisappear { stage.stop() }
     }
 
-    // MARK: Data
 
     private func refresh() {
         status = HDGraphics.shared.status()
@@ -157,7 +156,6 @@ struct HDViewerView: View {
         }
     }
 
-    // MARK: Sidebar
 
     private var sidebar: some View {
         let visible = rows
@@ -233,7 +231,6 @@ struct HDViewerView: View {
         }
     }
 
-    // MARK: Detail
 
     @ViewBuilder private var detail: some View {
         if let id = selected {
@@ -423,7 +420,6 @@ struct HDViewerView: View {
         return s
     }
 
-    // MARK: Actions
 
     /// One menu for every hull that uses the sprite, each with the three
     /// dispositions `debugSpawnShip(hull:as:)` offers.
@@ -640,7 +636,6 @@ final class HDViewerStage: ObservableObject {
 
     func stop() { timer?.invalidate(); timer = nil }
 
-    // MARK: Playback
 
     func step(_ delta: Int) {
         spinning = false
@@ -679,7 +674,6 @@ final class HDViewerStage: ObservableObject {
         else { spinning = false }
     }
 
-    // MARK: Export
 
     var currentFrame: Int { min(max(0, frameCount - 1), set * framesPerSet + heading) }
 
@@ -700,7 +694,6 @@ final class HDViewerStage: ObservableObject {
         return CGImageDestinationFinalize(dest) ? out as Data : nil
     }
 
-    // MARK: Scene
 
     private func buildNodes() {
         scene.removeAllChildren()

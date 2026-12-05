@@ -29,7 +29,6 @@ public final class BinaryReader {
     public var count: Int { bytes.count }
     public var remaining: Int { bytes.count - position }
 
-    // MARK: Positioning
 
     public func seek(_ newPosition: Int) throws {
         guard newPosition >= 0, newPosition <= bytes.count else {
@@ -50,7 +49,6 @@ public final class BinaryReader {
         position = stack.removeLast()
     }
 
-    // MARK: Primitive reads
 
     private func requireBytes(_ n: Int) throws {
         guard position + n <= bytes.count else {

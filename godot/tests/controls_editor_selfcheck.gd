@@ -222,7 +222,6 @@ func _run() -> void:
 	_check("layer follows the action's field", ed.kb_layer == 1 and ed.current_field() == "shift_keys")
 	ed.capture_event(_key(KEY_T))
 	_check("shift layer rebind", Controls.effective("target_prev").shift_keys == [KEY_T])
-	# pad capture
 	ed.set_tab(1)
 	ed._on_row("fire_primary")
 	var jb := InputEventJoypadButton.new()

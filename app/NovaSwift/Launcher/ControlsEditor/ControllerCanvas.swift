@@ -62,7 +62,6 @@ private struct Callout: Identifiable {
     let bound: Bool
 }
 
-// MARK: - Segment intersection (leader crossing check)
 
 /// Twice the signed area of triangle abc: >0 when c is left of a→b.
 private func orient(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint) -> CGFloat {
@@ -133,7 +132,6 @@ struct ControllerCanvas: View {
         }
     }
 
-    // MARK: Art
 
     private func artLayer(_ art: PadArt, bounds b: CGRect, s: CGFloat) -> some View {
         let origin = b.origin
@@ -212,7 +210,6 @@ struct ControllerCanvas: View {
         .position(x: (d.rect.midX - b.minX) * s, y: (d.rect.midY - b.minY) * s)
     }
 
-    // MARK: Controls
 
     private func controlView(_ c: PadControl, bounds b: CGRect, s: CGFloat) -> some View {
         let action = bindings.action(for: c.button)
@@ -229,7 +226,6 @@ struct ControllerCanvas: View {
             .position(x: (c.center.x - b.minX) * s, y: (c.center.y - b.minY) * s)
     }
 
-    // MARK: Callouts
 
     /// Where a leader meets a control (mm): the edge facing its label column —
     /// never the centre, which carries the glyph.
@@ -370,7 +366,6 @@ struct ControllerCanvas: View {
     }
 }
 
-// MARK: - One control
 
 private struct PadControlView: View {
     let control: PadControl

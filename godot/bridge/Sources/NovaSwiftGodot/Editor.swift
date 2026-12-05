@@ -32,7 +32,6 @@ class NovaEditor: RefCounted {
     private var sheet: SpriteSheet?
     private var sheetPNG: Data?
 
-    // MARK: Session
 
     @Callable(autoSnakeCase: true) func attach(world: NovaWorld) { self.world = world }
 
@@ -184,7 +183,6 @@ class NovaEditor: RefCounted {
         _ = doc.redo(); dropCaches(); return status()
     }
 
-    // MARK: Types, browse, edits
 
     @Callable(autoSnakeCase: true) func types() -> String {
         var rows: [[String: Any]] = []
@@ -267,7 +265,6 @@ class NovaEditor: RefCounted {
         return status()
     }
 
-    // MARK: Inspector
 
     @Callable(autoSnakeCase: true) func inspect(type: String, id: Int) -> String {
         guard let t = code(type), let r = doc.resource(t, id) else { return "{}" }
@@ -428,7 +425,6 @@ class NovaEditor: RefCounted {
         return PackedByteArray(snd.pcm16LE())
     }
 
-    // MARK: Galaxy, system, story, lint
 
     @Callable(autoSnakeCase: true) func galaxy() -> String {
         if galaxyAt == doc.changeCount, !galaxyJSON.isEmpty { return Self.json(galaxyJSON) }
@@ -611,7 +607,6 @@ class NovaEditor: RefCounted {
         world.editorBeginTest(resources: doc.effective, baseDir: baseDir, systemID: systemID, shipType: shipType)
     }
 
-    // MARK: Private
 
     private func open(_ url: URL, excluding: String?) throws {
         var isDir: ObjCBool = false

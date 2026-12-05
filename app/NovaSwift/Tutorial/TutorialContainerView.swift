@@ -88,7 +88,6 @@ struct TutorialContainerView: View {
         .onReceive(ticker) { _ in sample() }
     }
 
-    // MARK: Layers
 
     @ViewBuilder
     private func sceneLayer(_ host: GameHost) -> some View {
@@ -140,8 +139,8 @@ struct TutorialContainerView: View {
         return min(style.nativeSize.width * scale, size.width * 0.35)
     }
 
-    // MARK: Input handling (a deliberately trimmed subset of the real container)
 
+    /// A trimmed subset of the flight container's input.
     private func handleDiscrete(_ action: GameAction) {
         guard let scene = host?.scene else { return }
         switch action {
@@ -180,7 +179,6 @@ struct TutorialContainerView: View {
         run.complete(.land)
     }
 
-    // MARK: Objective watching
 
     /// Sampled at 5 Hz: accumulates travel and checks the current step's goal.
     private func sample() {

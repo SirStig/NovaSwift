@@ -1,7 +1,7 @@
 import Foundation
 
-/// A joinable lobby someone is hosting on the network (or, later, online), as
-/// surfaced to the lobby-list UI. `id` is the host's player id, which a joiner
+/// A joinable lobby someone is hosting, as surfaced to the lobby-list UI.
+/// `id` is the host's player id, which a joiner
 /// uses to connect to exactly that host — so two unrelated groups on the same
 /// network never get merged.
 public struct LobbyDescriptor: Identifiable, Equatable, Sendable {
@@ -52,10 +52,10 @@ public protocol TransportDelegate: AnyObject {
     func transport(_ transport: Transport, peerDidDisconnect peer: PeerID)
 }
 
-/// Backend-agnostic message pipe between peers. Concrete backends planned:
+/// Backend-agnostic message pipe between peers. Implementations:
 /// `LoopbackTransport` (in-process tests), `MultipeerTransport` (LAN),
-/// `GameKitTransport` (internet via Game Center). Nothing above this protocol
-/// knows which backend is in use.
+/// `GameKitTransport` (Game Center), and `ExternalTransport` (bytes pumped by
+/// the Godot frontend). Nothing above this protocol knows which backend is in use.
 public protocol Transport: AnyObject {
     var localPeerID: PeerID { get }
     var connectedPeers: [PeerID] { get }

@@ -7,7 +7,6 @@ import Foundation
 /// keep their high byte, so round-trips of real data are exact.
 public enum FieldCodec {
 
-    // MARK: Raw integers
 
     public static func readUInt(_ d: Data, _ off: Int, _ width: Int) -> UInt64 {
         var v: UInt64 = 0
@@ -37,7 +36,6 @@ public enum FieldCodec {
         if d.count < size { d.append(Data(count: size - d.count)) }
     }
 
-    // MARK: Strings
 
     public static func readCString(_ d: Data, _ off: Int, _ maxLen: Int) -> String {
         var bytes: [UInt8] = []
@@ -87,7 +85,6 @@ public enum FieldCodec {
         while i < oldLen { d[d.startIndex + off + 1 + i] = 0; i += 1 }
     }
 
-    // MARK: Fields
 
     public static func read(_ f: SchemaField, from d: Data) -> FieldValue {
         if f.isArray {

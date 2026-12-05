@@ -4,7 +4,6 @@ import SpriteKit
 import NovaSwiftKit
 import NovaSwiftEngine
 
-// MARK: - Live preview (embeddable)
 //
 //     @StateObject var preview = EditorPreviewModel()
 //     …
@@ -67,7 +66,6 @@ final class EditorPreviewModel: ObservableObject {
 
     deinit { holdTimer?.invalidate() }
 
-    // MARK: Public API
 
     /// Request a (debounced) rebuild showing `systemID` of `collection`.
     /// `base` (the unmodified base game) lets the sprite cache re-decode only
@@ -112,7 +110,6 @@ final class EditorPreviewModel: ObservableObject {
         EditorHD.shared.release(self, app: app)
     }
 
-    // MARK: Internals (view-facing)
 
     func bind(_ app: AppModel) {
         let first = self.app == nil
@@ -266,7 +263,6 @@ final class EditorPreviewModel: ObservableObject {
     }
 }
 
-// MARK: - View
 
 struct EditorLivePreviewView: View {
     @ObservedObject var model: EditorPreviewModel
@@ -343,7 +339,6 @@ struct EditorLivePreviewView: View {
     }
 }
 
-// MARK: - SKView host with pan / zoom input
 
 /// An `SKView` that turns drag / scroll / pinch into camera moves, and ignores
 /// clicks (the preview is look-only, so the scene's ship-selection stays idle).

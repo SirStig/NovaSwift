@@ -102,7 +102,6 @@ public final class ServerDirectoryClient {
         completion(status, servers)
     }
 
-    // MARK: Cache
 
     private struct CacheFile: Codable { var etag: String; var fetchedAt: Double; var body: String }
 

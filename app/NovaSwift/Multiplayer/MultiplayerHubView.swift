@@ -55,7 +55,6 @@ struct MultiplayerHubView: View {
             .ignoresSafeArea()
     }
 
-    // MARK: Pre-session: Browse / Host
 
     @State private var tab: Tab = .browse
     private enum Tab: String, CaseIterable, Identifiable { case browse = "Browse", host = "Host"; var id: String { rawValue } }
@@ -150,7 +149,6 @@ struct MultiplayerHubView: View {
     }
 }
 
-// MARK: - Plug-in mismatch
 
 /// Explains why a join was refused and exactly what to change: which plug-ins to
 /// install + enable, which to disable, and which are the wrong version. Shown when
@@ -240,7 +238,6 @@ private struct PluginMismatchView: View {
     }
 }
 
-// MARK: - Shared bits
 
 /// A large, tappable action card used across the hub.
 struct HubActionLabel: View {

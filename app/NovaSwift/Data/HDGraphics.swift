@@ -210,7 +210,6 @@ final class HDGraphics: @unchecked Sendable {
         return (enabled && !catalog.isEmpty, atlases.count, bytes / 1_048_576, textures.count)
     }
 
-    // MARK: Live 3D
 
     /// Remember a model hull's classic sheet: live 3D fits the model to it
     /// when a ship first needs one. Nothing is measured or loaded here, so
@@ -518,7 +517,6 @@ final class HDGraphics: @unchecked Sendable {
         return hdTextures.contains(texture)
     }
 
-    // MARK: Debug / tools
 
     /// One enhancement's state, for the HD debug tools.
     struct EntryStatus: Identifiable {

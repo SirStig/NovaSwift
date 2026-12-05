@@ -60,7 +60,6 @@ final class GameDataCloudSync: ObservableObject {
     /// up-to-dateness is a fingerprint compare, not a query.
     private static let recordID = CKRecord.ID(recordName: "base-game-data")
 
-    // MARK: - Status
 
     /// Refresh `remote` from the cloud without downloading the asset.
     func refreshRemoteStatus() async {
@@ -89,7 +88,6 @@ final class GameDataCloudSync: ObservableObject {
         }
     }
 
-    // MARK: - Upload
 
     /// Zip and upload `baseDir` to the player's private iCloud — unless the
     /// cloud already holds this exact data set (fingerprint match), which makes
@@ -140,7 +138,6 @@ final class GameDataCloudSync: ObservableObject {
         }
     }
 
-    // MARK: - Restore
 
     /// Download the archived data set and unpack it into `destDir` (replacing
     /// whatever partial state is there). Returns the number of files restored.
@@ -170,7 +167,6 @@ final class GameDataCloudSync: ObservableObject {
         }
     }
 
-    // MARK: - Helpers
 
     private func accountAvailable() async -> Bool {
         ((try? await container.accountStatus()) ?? .couldNotDetermine) == .available

@@ -34,7 +34,6 @@ enum Haptics {
         rumbleController(strength)
     }
 
-    // MARK: Controller rumble
 
     /// One haptic transient on the connected controller. Quietly does nothing
     /// on pads without haptics (most MFi pads, the Siri Remote).

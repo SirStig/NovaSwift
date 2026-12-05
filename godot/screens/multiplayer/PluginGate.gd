@@ -165,8 +165,6 @@ func _prompt_detail(host: Node, cmp: Dictionary, plan: Dictionary, detail: Dicti
 	Alert.show(host, {"title": "Plug-ins don't match", "message": "\n".join(lines), "width": 560.0, "buttons": buttons})
 
 
-# --- apply ------------------------------------------------------------------------------------------------
-
 func _apply(plan: Dictionary, detail: Dictionary, join: Dictionary, full: bool) -> void:
 	if shell == null or not shell.has_method("load_data_async") or not shell.has_method("in_menu"):
 		_info("Can't change plug-ins from here. Open Multiplayer from the main menu and try again.")

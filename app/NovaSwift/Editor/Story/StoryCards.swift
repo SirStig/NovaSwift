@@ -82,7 +82,6 @@ struct StoryFlowLayout: Layout {
     }
 }
 
-// MARK: - Bit detail
 
 struct StoryBitDetail: View {
     @ObservedObject var model: EditorModel
@@ -205,7 +204,6 @@ struct RefRow: View {
     }
 }
 
-// MARK: - Mission / cron card
 
 struct StoryResourceCard: View {
     @ObservedObject var model: EditorModel
@@ -270,7 +268,6 @@ struct StoryResourceCard: View {
         }
     }
 
-    // MARK: Header
 
     private func header(_ r: Resource, schema: ResourceSchema, isMission: Bool) -> some View {
         let node = analysis.graph.indexByKey[key].map { analysis.graph.nodes[$0] }
@@ -310,7 +307,6 @@ struct StoryResourceCard: View {
         }
     }
 
-    // MARK: Flow & bits
 
     @ViewBuilder private var flowSection: some View {
         if let i = analysis.graph.indexByKey[key] {
@@ -372,7 +368,6 @@ struct StoryResourceCard: View {
         }
     }
 
-    // MARK: Descriptions
 
     private func descriptions(schema: ResourceSchema, r: Resource, env: EditorEnv) -> some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -404,7 +399,6 @@ struct StoryResourceCard: View {
         }
     }
 
-    // MARK: Section chrome
 
     private func section<C: View>(_ title: String, icon: String? = nil, @ViewBuilder _ content: () -> C) -> some View {
         let open = !collapsed.contains(title)

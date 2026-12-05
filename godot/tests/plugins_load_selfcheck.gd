@@ -132,8 +132,6 @@ func _import_requested() -> void:
 	_check("the import is listed and deletable", (_j(pl.list()) as Array).any(func(p): return p.deletable))
 
 
-# --- 1. install / enable the way the Plugins screen does ---------------------------------------------
-
 func _enable_requested() -> void:
 	var want: PackedStringArray = OS.get_environment("NOVA_PLUGCHECK_ENABLE").split(",", false)
 	var list: Array = _j(pl.list())
@@ -184,8 +182,6 @@ func _tc_addons_requested() -> void:
 			and ((st as Dictionary).tcAddOns as Dictionary).has(tc))
 
 
-# --- 2. parity with the shared Swift merge (novaswift-extract merged-counts) -------------------------
-
 func _parity(enabled_ids: Array) -> void:
 	var ref_path: String = OS.get_environment("NOVA_PLUGCHECK_REF")
 	summary["resources"] = pl.loaded_resource_count()
@@ -212,8 +208,6 @@ func _parity(enabled_ids: Array) -> void:
 		(ref_en == got) if not imported else (ref_en.is_empty() == got.is_empty()), "swift=%s godot=%s" % [ref_en, got])
 	summary["types"] = (ref.types as Dictionary).size()
 
-
-# --- 3. everything the plug-in contributes decodes ---------------------------------------------------
 
 ## Resource ids of `type` the plug-ins supply. Under a total conversion the TC's own Nova Files are the
 ## base layer (source ""), so everything counts.
@@ -307,8 +301,6 @@ func _asset_sweep() -> void:
 	if bad.is_empty():
 		_check("every contributed PICT / cicn / snd / ship / stellar / boom / rock sprite decodes", true, "%d resources" % n_total)
 
-
-# --- 4. music + movies are found in the plug-in folders ----------------------------------------------
 
 func _media_search(list: Array) -> void:
 	var roots: PackedStringArray = _j(pl.media_dirs())
@@ -441,8 +433,6 @@ func _imported_media_check() -> void:
 	if named > 0:
 		_check("the import extracted every media file the zip's dësc records name (%d)" % named, missing.is_empty(), str(missing))
 
-
-# --- 5. the pilot flow --------------------------------------------------------------------------------
 
 func _flow() -> void:
 	var scen: Array = _j(nova.pilot_scenarios())

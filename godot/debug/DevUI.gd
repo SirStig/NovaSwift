@@ -47,8 +47,6 @@ static func head_font() -> Font:
 	return T.font("heading", "semibold")
 
 
-# --- icons -----------------------------------------------------------------------------------------
-
 ## Glyphs the debug suite needs that NovaSVG does not ship (registered once, from here).
 static func register_glyphs() -> void:
 	if _registered:
@@ -138,8 +136,6 @@ static func illustration(kind: String, w := 150, h := 112) -> Texture2D:
 	return SVG.render(doc, Vector2i(int(w * s), int(h * s)), Vector2i(150, 112), "dev.ill.%s/%d/%d" % [kind, int(w * s), int(h * s)])
 
 
-# --- theme -------------------------------------------------------------------------------------------
-
 static func field_style(focused := false, radius := 8) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = Color(0, 0, 0, 0.38)
@@ -213,7 +209,6 @@ static func theme() -> Theme:
 	var knob: Texture2D = SVG.render(knob_doc, Vector2i(20, 20), Vector2i(20, 20), "dev.knob")
 	for g in ["grabber", "grabber_highlight", "grabber_disabled"]:
 		t.set_icon(g, "HSlider", knob)
-	# Thin scrollbars.
 	for cls in ["VScrollBar", "HScrollBar"]:
 		var g := StyleBoxFlat.new()
 		g.bg_color = Color(1, 1, 1, 0.2)
@@ -229,8 +224,6 @@ static func theme() -> Theme:
 		t.set_stylebox("scroll", cls, sc)
 	return t
 
-
-# --- text --------------------------------------------------------------------------------------------
 
 static func label(parent: Node, text := "", size := 12, color := TEXT, use_mono := false) -> Label:
 	var l := Label.new()
@@ -264,8 +257,6 @@ static func wrap_label(parent: Node, text := "", size := 11, color := DIM, use_m
 	l.custom_minimum_size = Vector2(60, 0)
 	return l
 
-
-# --- buttons -----------------------------------------------------------------------------------------
 
 static func _box(bg: Color, border: Color, radius := 8, pad := Vector2(11, 5), bw := 1) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
@@ -434,8 +425,6 @@ static func dot(parent: Node, color: Color, size := 8) -> Control:
 		parent.add_child(p)
 	return p
 
-
-# --- layout ------------------------------------------------------------------------------------------
 
 static func hbox(parent: Node, sep := 6) -> HBoxContainer:
 	var h := HBoxContainer.new()

@@ -79,14 +79,13 @@ public struct CompanionMove: Sendable, Hashable {
 /// Not thread-safe; use from one actor (normally the main actor).
 public final class PluginDocument {
 
-    // MARK: Metadata (not undoable; edits mark the document dirty)
 
+    // Metadata edits mark the document dirty and are not undoable.
     public var name: String { didSet { if name != oldValue { metadataChanged() } } }
     public var author: String { didSet { if author != oldValue { metadataChanged() } } }
     public var version: String { didSet { if version != oldValue { metadataChanged() } } }
     public var notes: String { didSet { if notes != oldValue { metadataChanged() } } }
 
-    // MARK: Data
 
     /// Only the plug-in's own resources.
     public private(set) var layer: ResourceCollection
@@ -140,7 +139,6 @@ public final class PluginDocument {
     public var hasEffectiveCached: Bool { cachedEffective != nil }
     public var hasReferencesCached: Bool { cachedReferences != nil }
 
-    // MARK: Change tracking
 
     /// Increments on every change, undo and redo (and metadata edit).
     /// Monotonic, so an in-flight save can tell whether the document moved.
@@ -161,7 +159,6 @@ public final class PluginDocument {
     /// Called after every layer change with the affected keys (also for undo/redo).
     public var onChange: ((Set<ResourceKey>) -> Void)?
 
-    // MARK: Undo
 
     private enum Slot: Equatable { case absent; case present(Resource) }
     private struct Entry {
@@ -191,7 +188,6 @@ public final class PluginDocument {
     public var undoLabel: String? { undoStack.last?.label }
     public var redoLabel: String? { redoStack.last?.label }
 
-    // MARK: Init
 
     public init(name: String = "Untitled Plug-in", author: String = "", version: String = "1.0",
                 notes: String = "", base: ResourceCollection = ResourceCollection(),
@@ -207,7 +203,6 @@ public final class PluginDocument {
         if let p = primaryFile { modifiedSources.insert(p) }
     }
 
-    // MARK: Queries
 
     /// The resource as the game sees it.
     public func resource(_ type: FourCharCode, _ id: Int) -> Resource? { effective.resource(type, id) }
@@ -263,7 +258,6 @@ public final class PluginDocument {
         return top + 1
     }
 
-    // MARK: Editing
 
     /// Add or replace a resource in the plug-in. Returns false for ids that
     /// don't fit the container's signed 16-bit id.
@@ -407,7 +401,6 @@ public final class PluginDocument {
                               movedCompanions: movedOld, blockedCompanions: blocked)
     }
 
-    // MARK: Field editing conveniences
 
     /// Set one schema field of a resource, creating a plug-in override from the
     /// effective version if the plug-in doesn't have it yet. Consecutive edits
@@ -436,7 +429,6 @@ public final class PluginDocument {
         return newID
     }
 
-    // MARK: Undo / redo
 
     /// Everything between `beginGroup` and the matching `endGroup` becomes one
     /// undo step (nest freely).
@@ -515,7 +507,6 @@ public final class PluginDocument {
         changed(Set(slots.keys).union(sources.keys), bumpRevision: false)
     }
 
-    // MARK: Core mutation
 
     private func capture(_ keys: [ResourceKey]) -> [ResourceKey: Slot] {
         Dictionary(keys.map { k in (k, layer.resource(k.type, k.id).map(Slot.present) ?? .absent) },
@@ -580,7 +571,6 @@ public final class PluginDocument {
         else if cachedReferences != nil { cachedReferences = nil }
     }
 
-    // MARK: Source files
 
     /// Prefix of the source key of an `.nsx` graphics pack (`pack:<relative path>.nsx`).
     public static let packPrefix = "pack:"
@@ -700,7 +690,6 @@ public final class PluginDocument {
     /// by tests.
     var shadowedResourceCount: Int { shadowed.values.reduce(0) { $0 + $1.count } }
 
-    // MARK: Multi-file save
 
     /// Snapshot what Save would write, as plain values that can be encoded and written off the
     /// main actor (`PluginSavePlan.write(to:)`). Call `didSave(_:)` once it succeeded.
@@ -788,7 +777,6 @@ public final class PluginDocument {
         return s.isEmpty ? "Untitled Plug-in" : s
     }
 
-    // MARK: Opening several files
 
     /// Open a plug-in made of several files (and/or `.nsx` packs) as one layer over `base`, with
     /// per-resource source tracking. `files` are in load order, packs last. Pack blobs are
@@ -869,7 +857,6 @@ public final class PluginDocument {
         return out
     }
 
-    // MARK: Save / open
 
     /// Metadata travels inside the file as a resource the original game never
     /// asks for, like the HD `NSgx`/`NSbl` types.

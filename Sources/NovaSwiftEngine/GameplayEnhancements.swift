@@ -99,7 +99,6 @@ public struct GameplayEnhancements: Codable, Equatable, Sendable {
 
     public var enabledCount: Int { Self.catalog.filter { self[keyPath: $0.keyPath] }.count }
 
-    // MARK: Coding (catalog-driven; missing keys → off)
 
     private struct Key: CodingKey {
         var stringValue: String

@@ -51,7 +51,6 @@ public final class PilotArchive {
         }
     }
 
-    // MARK: Default roots
 
     /// `…/Application Support/NovaSwift/Pilots` — the local, always-available store.
     /// Per-instance (`NovaSwift-<tag>/Pilots`) for a secondary local-MP test
@@ -121,7 +120,6 @@ public final class PilotArchive {
         return PilotArchive(location: .local(defaultLocalRoot()), maxBackupsPerPilot: maxBackupsPerPilot)
     }
 
-    // MARK: Paths
 
     public func fileURL(for id: UUID) -> URL {
         root.appendingPathComponent("\(id.uuidString).\(PilotSave.fileExtension)")
@@ -130,7 +128,6 @@ public final class PilotArchive {
         backupsRoot.appendingPathComponent(id.uuidString, isDirectory: true)
     }
 
-    // MARK: List / load
 
     /// All saved pilots, most-recently-updated first. Unreadable files are skipped.
     public func list() -> [PilotSave] {
@@ -172,7 +169,6 @@ public final class PilotArchive {
         return try Self.decoder.decode(PilotSave.self, from: data)
     }
 
-    // MARK: Save
 
     /// Persist `pilot`, bumping `updatedAt` and (by default) rotating a backup of
     /// the previous file first. Atomic.
@@ -298,7 +294,6 @@ public final class PilotArchive {
         return Int(head) ?? 0
     }
 
-    // MARK: Delete / duplicate
 
     public func delete(id: UUID) throws {
         let file = fileURL(for: id)
@@ -387,7 +382,6 @@ public final class PilotArchive {
         }
     }
 
-    // MARK: Migration (local ⇄ iCloud)
 
     /// Copy every pilot save (and each pilot's backup folder) from `source` into
     /// this archive. Used when the player turns iCloud sync on or off so their
@@ -443,7 +437,6 @@ public final class PilotArchive {
         }
     }
 
-    // MARK: Coders
 
     static let encoder: JSONEncoder = {
         let e = JSONEncoder()

@@ -17,7 +17,6 @@ import NovaSwiftEngine
 /// Godot bridge does the analogous thing over its own `PlayerState`).
 public enum PilotEconomy {
 
-    // MARK: Derived, data-dependent queries
 
     /// The player's live `Loadout`: their hull fitted with exactly what
     /// `state.outfits` says they own, and nothing else.
@@ -300,7 +299,6 @@ public enum PilotEconomy {
         return 1000 + Double(bonus)
     }
 
-    // MARK: Transactions (return the number actually transacted)
 
     /// Buy `tons` of the cargo stored under `id` (a standard `Commodity.cargoID`
     /// 0-5, or a `jünk` resource id 128+). Junk cargo shares `state.cargo` keyed
@@ -727,7 +725,6 @@ public enum PilotEconomy {
         return kept
     }
 
-    // MARK: Escort economics (ESCORTS.md §2.2, §5 — model-layer only)
     //
     // The Bible's real player-facing escort system (bar "hire" flow, upgrade,
     // resale of a captured/hired escort) runs entirely on `shïp` fields, not

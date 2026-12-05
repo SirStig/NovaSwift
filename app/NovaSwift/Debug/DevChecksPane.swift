@@ -70,7 +70,6 @@ struct DevChecksPane: View {
         }
     }
 
-    // MARK: Toolbar
 
     private var toolbar: some View {
         HStack(spacing: 8) {
@@ -104,7 +103,6 @@ struct DevChecksPane: View {
         }
     }
 
-    // MARK: Summary
 
     private func summary(_ sections: [DiagnosticSection]) -> some View {
         let tally = sections.tally
@@ -146,7 +144,6 @@ struct DevChecksPane: View {
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(color.opacity(active ? 0.4 : 0.1)))
     }
 
-    // MARK: Section cards
 
     private func sectionCard(_ section: DiagnosticSection) -> some View {
         var worst = DiagnosticStatus.pass
@@ -183,7 +180,6 @@ struct DevChecksPane: View {
         }
     }
 
-    // MARK: Run
 
     private func run() {
         model.audio.play(.uiSelect)

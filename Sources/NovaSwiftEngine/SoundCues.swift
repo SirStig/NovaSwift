@@ -33,7 +33,6 @@ public struct SoundCue: Equatable {
 public enum SoundCues {
     private typealias P = OriginalAudio.Priority
 
-    // MARK: Fixed sounds (GameAudio.GameEvent)
 
     public static let hyperspaceChargeID = 128    // "Warp up"
     public static let warpUp2xID = 129
@@ -76,7 +75,6 @@ public enum SoundCues {
     /// The player set down on a spöb (and a paid assistance docking): snd 390.
     public static var docking: SoundCue { SoundCue(soundID: airlockID, priority: P.airlock) }
 
-    // MARK: Weapons
 
     /// A weapon's fire sound as the original's call sites play it:
     /// `Weapon_FireShipWeapons` (NPCs, priority 4, at the shooter),
@@ -104,7 +102,6 @@ public enum SoundCues {
         return cue
     }
 
-    // MARK: Events
 
     /// The sounds a `WorldEvent` makes. Events with no sound of their own return
     /// `[]`. (Presentation-driven sounds — the jump cue, red alert, klaxxon,

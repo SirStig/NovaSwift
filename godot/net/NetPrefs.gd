@@ -122,8 +122,6 @@ static func save_host_form(form: Dictionary) -> void:
 	Prefs.save()
 
 
-# --- pinned server keys (DTLS trust on first use) --------------------------------------------------------
-
 ## "host:port" -> {fp, pem, first_seen}
 static func trusted_keys() -> Dictionary:
 	var v: Variant = _stored("trusted_keys")
@@ -149,8 +147,6 @@ static func forget_key(host: String, port: int) -> void:
 	Prefs.save()
 
 
-# --- the player's own plug-in set while a session has swapped it (restored when the session ends) ------------
-
 static func plugin_restore() -> Dictionary:
 	var v: Variant = _stored("plugin_restore")
 	return (v as Dictionary).duplicate(true) if v is Dictionary else {}
@@ -164,8 +160,6 @@ static func set_plugin_restore(d: Dictionary) -> void:
 static func clear_plugin_restore() -> void:
 	set_plugin_restore({})
 
-
-# --- blocked players (local mute by NAME; chat from them is hidden) ---------------------------------------------
 
 const MAX_BLOCKED := 64
 

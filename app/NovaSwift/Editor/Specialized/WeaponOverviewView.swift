@@ -87,7 +87,6 @@ struct WeaponOverviewView: View {
         }
     }
 
-    // MARK: Shot art
 
     @ViewBuilder
     private func shotPreview(_ w: WeapRes, _ l: ShipStatSheet.WeaponLine) -> some View {
@@ -126,7 +125,6 @@ struct WeaponOverviewView: View {
         ctx.stroke(p, with: .color(core.opacity(pulse)), style: StrokeStyle(lineWidth: width, lineCap: .round))
     }
 
-    // MARK: Summary & stats
 
     private func summary(_ w: WeapRes, _ l: ShipStatSheet.WeaponLine) -> some View {
         SpecSection(title: "Summary") {
@@ -226,7 +224,6 @@ struct WeaponOverviewView: View {
         }
     }
 
-    // MARK: Firing range
 
     private func rangeSection(_ w: WeapRes, _ l: ShipStatSheet.WeaponLine) -> some View {
         SpecSection(title: "Firing range", trailing: "preview is schematic; the test run is the real thing") {
@@ -292,7 +289,6 @@ private struct RangeCanvas: View {
                          with: .color(.red.opacity(0.35)))
                 ctx.stroke(Path(ellipseIn: CGRect(x: target.x - 10, y: target.y - 10, width: 20, height: 20)),
                            with: .color(.red.opacity(0.8)), lineWidth: 1.5)
-                // ship
                 if let layers {
                     ShipCompositor.draw(ctx, center: origin, zoom: max(0.5, min(2, pxPerWorld * 3)), layers: layers,
                                         heading: 0, altStep: 0, toggles: ShipLayerToggles())

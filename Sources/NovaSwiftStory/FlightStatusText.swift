@@ -9,7 +9,6 @@ import NovaSwiftKit
 
 extension OriginalText {
 
-    // MARK: Count words
 
     /// `Ship_FormatLocalizedCountWord` 0x00465d90 with capitalisation off:
     /// "one"…"ten" (STR# 137 #29–38), grouped digits outside 1…10. (The

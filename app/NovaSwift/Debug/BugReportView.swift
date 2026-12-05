@@ -95,7 +95,6 @@ struct BugReportPanel: View {
         .onAppear { refreshPrevious() }
     }
 
-    // MARK: Describe
 
     private var describeCard: some View {
         DevCard("Describe it", symbol: "pencil") {
@@ -152,7 +151,6 @@ struct BugReportPanel: View {
         .disabled(building)
     }
 
-    // MARK: Included
 
     private var includedCard: some View {
         DevCard("What gets included", symbol: "doc.zipper", accent: devConsoleBlue) {
@@ -184,7 +182,6 @@ struct BugReportPanel: View {
         }
     }
 
-    // MARK: Results
 
     @ViewBuilder private var resultColumn: some View {
         if let bundle {
@@ -339,7 +336,6 @@ struct BugReportPanel: View {
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(devHairline))
     }
 
-    // MARK: Actions
 
     private static func metadata(_ url: URL) -> String {
         let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])

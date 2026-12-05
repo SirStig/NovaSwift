@@ -3,7 +3,6 @@ import SwiftUI
 import AppKit
 import NovaSwiftKit
 
-// MARK: - Numbers
 
 func editorIntRange(_ w: IntWidth, signed: Bool) -> ClosedRange<Int> {
     switch (w, signed) {
@@ -142,7 +141,6 @@ struct Mask64Editor: View {
     private func fmt(_ v: UInt64) -> String { "0x" + String(format: "%016llX", v) }
 }
 
-// MARK: - Strings
 
 struct StringField: View {
     let value: String
@@ -203,7 +201,6 @@ struct NCBField: View {
     }
 }
 
-// MARK: - Colour
 
 struct ColorField: View {
     let r: UInt8, g: UInt8, b: UInt8
@@ -270,7 +267,6 @@ struct BlobField: View {
     }
 }
 
-// MARK: - Reference / option picker
 
 /// Picker for ref fields and for numeric fields with named values or id-encoding
 /// ranges (`ValueOption`). `value` is the stored number; with `refType`, the

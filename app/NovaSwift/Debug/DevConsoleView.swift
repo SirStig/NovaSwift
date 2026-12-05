@@ -153,7 +153,6 @@ struct DevConsoleView: View {
         min(max(size.height * 0.72, 300), 680)
     }
 
-    // MARK: Header
 
     private func header(wide: Bool, width: CGFloat) -> some View {
         HStack(spacing: 12) {
@@ -266,7 +265,6 @@ struct DevConsoleView: View {
         console.tab = tab
     }
 
-    // MARK: Content
 
     @ViewBuilder private func content(wide: Bool, width: CGFloat) -> some View {
         if wide {
@@ -330,7 +328,6 @@ private struct ConsoleHeaderMetrics: View {
     }
 }
 
-// MARK: - Console pane
 
 /// The log tail + command line. Text entry follows the same split every other
 /// typed-input surface in the app uses (`ChatOverlayView`): a plain `TextField`
@@ -434,7 +431,6 @@ struct ConsolePane: View {
         })
     }
 
-    // MARK: Filters
 
     /// Every category seen in the current scrollback, in first-seen order —
     /// tailed log lines are prefixed `"[category] ..."` by `LogTail.fetch`.
@@ -558,7 +554,6 @@ struct ConsolePane: View {
         if !set.insert(value).inserted { set.remove(value) }
     }
 
-    // MARK: Log list
 
     private func logList(_ visible: [ConsoleLogStore.Line]) -> some View {
         ScrollViewReader { proxy in
@@ -729,7 +724,6 @@ struct ConsolePane: View {
         selectedLine = selectedLine == id ? nil : id
     }
 
-    // MARK: Line actions
 
     /// Context-menu version of the action bar (Mac right-click, iOS long-press).
     @ViewBuilder private func lineActions(_ line: ConsoleLogStore.Line) -> some View {
@@ -831,7 +825,6 @@ struct ConsolePane: View {
         }
     }
 
-    // MARK: Rendering
 
     /// Renders `line.segments`: plain runs in the severity/kind colour, and
     /// `«ship:…»`/`«spob:…»` entity markers as underlined, tappable chips
@@ -922,7 +915,6 @@ struct ConsolePane: View {
         }
     }
 
-    // MARK: Command line
 
     /// Commands whose names start with what's typed so far (first word only).
     private var matchingCommands: [ConsoleController.Command] {

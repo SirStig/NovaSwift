@@ -66,7 +66,6 @@ final class EditorProjectStore: ObservableObject {
 
     deinit { autosaveTimer?.invalidate() }
 
-    // MARK: Setup
 
     func configure(data: GameDataController) {
         guard !configured else { return }
@@ -95,7 +94,6 @@ final class EditorProjectStore: ObservableObject {
 
     private func baseForNew() -> ResourceCollection { data?.game?.resources ?? ResourceCollection() }
 
-    // MARK: Status
 
     func flash(_ text: String) {
         message = text
@@ -106,14 +104,12 @@ final class EditorProjectStore: ObservableObject {
         }
     }
 
-    // MARK: Dirty guard
 
     /// Run `action` now if the document is clean, else ask first.
     func guardDirty(_ title: String, _ action: @escaping () -> Void) {
         if model.document.isDirty { pending = EditorPendingAction(title: title, run: action) } else { action() }
     }
 
-    // MARK: New / open
 
     /// Swap the open document. Derived caches are dropped first so the UI shows skeletons
     /// (not the previous document's lists) while the new merged view is assembled off-main.
@@ -258,7 +254,6 @@ final class EditorProjectStore: ObservableObject {
         }
     }
 
-    // MARK: Conflicts
 
     private let conflictScanner = EditorConflictScanner()
     private var conflictGeneration = 0
@@ -322,7 +317,6 @@ final class EditorProjectStore: ObservableObject {
         }
     }
 
-    // MARK: Save / export / install
 
     func save() {
         if model.document.usesFolderLayout { saveFolder(); return }
@@ -528,7 +522,6 @@ final class EditorProjectStore: ObservableObject {
         return s + "." + ext
     }
 
-    // MARK: Recents
 
     private static let recentsKey = "NovaSwiftEditor.recents.v1"
 
@@ -562,7 +555,6 @@ final class EditorProjectStore: ObservableObject {
         }
     }
 
-    // MARK: Recovery autosave
 
     /// Recovery layout (under `NovaSwift/Editor/Recovery`):
     /// - `recovery.json`  — `RecoveryInfo`: where the document came from, its source-file mapping

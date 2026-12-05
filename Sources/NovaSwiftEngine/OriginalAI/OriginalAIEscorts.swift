@@ -566,9 +566,8 @@ extension OriginalAI {
         ship.cloakEngaged = enter
     }
 
-    // MARK: Damage (Ship_ApplyDamageToShip's AI arm)
 
-    /// A hit on an NPC: it adds the damage to its hostility and turns on the
+    /// `Ship_ApplyDamageToShip`'s AI arm. A hit on an NPC: it adds the damage to its hostility and turns on the
     /// attacker (and so does its squad leader); a hit from the player makes it
     /// hostile to the player. A defense ship away from home counts an attacker
     /// nearer than half the home distance 30×.

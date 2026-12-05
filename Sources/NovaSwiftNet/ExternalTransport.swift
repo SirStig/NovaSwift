@@ -60,7 +60,6 @@ public final class ExternalTransport: Transport {
         self.localPeerID = String(localPeerID)
     }
 
-    // MARK: Transport
 
     public var connectedPeers: [PeerID] {
         lock.lock(); defer { lock.unlock() }
@@ -107,7 +106,6 @@ public final class ExternalTransport: Transport {
         }
     }
 
-    // MARK: Frontend pump
 
     /// Everything `NetSession` wants sent, oldest first; clears the queue. Safe to
     /// call after `disconnect()` to flush a final packet (e.g. a kick).

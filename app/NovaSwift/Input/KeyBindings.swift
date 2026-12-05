@@ -140,7 +140,6 @@ struct KeyBindings: Codable, Equatable {
         map = modern ? KeyBindings.modernDefaults : KeyBindings.defaults
     }
 
-    // MARK: Persistence
 
     static let storageKey = "com.novaswift.keybindings.v1"
 

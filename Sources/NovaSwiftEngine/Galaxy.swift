@@ -290,7 +290,6 @@ public final class Galaxy {
         return mask
     }
 
-    // MARK: Specs
 
     public func weaponSpec(_ id: Int) -> WeaponSpec? {
         if let cached = weaponCache[id] { return cached }
@@ -349,7 +348,6 @@ public final class Galaxy {
         return spec
     }
 
-    // MARK: Factories
 
     /// A spawn's pilot-skill roll (`ShipClass_ComputeShipClassSkillVarianceScale`
     /// 0x0046b870): `(range(2p + 1) + 100 − p) × 0.01` with p the class's

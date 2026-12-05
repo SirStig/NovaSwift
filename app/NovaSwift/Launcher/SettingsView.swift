@@ -111,7 +111,6 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: Navigation
 
     /// The category rail: one row per `SettingsCategory`, plus a pinned
     /// destructive reset button underneath — it's a global action, not any
@@ -174,7 +173,6 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    // MARK: Sections
 
     /// A one-tap preset stamps the interface toggles below; editing any of them
     /// flips the selector to "Custom". `.custom` isn't user-selectable — it only
@@ -611,7 +609,6 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: Helpers
 
     private func label(forSound id: Int) -> String {
         if let name = model.audio.soundName(id), !name.isEmpty { return "\(id) — \(name)" }

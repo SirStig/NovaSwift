@@ -102,7 +102,6 @@ public enum ResourceDiff {
         return out
     }
 
-    // MARK: Formatting
 
     /// 1234567 -> "1.2M"; everything else plain.
     public static func compact(_ v: Int) -> String {

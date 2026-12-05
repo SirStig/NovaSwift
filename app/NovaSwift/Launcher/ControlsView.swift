@@ -186,7 +186,6 @@ struct ControlsView: View {
         endPadCapture()
     }
 
-    // MARK: Keyboard
 
     #if os(macOS)
     private func captureModifier(_ flags: NSEvent.ModifierFlags) {
@@ -296,7 +295,6 @@ struct ControlsView: View {
         if capturing == action { capturing = nil }
     }
 
-    // MARK: Controller
 
     private var pad: GCExtendedGamepad? {
         _ = padGeneration   // re-read when a controller (dis)connects

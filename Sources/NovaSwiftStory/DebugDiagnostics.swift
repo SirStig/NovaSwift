@@ -49,7 +49,6 @@ extension Array where Element == DiagnosticSection {
     }
 }
 
-// MARK: - The check battery
 
 /// The pure test battery behind `DebugDiagnosticsView`. Every check reads state
 /// and reports; none of them mutate anything, so running diagnostics is always
@@ -72,7 +71,6 @@ public enum DebugDiagnostics {
         ]
     }
 
-    // MARK: Data set integrity
 
     private static func dataSetSection(_ game: NovaGame) -> DiagnosticSection {
         var out: [DiagnosticResult] = []
@@ -133,7 +131,6 @@ public enum DebugDiagnostics {
         return DiagnosticSection(title: "Data Set", results: out)
     }
 
-    // MARK: Navigation reachability
 
     /// Can the player actually *get* to the rest of the galaxy from where they're
     /// standing — and, specifically, to everywhere their accepted missions are
@@ -209,7 +206,6 @@ public enum DebugDiagnostics {
         return DiagnosticSection(title: "Navigation", results: out)
     }
 
-    // MARK: Pilot state
 
     private static func pilotSection(_ game: NovaGame, _ pilot: PlayerState) -> DiagnosticSection {
         var out: [DiagnosticResult] = []
@@ -231,14 +227,12 @@ public enum DebugDiagnostics {
             : DiagnosticResult(name: "Owned outfits valid", status: .fail,
                                detail: "\(badOutfits.count) owned outfit id(s) have no oütf, e.g. #\(badOutfits.first!)."))
 
-        // Credits sanity.
         out.append(pilot.credits >= 0
             ? DiagnosticResult(name: "Credits non-negative", status: .pass,
                                detail: "\(pilot.credits) cr.")
             : DiagnosticResult(name: "Credits non-negative", status: .fail,
                                detail: "Credits are negative (\(pilot.credits))."))
 
-        // Date sanity.
         let d = pilot.date
         let dateOK = (1...31).contains(d.day) && (1...12).contains(d.month) && d.year >= 0
         out.append(dateOK
@@ -249,7 +243,6 @@ public enum DebugDiagnostics {
         return DiagnosticSection(title: "Pilot", results: out)
     }
 
-    // MARK: Live world
 
     private static func liveWorldSection(_ ship: Ship?, hostiles: Int?) -> DiagnosticSection {
         guard let ship else {
@@ -294,7 +287,6 @@ public enum DebugDiagnostics {
         return DiagnosticSection(title: "Live World", results: out)
     }
 
-    // MARK: Helpers
 
     private static func countCheck(_ name: String, _ count: Int) -> DiagnosticResult {
         count > 0

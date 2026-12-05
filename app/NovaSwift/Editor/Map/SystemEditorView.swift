@@ -119,7 +119,6 @@ struct SystemEditorView: View {
         .onDisappear { preview.teardown(); sprites.teardown() }
     }
 
-    // MARK: Derived data
 
     private func refreshDerived(force: Bool = false) {
         guard let sid = systemID else { stellars = []; exits = []; return }
@@ -192,7 +191,6 @@ struct SystemEditorView: View {
         toastTask = Task { try? await Task.sleep(for: .seconds(4)); if !Task.isCancelled { toast = nil } }
     }
 
-    // MARK: Top bar
 
     private var topBar: some View {
         HStack(spacing: 8) {
@@ -232,7 +230,6 @@ struct SystemEditorView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    // MARK: Centre
 
     @ViewBuilder private var centre: some View {
         switch mode {
@@ -328,7 +325,6 @@ struct SystemEditorView: View {
         .background(Color.black.opacity(0.8))
     }
 
-    // MARK: Inspector
 
     private var inspector: some View {
         VStack(spacing: 0) {
@@ -391,7 +387,6 @@ struct SystemEditorView: View {
         }
     }
 
-    // MARK: Actions
 
     private func addableStellars() -> [(id: Int, name: String)] {
         let here = Set(stellars.map(\.id))
@@ -478,7 +473,6 @@ struct SystemEditorView: View {
         ]
     }
 
-    // MARK: Input
 
     private func halfExtent(_ s: StellarRec) -> CGFloat {
         if let e = sprites.entry(type: s.type, collection: model.effective) { return max(e.size.width, e.size.height) / 2 }
@@ -543,7 +537,6 @@ struct SystemEditorView: View {
         if h != hover.system { hover.system = h }
     }
 
-    // MARK: Drawing
 
     private func niceStep(_ target: CGFloat) -> CGFloat {
         let steps: [CGFloat] = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000]
@@ -579,7 +572,6 @@ struct SystemEditorView: View {
             while y <= br.y { let sy = vp.toScreen(CGPoint(x: 0, y: y), sz).y; g.move(to: CGPoint(x: 0, y: sy)); g.addLine(to: CGPoint(x: sz.width, y: sy)); y += step }
             ctx.stroke(g, with: .color(.white.opacity(0.045)), lineWidth: 0.5)
         }
-        // Axes.
         var ax = Path()
         ax.move(to: CGPoint(x: 0, y: o.y)); ax.addLine(to: CGPoint(x: sz.width, y: o.y))
         ax.move(to: CGPoint(x: o.x, y: 0)); ax.addLine(to: CGPoint(x: o.x, y: sz.height))
@@ -631,7 +623,6 @@ struct SystemEditorView: View {
             }
         }
 
-        // Stellars.
         for s in stellars {
             var w = s.point
             var dragging = false
@@ -686,7 +677,6 @@ struct SystemEditorView: View {
                      at: lp, anchor: .center)
         }
 
-        // Scale bar.
         let step = niceStep(100 / vp.zoom)
         let barY = sz.height - 40, barX: CGFloat = 16
         let len = step * vp.zoom

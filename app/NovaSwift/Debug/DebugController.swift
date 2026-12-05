@@ -6,10 +6,6 @@ import NovaSwiftKit
 /// (Settings ▸ Developer). It owns the live performance readout the scene feeds
 /// it, and the handful of switches the suite's tools flip.
 ///
-/// Kept deliberately small and additive: a new debug tool is a new field here
-/// plus a row in `DebugSuiteView`. The suite is designed to grow as the port
-/// does, so this is the seam every future tool hangs off of.
-///
 /// One `DebugController` lives for the whole play session (owned by
 /// `GameContainerView`). Each time the `GameScene` is rebuilt — a hyperjump, a
 /// spaceport departure — the container re-`attach`es the new scene, so the
@@ -17,7 +13,6 @@ import NovaSwiftKit
 @MainActor
 final class DebugController: ObservableObject {
 
-    // MARK: Live performance metrics
     //
     // Written by the scene a few times a second (never per-frame — see
     // `report` — so SwiftUI isn't asked to re-lay-out at 60 Hz).
@@ -79,7 +74,6 @@ final class DebugController: ObservableObject {
     /// blew the frame budget on the bad frame specifically.
     @Published var lastSpikePhases: [PerfPhase] = []
 
-    // MARK: Performance stress test
 
     /// Whether a stress test is currently flooding the live world with a
     /// combat fleet. Reset to `false` whenever a fresh scene is attached (a
@@ -90,7 +84,6 @@ final class DebugController: ObservableObject {
     /// of presets; this is the chosen one.
     @Published var perfTestShipCount: Int = 60
 
-    // MARK: Live cheats
     //
     // Continuous player-ship cheats the scene enforces every frame (see
     // `GameScene.applyDebugCheats`). Reset whenever a fresh scene attaches so a
@@ -104,7 +97,6 @@ final class DebugController: ObservableObject {
     /// hyperjumps never deplete it.
     @Published var infiniteFuel = false
 
-    // MARK: AI debug overlay
 
     /// Draw each NPC's live AI state, combat target, navigation goal ("path"),
     /// and formation link over the flight scene. Read every frame by the scene;
@@ -121,7 +113,6 @@ final class DebugController: ObservableObject {
     /// the scene's lifetime through `GameHost`, and swaps it on every rebuild.
     weak var scene: GameScene?
 
-    // MARK: Dev context menu
 
     /// A right-click (macOS) or long-press (iOS/tvOS) on a ship/planet in the
     /// live scene, requesting the Destroy/Disable/Capture/Conquer menu at

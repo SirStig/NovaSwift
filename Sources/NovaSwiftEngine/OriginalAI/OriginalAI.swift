@@ -64,7 +64,6 @@ public final class OriginalAI {
         if id == World.playerEntityID { playerBoardedLatch = value } else { records[id]?.boarded = value }
     }
 
-    // MARK: Frame
 
     /// The once-per-step passes that run before any NPC thinks: arrivals,
     /// the disabled guard, the scope-6 squad-leader pass, formation offsets
@@ -284,7 +283,6 @@ public final class OriginalAI {
         warship(rec, ship: ship, host: host)
     }
 
-    // MARK: Records
 
     func ensureRecord(_ ship: Ship, host: OriginalAIHost) -> OriginalAIShipState {
         if let rec = records[ship.entityID] { return rec }
@@ -406,7 +404,6 @@ public final class OriginalAI {
         return f
     }
 
-    // MARK: Arrival
 
     /// A hyperspace jump-in (`0x00410e20`): placed on the polar entry radius
     /// facing the system centre, then state 8 with the −999 sentinel slides it
@@ -444,7 +441,6 @@ public final class OriginalAI {
         ship.throttleSpeed = 0
     }
 
-    // MARK: Mirror
 
     func mirror(_ rec: OriginalAIShipState, _ ship: Ship) {
         ship.brain?.targetID = rec.primary
@@ -485,7 +481,6 @@ public final class OriginalAI {
         }
     }
 
-    // MARK: Player escorts
 
     /// The per-tick upkeep of the category orders (0x0044b120): Return lapses
     /// to Formation once no ordered fighter of that category is out, and any
@@ -559,7 +554,6 @@ public final class OriginalAI {
         if alone, categoryCommand[0] == OriginalEscortCommand.returnToHangar { categoryCommand[0] = -1 }
     }
 
-    // MARK: Disable-only fire
 
     /// `Ship_IsShipLockedOnTarget` (0x004124f0): boarding (state 0x0D), or
     /// attacking with the board-hold control (state 4, mode 0x0F), with
@@ -597,7 +591,6 @@ public final class OriginalAI {
         return records[l]?.state == OriginalAIState.board
     }
 
-    // MARK: Squad helpers
 
     func leader(of ship: Ship) -> Int? { ship.brain?.leaderID }
 

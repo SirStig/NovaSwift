@@ -108,7 +108,6 @@ func _read_prefs() -> void:
 	_speed = clampf(float(Prefs.get_value("input", "cursor_speed")), 0.4, 2.0)
 
 
-# --- public API ------------------------------------------------------------------------------------------
 
 func suppress(reason: String) -> void:
 	_reasons[reason] = true
@@ -152,7 +151,6 @@ func is_synthetic(event: InputEvent) -> bool:
 	return (event as InputEventMouse).position.distance_to(_pos) < 1.5
 
 
-# --- input -----------------------------------------------------------------------------------------------
 
 func _input(event: InputEvent) -> void:
 	if handle_event(event):
@@ -220,7 +218,6 @@ func _pad_left() -> void:
 		_send_button(MOUSE_BUTTON_LEFT, false)
 
 
-# --- per frame -------------------------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
 	var avail: bool = available()
@@ -366,7 +363,6 @@ func _on_focus_changed(c: Control) -> void:
 	_glide_t = 0.0
 
 
-# --- synthesised events ----------------------------------------------------------------------------------
 
 func _window_pos(p: Vector2) -> Vector2:
 	return get_viewport().get_final_transform() * p
@@ -431,7 +427,6 @@ func _focus_follow(target: Control) -> void:
 	fo.release_focus()
 
 
-# --- hit testing -----------------------------------------------------------------------------------------
 
 ## The clickable Control under the pointer (a live button, field, list, slider, scroll bar, tab bar... or a
 ## scripted STOP control with its own `_gui_input`), or null over empty space.
@@ -472,7 +467,6 @@ static func is_clickable(c: Control) -> bool:
 	return c.has_meta("pad_clickable")
 
 
-# --- left stick must not also walk focus -----------------------------------------------------------------
 
 func _strip_stick_nav() -> void:
 	if not _stripped.is_empty():
@@ -495,7 +489,6 @@ func _restore_stick_nav() -> void:
 	_stripped.clear()
 
 
-# --- drawing ---------------------------------------------------------------------------------------------
 
 
 
@@ -531,7 +524,6 @@ func place_at(p: Vector2) -> void:
 	_update_hover(true)
 
 
-# --- testing hooks ---------------------------------------------------------------------------------------
 
 ## Put the pointer at viewport position `p` (active, shown) and deliver the hover.
 func debug_move_to(p: Vector2) -> void:

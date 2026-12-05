@@ -20,7 +20,6 @@ const _HEAD := "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' widt
 const _TAIL := "</g></svg>"
 
 const GLYPHS := {
-	# --- navigation / generic ----------------------------------------------------------------
 	"chevron.right": "<path d='M9 5l7 7-7 7'/>",
 	"chevron.left": "<path d='M15 5l-7 7 7 7'/>",
 	"chevron.down": "<path d='M5 9l7 7 7-7'/>",
@@ -76,7 +75,6 @@ const GLYPHS := {
 	"flag.fill": "<path d='M5 21V4'/><path fill='C' d='M5 4.5c2.5-1.5 5-1.5 7 0s4.5 1.5 7 0v9c-2.5 1.5-5 1.5-7 0s-4.5-1.5-7 0z'/>",
 	"flag.checkered": "<path d='M5 21V4'/><path d='M5 4.5c2.5-1.5 5-1.5 7 0s4.5 1.5 7 0v9c-2.5 1.5-5 1.5-7 0s-4.5-1.5-7 0z'/><path fill='C' stroke='none' d='M8.5 3.6v4.6c-1.2-.1-2.3.2-3.5.8V4.5c1.2-.6 2.3-.9 3.5-.9zM12 9.2V4.5c1.1.8 2.3 1.2 3.5 1.3v4.6c-1.2-.1-2.4-.5-3.5-1.2zM8.5 8.2c1.2 0 2.4.4 3.5 1v4.3c-1.1-.8-2.3-1.2-3.5-1.2zM15.5 10.4c1.2.1 2.3-.2 3.5-.8v3.9c-1.2.7-2.3 1-3.5 1z'/>",
 	"xmark.octagon.fill": "<path fill='C' stroke='none' d='M8.2 2.5h7.6l5.7 5.7v7.6l-5.7 5.7H8.2l-5.7-5.7V8.2z'/><path d='M9 9l6 6M15 9l-6 6' stroke='#000' stroke-opacity='0.85' stroke-width='2.2'/>",
-	# --- debug suite -------------------------------------------------------------------------
 	"terminal": "<rect x='2.5' y='4' width='19' height='16' rx='3'/><path d='M6.5 9l3 3-3 3M11.5 15.5h6'/>",
 	"terminal.fill": "<rect x='2.5' y='4' width='19' height='16' rx='3' fill='C' stroke='none'/><path d='M6.5 9l3 3-3 3M11.5 15.5h6' stroke='#000' stroke-opacity='0.85' stroke-width='2'/>",
 	"slider.horizontal.3": "<path d='M3 7h18M3 12h18M3 17h18'/><circle cx='8' cy='7' r='2.2' fill='C'/><circle cx='16' cy='12' r='2.2' fill='C'/><circle cx='10' cy='17' r='2.2' fill='C'/>",
@@ -102,7 +100,6 @@ const GLYPHS := {
 	"envelope": "<rect x='3' y='5' width='18' height='14' rx='2.5'/><path d='M3.5 6.5L12 13l8.5-6.5'/>",
 	"camera": "<path d='M3 8.5A1.5 1.5 0 014.5 7h3l1.5-2.5h6L16.5 7h3A1.5 1.5 0 0121 8.5v10a1.5 1.5 0 01-1.5 1.5h-15A1.5 1.5 0 013 18.5z'/><circle cx='12' cy='13' r='3.8'/>",
 	"number": "<path d='M9.5 3.5L7.5 20.5M16.5 3.5l-2 17M4 8.5h16M3.5 15.5h16'/>",
-	# --- story / map -------------------------------------------------------------------------
 	"book": "<path d='M12 6.5c-2-1.7-5-2.2-8.5-1.8v14c3.5-.4 6.5.1 8.5 1.8 2-1.7 5-2.2 8.5-1.8v-14c-3.5-.4-6.5.1-8.5 1.8z'/><path d='M12 6.5v14'/>",
 	"book.fill": "<path fill='C' d='M12 6.5c-2-1.7-5-2.2-8.5-1.8v14c3.5-.4 6.5.1 8.5 1.8 2-1.7 5-2.2 8.5-1.8v-14c-3.5-.4-6.5.1-8.5 1.8z'/><path d='M12 6.5v14' stroke='#000' stroke-opacity='0.6'/>",
 	"map": "<path d='M3 6.3l6-2.3 6 2.3 6-2.3v13.7l-6 2.3-6-2.3-6 2.3z'/><path d='M9 4v13.7M15 6.3V20'/>",
@@ -118,7 +115,6 @@ const GLYPHS := {
 	"creditcard": "<rect x='2.5' y='5' width='19' height='14' rx='2.5'/><path d='M2.5 9.5h19M6 15h4'/>",
 	"shield.fill": "<path fill='C' d='M12 2.8l7.5 3v5.7c0 4.6-3.2 8.3-7.5 9.7-4.3-1.4-7.5-5.1-7.5-9.7V5.8z'/>",
 	"scroll": "<path d='M7 4h11a2 2 0 012 2v1.5h-4M7 4a2 2 0 00-2 2v11.5a2.5 2.5 0 002.5 2.5H16a2 2 0 002-2V6'/><path d='M8.5 9h6M8.5 12.5h6M8.5 16h4'/>",
-	# --- plug-ins ----------------------------------------------------------------------------
 	"puzzlepiece.extension": "<path d='M4 8.5h4a2.2 2.2 0 114.4 0H16v4a2.2 2.2 0 110 4.4V20.5H4z'/>",
 	"puzzlepiece.extension.fill": "<path fill='C' d='M4 8.5h4a2.2 2.2 0 114.4 0H16v4a2.2 2.2 0 110 4.4V20.5H4z'/>",
 	"square.stack.3d.up": "<path d='M12 3l8.5 4.5L12 12 3.5 7.5z'/><path d='M3.5 12L12 16.5 20.5 12M3.5 16.5L12 21l8.5-4.5'/>",

@@ -91,13 +91,11 @@ public final class ModerationCenter {
 
     public init() {}
 
-    // MARK: Mutes
 
     public func isMuted(id: Int, name: String, ip: String) -> Bool {
         config.mutes["ip:\(ip)"] != nil || config.mutes["name:\(name.lowercased())"] != nil
     }
 
-    // MARK: Chat vetting
 
     /// Final check of a chat line: word filter and duplicate-spam. nil = drop it.
     public func vet(id: Int, text: String, now: Double) -> String? {
@@ -123,7 +121,6 @@ public final class ModerationCenter {
         return out
     }
 
-    // MARK: Commands
 
     public static let helpText = "Commands: /votekick <player>, /report <player> [why], /votes, /help"
 

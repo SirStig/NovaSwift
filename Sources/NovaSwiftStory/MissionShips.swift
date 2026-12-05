@@ -1,7 +1,6 @@
 import Foundation
 import NovaSwiftKit
 
-// MARK: - Mission special and auxiliary ships: where and what they fly
 //
 // What `Mission_PopulateMissionSlotFromDef` 0x0043f8c0 fixes at accept — the
 // special ships' system (ShipSyst through 0x0043e6f0), the one hull every
@@ -226,7 +225,6 @@ extension StoryEngine {
         }
     }
 
-    // MARK: Names
 
     /// The name a slot's special ships carry: the ShipName STR# entry rolled
     /// at accept (the same one `<SN>` reads). Empty when none.

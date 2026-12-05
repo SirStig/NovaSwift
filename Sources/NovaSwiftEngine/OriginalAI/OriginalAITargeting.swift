@@ -17,7 +17,6 @@ extension OriginalAI {
         abs(a.x - b.x) <= r && abs(a.y - b.y) <= r
     }
 
-    // MARK: Predicates
 
     /// `Ship_CanShipEngageTargetUnderCloakRules` (0x00464a90): `subject` can
     /// be engaged by `observer` unless it is emerging from a gate or hidden by
@@ -139,7 +138,6 @@ extension OriginalAI {
         }
     }
 
-    // MARK: Strength and odds
 
     /// `Ship_ComputePerceivedCombatStrengthAgainstShip` (0x00411800): class
     /// Strength × shields clamped to 25–100 %, plus every supporter's Strength
@@ -206,7 +204,6 @@ extension OriginalAI {
         return Double(hostile) / Double(allied)
     }
 
-    // MARK: Hostility to the player
 
     /// `Ship_SetShipHostileToPlayer` (0x00410700).
     func setHostileToPlayer(_ rec: OriginalAIShipState, ship: Ship, host: OriginalAIHost) {
@@ -388,7 +385,6 @@ extension OriginalAI {
         return best
     }
 
-    // MARK: Travel stellars
 
     /// `Stellar_SelectRandomAdjacentTravelStellar` (0x0040c790): a uniformly
     /// random nav stellar that is inhabited, not hostile and passes the literal
@@ -505,7 +501,6 @@ extension OriginalAI {
         return false
     }
 
-    // MARK: Pursuit
 
     /// `Ship_CanTargetOutrunShooter` (0x00410f20): a target retreating (or
     /// the player) moving away faster than this ship.
@@ -525,7 +520,6 @@ extension OriginalAI {
         return host.hasInterceptingGuidedBank(ship, against: target) ? ourSpeed < theirSpeed : ourSpeed <= theirSpeed
     }
 
-    // MARK: Escort targets
 
     /// `Ship_ScoreAssistTargetForShip` (0x00412090): `candidate` as a target
     /// for `helper`, 0 if ineligible, otherwise smaller is better.
@@ -600,7 +594,6 @@ extension OriginalAI {
         rec.fire.insert(.turret)
     }
 
-    // MARK: Geometry
 
     /// Compass bearing (0 = up, clockwise) from `a` to `b`: the original's
     /// whole-degree table bearing (`Math_BearingFromPointToPoint` 0x0043b670,

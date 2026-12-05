@@ -22,7 +22,6 @@ public enum NCBKind: Sendable, Hashable {
 /// The wire shape of one field. Meaning beyond the shape (flag labels, named
 /// values, id ranges) lives on `SchemaField`.
 public enum FieldKind: Sendable, Hashable {
-    /// Plain integer.
     case int(IntWidth, signed: Bool)
     /// Bit set; per-bit labels in `SchemaField.flagBits`.
     case flags(IntWidth)

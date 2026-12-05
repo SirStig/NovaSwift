@@ -101,7 +101,6 @@ final class CursorTargets: ObservableObject {
         if pressedID == id { pressedID = nil }
     }
 
-    // MARK: Hosts, layers, suspension
 
     func pushHost(_ id: UUID) {
         guard hostStack.last != id else { return }
@@ -203,7 +202,6 @@ final class CursorTargets: ObservableObject {
         return best
     }
 
-    // MARK: Ⓑ / Menu dialog keys
 
     func setKeyAction(_ id: UUID, kind: KeyAction.Kind, host: UUID, layer: Int,
                       action: (() -> Void)?) {
@@ -233,7 +231,6 @@ final class CursorTargets: ObservableObject {
         return true
     }
 
-    // MARK: Hover / press bookkeeping
 
     /// Hover/press bookkeeping for the overlay's ~60 Hz loop: assigns only on
     /// real change so the published state doesn't re-render the UI per tick.
@@ -270,7 +267,6 @@ final class CursorRegistration: ObservableObject {
     }
 }
 
-// MARK: - Environment (host + layer)
 
 private struct CursorHostKey: EnvironmentKey {
     static let defaultValue = CursorTargets.rootHost
@@ -434,7 +430,6 @@ extension View {
     }
 }
 
-// MARK: - Modal layers, dialog keys, hosts
 
 private struct CursorModal: ViewModifier {
     @Environment(\.cursorHost) private var host
@@ -595,7 +590,6 @@ extension PrimitiveButtonStyle where Self == NovaPlainButtonStyle {
     static var novaPlain: NovaPlainButtonStyle { NovaPlainButtonStyle() }
 }
 
-// MARK: - The cursor
 
 /// The circle cursor itself — one per host: `RootView` mounts the root one,
 /// `.cursorHost()` one per sheet; only the topmost host's runs. When a

@@ -78,8 +78,6 @@ func setup(nova: Object, opts: Dictionary = {}) -> void:
 		_show("welcome")
 
 
-# --- step plumbing ---------------------------------------------------------------------
-
 func _sequence() -> Array:
 	if _owns == 1:
 		return ["welcome", "ownership", "locate", "source", "inspect", "import", "success"]
@@ -183,8 +181,6 @@ func _extras(box: Node) -> void:
 	box.add_child(row)
 	row.add_child(NC.button("Settings", "bordered", func(): settings_requested.emit(), "gearshape.fill"))
 
-
-# --- pages ---------------------------------------------------------------------------------
 
 func _build_welcome() -> void:
 	var specs: Array = []
@@ -540,8 +536,6 @@ func _finish() -> void:
 		_nova.data_import_discard()
 	data_found.emit(dest)
 
-
-# --- polling -------------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
 	if step == "source" and _scanner != null and not _scanner.done:

@@ -78,7 +78,6 @@ final class PilotRoster: ObservableObject {
     var isEmpty: Bool { pilots.isEmpty }
     var mostRecent: PilotSave? { pilots.first }
 
-    // MARK: Selection (the "loaded pilot" Enter Ship resumes)
 
     /// The pilot "Enter Ship" resumes and the main-menu readout shows. An
     /// explicit selection wins; with none, we fall back to the sole pilot only
@@ -102,7 +101,6 @@ final class PilotRoster: ObservableObject {
         else { AppInstance.defaults.removeObject(forKey: Self.selectedIDKey) }
     }
 
-    // MARK: Storage location (local ⇄ iCloud)
 
     /// Switch the roster between local and iCloud storage, migrating existing
     /// pilots into the destination so none appear to vanish. Requesting iCloud
@@ -139,7 +137,6 @@ final class PilotRoster: ObservableObject {
         }
     }
 
-    // MARK: Create / persist
 
     /// Create a brand-new pilot from a starting scenario and save it to the store.
     /// Returns the new save (its `player` is what the live pilot should adopt).
@@ -224,7 +221,6 @@ final class PilotRoster: ObservableObject {
         Self.saveQueue.sync {}
     }
 
-    // MARK: Manage
 
     func delete(_ id: UUID) {
         do {
@@ -284,7 +280,6 @@ final class PilotRoster: ObservableObject {
         refresh()
     }
 
-    // MARK: Save history (many saves, one pilot)
 
     /// One past save point in a pilot's history: a full snapshot plus the
     /// backup file it lives in (needed to restore it).
@@ -322,7 +317,6 @@ final class PilotRoster: ObservableObject {
         PilotSaves.fingerprint(for: game)
     }
 
-    // MARK: Save slots (many independent saves, one pilot identity)
 
     /// Our own native save format supports up to 3 independent save slots per
     /// pilot (unlike a single obfuscated `.plt`) — this is separate from a

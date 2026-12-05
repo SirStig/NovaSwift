@@ -133,7 +133,6 @@ final class StoryUIState: ObservableObject {
     @Published var nodeFilter: NodeFilter = .all
     @Published var storyline: String?          // nil = all
 
-    // Graph
     @Published var colorMode: StoryColorMode = .storyline
     @Published var graphSearch = ""
     @Published var onlyComponent = false       // restrict to the selection's connected component

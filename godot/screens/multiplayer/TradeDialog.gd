@@ -260,8 +260,6 @@ static func _fmt(n: int) -> String:
 	return ("-" if n < 0 else "") + s + out
 
 
-# --- edits -> bridge ----------------------------------------------------------------------------------
-
 func _set_credits(v: int, held: int) -> void:
 	var c: int = clampi(v, 0, held)
 	if c == int(my_offer["credits"]):

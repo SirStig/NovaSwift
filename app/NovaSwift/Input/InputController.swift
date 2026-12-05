@@ -29,7 +29,6 @@ final class InputController {
         controller = ControlIntent(); mouse = ControlIntent(); tilt = ControlIntent()
     }
 
-    // MARK: Keyboard
 
     func setKeyTurnLeft(_ on: Bool) { keyboard.turnLeft = on }
     func setKeyTurnRight(_ on: Bool) { keyboard.turnRight = on }

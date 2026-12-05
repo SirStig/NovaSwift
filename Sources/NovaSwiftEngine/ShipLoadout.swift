@@ -50,7 +50,6 @@ public struct Loadout {
     public var shieldRechargePerSec: Double
     public var armorRechargePerSec: Double
 
-    // Fuel & afterburner.
     public var maxFuel: Double
     /// Fuel regeneration as an NPC flies the hull (`Ship_ComputeShipFuelRechargeRate`
     /// 0x00463b30): `1/FuelRegen` per tick from the hull plus `count/ModVal` per
@@ -61,7 +60,6 @@ public struct Loadout {
     public var playerFuelRegenPerSec: Double = 0
     public var afterburner: Afterburner?
 
-    // Storage & mass.
     public var cargoCapacity: Int   // tons
     public var massCapacity: Int    // total free mass for outfits (tons)
     public var usedMass: Int        // mass consumed by installed outfits (tons)
@@ -92,7 +90,6 @@ public struct Loadout {
     /// `freeGunSlots`.
     public var freeTurretSlots: Int { max(0, maxTurrets - usedTurretSlots) }
 
-    // Installed content.
     public var outfits: [Int: Int]  // outfit id → count
     /// Resolved weapons: (weapon id, number of mounts, total ammo; ammo 0 = unlimited).
     public var weapons: [(id: Int, count: Int, ammo: Int)]

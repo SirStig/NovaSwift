@@ -49,7 +49,6 @@ public enum TextResourceCodec {
         return d
     }
 
-    // MARK: STR
 
     public static func decodeString(_ data: Data) -> String {
         guard let first = data.first else { return "" }

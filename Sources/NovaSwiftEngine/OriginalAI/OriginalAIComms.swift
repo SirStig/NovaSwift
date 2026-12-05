@@ -187,13 +187,11 @@ public enum OriginalComms {
 
     /// Request Assistance's answer, as the older API reports it.
     public enum AssistanceReply: Equatable, Sendable {
-        /// "In your dreams, pal."
         case refused
         /// "I'm busy." / "Sorry sir, I can't help you."
         case busy
         /// "You're not in any trouble."
         case notInTrouble
-        /// "I'd rather not."
         case ratherNot
         /// Helps for pay (free with government flags_secondary 0x10): state 9
         /// to refuel, state 0x0F to repair a disabled player, or an attack on
@@ -230,7 +228,6 @@ public enum OriginalComms {
     }
 }
 
-// MARK: - Hail and window rules
 
 extension OriginalAI {
 

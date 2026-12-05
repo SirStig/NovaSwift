@@ -618,8 +618,6 @@ func _finish_gate_pick(gate_id: int) -> void:
 	closed.emit()   # the bridge has already rebuilt the destination; Main resumes flight
 
 
-# --- Find ------------------------------------------------------------------------
-
 func _build_find_box() -> void:
 	_find_box = PanelContainer.new()
 	_find_box.visible = false
@@ -713,8 +711,6 @@ func _draw_borders() -> void:
 		_borders.draw_texture_rect(_borders_tex, Rect2(Vector2.ZERO, _borders_tex.get_size() * 2.0), false)
 
 
-# MARK: Mission-target markers
-
 func _cicn(id: int) -> Texture2D:
 	if _cicn_tex.has(id):
 		return _cicn_tex[id]
@@ -753,8 +749,6 @@ func _draw_mission_marks(c: Control, labels: bool) -> void:
 			c.draw_string(ThemeDB.fallback_font, p + Vector2(10.0, -12.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1,
 				ThemeDB.fallback_font_size - 2, Color(1.0, 0.7, 0.3))
 
-
-# MARK: Drawing
 
 func _pict_tex(id: int) -> Texture2D:
 	if _tex.has(id):
@@ -943,7 +937,6 @@ func _on_draw() -> void:
 			c.draw_line(prev, p, col, 3.0 if n == 0 and _armed else 2.0, true)
 			prev = p
 
-	# Systems.
 	var route_set := {}
 	for hop in _route:
 		route_set[hop] = true
@@ -1040,8 +1033,6 @@ func _draw_gate_panel(c: Control, font: Font, fs: int, size: Vector2) -> void:
 	var hint := "Click / A pick a destination · wheel zoom · drag pan · Esc / B leave"
 	c.draw_string(font, Vector2(20, size.y - 16), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 2, COLOR_DIM)
 
-
-# --- Classic frame -------------------------------------------------------------------------
 
 func _zmin() -> float:
 	return CLASSIC_ZOOM_MIN if _framed else ZOOM_MIN

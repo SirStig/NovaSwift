@@ -44,8 +44,6 @@ func setup(owner_shell: Node) -> void:
 	_http.progress.connect(_on_download_progress)
 
 
-# --- entry points -------------------------------------------------------------------------------
-
 ## The main menu just opened (Shell). Housekeeping runs once per process; the automatic check at most daily.
 func on_main_menu_shown() -> void:
 	if not _housekept:
@@ -89,8 +87,6 @@ static func last_check_text() -> String:
 static func disabled_reason() -> String:
 	return UpdateConfig.check_blocker()
 
-
-# --- the check ----------------------------------------------------------------------------------
 
 func _run_check(manual: bool) -> void:
 	_busy = true
@@ -184,8 +180,6 @@ func _resolve_channel(rel: Dictionary) -> Dictionary:
 	rel["prerelease"] = str(rel["channel"]) == "experimental"
 	return {"ok": true}
 
-
-# --- dialogs ------------------------------------------------------------------------------------
 
 func _begin_overlay() -> void:
 	if not _tok.is_empty():
@@ -334,8 +328,6 @@ func _show_failure(message: String, page: String = "") -> void:
 	NC.label(d["body"] as Node, message, "body", "regular", T.WHITE, true)
 	NC.caption(d["body"] as Node, "Nothing was changed. You can keep playing this version.")
 
-
-# --- the install --------------------------------------------------------------------------------
 
 func _cancel_install() -> void:
 	_cancelled = true
@@ -487,8 +479,6 @@ func _clean_downloads(dir: String, keep: String) -> void:
 			continue
 		DirAccess.remove_absolute(dir.path_join(f))
 
-
-# --- after an update ----------------------------------------------------------------------------
 
 ## First main menu after start: settle a finished / failed update and remove leftovers.
 func _housekeeping() -> void:

@@ -94,7 +94,6 @@ func _run() -> void:
 	await process_frame
 	_check("wheel scrolls the ScrollContainer", sc.scroll_vertical > before)
 
-	# Suppression.
 	pc.last_was_pad = true
 	pc.assume_pad = true
 	await process_frame

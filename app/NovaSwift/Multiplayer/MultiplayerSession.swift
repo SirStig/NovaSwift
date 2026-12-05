@@ -50,7 +50,6 @@ final class MultiplayerSession: ObservableObject {
     /// the list can flag compatibility before you try to join.
     @Published private(set) var localPluginSignature = ""
 
-    // MARK: - Trade
 
     /// The live trade with another player, or nil. Drives the trade window overlay.
     @Published private(set) var trade: TradeState?
@@ -91,7 +90,6 @@ final class MultiplayerSession: ObservableObject {
     private var net: NetSession?
     private var transport: Transport?
 
-    // MARK: - Cross-play (ENet) state
 
     /// Why the last ENet join/host attempt (or an established ENet session) ended badly. The hub shows it.
     struct ENetFailure: Equatable {
@@ -110,7 +108,6 @@ final class MultiplayerSession: ObservableObject {
     /// Fired after a live session ends, however it ends (the app restores borrowed plug-ins here).
     var onSessionEnded: (() -> Void)?
 
-    // MARK: - Auto-reconnect (ENet client sessions)
 
     /// Everything needed to rejoin the server we are in, kept in memory only while a cross-play session is live
     /// (the password is never written anywhere by this type; saved servers keep their own copy as before).
@@ -170,7 +167,6 @@ final class MultiplayerSession: ObservableObject {
     var gameCenterMatch: GKMatch? { (transport as? GameKitTransport)?.gkMatch }
     #endif
 
-    // MARK: - Layer 2 (per-system sim sync)
 
     /// The shared (Apple + Godot) Layer-2 role/sync logic from `NovaSwiftSync`:
     /// authority selection, mirrors, handoff, snapshots/inputs. Lives as long as
@@ -180,7 +176,6 @@ final class MultiplayerSession: ObservableObject {
     /// build a correctly-sprited mirror of this ship.
     private var localShipTypeID: Int = -1
 
-    // MARK: - Co-op story (NCB) sync
 
     /// The app supplies the local pilot's current NCB vector; the authority diffs it
     /// each frame to find bits its storyline just set and shares them with
@@ -206,7 +201,6 @@ final class MultiplayerSession: ObservableObject {
     /// The host's id when we joined someone else's lobby (nil when we host).
     private var joinedHostID: String?
 
-    // MARK: - Lobby lifecycle (local)
 
     /// **Host** a named local lobby others can discover + join. Tears down any
     /// existing session/browse. No-op without MultipeerConnectivity.
@@ -395,7 +389,6 @@ final class MultiplayerSession: ObservableObject {
         if wasLive { onSessionEnded?() }
     }
 
-    // MARK: - Cross-play: join / host over ENet
 
     /// **Join** a Godot player, a dedicated server or another Apple device by `host:port` over ENet. Asynchronous:
     /// watch `connectingTo` / `isActive` / `enetFailure`. Event callbacks run on the main queue.
@@ -484,7 +477,6 @@ final class MultiplayerSession: ObservableObject {
         }
     }
 
-    // MARK: - Auto-reconnect
 
     /// The transport died under a live ENet client session (idle timeout / lost socket / app was suspended).
     /// Kicks, bans, refusals and Leave never get here. Keeps the flight scene, the pilot, the plug-in set and the
@@ -606,7 +598,6 @@ final class MultiplayerSession: ObservableObject {
     /// Hides the "connection lost" banner without reconnecting.
     func dismissLostConnection() { lostConnection = nil }
 
-    // MARK: App lifecycle (iOS suspends the app; macOS just keeps going)
 
     /// Call when the app goes to the background. On iOS this asks for a short background task so a quick app
     /// switch keeps the main-queue ENet pump (and so the connection) alive for the ~25 s the system grants.
@@ -706,7 +697,6 @@ final class MultiplayerSession: ObservableObject {
         }
     }
 
-    // MARK: - Moderation (host) + roster
 
     /// Players in the session, sorted (host first, then by name) — the lobby roster.
     var players: [PlayerPresence] {
@@ -744,7 +734,6 @@ final class MultiplayerSession: ObservableObject {
         enetHost?.updateRules(json: CrossPlayProtocol.rulesJSON(newRules), name: CrossPlayProtocol.presetName(newRules))
     }
 
-    // MARK: - Trade API (used by the UI)
 
     // The state machine is `NovaSwiftNet.TradeCoordinator` (shared with the Godot bridge, so Apple <-> Godot trades
     // speak the same signals and apply the same rules); this class only mirrors it into `trade` / `incomingTradeInvite`.
@@ -820,7 +809,6 @@ final class MultiplayerSession: ObservableObject {
         if let inv = tradeCoord.incoming, presence[inv.id] == nil { tradeCoord.peerLeft(inv.id) }
     }
 
-    // MARK: - Presence / chat API (used by the app)
 
     /// Push the local player's location — call on spawn and every system jump.
     /// Safe to call when no session is active. `shipTypeID` (the player's current
@@ -847,7 +835,6 @@ final class MultiplayerSession: ObservableObject {
 
     var localDisplayName: String { net?.localDisplayName ?? "" }
 
-    // MARK: - Wiring
 
     /// Hide a player's chat for the rest of this session (local only; nobody is told).
     func blockPlayer(_ id: String) {
@@ -917,7 +904,6 @@ final class MultiplayerSession: ObservableObject {
         pruneTradeIfPartnerGone()
     }
 
-    // MARK: - Layer 2 role logic + game-loop hooks
 
     /// Whether Layer-2 sync is engaged right now (≥2 players co-located).
     var isSyncingSystem: Bool { isActive && driver?.currentAuthorityID != nil }

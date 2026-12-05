@@ -111,7 +111,6 @@ private struct KeyCapView: View {
             // Side wall: the darker rim visible under the top face.
             shape.fill(LinearGradient(colors: [Color(white: 0.2), Color(white: 0.04)],
                                       startPoint: .top, endPoint: .bottom))
-            // Top face.
             shape.fill(faceGradient)
                 .overlay(shape.fill(tint?.opacity(0.42) ?? .clear))
                 .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.28), .white.opacity(0.02)],

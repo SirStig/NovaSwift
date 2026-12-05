@@ -59,8 +59,6 @@ func bind(nova_obj: Object) -> void:
 	nova = nova_obj
 
 
-# --- queries ---------------------------------------------------------------------------------------------
-
 func is_active() -> bool:
 	return transport != null and transport.is_active()
 
@@ -115,8 +113,6 @@ func status_text() -> String:
 			return "Connected to \"%s\" (%s)%s" % [transport.server_name, transport.address, " (encrypted)" if transport.encrypted else ""]
 	return "Not in a game"
 
-
-# --- host / join / leave -------------------------------------------------------------------------------------
 
 ## opts: {name, max, port, password, lan, rules (Dictionary snake_case), display_name}. Returns OK or an Error.
 func host_game(opts: Dictionary) -> int:
@@ -297,8 +293,6 @@ func _after_close() -> void:
 	session_changed.emit()
 
 
-# --- events ----------------------------------------------------------------------------------------------------
-
 func _on_transport_event(ev: Dictionary) -> void:
 	var kind: String = str(ev.get("type", ""))
 	match kind:
@@ -431,8 +425,6 @@ func _on_bridge_event(e: Dictionary) -> void:
 	ui_event.emit({"type": "bridge_" + kind, "event": e})
 
 
-# --- trading ------------------------------------------------------------------------------------------------
-
 var trade_dialog: CanvasLayer = null
 
 
@@ -509,8 +501,6 @@ static func _plugin_mismatch_text(e: Dictionary) -> String:
 			parts.append("%s: %s" % [label, ", ".join(names)])
 	return "Your plug-ins don't match. " + "; ".join(parts) if not parts.is_empty() else "Your enabled plug-ins don't match the host's."
 
-
-# --- per frame ---------------------------------------------------------------------------------------------------
 
 ## A session swapped the player's plug-ins (PluginGate); put their own set back once nothing is in the way.
 func request_plugin_restore() -> void:

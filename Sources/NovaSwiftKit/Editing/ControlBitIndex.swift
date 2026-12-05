@@ -66,7 +66,6 @@ public struct ControlBitIndex: Sendable {
         return .ok
     }
 
-    // MARK: Building
 
     /// `touched`: keys the plug-in layer owns (highlighting only).
     public init(_ collection: ResourceCollection, touched: Set<ResourceKey> = []) {
@@ -186,7 +185,6 @@ public struct ControlBitIndex: Sendable {
         liveBits = live
     }
 
-    // MARK: Free bits
 
     /// Start bits of up to `limit` runs of `count` consecutive unreferenced bits.
     public func freeRuns(count: Int, from lower: Int = 0, limit: Int = 12) -> [Int] {
@@ -205,7 +203,6 @@ public struct ControlBitIndex: Sendable {
         return out
     }
 
-    // MARK: Text scanners
 
     /// `bNNN` operands of a test expression (`!` directly before the `b` negates).
     public static func testBits(in text: String) -> [(bit: Int, negated: Bool)] {
@@ -287,8 +284,6 @@ public struct BitNotes: Codable, Sendable, Equatable {
     }
 }
 
-
-// MARK: - Static NCB test evaluation
 
 /// Satisfiability of an NCB TEST expression, for the editor's reachability analysis.
 ///

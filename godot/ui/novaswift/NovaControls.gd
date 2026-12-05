@@ -56,7 +56,6 @@ class Group extends VBoxContainer:
 		return c
 
 
-# --- text ------------------------------------------------------------------------------------
 
 static func label(parent: Node, text: String, role := "body", weight := "regular", color: Variant = T.WHITE,
 		wrap := false) -> Label:
@@ -108,7 +107,6 @@ static func pct(x: float) -> String:
 	return "%d%%" % roundi(x * 100.0)
 
 
-# --- sections (SwiftUI Form / Section) -----------------------------------------------------------
 
 ## Section header: SF icon + amber `.button` semibold title (SettingsView.sectionHeader).
 static func section_header(parent: Node, title: String, icon_name := "") -> HBoxContainer:
@@ -155,7 +153,6 @@ static func section(parent: Node, title: String, icon_name := "", footer_text :=
 	return g
 
 
-# --- focus treatment -----------------------------------------------------------------------------
 
 ## Apple's controller-cursor hover-grow, pad / keyboard only: scale up a touch around the centre
 ## while focused (small controls 1.07, wide rows 1.015). The amber ring is the theme's focus box.
@@ -173,7 +170,6 @@ static func grow_on_focus(c: Control, amount := 1.05) -> void:
 		tw.tween_property(c, "scale", Vector2.ONE, 0.1))
 
 
-# --- buttons -------------------------------------------------------------------------------------
 
 ## kind: "primary" (borderedProminent, accent fill), "bordered" (.bordered), "destructive"
 ## (bordered, red), "form" (a button row inside a Form), "plain" (no chrome), "pill" /
@@ -291,7 +287,6 @@ static func form_button(group: Group, text: String, icon_name := "", cb: Callabl
 	return b
 
 
-# --- toggle / slider / pickers -------------------------------------------------------------------
 
 ## NovaToggleStyle: amber 16 px check box + `.body` label. Returns the CheckBox.
 static func toggle(group: Variant, text: String, value: bool, cb: Callable = Callable()) -> CheckBox:
@@ -478,7 +473,6 @@ static func value_row(group: Group, title: String, value: String) -> Label:
 	return v
 
 
-# --- text fields ---------------------------------------------------------------------------------
 
 ## NovaTextField: dark field, grey hairline, amber caret / border while editing.
 static func text_field(placeholder := "", text := "", cb_submit: Callable = Callable()) -> LineEdit:
@@ -531,7 +525,6 @@ static func search_field(parent: Node, placeholder: String, text: String, cb_cha
 	return e
 
 
-# --- rows & chips ----------------------------------------------------------------------------------
 
 ## NovaSelectRow: a full-width selectable row (sidebar category, scenario) — dark chip, amber when
 ## selected with black text and icon. Returns the toggle Button (pressed = selected).

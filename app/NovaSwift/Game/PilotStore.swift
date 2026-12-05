@@ -41,7 +41,6 @@ final class PilotStore: ObservableObject {
     }
     #endif
 
-    // MARK: Location on disk
 
     private static var saveURL: URL {
         // Per-instance so a second local-MP test instance keeps its own live
@@ -51,7 +50,6 @@ final class PilotStore: ObservableObject {
         return dir.appendingPathComponent("pilot.json")
     }
 
-    // MARK: Lifecycle
 
     init() {
         if let data = try? Data(contentsOf: PilotStore.saveURL) {
@@ -183,7 +181,6 @@ final class PilotStore: ObservableObject {
         Log.pilot.notice("PilotStore.reset: live pilot save cleared")
     }
 
-    // MARK: Derived, data-dependent queries
     //
     // All the actual math (cargo/mass/pricing/transactions) now lives in the
     // portable `PilotEconomy` (Sources/NovaSwiftStory/PilotEconomy.swift) so
@@ -209,7 +206,6 @@ final class PilotStore: ObservableObject {
     /// `NovaGame.mapRevealedSystems`). Empty on a fresh/legacy save.
     var chartedSystems: Set<Int> { state.chartedSystems ?? [] }
 
-    // MARK: Transactions (return the number actually transacted)
 
     @discardableResult
     func buyCargo(id: Int, tons: Int, unitPrice: Int, cargoFree: Int) -> Int {
@@ -332,7 +328,6 @@ final class PilotStore: ObservableObject {
         return ok
     }
 
-    // MARK: Escort economics (ESCORTS.md §2.2, §5 — model-layer only)
     //
     // See `PilotEconomy`'s own escort-economics section for the design note;
     // these remain thin autosave-adding forwarders like everything else here.

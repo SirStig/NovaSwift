@@ -5,8 +5,7 @@
 # Every rule and every string is shared Swift (StoryEngine, MissionOffers,
 # PlayerInfoPages, reached through NovaWorld's "Story & missions" bridge
 # section — the code the Apple app's StoryTextOverlay / MissionSingleDialog /
-# PlayerInfoView / MissionInfoView sit on). This file only lays out Controls and
-# routes input.
+# PlayerInfoView / MissionInfoView sit on).
 #
 # Texts and offers are polled every frame, so they appear wherever they are raised
 # — over the spaceport after a landing completes a mission, or in flight after a

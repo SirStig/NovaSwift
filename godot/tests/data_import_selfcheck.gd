@@ -61,7 +61,6 @@ func _init() -> void:
 	_tmp = OS.get_user_data_dir() + "/di_check_%d" % Time.get_ticks_msec()
 	DirAccess.make_dir_recursive_absolute(_tmp)
 
-	# --- managed location ----------------------------------------------------------------------
 	OS.set_environment("NOVA_DATA_IMPORT_DIR", "")
 	var managed := Prefs.managed_data_dir()
 	_ok(managed.ends_with("NovaSwift/data") or managed.ends_with("/data"), "managed dir default: " + managed)
@@ -73,11 +72,9 @@ func _init() -> void:
 	Prefs.add_recent_source("/a")
 	_ok(Prefs.recent_sources()[0] == "/a" and Prefs.recent_sources().size() == 2, "recent sources: newest first, de-duplicated")
 
-	# --- browser path maths ----------------------------------------------------------------------
 	_ok(Browser.parent_of("/a/b/c") == "/a/b" and Browser.parent_of("/a") == "/" and Browser.parent_of("/") == "/", "browser parent_of (posix)")
 	_ok(Browser.parent_of("C:/Games/EV Nova") == "C:/Games" and Browser.parent_of("C:/Games") == "C:/" and Browser.parent_of("C:/") == "C:/", "browser parent_of (windows drive)")
 
-	# --- fake install layout ---------------------------------------------------------------------
 	var base_files := _base()
 	var have_base := DirAccess.dir_exists_absolute(base_files)
 	var fake := _tmp + "/Downloads/EV Nova Windows"
@@ -97,7 +94,6 @@ func _init() -> void:
 		d.list_dir_end()
 		_write(fake + "/Charcoal.ttf", "font")
 
-	# --- scanner ---------------------------------------------------------------------------------
 	if have_base and posix:
 		var sc := Scanner.new([{"path": _tmp, "depth": 4}])
 		var guard := 0
@@ -111,7 +107,6 @@ func _init() -> void:
 		_ok(Importer.looks_like_install(fake) == "install", "looks_like_install: a folder holding Nova Files")
 		_ok(Importer.looks_like_install(fake + "/Nova Files") == "files", "looks_like_install: a folder holding Nova Data files")
 
-	# --- bridge: inspect / import ----------------------------------------------------------------
 	var nova = ClassDB.instantiate("NovaWorld") if ClassDB.class_exists("NovaWorld") else null
 	if nova == null or not nova.has_method("data_import_inspect") or not have_base or not posix:
 		print("SKIP bridge import checks (rebuilt bridge, data/base and a POSIX shell needed)")
@@ -142,7 +137,6 @@ func _init() -> void:
 	var lone: Dictionary = Importer.parse(nova.data_import_inspect(base_files.path_join("Nova Data 1.rez"), true))
 	_ok(str(lone.get("layout", "")) == "file" and not bool(lone.get("valid", true)), "a single data file inspects as incomplete, not valid")
 
-	# --- import into a managed dir, atomically ---------------------------------------------------
 	var dest := _tmp + "/managed"
 	_ok(nova.data_import_start(fake, dest, true), "import starts")
 	var st: Dictionary = await _wait(func(): return nova.data_import_status(), 300.0)
@@ -159,14 +153,12 @@ func _init() -> void:
 	_ok(leftovers == 0, "no temp/old directories left beside the managed dir")
 	_ok(nova.load_game(dest), "the imported copy loads in the engine")
 
-	# --- failed re-import keeps the previous data --------------------------------------------------
 	_write(dest + "/MARKER.txt", "keep me")
 	_ok(nova.data_import_start(base_files.path_join("Nova Data 1.rez"), dest, true), "re-import of an incomplete set starts")
 	var bad: Dictionary = await _wait(func(): return nova.data_import_status(), 120.0)
 	_ok(not bool(bad.get("ok", true)) and str(bad.get("error", "")) != "", "incomplete re-import is refused (%s)" % str(bad.get("error", "")).left(70))
 	_ok(FileAccess.file_exists(dest + "/MARKER.txt") and FileAccess.file_exists(dest + "/Nova Data 1.rez"), "...and the previous data is untouched")
 
-	# --- cancel ----------------------------------------------------------------------------------
 	var dest2 := _tmp + "/managed2"
 	_ok(nova.data_import_start(fake, dest2, true), "second import starts")
 	nova.data_import_cancel()
@@ -175,7 +167,6 @@ func _init() -> void:
 	if bool(cst.get("cancelled", false)):
 		_ok(not DirAccess.dir_exists_absolute(dest2), "a cancelled import leaves no destination folder")
 
-	# --- the no-data gate --------------------------------------------------------------------------
 	var audio = GameAudio.new()
 	root.add_child(audio)
 	audio.setup(nova)

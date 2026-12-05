@@ -912,7 +912,6 @@ public struct WeapRes {
     /// novaparse's `vulnerableToPD = (flags & 0x80) == 0`).
     public var vulnerableToPD: Bool { flagsRaw & 0x0080 == 0 }
 
-    // MARK: Remaining documented flag bits
     //
     // The bits below round out the Bible's four `wëap` flag tables. They were
     // decoded late (see docs/reverse-engineering/UNDECODED.md §2), so unlike the

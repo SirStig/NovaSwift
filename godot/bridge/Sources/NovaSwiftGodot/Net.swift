@@ -50,7 +50,6 @@ final class NetBridge {
         wire()
     }
 
-    // MARK: Wiring
 
     private func wire() {
         session.onChat = { [weak self] m in
@@ -200,7 +199,6 @@ final class NetBridge {
         knownPresence = now
     }
 
-    // MARK: Lifecycle
 
     func close() {
         guard !closed else { return }
@@ -222,7 +220,6 @@ final class NetBridge {
 
     func drainEvents() -> [[String: Any]] { let e = events; events.removeAll(); return e }
 
-    // MARK: Sim hooks (called from NovaWorld.step)
 
     /// Once per `step()` call: announce a changed system / hull and re-key mirrors if
     /// the world instance was rebuilt.
@@ -244,11 +241,9 @@ final class NetBridge {
     func preStep(_ world: World) { if !closed { driver.syncPreStep(world: world) } }
     func postStep(_ world: World) { if !closed { driver.syncPostStep(world: world) } }
 
-    // MARK: Pumps
 
     func outgoing() -> [(to: Int, reliable: Bool, data: [UInt8])] { transport.drainOutgoing() }
 
-    // MARK: JSON
 
     static func id(_ s: String) -> Int { Int(s) ?? -1 }
 
@@ -309,7 +304,6 @@ final class NetBridge {
         return s
     }
 
-    // MARK: Plug-in manifest
 
     private static var analysisCache: [String: PluginGameplay.Result] = [:]
     private static var cosmeticOverrides: Set<String> = []

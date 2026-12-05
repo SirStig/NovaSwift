@@ -54,7 +54,6 @@ func _init() -> void:
 			"cycle", "help", "clear", "echo", "history"]:
 		_check("command " + n, names.has(n))
 
-	# Cheats + spawn.
 	tools.run("god on")
 	dbg.frame_tick(false)
 	var st = JSON.parse_string(dbg.state_json())
@@ -97,7 +96,6 @@ func _init() -> void:
 	var warn = JSON.parse_string(dbg.log_query(0, JSON.stringify({"mutedLevels": [0, 1, 2]}), 500))
 	_check("level filter works", warn.entries.size() < lq.entries.size())
 
-	# NCB browser.
 	dbg.ncb_build()
 	var waited = 0
 	while not dbg.ncb_ready() and waited < 600:
@@ -122,7 +120,6 @@ func _init() -> void:
 	print("tests: pass=%d warn=%d fail=%d" % [tr.pass, tr.warn, tr.fail])
 	_check("behavioural tests all pass", int(tr.fail) == 0 and int(tr.pass) >= 10)
 
-	# Browsers.
 	_check("ships browser", JSON.parse_string(dbg.ships_json("", 10)).size() == 10)
 	_check("outfits browser", JSON.parse_string(dbg.outfits_json("", 10)).size() == 10)
 	_check("govts browser", JSON.parse_string(dbg.govts_json("", 10)).size() > 0)

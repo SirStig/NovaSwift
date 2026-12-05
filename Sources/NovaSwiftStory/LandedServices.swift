@@ -8,7 +8,6 @@ import NovaSwiftEngine
 /// `PlayerState`, like `PilotEconomy`; the frontends own the windows.
 public enum LandedServices {
 
-    // MARK: Reputation seam
 
     /// The player's reputation in `system` — the value the original keeps per
     /// system (`system_reputation[]`, EC-02) and reads for landing, the trade

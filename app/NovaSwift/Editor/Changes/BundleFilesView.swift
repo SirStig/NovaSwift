@@ -71,7 +71,6 @@ struct BundleFilesView: View {
         .task(id: model.bundle) { await load() }
     }
 
-    // MARK: Header
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -94,7 +93,6 @@ struct BundleFilesView: View {
         .padding(.horizontal, 14).padding(.vertical, 10)
     }
 
-    // MARK: Content
 
     @ViewBuilder private var content: some View {
         if model.bundle == nil {
@@ -180,7 +178,6 @@ struct BundleFilesView: View {
         ByteCountFormatter.string(fromByteCount: n, countStyle: .file)
     }
 
-    // MARK: Loading
 
     private func load() async {
         guard let b = model.bundle else { items = nil; return }
@@ -222,7 +219,6 @@ struct BundleFilesView: View {
         return total
     }
 
-    // MARK: Actions
 
     private func addFiles() {
         guard let folder = model.bundle?.folderURL else { return }

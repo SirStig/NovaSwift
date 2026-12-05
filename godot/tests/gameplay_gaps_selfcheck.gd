@@ -67,8 +67,6 @@ func _run() -> void:
 	quit(0 if ok else 1)
 
 
-# --- bindings ------------------------------------------------------------------------
-
 func _keys_registered() -> void:
 	print("-- flight keys")
 	for a in ["toggle_cloak", "eject", "self_destruct", "recall_fighters"]:
@@ -77,8 +75,6 @@ func _keys_registered() -> void:
 	_check("Alt-X ejects", Controls.describe_keys("eject") == "Alt+X")
 	_check("Alt-minus self-destructs", Controls.describe_keys("self_destruct") == "Alt+" + OS.get_keycode_string(KEY_MINUS))
 
-
-# --- find a stellar -------------------------------------------------------------------
 
 # First spöb in [128, 1600) whose spaceport_info satisfies `pred`.
 func _find_spob(pred: Callable) -> int:
@@ -90,8 +86,6 @@ func _find_spob(pred: Callable) -> int:
 			return id
 	return -1
 
-
-# --- Hire Escort + payroll + the escort fleet pass -------------------------------------
 
 func _hire_and_fleet_pass() -> void:
 	print("-- hire escort")
@@ -325,8 +319,6 @@ func _junk_events() -> void:
 	_check("tribbles breed a ton", nova.debug_cargo_held(trib) == before + 1)
 
 
-# --- gambling -----------------------------------------------------------------------------
-
 func _gambling() -> void:
 	print("-- gambling")
 	nova.debug_set_credits(20000)
@@ -415,7 +407,6 @@ func _pers_offer() -> void:
 	ss._offer_decline() if st.canRefuse else ss._offer_accept()
 	await _frames(2)
 	_check("answering closes it", not nova.offer_pending())
-	# accept path
 	var accepted := false
 	for o in offers:
 		if int(o.mission) == shown and offers.size() > 1:
@@ -431,8 +422,6 @@ func _pers_offer() -> void:
 	_check("accepting a përs offer activates the mission", accepted or offers.size() == 1)
 	ss.queue_free()
 
-
-# --- the bar screens (Hire Escort, Gamble) -------------------------------------------------
 
 func _find_node(n: Node, node_name: String) -> Node:
 	return n.find_child(node_name, true, false)
@@ -514,8 +503,6 @@ func _bar_ui() -> void:
 		nova.story_text_dismiss()
 
 
-# --- click to select -----------------------------------------------------------------------
-
 func _click_select() -> void:
 	print("-- click to select")
 	nova.make_world(-1)
@@ -563,8 +550,6 @@ func _click_select() -> void:
 	_check("click on your own ship clears the ship target", r4.kind == "player" and nova.player_target_id() == -1, str(r4))
 
 
-# --- jettison pods -------------------------------------------------------------------------
-
 func _jettison_pods() -> void:
 	print("-- jettison")
 	nova.make_world(-1)
@@ -581,8 +566,6 @@ func _jettison_pods() -> void:
 	_check("the spin 500 art exists", nova.sprite_info(7, 500).size() >= 7)
 	_check("the hold is empty", nova.debug_cargo_held(0) == 0)
 
-
-# --- cloak, eject / escape pod, self-destruct ----------------------------------------------
 
 func _cloak_eject_selfdestruct() -> void:
 	print("-- cloak")
@@ -642,7 +625,6 @@ func _cloak_eject_selfdestruct() -> void:
 	for i in 30:
 		nova.step(1.0 / 30.0)
 	_check("still alive one second in (the countdown is five)", nova.player_is_alive())
-	# releasing aborts it
 	nova.set_self_destruct(false)
 	for i in 10:
 		nova.step(1.0 / 30.0)

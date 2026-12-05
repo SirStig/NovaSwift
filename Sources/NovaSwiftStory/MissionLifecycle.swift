@@ -2,7 +2,6 @@ import Foundation
 import NovaSwiftKit
 import NovaSwiftEngine
 
-// MARK: - Mission lifecycle: activation, objectives, resolution
 //
 // The original's runtime, slot by slot: activation (0x0043f100), the per-slot
 // objective pass that runs every flight tick and twice per landing
@@ -24,7 +23,6 @@ extension StoryEngine {
         static let noFreeCargoRoom = 0x166       // #358 "…enough free cargo space to load…"
     }
 
-    // MARK: Slots
 
     func slotIndex(serial: Int) -> Int? {
         player.activeMissions.firstIndex { $0.serial == serial }
@@ -458,7 +456,6 @@ extension StoryEngine {
         player.activeMissions[i].shipObjectivesRemaining = max(0, m.shipCount - done)
     }
 
-    // MARK: Ending a slot
 
     /// Fail an active mission now (a scan, a boarding, the player disabled,
     /// a lost mission ship, the deadline): OnFailure runs and the mission is
@@ -593,7 +590,6 @@ extension StoryEngine {
         if !silent { services?.notify(.missionAborted(missionID: missionID, name: m.name)) }
     }
 
-    // MARK: Cargo
 
     private func cargoRoomCheck(_ qty: Int) -> Bool {
         guard qty > 0 else { return true }
@@ -734,7 +730,6 @@ extension StoryEngine {
         services?.notify(.creditsChanged(delta: delta, total: player.credits))
     }
 
-    // MARK: Scripts and text
 
     /// Run one of a mission's SET strings with that mission as the `Q`
     /// wildcard context.

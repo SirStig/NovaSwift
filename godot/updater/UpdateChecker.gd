@@ -111,7 +111,6 @@ static func clean_notes(body: String) -> String:
 		elif stripped.begins_with("- ") or stripped.begins_with("* "):
 			t = "• " + stripped.substr(2)
 		t = t.replace("**", "").replace("__", "").replace("`", "")
-		# [text](url) -> text
 		var guard: int = 0
 		while guard < 40:
 			guard += 1

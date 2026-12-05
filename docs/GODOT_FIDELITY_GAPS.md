@@ -11,19 +11,15 @@ This file is the single list of Godot frontend gaps; [STATUS.md](STATUS.md#linux
 * The earlier written items are now **DONE**, built and tested on macOS by the maintainer (2026-10-13): the hypergate and wormhole entry movies (both apps), D1-D4 (galaxy map borders, mission markers, Tab and backslash cycle), the sound-parity fixes, the ambient loop and the brightness veil (C2, C3, and the rows marked FIXED in the sound table other than S25 and S26), and the About-dialog picture (C6).
 * **PARTIAL / MISSING / OPEN / UNVERIFIED**: as written in the row.
 
-Packages A and B are wired and self-checked. Everything written up to and including the 2026-10-13 closing pass (C1, C5, E3, F1, F2, S12, S25, S26) was built and tested by the maintainer on 2026-10-14. Frontend work that is still open: a shader-by-shader comparison of flight visuals against the original (F3), and testing the auto-updater end to end. v0.7.0-beta.2 (Linux x86_64 / Steam Deck, Windows x86_64, macOS arm64) is released and has been played on real hardware (see [PACKAGING.md](PACKAGING.md)). Nothing else in this file is known to be missing.
+Packages A and B are wired and self-checked. Everything written up to and including the 2026-10-13 closing pass (C1, C5, E3, F1, F2, S12, S25, S26) was built and tested by the maintainer on 2026-10-14. Frontend work that is still open: a shader-by-shader comparison of flight visuals against the original (F3), and testing the auto-updater end to end. The tag in this tree is v1.0.0-beta.4 (Linux x86_64 and Steam Deck, Windows x86_64, macOS arm64). v0.7.0-beta.2 and later tags have been played on real hardware (see [PACKAGING.md](PACKAGING.md)). Rows below that are not DONE are the remaining original-behaviour gaps. NovaSwift-only extras are in the deferred list.
 
 ---
 
 ## Work packages (ordered by how much each blocks "play the original start to finish")
 
-Files named in each package are the ones that package owns. `godot/bridge/Sources/NovaSwiftGodot/NovaWorld.swift` is one 5k-line class
-that SwiftGodot needs in a single file, so packages A, B and D each edit it: they must stay inside the named `// MARK:` regions
-(A: `Event collection`, `World setup`/`makeConfiguredWorld`, `Gameplay gaps`; B: `Flight travel`, `Landing`, `completeHyperjump`/`launch`;
-D: `Navigation & hyperjump`). Everything else is file-disjoint, so A, C, D, E and F can run in parallel; B should start after A merges
-(or edit only its regions), because both touch `Main.gd`-adjacent message plumbing.
+Each package names the files that own that behaviour. `godot/bridge/Sources/NovaSwiftGodot/NovaWorld.swift` is one class because SwiftGodot needs it in a single file. The `// MARK:` regions are `Event collection`, `World setup` / `makeConfiguredWorld`, `Gameplay gaps`, `Flight travel`, `Landing`, `completeHyperjump` / `launch`, and `Navigation & hyperjump`.
 
-### Package A. Live-world wiring the Godot bridge never does (blocks story progression)  [DONE 2026-10-13]
+### Package A. Live-world wiring  [DONE 2026-10-13]
 
 Files: `godot/bridge/Sources/NovaSwiftGodot/NovaWorld.swift` (regions above), `Gaps.swift`, `Story.swift`. Almost no GDScript (status lines
 already flow through `drain_*_messages`). Tests: extend `godot/tests/gameplay_gaps_selfcheck.gd`.
@@ -115,7 +111,7 @@ no-FX path). Do not touch HUD files.
 - F3: no shader-by-shader comparison against the original (flight visuals themselves have been played on real GPUs).
 - Sound S12 and the `quickHyperjump` enhancement: ported to the Godot bridge 2026-10-13 (shared `QuickHyperjump`, `screens/HyperjumpFx.gd`, `audio/GameAudio.gd`); built and tested 2026-10-14.
 - Everything written on 2026-10-13 was built and tested 2026-10-14; see the status words at the top.
-- Packages: macOS arm64, Linux x86_64 (Steam Deck) and Windows x86_64 archives ship in v1.0.0-beta.1 (since v0.7.0-beta.2) and have been run on real hardware (Windows PC, Linux, Steam Deck). Linux packages are built on the maintainer's Linux machine, Windows packages on a Windows PC. Auto-updater ([UPDATER.md](UPDATER.md)): signed manifests are published with releases; an in-app update has not been verified end to end.
+- Packages: macOS arm64, Linux x86_64 (Steam Deck) and Windows x86_64 archives have shipped since v0.7.0-beta.2. The tag in this tree is v1.0.0-beta.4. They have been run on real hardware (Windows PC, Linux, Steam Deck). Linux packages are built on the maintainer's Linux machine, Windows packages on a Windows PC. Auto-updater ([UPDATER.md](UPDATER.md)): signed manifests are published with releases. An in-app update has not been verified end to end.
 
 ## Deferred: ENHANCEMENT gaps (NovaSwift-only; not original)
 
@@ -128,15 +124,15 @@ no-FX path). Do not touch HUD files.
   Story Guide badge placement on BBS/offer/Mission Info rows, FPS counter UI polish.
 * Accessibility: larger HUD, high-contrast HUD, reduce flashing, no-hyperspace-effects, colorblind filter UI for the Classic `ïntf` bar.
 * NovaSwift's own tutorial cards beyond what `Tutorial.gd` and `Hints.gd` already do; loading tips. (The original's travel hint chain, STR# 2002 #22-31, is ported: built and tested 2026-10-14.)
-* Plug-in editor is ported (eight tools, schema inspector, previews, galaxy, story, validation, export, test run). Multiplayer co-op (ENet/Steam), Game Center/iCloud equivalents, Steam Deck pad keyboard polish.
-* Data setup wizard (guided import), managed data dir copy, web import server.
+* Plug-in editor is ported (eight tools, schema inspector, previews, galaxy, story, validation, export, test run). Multiplayer over ENet is released (see [STATUS.md](STATUS.md#linux-and-windows)). Game Center and iCloud stay on the Apple app. The pad keyboard is `ui/PadKeyboard.gd`.
+* The Data Setup wizard and the managed data-folder copy are in the Godot build (`screens/DataSetup.gd`). The local web importer (`WebImportServer`, port 8017) is the Apple TV path in [TVOS.md](TVOS.md).
 
 
 ---
 
 ## Full walk of `app/NovaSwift/` vs Godot (beyond the parity rows)
 
-Every Apple file was mapped to a Godot equivalent. Frontend wiring that is still open is in packages C, E and F. Engine differences are the open items in the fidelity plan.
+Every Apple file was mapped to a Godot equivalent. Rows still marked PARTIAL, MISSING, OPEN or UNVERIFIED are the open frontend work. Engine differences are the open items in the fidelity plan.
 
 | Apple area | Godot equivalent | Verdict |
 |---|---|---|

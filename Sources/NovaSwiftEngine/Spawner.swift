@@ -292,7 +292,6 @@ public final class Spawner {
         spawnOne(into: world, origin: origin)
     }
 
-    // MARK: Population accounting (single-ship backbone vs. fleet accent)
 
     /// Ships in-system that belong to a spawned `flët` (flagship + escorts).
     /// Wrecks don't count — see `singleShipCount`.
@@ -341,7 +340,6 @@ public final class Spawner {
                             roll: world.rng.int(in: 0...9999), world: world)
     }
 
-    // MARK: Spawning
 
     /// Benchmarks only: add `count` more ambient ships through the normal
     /// spawn path (same rules, same RNG), packing the system well past its
@@ -366,7 +364,6 @@ public final class Spawner {
         }
     }
 
-    // MARK: Galaxy-wide fleet pool
 
     /// The set of fleets that may spawn in this system, each with a selection
     /// weight, built once and cached. This is what fixes "you never see fleets":
@@ -430,7 +427,6 @@ public final class Spawner {
         return world.fleetSpawnEligible(fleetID)
     }
 
-    // MARK: LinkSyst eligibility
 
     /// `flët.LinkSyst`: which systems a fleet may spawn in (FLEETS.md §3 —
     /// Bible: "-1 Any system · 128-2175 ID of a specific system · 10000-10255

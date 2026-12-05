@@ -170,7 +170,6 @@ public struct Storyline: Identifiable, Codable, Sendable {
     }
 }
 
-// MARK: - Story map (graph model)
 
 /// One mission drawn on the story map, plus where it sits in the lane layout.
 /// Wraps the fully-resolved `StorylineStep` (status/objective/reward/blockers)
@@ -287,7 +286,6 @@ public final class StorylineAnalyzer {
         indexBitSources()
     }
 
-    // MARK: Public API
 
     /// All storylines with per-step status resolved for `player`, ordered with
     /// in-progress campaigns first.
@@ -434,7 +432,6 @@ public final class StorylineAnalyzer {
                         edges: Array(edges.values), untaggedCount: untaggedMissionCount)
     }
 
-    // MARK: Branch parsing helpers
 
     /// Every `.startMission` target in `ops`, recursively unwrapping
     /// `.random` choices (each choice may itself contain a `.startMission`),
@@ -485,7 +482,6 @@ public final class StorylineAnalyzer {
         return best
     }
 
-    // MARK: Step construction
 
     private func makeStep(_ m: MissionRes, player: PlayerState, engine: StoryEngine) -> StorylineStep {
         let status = statusOf(m, player: player, engine: engine)
@@ -506,7 +502,6 @@ public final class StorylineAnalyzer {
             unlockPath: status == .locked ? unlockPath(for: m, player: player, engine: engine) : [])
     }
 
-    // MARK: Requirements (the offer gates, MissionOffers.isEligible, in player terms)
 
     /// Every gate on `m` besides its plain control bits, phrased for the player. Mirrors
     /// `MissionOffers.isEligible`'s gates; location (AvailStel / AvailLocation) is `offeredAt`.
@@ -629,7 +624,6 @@ public final class StorylineAnalyzer {
         return out
     }
 
-    // MARK: Unlock path (recursive "what to do first")
 
     /// The chain of missions / events that leads to `m`: for each bit blocking it, the best
     /// source (active > available > locked; a campaign mission before a one-off; missions before
@@ -787,7 +781,6 @@ public final class StorylineAnalyzer {
         return out
     }
 
-    // MARK: Bit-source index
 
     private func indexBitSources() {
         func add(_ expr: String, _ src: UnlockSource) {
@@ -821,7 +814,6 @@ public final class StorylineAnalyzer {
         }
     }
 
-    // MARK: Storyline grouping (by the "; NameN" tag EV Nova uses)
 
     private func groupedByStoryline() -> [String: [MissionRes]] {
         var groups: [String: [MissionRes]] = [:]
@@ -851,7 +843,6 @@ public final class StorylineAnalyzer {
 
     private func cleanName(_ name: String) -> String { name.novaDisplayName }
 
-    // MARK: Human-readable field descriptions
 
     private func describeOffer(_ m: MissionRes) -> String {
         let loc: String

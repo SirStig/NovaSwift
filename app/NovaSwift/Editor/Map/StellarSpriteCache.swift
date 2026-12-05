@@ -136,7 +136,6 @@ private final class SharedGame: @unchecked Sendable {
     }
 }
 
-// MARK: - Stellar frame animation
 
 /// The animation fields of one spöb (`AnimDelay`, `FirstFrameBias`, `Flags2`, `CustPicID`) —
 /// nil for a still stellar, and for one that only animates while destroyed (an intact stellar

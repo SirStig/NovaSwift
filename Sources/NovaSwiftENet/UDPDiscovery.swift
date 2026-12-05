@@ -18,7 +18,6 @@ import WinSDK
 // triggers the Local Network permission prompt, which needs `NSLocalNetworkUsageDescription` in Info.plist.
 // See docs/MULTIPLAYER.md, "Cross-play with the Apple app".
 
-// MARK: - Socket helpers
 
 /// An IPv4 or IPv6 socket address of either family, family-agnostic for the query / responder paths.
 struct UDPAddr {
@@ -468,7 +467,6 @@ enum UDP {
 
 #endif
 
-// MARK: - Status query (ping)
 
 /// Asks a server for its beacon with a one-shot UDP `NSQ1` datagram (no connection): live players / version /
 /// password / latency for the Public, Saved and Join-by-address lists.
@@ -557,7 +555,6 @@ public final class ServerStatusProber {
     }
 }
 
-// MARK: - LAN beacons
 
 /// A game seen on the LAN: the beacon plus the sender's IP.
 public struct LANServer: Identifiable, Equatable, Sendable {
@@ -683,7 +680,6 @@ public final class LANBeaconService {
         q.sync { seen.values.map(\.server).sorted { $0.beacon.name.localizedCaseInsensitiveCompare($1.beacon.name) == .orderedAscending } }
     }
 
-    // MARK: Internals (on q)
 
     private func startListeningLocked() -> Bool {
         guard let fd = UDP.makeSocket(bindPort: listenPort, broadcast: true, shared: true) else {

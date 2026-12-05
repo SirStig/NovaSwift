@@ -99,8 +99,6 @@ static func preferred_open_tab() -> int:
 	return 0
 
 
-# --- construction ----------------------------------------------------------------------------
-
 func _build() -> void:
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -119,7 +117,6 @@ func _build() -> void:
 	main.add_theme_constant_override("separation", 10)
 	margin.add_child(main)
 
-	# header
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 14)
 	main.add_child(head)
@@ -133,7 +130,6 @@ func _build() -> void:
 	var done := NC.button("Done", "primary", close)
 	head.add_child(done)
 
-	# options
 	var opts := HBoxContainer.new()
 	opts.add_theme_constant_override("separation", 12)
 	main.add_child(opts)
@@ -279,8 +275,6 @@ static func _opt_label(parent: Node, text: String) -> Label:
 	return l
 
 
-# --- public (tests / Settings) -------------------------------------------------------------------
-
 func close() -> void:
 	_cancel_capture()
 	Prefs.save()
@@ -345,8 +339,6 @@ func chip_text(action: String) -> String:
 		ps.append("Alt+" + Model.key_name(int(k)))
 	return " / ".join(ps) if not ps.is_empty() else "-"
 
-
-# --- tabs / pickers ------------------------------------------------------------------------------
 
 func _on_tab(i: int) -> void:
 	tab = i
@@ -413,8 +405,6 @@ func _on_style(i: int) -> void:
 	pad.set_group(group)
 	_refresh_all()
 
-
-# --- action list ---------------------------------------------------------------------------------
 
 func _on_search(t: String) -> void:
 	_search = t.strip_edges().to_lower()
@@ -519,8 +509,6 @@ func _style_row(action: String) -> void:
 		chip_col = Color(1, 1, 1, 0.42)
 	chip.add_theme_color_override("font_color", AMBER if (selected and armed) else (T.RED if conflict else chip_col))
 
-
-# --- selection / capture (action first) -----------------------------------------------------------
 
 func _on_row(action: String) -> void:
 	if action == sel_action:
@@ -637,8 +625,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
-# --- device first ---------------------------------------------------------------------------------
-
 func _on_key(code: int) -> void:
 	if armed:
 		_commit(sel_action, current_field(), code)
@@ -714,8 +700,6 @@ func _on_unbind() -> void:
 	_refresh_all()
 
 
-# --- hover links ----------------------------------------------------------------------------------
-
 func _hover_action(action: String, on: bool) -> void:
 	var codes: Dictionary = {}
 	if on:
@@ -747,8 +731,6 @@ func _on_pad_hover(id: int, on: bool) -> void:
 	_restyle_rows()
 
 
-# --- refresh ---------------------------------------------------------------------------------------
-
 func _restyle_rows() -> void:
 	for a in rows:
 		_style_row(a)
@@ -769,7 +751,6 @@ func _refresh_all() -> void:
 	if rows.is_empty():
 		_build_list()
 	_restyle_rows()
-	# keyboard art
 	var km := Model.key_map(group, str(Model.LAYER_FIELDS[kb_layer]))
 	var dots := Model.other_layer_codes(group, str(Model.LAYER_FIELDS[kb_layer]))
 	var info: Dictionary = {}

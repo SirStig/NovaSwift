@@ -11,15 +11,19 @@ Full design: [`../docs/GODOT_LAYER.md`](../docs/GODOT_LAYER.md).
 
 ```
 godot/
-  project.godot          Godot 4 project
+  project.godot          Godot 4 project (main scene: Boot.tscn)
   NovaSwift.gdextension  loads the native bridge library per platform
+  Boot.tscn / Boot.gd    boot guard, then Main (run/main_scene)
   Main.tscn / Main.gd    the flight frontend (ships, shots, beams, rocks, HUD)
   Prefs.gd               settings store (user://settings.cfg: volumes, video, dead zone, rebinds, data dir)
   screens/Shell.gd       app shell flow: data setup -> main menu -> pilot menu; pause menu; settings
   screens/MainMenu.gd    New Pilot / Open Pilot / Settings / Game Data / Quit (+ title music)
   screens/Settings.gd    Audio / Video / Controls (full key + pad rebinding)
   screens/PauseMenu.gd   Esc / Start in flight: Resume / Settings / Save & Quit to Menu / Quit
-  screens/DataSetup.gd   Data Setup wizard (import your EV Nova data); DataImporter.gd / DataScanner.gd / ui/novaswift/DataFileBrowser.gd
+  screens/DataSetup.gd   Data Setup wizard (import your EV Nova data)
+  DataImporter.gd        wizard glue: platform guide and likely install folders
+  DataScanner.gd         time-sliced search for installs and game zips
+  ui/novaswift/DataFileBrowser.gd   in-app file browser
   screens/ShellUI.gd     shared theme (visible focus ring) + builders
   screens/PilotMenu.gd   pilot screen (list / new / load / delete)
   screens/Spaceport.gd   docked UI: landing, Bar, Mission BBS, Trade Center, Outfitter, Shipyard, Recharge
@@ -128,25 +132,17 @@ and distance falloff (all decided in the shared Swift core; `audio/GameAudio.gd`
 only plays what the bridge's `drain_sound_cues()` says). Check headlessly:
 `godot --headless --path godot -s res://tests/audio_selfcheck.gd`.
 
-## What this proves
-
-The slice exercises the whole loop on Linux/Windows/macOS:
+## Same simulation
 
 ```
 Godot input → Swift ControlIntent → World.step → Swift readback → Godot render
 ```
 
-`World.step` here is the *same* simulation the Apple app runs. From this
-foundation the real frontend (sprites from the player's data, HUD, galaxy map,
-spaceport, story) is built up in GDScript over the same engine calls — see the
-milestones in [`../docs/GODOT_LAYER.md`](../docs/GODOT_LAYER.md).
+`World.step` is the simulation the Apple app runs. Sprites, the HUD, the galaxy map, the spaceport and the story are GDScript over those calls. The design notes are in [`../docs/GODOT_LAYER.md`](../docs/GODOT_LAYER.md).
 
-## Note on the current status
+## Current release
 
-v1.0.0-beta.1 (2026-10-14) is released for Linux x86_64 / Steam Deck, Windows x86_64 and macOS arm64, and has been played
-on real hardware (a Windows PC, Linux, a Steam Deck, and multiplayer across two machines). Packages are built locally
-([`../docs/PACKAGING.md`](../docs/PACKAGING.md)); there is no CI for packaging. Open items are tracked in
-[`../docs/GODOT_FIDELITY_GAPS.md`](../docs/GODOT_FIDELITY_GAPS.md).
+The tag in this tree is v1.0.0-beta.4 (`project.godot` `config/version`). Packages are built locally ([`../docs/PACKAGING.md`](../docs/PACKAGING.md)). There is no CI for packaging. v1.0.0-beta.1 (2026-10-14) and the earlier v0.7.0 betas were played on a Windows PC, on Linux, on a Steam Deck, and in multiplayer across two machines. Open items are in [`../docs/GODOT_FIDELITY_GAPS.md`](../docs/GODOT_FIDELITY_GAPS.md).
 
 Missions: the Mission BBS and Bar are on the landing screen (A/Enter selects, **A** key /
 pad **X** accepts a BBS listing); offers also pop on landing and when opening shops.
@@ -156,7 +152,7 @@ pad **X** accepts a BBS listing); offers also pop on landing and when opening sh
 Gameplay gaps closed (see `screens/BarScreens.gd`, the bridge's `// MARK: Gameplay gaps`): the
 bar's **Hire Escort** browser (daily fees are paid at each launch and per jump day; the Escorts
 window's **Upgrade / Sell** marks are processed by the fleet pass when you leave a shipyard
-stellar) and **Gamble** (Galaxy Racing Network; the holovid clip isn't played), a përs's
+stellar) and **Gamble** (Galaxy Racing Network; `BarScreens.gd` plays `Race N.mov` when movies are on), a përs's
 LinkMission offer over a hail or boarding, in-flight contraband scans (jünk `ScanMask` vs the
 scanner's `ScanFine` / `SmugPenalty`) and junk events, **U** cloak, **Alt-X** eject (escape pod →
 respawn after the pod's flight), **Alt-−** self-destruct (hold), jettison pods drawn, and a

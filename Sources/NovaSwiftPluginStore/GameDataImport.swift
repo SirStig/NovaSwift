@@ -23,11 +23,9 @@ public enum GameDataImport {
     /// Where plug-ins are copied inside the destination (matches `PluginRuntime.gameFolderNames`).
     public static let destPluginFolder = "Nova Plug-ins"
 
-    // MARK: Inspection
 
     public struct Inspection: Codable, Sendable {
         public var source = ""
-        /// folder | file | zip | missing
         public var kind = "missing"
         /// windows-ce | mac | nova-files | files | file | none
         public var layout = "none"
@@ -327,7 +325,6 @@ public enum GameDataImport {
         return nil
     }
 
-    // MARK: Disk space
 
     public static func freeBytes(at url: URL) -> Int64 {
         let fm = FileManager.default
@@ -337,7 +334,6 @@ public enum GameDataImport {
         return Int64.max   // unknown: don't block
     }
 
-    // MARK: Import job
 
     public struct Progress: Codable, Sendable {
         public var running = false
@@ -457,7 +453,6 @@ public enum GameDataImport {
                 return
             }
 
-            // Atomic swap.
             update { $0.phase = "Finishing"; $0.fraction = 0.96 }
             var old: URL?
             if fm.fileExists(atPath: destination.path) {

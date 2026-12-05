@@ -140,7 +140,6 @@ public final class AIBrain {
         state = .assisting
     }
 
-    // MARK: Perception (player-facing hostility test)
 
     /// Is `other` an enemy of this ship right now? A disabled hulk still is to a
     /// ship carrying a lethal weapon, which finishes it off (AI-04); a

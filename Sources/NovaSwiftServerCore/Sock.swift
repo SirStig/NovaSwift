@@ -14,7 +14,6 @@ import WinSDK
 enum Sock {
     enum BindResult: Equatable { case ok(port: Int), invalidAddress, inUse, failed(String) }
 
-    // MARK: Shared
 
     static func tcp() -> Int32? { make(stream: true) }
     static func tcp6() -> Int32? { make(stream: true, family: AF_INET6) }

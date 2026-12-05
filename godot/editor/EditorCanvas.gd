@@ -124,8 +124,6 @@ func _end_pan() -> void:
 	mouse_default_cursor_shape = Control.CURSOR_ARROW
 
 
-# --- drawing helpers ------------------------------------------------------------------------------
-
 func draw_backdrop(step_world := 100.0) -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), EdTheme.CANVAS, true)
 	var step := step_world * zoom

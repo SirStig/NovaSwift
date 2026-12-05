@@ -65,7 +65,7 @@ Left:
 
 ### Godot frontend for Linux and Windows
 
-In public beta: v1.0.0-beta.1 (2026-10-14) ships for Linux x86_64 / Steam Deck, Windows x86_64 and macOS arm64; the earlier betas were played on real hardware on all three. The Windows and macOS builds are not code-signed or notarised. What remains: verify the auto-updater by updating an installed build from a signed release, finish the early desktop plug-in editor, bring HD graphics packs to the desktop build, and keep fixing what testers report. The row-by-row list is [GODOT_FIDELITY_GAPS.md](GODOT_FIDELITY_GAPS.md). The state table is in [STATUS.md](STATUS.md#linux-and-windows); the design is in [GODOT_LAYER.md](GODOT_LAYER.md).
+In public beta. The tag in this tree is v1.0.0-beta.4 for Linux x86_64 and Steam Deck, Windows x86_64 and macOS arm64. v1.0.0-beta.1 (2026-10-14) and the earlier betas were played on real hardware on all three. The Windows build is unsigned and the macOS package is not notarised. What remains: verify the auto-updater by updating an installed build from a signed release, finish the early desktop plug-in editor, bring HD graphics packs to the desktop build, and keep fixing what testers report. The row-by-row list is [GODOT_FIDELITY_GAPS.md](GODOT_FIDELITY_GAPS.md). The state table is in [STATUS.md](STATUS.md#linux-and-windows). The design is in [GODOT_LAYER.md](GODOT_LAYER.md).
 
 ### Multiplayer
 

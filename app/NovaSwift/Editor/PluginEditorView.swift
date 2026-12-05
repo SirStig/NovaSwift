@@ -95,7 +95,6 @@ struct PluginEditorView: View {
         }
     }
 
-    // MARK: Actions
 
     private func requestClose() {
         store.guardDirty("Close the Plugin Editor?") { store.clearRecovery(); onClose() }

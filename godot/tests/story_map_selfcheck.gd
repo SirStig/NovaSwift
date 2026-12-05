@@ -76,7 +76,6 @@ func _init() -> void:
 
 
 func _run() -> void:
-	# --- bridge: lanes and flow from the real data ------------------------------------
 	_check("map not ready before begin", not nova.story_map_ready())
 	_check("story_map_begin", nova.story_map_begin())
 	_check("map builds off-thread and lands", await _wait_map())
@@ -121,7 +120,6 @@ func _run() -> void:
 				branchy = true
 	_check("some campaign branches (indent + connector label)", branchy)
 
-	# --- progress states change ---------------------------------------------------------
 	var before := {}
 	for r in rows:
 		before[int(r.id)] = str(r.status)
@@ -168,7 +166,6 @@ func _run() -> void:
 			break
 	_check("setting the blocking NCB bit unlocks a locked step", flipped)
 
-	# --- tags (badge) -------------------------------------------------------------------
 	var tag_mission := int(rows[0].id)
 	var t: String = nova.story_tag(tag_mission)       # starts the prewarm
 	var tn := 0
@@ -189,7 +186,6 @@ func _run() -> void:
 		and StoryGuide.make_badge(nova, tag_mission, root) == null)
 	Prefs.set_value("story", "show_mission_storyline_tags", true)
 
-	# --- the screen -----------------------------------------------------------------------
 	var closed_n := [0]
 	root.size = Vector2i(1280, 720)
 	var g = StoryGuide.open(root, nova, key)
@@ -232,7 +228,6 @@ func _run() -> void:
 	_check("focus moves right from the list into the flow", right_n != null and (right_n in g._card_order or right_n is Button),
 		str(right_n))
 
-	# open / close detail
 	var rid := int(shown[0].id)
 	g.card_at(0).activated.emit()
 	await _frames(2)
@@ -257,7 +252,6 @@ func _run() -> void:
 		_check("a locked step's detail shows how to unlock it (HOW TO UNLOCK / WHAT TO DO FIRST)", found_unlock)
 		g.card_at(locked_i).activated.emit()
 
-	# zoom, lane cycling
 	var z0: float = g.zoom()
 	g.set_zoom(z0 + 0.2)
 	await _frames(2)
@@ -290,7 +284,6 @@ func _run() -> void:
 	_check("B closes the guide", closed_n[0] == 1 and (not is_instance_valid(g) or g.is_queued_for_deletion()))
 	await _frames(2)
 
-	# --- pause menu entry ------------------------------------------------------------------
 	var shell = Shell.new()
 	root.add_child(shell)
 	shell.setup(nova, null)

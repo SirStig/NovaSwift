@@ -31,7 +31,6 @@ final class FlightVisuals {
     private var animatorSystem: Int = Int.min
     /// Per body (same order as `bodyTransforms`): [frame, destroyed, fog].
     private(set) var stellarRows: [Float] = []
-    private var lastFlickerSeed = 0
     /// Last drawn type / heading frame / position per ship, so a landing ship (already removed from the world
     /// when its event arrives) can still be drawn shrinking into the stellar.
     private var lastInfo: [Int: (type: Int, frame: Int, pos: Vec2)] = [:]
@@ -65,7 +64,6 @@ final class FlightVisuals {
         return u
     }
 
-    // MARK: Events
 
     /// `GameScene`: firing a weapon whose `Flags2` has 0x0200 flashes the shooter's weapon glow.
     var bodies: [StellarBody]?
@@ -88,7 +86,6 @@ final class FlightVisuals {
         }
     }
 
-    // MARK: Per-frame advance
 
     /// Advance every ship's clocks and flares by one display frame and rebuild the rows.
     func advance(world: World, game: NovaGame?, dt: Double, playerThrusting: Bool,
@@ -127,11 +124,9 @@ final class FlightVisuals {
             // Murk (0x00438db0): the hull mixes toward the backdrop by distance from the player.
             let fog = isPlayer ? 0 : MurkFog.level(murk: murk, dx: pos.x - origin.x, dy: pos.y - origin.y)
 
-            // Weapon glow.
             st.weaponGlowFlare = cfg.weaponGlowAfter(st.weaponGlowFlare, dt: dt)
             let wgAlpha = st.weaponGlowFlare <= 0.02 ? 0 : st.weaponGlowFlare
 
-            // Running lights.
             var lightAlpha = 0.0
             if !(disabled && cfg.hidesLightsWhenDisabled) {
                 let inten = cfg.lightIntensity(clock: st.blinkClock)
@@ -146,7 +141,6 @@ final class FlightVisuals {
                 }
             }
 
-            // Shield flare.
             if disabled {
                 st.shieldFlare = 0
             } else {
@@ -263,7 +257,6 @@ final class FlightVisuals {
         return out
     }
 
-    // MARK: Animated + destroyed stellars
 
     /// Step every animated `spöb` (`GameScene.updateAnimatedStellars`) and publish `[frame, destroyed, fog]`
     /// per body. Also feeds `World.stellarFrames` so contact masks use the frame on screen.
@@ -319,7 +312,6 @@ final class FlightVisuals {
         return false
     }
 
-    // MARK: cicn art
 
     private var cicnCache: [Int: SpriteSheet?] = [:]
 
@@ -332,7 +324,6 @@ final class FlightVisuals {
         return sheet
     }
 
-    // MARK: Weapon visuals
 
     /// Per `wëap`: `[usesShipSprite, smoke, bigSmoke, trailActive, trailR, trailG, trailB, hitCount, hitVel,
     /// hitLifeMax, hitR, hitG, hitB, lightningDensity, lightningAmplitude, smokeSet, graphicSpinID]` (colours 0…1).

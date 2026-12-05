@@ -48,7 +48,6 @@ struct AppMark: View {
                      with: .color(.white.opacity(sa)))
         }
 
-        // ---- Ring + planet with real, seamless depth ----
         let planetCenter = p(0.44, 0.56)
         let planetR = 0.195 * s
         let planetRect = CGRect(x: planetCenter.x - planetR, y: planetCenter.y - planetR,
@@ -105,7 +104,6 @@ struct AppMark: View {
 
         drawRing(under: false)
 
-        // ---- Ship: interceptor silhouette, banking across the scene ----
         let shipCenter = p(0.665, 0.335)
         let shipScale = 0.205 * s
         let shipAngle = Angle.degrees(34)

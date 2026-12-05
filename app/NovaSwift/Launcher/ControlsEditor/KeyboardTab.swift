@@ -86,7 +86,6 @@ struct KeyboardTab: View {
         }
     }
 
-    // MARK: Controls
 
     private var controlsBar: some View {
         HStack(spacing: 16) {

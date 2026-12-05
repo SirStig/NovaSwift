@@ -129,7 +129,6 @@ final class GalaxyMapData: ObservableObject {
         startFullBuild(doc, delay: hasLoaded ? .milliseconds(120) : .zero)
     }
 
-    // MARK: Full rebuild (off-main)
 
     private func startFullBuild(_ doc: PluginDocument, delay: Duration) {
         buildTask?.cancel()
@@ -255,7 +254,6 @@ final class GalaxyMapData: ObservableObject {
         touchedCount = s.touchedCount; oneWayCount = s.oneWayCount
     }
 
-    // MARK: Incremental patch (main, tiny edits only)
 
     /// Diff the effective collection against what the snapshot was decoded
     /// from and patch just the changed systems / nebulae. Returns false when
@@ -320,7 +318,6 @@ final class GalaxyMapData: ObservableObject {
         refreshNebulaImages(eff)
     }
 
-    // MARK: Nebula art
 
     /// Nebula `n` (id − 128) draws PICT `9502 + 7n`, falling back to the next
     /// two lower ids. Lookups are dictionary hits; decoding runs off-main.
@@ -354,7 +351,6 @@ final class GalaxyMapData: ObservableObject {
         if nebulaImages[id] != nil { nebulaImages[id] = nil; imageKeys[id] = nil }
     }
 
-    // MARK: Hit testing
 
     func systemAt(screen p: CGPoint, vp: MapViewport, size: CGSize, radius: CGFloat, moving: (Set<Int>, CGSize)? = nil) -> Int? {
         var best: (Int, CGFloat)?

@@ -1,26 +1,9 @@
-# NOVA Swift — Story Guide / Story Map (Godot).
-#
-# Port of the Apple Story Guide (app/NovaSwift/Story/StoryGuideView.swift,
-# StorylineFlowView.swift, StorylineTagBadge.swift): one window that reconstructs every
-# campaign from the mission control-bit graph and shows the pilot where they stand and what
-# unlocks the next step. Apple draws it in its own dark style in every presentation mode (it
-# is an aftermarket tool EV Nova never had), so this does the same -- no Classic kit frame.
-#
-#   header   book icon + title, storyline search, Close
-#   left     storyline list: tag colour stripe, title, capsule progress, "n/N steps", status
-#            badge (Active / Available / Complete / Locked), grouped under a header per
-#            contributing plug-in (Base Game first) with source chips once more than one
-#            plug-in contributes, "+N one-off jobs" footer
-#   right    hero (progress ring, source + faction badges, "Next up" callout with a jump
-#            button) over the campaign drawn as a vertical timeline: SVG status nodes on a
-#            progress-coloured spine; genuine branches sit in indented lanes with an elbow
-#            under a labelled connector ("On refuse", "On failure", "Unlocks", "50/50 chance");
-#            each step is a card (state badge, YOU ARE HERE, a detail view with objective,
-#            reward, where to get it, government, HOW TO UNLOCK blockers, synopsis, Abort
-#            mission for an abortable active mission). Chips hang off a card: "Can end here",
-#            "-> Step" jumps to a step already placed (merge/loop), "Leads into / From <other
-#            storyline>" cross-campaign switches. Mission-text wildcards such as <RST> render
-#            as small token chips ("return planet") instead of raw angle brackets.
+# Story Guide / Story Map. Port of the Apple Story Guide
+# (StoryGuideView.swift, StorylineFlowView.swift, StorylineTagBadge.swift).
+# It rebuilds each campaign from the mission control-bit graph. The original
+# game has no such window, so this screen stays in the port's own style.
+# "-> Step" jumps to a step already on the map. "Leads into / From <other storyline>"
+# switches campaigns. Mission-text wildcards such as <RST> render as token chips.
 #
 # Every rule is shared Swift: NovaSwiftStory's StorylineAnalyzer.storyMap(for:) and
 # StoryGuideLogic / buildStoryFlow (the very code Apple's StoryGuideModel calls), through
@@ -106,8 +89,6 @@ var _footer: Control
 var _query := ""
 var _side_w := 300.0
 
-
-# ---------------------------------------------------------------- static entry points
 
 ## Open the guide over `parent`, optionally focused on a storyline. Returns the screen.
 static func open(parent: Node, world, storyline_key := "") -> Node:
@@ -260,8 +241,6 @@ static func tokens_plain(text: String) -> String:
 		i -= 1
 	return out
 
-
-# ---------------------------------------------------------------- inner controls
 
 ## A focusable thing that draws itself and emits `activated` on A / Enter / click.
 class FocusBox extends Control:
@@ -490,8 +469,6 @@ class BadgeButton extends Button:
 			draw_line(Vector2(mid + 2, y), Vector2(r.end.x - 2, y), amber, 1.0)
 
 
-# ---------------------------------------------------------------- small builders
-
 func _icon(parent: Node, icon_name: String, px: int, color: Color) -> TextureRect:
 	var tr := TextureRect.new()
 	tr.texture = tex(icon_name, px, color)
@@ -629,8 +606,6 @@ func _hint(parent: Node, keys: String, what: String) -> void:
 	parent.add_child(h)
 
 
-# ---------------------------------------------------------------- setup
-
 func setup(world, storyline_key := "") -> void:
 	nova = world
 	layer = layer_index
@@ -668,7 +643,6 @@ func setup(world, storyline_key := "") -> void:
 	col.add_theme_constant_override("separation", 0)
 	panel.add_child(col)
 
-	# header
 	var head_bg := PanelContainer.new()
 	head_bg.add_theme_stylebox_override("panel", T.box(Color(1, 1, 1, 0.035), 0, Color(0, 0, 0, 0), 0, Vector2(18, 12)))
 	col.add_child(head_bg)
@@ -817,8 +791,6 @@ func _typing() -> bool:
 	return f is LineEdit
 
 
-# ---------------------------------------------------------------- data
-
 func _json(text: String):
 	return JSON.parse_string(text)
 
@@ -876,8 +848,6 @@ func zoom() -> float:
 	return _zoom
 
 
-# ---------------------------------------------------------------- states
-
 func _build_empty() -> void:
 	var c := CenterContainer.new()
 	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -902,8 +872,6 @@ func _build_empty() -> void:
 	v.add_child(b)
 	b.grab_focus.call_deferred()
 
-
-# ---------------------------------------------------------------- sidebar
 
 func _plugin_ids() -> Array:
 	var ids := {}
@@ -1110,8 +1078,6 @@ func cycle_lane(dir: int) -> void:
 	select_lane(keys[posmod(i + dir, keys.size())], false)
 
 
-# ---------------------------------------------------------------- right pane
-
 func _build_right() -> void:
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1127,7 +1093,6 @@ func _build_right() -> void:
 	_overview = VBoxContainer.new()
 	_overview.add_theme_constant_override("separation", 10)
 	om.add_child(_overview)
-	# legend
 	var lm := MarginContainer.new()
 	lm.add_theme_constant_override("margin_left", 18)
 	lm.add_theme_constant_override("margin_right", 18)
@@ -1244,7 +1209,6 @@ func _build_overview() -> void:
 	T.style_text(cnt, "body", "semibold", COL_DIM, 13)
 	cnt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(cnt)
-	# capsule progress
 	var bar := ProgressBar.new()
 	bar.show_percentage = false
 	bar.custom_minimum_size = Vector2(0, 8)
@@ -1253,7 +1217,6 @@ func _build_overview() -> void:
 	bar.add_theme_stylebox_override("fill", T.box(COL_DONE if st == "complete" else tag.lerp(COL_ACCENT, 0.35), 4))
 	bar.add_theme_stylebox_override("background", T.box(Color(1, 1, 1, 0.12), 4))
 	hv.add_child(bar)
-	# next-up callout
 	if str(l.currentName) != "":
 		var avail := str(l.currentStatus) == "available"
 		var cc := COL_AVAIL if avail else COL_ACTIVE
@@ -1595,8 +1558,6 @@ func _ignore_mouse_except_buttons(n: Node) -> void:
 		_ignore_mouse_except_buttons(c)
 
 
-# ---------------------------------------------------------------- behaviour
-
 ## Open / close a step's detail (one at a time, like StorylineFlowView).
 func toggle_row(id: int) -> void:
 	var old := _expanded
@@ -1647,8 +1608,6 @@ func _abort(id: int) -> void:
 	if nova.mission_abort(id):
 		refresh()
 
-
-# ---------------------------------------------------------------- test seams
 
 func card_count() -> int:
 	return _card_order.size()

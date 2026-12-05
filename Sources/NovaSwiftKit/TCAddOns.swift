@@ -36,7 +36,6 @@ public enum TCAddOns {
         }
     }
 
-    // MARK: List editing (all return false when nothing changed)
 
     @discardableResult
     public static func add(_ lists: inout Lists, tc: String, id: String, enabled: Bool = true) -> Bool {
@@ -71,7 +70,6 @@ public enum TCAddOns {
         return true
     }
 
-    // MARK: Compatibility hints
 
     public enum Compatibility: Equatable, Sendable {
         /// Made for this conversion (name, folder, read-me or record overlap says so).
@@ -206,7 +204,6 @@ public enum TCAddOns {
         return b
     }
 
-    // MARK: Media folders
 
     /// Where loose media (title music, `dësc` movies, fonts) is looked up, in priority order.
     /// The original asks "Nova Plug-ins" first, then "Nova Files" (`Ui_PlayMovieFileModal` 0x0049db00,
@@ -269,7 +266,6 @@ public enum TCAddOns {
         return nil
     }
 
-    // MARK: Fonts
 
     /// Font files (`.ttf`/`.otf`) a total conversion ships next to its `Nova Files` (EV Classic / EV
     /// Override: `Sillycon.ttf` in the conversion's root), its Plug-Ins, and its add-ons' folders; a

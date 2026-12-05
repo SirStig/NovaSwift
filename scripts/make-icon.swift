@@ -19,7 +19,6 @@ ctx.translateBy(x: 0, y: s)
 ctx.scaleBy(x: 1, y: -1)
 func P(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * s, y: y * s) }
 
-// ---- Background: deep space, cool navy with a warm nebula glow ----
 let bg = CGGradient(colorsSpace: cs, colors: [
     CGColor(red: 0.035, green: 0.045, blue: 0.09, alpha: 1),
     CGColor(red: 0.01, green: 0.012, blue: 0.03, alpha: 1)] as CFArray, locations: [0, 1])!
@@ -44,7 +43,6 @@ for (x, y, r, a) in stars {
     ctx.fillEllipse(in: CGRect(x: x * s - r * s / 2, y: y * s - r * s / 2, width: r * s, height: r * s))
 }
 
-// ---- Ring + planet with real, seamless depth ----
 let planetCenter = CGPoint(x: 0.44 * s, y: 0.56 * s)
 let planetR = CGFloat(0.195) * s
 let planetRect = CGRect(x: planetCenter.x - planetR, y: planetCenter.y - planetR,
@@ -120,7 +118,6 @@ ctx.restoreGState()
 
 drawRingSegments(under: false)
 
-// ---- Ship: interceptor silhouette, banking across the scene ----
 ctx.saveGState()
 let shipCenter = P(0.665, 0.335)
 let shipScale = 0.205 * s
@@ -177,7 +174,6 @@ ctx.move(to: L(0, -1.0))
 ctx.addLine(to: L(0, 0.46))
 ctx.strokePath()
 
-// Cockpit glint.
 ctx.setFillColor(CGColor(red: 0.55, green: 0.85, blue: 1.0, alpha: 0.9))
 ctx.fillEllipse(in: CGRect(x: L(0, -0.55).x - 0.05 * shipScale, y: L(0, -0.55).y - 0.09 * shipScale,
                            width: 0.10 * shipScale, height: 0.18 * shipScale))

@@ -44,7 +44,6 @@ public enum SpriteImport {
         }
     }
 
-    // MARK: Portable API
 
     /// Cut one grid image into frames, row-major from the top-left. `frameCount`
     /// nil = every complete cell. Frames are repacked into the usual 6-wide grid.
@@ -202,7 +201,6 @@ public extension RGBAImage {
             return true
         }
         guard ok else { throw GraphicsEncodeError.badInput("could not create a bitmap context") }
-        // un-premultiply
         var i = 0
         while i < px.count {
             let a = Int(px[i + 3])

@@ -6,7 +6,6 @@ import NovaSwiftKit
 /// escort combat chatter queue.
 extension World {
 
-    // MARK: Fire readiness
 
     /// `Weapon_CanFireWeaponBank` (0x00468990); see `Ship.canFireBank`.
     func canFireBank(_ ship: Ship, _ mount: WeaponMount) -> Bool { ship.canFireBank(mount) }

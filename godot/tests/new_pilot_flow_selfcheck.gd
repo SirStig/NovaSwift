@@ -68,7 +68,6 @@ func _init() -> void:
 	var scen = JSON.parse_string(nova.pilot_scenarios())
 	var sid := int(scen[0].id)
 
-	# --- the shell, the New Pilot dialog, the intro, the training offer ---------------------------
 	var shell = Shell.new()
 	root.add_child(shell)
 	shell.setup(nova, audio)
@@ -109,7 +108,6 @@ func _init() -> void:
 	pid = str(rows[0].id)
 	_ok(str(rows[0].name) == "Flow Test", "the new pilot is on disk")
 
-	# --- flight training -----------------------------------------------------------------------------
 	_ok(nova.make_world(-1), "world for the real pilot")
 	var real_credits: int = nova.player_credits()
 	shell.start_training("play")
@@ -137,7 +135,6 @@ func _init() -> void:
 	shell._offer_training()
 	_ok(shell.offer == null and _chosen == 4, "no offer once training was completed")
 
-	# --- death: the killed state ----------------------------------------------------------------------------
 	_ok(shell.main_menu == null, "(in flight: no menu)")
 	shell.on_player_killed()
 	await _wait(0.4)
@@ -152,7 +149,6 @@ func _init() -> void:
 	var kenny = JSON.parse_string(nova.classic_menu_readout_state(pilots, pid, "killed"))
 	_ok(str(kenny.centred).ends_with("has been killed"), "killed state text comes from STR# 2002")
 
-	# --- save slots and backups ----------------------------------------------------------------------------------
 	_ok(nova.pilot_load(pilots, pid), "reload the pilot")
 	_ok(nova.pilot_save_now() and nova.pilot_save_now(), "two manual saves rotate a backup")
 	var groups = JSON.parse_string(nova.pilot_groups(pilots))
@@ -194,7 +190,6 @@ func _init() -> void:
 	_ok(_chosen == chosen_before + 1, "restoring a backup plays that slot")
 	_ok(nova.pilot_delete_slot(pilots, slot2) and JSON.parse_string(nova.pilot_groups(pilots))[0].slots.size() == 1, "delete one slot keeps the pilot")
 
-	# --- Strict Play ----------------------------------------------------------------------------------------------------
 	var sp: String = nova.pilot_create_strict(pilots, sid, "Doomed", true, "", "Ship", true)
 	_ok(sp != "", "strict pilot created")
 	nova.pilot_save_now()
@@ -213,7 +208,6 @@ func _init() -> void:
 	_ok(FileAccess.file_exists(nova.pilot_file_path(pilots, pid)), "other pilots are untouched")
 	_ok(str(JSON.parse_string(nova.pilot_killed()).result) == "none", "no live pilot after the delete")
 
-	# --- frequent autosave ----------------------------------------------------------------------------------------------------
 	_ok(nova.pilot_load(pilots, pid) and nova.make_world(-1), "reload pilot for autosave")
 	_ok(not nova.pilot_autosave("periodic") and not nova.pilot_autosave("jump") and not nova.pilot_autosave("land"),
 		"default (original cadence): periodic / jump / land do not save")
@@ -226,7 +220,6 @@ func _init() -> void:
 	Prefs.set_value("gameplay", "frequent_autosave", false)
 	Prefs.apply_saving(nova)
 
-	# --- hints: shown once --------------------------------------------------------------------------------------------------------
 	shell.main_menu = null
 	shell.pilot_menu = null
 	var hints = shell.hints

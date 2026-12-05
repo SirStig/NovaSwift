@@ -87,7 +87,6 @@ final class GameAudio: ObservableObject {
         }
     }
 
-    // MARK: Setup
 
     /// Point the library at freshly-loaded game data and start the engine.
     func attach(game: NovaGame?) {
@@ -122,7 +121,6 @@ final class GameAudio: ObservableObject {
         engine.musicVolume = 1
     }
 
-    // MARK: Music
 
     /// The music slider as the original's 0…8 sound preference.
     private var musicPreference: Int { max(0, min(8, settings.soundVolumeStep)) }
@@ -185,7 +183,6 @@ final class GameAudio: ObservableObject {
     /// overlay menu is open. Resumes exactly where it left off.
     func setPaused(_ paused: Bool) { engine.setSustainedAudioPaused(paused) }
 
-    // MARK: SFX
 
     /// Play a fixed engine/UI event at its original priority. Interface beeps
     /// also follow the interface-volume slider.
@@ -237,7 +234,6 @@ final class GameAudio: ObservableObject {
     /// `NovaAudio_UnregisterCallbacks`: stop every voice of `snd ` `id`.
     func stopSound(_ id: Int) { engine.stop(soundID: id) }
 
-    // MARK: Weapons
 
     private struct WeaponSoundRule {
         var retriggerOnlyWhenDone: Bool   // wëap Flags 0x0010
@@ -285,7 +281,6 @@ final class GameAudio: ObservableObject {
         }
     }
 
-    // MARK: Looping SFX (spaceport ambience, the quickHyperjump charge)
 
     /// Stop a loop started by `startAmbient`. No-op if not looping.
     func stopLoop(key: String) { engine.stopLoop(id: key) }
@@ -357,7 +352,6 @@ final class GameAudio: ObservableObject {
         engine.stop(soundID: Self.warpUp2xSoundID)
     }
 
-    // MARK: Main menu
 
     /// `FUN_0048bc20`: a main-menu command plays snd 600, waits for it to end,
     /// plays snd 601, then acts.
@@ -386,7 +380,6 @@ final class GameAudio: ObservableObject {
         playSound(landed ? 603 : 602, priority: OriginalAudio.Priority.warpOut)
     }
 
-    // MARK: Sound test (Settings)
 
     /// Ids available for the settings sound browser.
     func availableSoundIDs() -> [Int] { library.availableIDs() }

@@ -84,7 +84,6 @@ func _init() -> void:
 	if data == "":
 		data = ProjectSettings.globalize_path("res://") + "../data/base"
 
-	# --- the Pilots folder -------------------------------------------------------------
 	_ok(PilotFiles.dir() == pilots and DirAccess.dir_exists_absolute(pilots), "NOVA_PILOTS_DIR picks the Pilots folder")
 	OS.set_environment("NOVA_PILOTS_DIR", "")
 	var def := PilotFiles.default_dir()
@@ -101,7 +100,6 @@ func _init() -> void:
 	_ok(id != "" and FileAccess.file_exists(file) and file.get_base_dir() == pilots and file.ends_with(".evpilot"),
 		"create -> %s appears in the Pilots folder" % file.get_file())
 
-	# --- open from anywhere -------------------------------------------------------------
 	var elsewhere := scratch + "/Downloads"
 	DirAccess.make_dir_recursive_absolute(elsewhere)
 	var copy := elsewhere + "/friend.evpilot"
@@ -116,7 +114,6 @@ func _init() -> void:
 	_ok(nova.make_world(-1), "world builds for the opened pilot")
 	_ok(nova.pilot_open_file(pilots, scratch + "/nothing.evpilot") == "", "a missing file does not open")
 
-	# --- original pilot import -------------------------------------------------------------
 	var plt := elsewhere + "/Old Captain.plt"
 	_synthetic_plt(plt)
 	var oinfo = JSON.parse_string(nova.pilot_inspect_file(plt))
@@ -135,7 +132,6 @@ func _init() -> void:
 		"imported pilot is listed and live (credits %d)" % nova.player_credits())
 	_ok(FileAccess.file_exists(plt), "the original file is untouched")
 
-	# --- migration from user://pilots ---------------------------------------------------------
 	var legacy_id: String = nova.pilot_create(PilotFiles.legacy_dir, int(scen[0].id), "Old Pilot", false, "", "")
 	_ok(legacy_id != "" and not FileAccess.file_exists(nova.pilot_file_path(pilots, legacy_id)), "legacy pilot exists only in the old store")
 	_ok(PilotFiles.migrate_legacy() >= 1, "migrate_legacy copies the old store")
@@ -143,7 +139,6 @@ func _init() -> void:
 		"...into the Pilots folder, keeping the originals")
 	_ok(PilotFiles.migrate_legacy() == 0, "migration runs once")
 
-	# --- recent list ----------------------------------------------------------------------------
 	PilotFiles.note_recent(copy)
 	var rows := PilotFiles.recent_rows(nova, pilots)
 	_ok(rows.size() >= 3 and rows[0].path == copy, "recent list: newest opened first (%d rows)" % rows.size())
@@ -153,7 +148,6 @@ func _init() -> void:
 	_ok(ids.size() == rows.size(), "recent list has no duplicate pilots")
 
 	await process_frame
-	# --- picker choice ---------------------------------------------------------------------------
 	_ok(not PilotFiles.want_native(), "headless has no native dialogs -> Godot's FileDialog")
 	var fd := PilotFiles.pick_file(root, pilots, func(_p): pass, Callable(), false)
 	_ok(fd is FileDialog and not fd.use_native_dialog and fd.current_dir == pilots and fd.file_mode == FileDialog.FILE_MODE_OPEN_FILE,
@@ -163,7 +157,6 @@ func _init() -> void:
 	_ok(PilotFiles.steam_deck_game_mode() and not PilotFiles.want_native(), "Steam Deck game mode never uses the native picker")
 	OS.set_environment("SteamDeck", "")
 
-	# --- Open Pilot screen -------------------------------------------------------------------------
 	Prefs.set_value("presentation", "modern_dialogs", true)
 	var pm = PilotMenu.new()
 	root.add_child(pm)
@@ -188,7 +181,6 @@ func _init() -> void:
 	var chosen2 := [0]
 	pm2.pilot_chosen.connect(func(): chosen2[0] += 1)
 	_ok(pm2.import_commit() and chosen2[0] == 1, "Create Pilot imports and plays it")
-	# Classic presentation.
 	Prefs.set_value("presentation", "modern_dialogs", false)
 	ClassicTheme.setup(nova)
 	var pm3 = PilotMenu.new()
@@ -200,7 +192,6 @@ func _init() -> void:
 	_ok(not pm3._ndlg.is_empty() and pm3._ndlg.mode == "classic", "classic Open Pilot: the Select a Pilot NovaDialog in the original frame")
 	pm3.queue_free()
 
-	# --- Settings (Apple layout) -----------------------------------------------------------------
 	Prefs.set_value("presentation", "modern_menu", true)
 	var st = Settings.new()
 	root.add_child(st)
@@ -253,7 +244,6 @@ func _init() -> void:
 	_ok(closed[0] == 1 and st.classic_prefs == null and st._root.visible, "OK closes it and returns to Settings")
 	st.close()
 
-	# --- loading screen ------------------------------------------------------------------------------
 	var shell = Shell.new()
 	root.add_child(shell)
 	shell.setup(nova, audio)

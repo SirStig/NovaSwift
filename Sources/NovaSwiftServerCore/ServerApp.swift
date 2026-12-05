@@ -184,7 +184,6 @@ public final class ServerApp {
         updateTimer = t
     }
 
-    // MARK: Banner / blocking run
 
     public func bannerText() -> String {
         let cfg = store.config

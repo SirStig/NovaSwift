@@ -261,7 +261,6 @@ func _run() -> void:
 		nova.step(1.0 / 30.0)
 	print("  pure nova.step(1/30) avg %.3f ms" % (_ms(t0) / nsteps))
 
-	# draw command estimate
 	var cmds := {"hulls": fr.ship_ids.size(), "asteroids": fr.roid_xf.size() / 4, "shots": fr.shot_xf.size() / 4,
 		"stellars": fr.body_xf.size() / 4, "starfield(classic)": fr.nova.star_count(648.0), "starfield(plain)": 360}
 	print("  entities drawn/frame (immediate draw_* each, x layers): ", cmds)

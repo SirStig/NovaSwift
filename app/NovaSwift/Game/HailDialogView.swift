@@ -183,7 +183,6 @@ struct HailDialogView: View {
         graphics.buttonLabel(SpaceportLabel.requestLanding, fallback: "Request Landing")
     }
 
-    // MARK: - Shared pieces
 
     // Frame-pixel `NovaText`, not `.novaFont` roles — this sits inside a
     // `NovaMenu`'s native coordinate space, where the roles' 13–15pt chrome

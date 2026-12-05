@@ -4,7 +4,6 @@ import NovaSwiftKit
 import NovaSwiftEngine
 import NovaSwiftStory
 
-// MARK: - Small building blocks
 
 private let panelBG = Color(red: 0.06, green: 0.06, blue: 0.07)
 private let cardBG = Color.white.opacity(0.045)
@@ -130,33 +129,27 @@ private struct ToggleRow: View {
     }
 }
 
-// MARK: - Panel
 
 struct EditorDebugPanel: View {
     @ObservedObject var session: EditorTestSession
     var onExit: () -> Void
     var onCollapse: () -> Void
 
-    // Spawn
     @State private var spawnShip: Int?
     @State private var spawnCount = 1
     @State private var stance: EditorTestSession.Stance = .hostile
     @State private var placement: EditorTestSession.Placement = .nearPlayer
     @State private var govt: Int = -1
     @State private var fleet: Int?
-    // Hull / outfits
     @State private var hull: Int?
     @State private var outfit: Int?
     @State private var outfitCount = 1
-    // Travel
     @State private var jumpSystem: Int?
-    // Story
     @State private var bitText = ""
     @State private var testText = ""
     @State private var testResult: String?
     @State private var mission: Int?
     @State private var creditText = ""
-    // Feedback
     @State private var toast: String?
 
     var body: some View {
@@ -195,7 +188,6 @@ struct EditorDebugPanel: View {
         Task { try? await Task.sleep(for: .seconds(3)); withAnimation { if toast == text { toast = nil } } }
     }
 
-    // MARK: Header
 
     private var header: some View {
         HStack(spacing: 8) {
@@ -215,7 +207,6 @@ struct EditorDebugPanel: View {
         .background(Color.black.opacity(0.4))
     }
 
-    // MARK: Sections
 
     private var sessionSection: some View {
         PanelSection("Session", symbol: "info.circle", open: true) {
@@ -479,7 +470,6 @@ struct EditorDebugPanel: View {
     }
 }
 
-// MARK: - Perf readout (observes the metrics feed on its own)
 
 private struct EditorPerfReadout: View {
     @ObservedObject var debug: DebugController
@@ -503,7 +493,6 @@ private struct EditorPerfReadout: View {
     }
 }
 
-// MARK: - Embedded console
 
 /// A compact console bound to the session's `ConsoleController`. Same command
 /// registry and scrollback store as the in-game dev console; its own small UI

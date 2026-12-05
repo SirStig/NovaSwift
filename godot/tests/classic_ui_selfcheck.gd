@@ -44,7 +44,6 @@ func _init() -> void:
 	T.setup(nova)
 	_ok(T.has_data(), "theme bound to a loaded game")
 
-	# --- presentation setting ---------------------------------------------------------
 	_ok(Prefs.ui_mode() == Prefs.UI_CLASSIC, "default presentation is Classic")
 	_ok(T.classic("hud") and T.classic("dialogs") and T.classic("menu"), "classic(...) true by default with data")
 	Prefs.apply_ui_mode(Prefs.UI_NOVA_SWIFT)
@@ -65,7 +64,6 @@ func _init() -> void:
 	var d1000 = JSON.parse_string(nova.classic_dialog(1000))
 	_ok(d1000["w"] == 618 and d1000["h"] == 517 and d1000["designH"] == 580, "DLOG 1000 spaceport 618x517 (items overflow to 580)")
 
-	# --- buttons -----------------------------------------------------------------------------
 	_ok(nova.classic_button_height() == 25, "button art is 25 px tall")
 	for st in 3:
 		var bt := T.button_texture(120, st)
@@ -79,7 +77,6 @@ func _init() -> void:
 			opaque += 1
 	_ok(opaque > 120 * 25 / 2, "button art is mostly opaque (masked caps) (%d px)" % opaque)
 
-	# --- palette --------------------------------------------------------------------------------
 	var pal := T.palette()
 	_ok(pal["buttonUp"] == Color.WHITE and pal["buttonGrey"].r < 0.2, "cölr button label colours (up white, grey dark)")
 	_ok(str(pal["buttonFont"]) == "Charcoal" and int(pal["buttonFontSize"]) == 12, "cölr button font Charcoal 12")
@@ -97,7 +94,6 @@ func _init() -> void:
 	_ok(T.string_at(150, 1) == "Leave" and T.string_at(150, 5) == "Done", "STR# 150 entries 1/5")
 	_ok(T.string_at(150, 9999, "fb") == "fb", "STR# out of range -> fallback")
 
-	# --- dialog build + focus + scale (in a viewport of the Steam Deck size) -------------------------------
 	var vp := SubViewport.new()
 	vp.size = Vector2i(1280, 800)
 	vp.disable_3d = true
@@ -141,7 +137,6 @@ func _init() -> void:
 	_ok(sp.chrome == ClassicDialog.Chrome.PICT, "frame_pict selects PICT chrome")
 	sp.free()
 
-	# --- panel dialog (the pause-menu look) --------------------------------------------------------------------------
 	var panel: Control = ClassicDialog.panel(nova, {"title": "Paused",
 		"body_buttons": [{"label": "Resume"}, {"label": "Settings"}, {"label": "Quit"}]})
 	vp.add_child(panel)
@@ -151,7 +146,6 @@ func _init() -> void:
 	_compose_panel_png(panel)
 	panel.queue_free()
 
-	# --- HUD ----------------------------------------------------------------------------------------------------------------
 	_ok(nova.make_world(-1), "make_world(-1) builds a world from the real data")
 	var hud = AuthenticHUD.new()
 	vp.add_child(hud)
@@ -164,7 +158,6 @@ func _init() -> void:
 		"credits abbreviation 999 / 12,345 / 1.23M")
 	_compose_hud_png(intf)
 
-	# --- converted pause menu ------------------------------------------------------------------------------------------------------
 	# The sidebar (Apple GameMenuView) is the default pause menu; "Sidebar pause menu" off gives the
 	# original's plain pause dialog, which is what this section converts.
 	Prefs.set_value("interface", "sidebar_pause_menu", false)
@@ -197,8 +190,6 @@ func _init() -> void:
 	print("classic_ui_selfcheck: %d failure(s)" % _fails)
 	quit(1 if _fails > 0 else 0)
 
-
-# --- PNG composition (what the dialogs should look like, minus text) -------------------------
 
 func _blit(dst: Image, src: Image, at: Vector2i) -> void:
 	dst.blit_rect_mask(src, src, Rect2i(Vector2i.ZERO, src.get_size()), at) if false else dst.blend_rect(src, Rect2i(Vector2i.ZERO, src.get_size()), at)

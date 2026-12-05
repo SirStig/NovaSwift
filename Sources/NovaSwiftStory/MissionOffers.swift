@@ -12,7 +12,6 @@ public enum MissionOfferOutcome: Sendable {
     case activationFailed
 }
 
-// MARK: - Mission offers: rolls, targets, eligibility, the offer lane
 
 extension StoryEngine {
 
@@ -23,7 +22,6 @@ extension StoryEngine {
         set { player.missionOffers = newValue }
     }
 
-    // MARK: Rolls and the offer lists
 
     /// Draw fresh AvailRandom rolls and forget the resolved targets — the
     /// original does this on every system arrival and at game start (inside
@@ -359,7 +357,6 @@ extension StoryEngine {
         }
     }
 
-    // MARK: Lists and offers
 
     /// The eligible missions at a spot, highest DispWeight first (ties in
     /// resource order) — the mission BBS list, or every lane candidate.

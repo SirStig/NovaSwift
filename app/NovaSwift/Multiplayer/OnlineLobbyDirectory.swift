@@ -94,7 +94,6 @@ final class OnlineLobbyDirectory: ObservableObject {
     /// back after fixing it.
     private var dismissedRequests: [String: Date] = [:]
 
-    // MARK: - Hosting
 
     /// Advertise a lobby we're hosting and start watching for join requests.
     ///
@@ -171,7 +170,6 @@ final class OnlineLobbyDirectory: ObservableObject {
         }
     }
 
-    // MARK: - Browsing
 
     /// Start listing open lobbies. Polls, because CloudKit push subscriptions would
     /// need APNs plumbing for something a lobby list refreshes fine without.
@@ -211,7 +209,6 @@ final class OnlineLobbyDirectory: ObservableObject {
         }
     }
 
-    // MARK: - Join handshake
 
     /// Knock on a lobby's door. This does **not** join anything — it asks. If the
     /// host accepts, their Game Center invite arrives through
@@ -348,7 +345,6 @@ final class OnlineLobbyDirectory: ObservableObject {
     }
 }
 
-// MARK: - Records
 
 /// One advertised lobby. Deliberately thin: enough to decide "do I want in", and
 /// nothing that isn't already visible to anyone you'd play with.

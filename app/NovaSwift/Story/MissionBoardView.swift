@@ -437,7 +437,6 @@ private struct DestinationPreviewTarget: Identifiable {
     var id: Int { systemID }
 }
 
-// MARK: - Frame containers
 
 /// A backdrop PICT drawn at its own native pixel size (unlike `NovaMenu`,
 /// which scales its frame to the shared 1024×768 spaceport-hub reference) —
@@ -497,7 +496,6 @@ private struct MissionThreeSliceFrame<Content: View>: View {
     }
 }
 
-// MARK: - Mission Info (mission computer)
 
 /// The mission-computer accept/refuse popup — DITL #1012 "Mission Info",
 /// bounds `(40,40)-(511,195)` = 471×155, confirmed exact against PICT #8517
@@ -670,7 +668,6 @@ private struct MissionInfoSheet: View {
     }
 }
 
-// MARK: - Single Mission (bar)
 
 /// The bar's accept/decline popup — DITL #1016 "Single Mission", drawn on
 /// the three-slice PICTs 8521-8523 (an existing code comment flagged these

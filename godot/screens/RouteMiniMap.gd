@@ -127,7 +127,6 @@ func _on_draw() -> void:
 	var origin: Vector2 = _pos[_current]
 	var mid := Vector2(side, side) * 0.5
 	var inside := rect.grow(-3.0)
-	# Hyperspace links.
 	var i := 0
 	while i + 2 <= _links.size():
 		var a := int(_links[i])
@@ -147,7 +146,6 @@ func _on_draw() -> void:
 		var p: Vector2 = mid + (_pos[int(h)] - origin) * scale
 		_canvas.draw_line(prev, p, Color(0.3, 0.95, 0.4, alpha), 2.0)
 		prev = p
-	# Systems.
 	for id in _pos:
 		var p: Vector2 = mid + (_pos[id] - origin) * scale
 		if not inside.has_point(p):

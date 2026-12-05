@@ -3,7 +3,6 @@ import SwiftUI
 import AppKit
 import NovaSwiftKit
 
-// MARK: - Stellar inspector
 
 struct StellarInspector: View {
     @ObservedObject var model: EditorModel
@@ -141,7 +140,6 @@ struct StellarInspector: View {
     }
 }
 
-// MARK: - System panel
 
 struct SystemPanel: View {
     @ObservedObject var model: EditorModel

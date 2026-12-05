@@ -177,7 +177,6 @@ struct PadArt {
         return r
     }
 
-    // MARK: Body outline
 
     /// A symmetric body from its right half: `start` is the top centre, each
     /// segment (to, c1, c2) continues clockwise to the bottom centre; the left
@@ -197,7 +196,6 @@ struct PadArt {
 
     private static func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
 
-    // MARK: Building blocks
 
     private struct Builder {
         var art = PadArt()
@@ -325,7 +323,6 @@ struct PadArt {
         }
     }
 
-    // MARK: Xbox
 
     private static func xbox() -> PadArt {
         var b = Builder()
@@ -351,7 +348,6 @@ struct PadArt {
         return b.art
     }
 
-    // MARK: PlayStation
 
     private static func playstation() -> PadArt {
         var b = Builder()
@@ -378,7 +374,6 @@ struct PadArt {
         return b.art
     }
 
-    // MARK: Switch Pro
 
     private static func switchPro() -> PadArt {
         var b = Builder()
@@ -404,7 +399,6 @@ struct PadArt {
         return b.art
     }
 
-    // MARK: Steam Deck
 
     private static func deck() -> PadArt {
         var b = Builder()

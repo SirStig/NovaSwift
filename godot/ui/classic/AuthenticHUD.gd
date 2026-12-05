@@ -150,8 +150,6 @@ func dim_color() -> Color:
 	return _col("dim")
 
 
-# --- geometry -------------------------------------------------------------------------
-
 func _rect(key: String) -> Rect2:
 	var r: Array = _intf[key]
 	return Rect2(_origin_x + r[0] * _scale, r[1] * _scale, (r[2] - r[0]) * _scale, (r[3] - r[1]) * _scale)
@@ -185,8 +183,6 @@ func _draw() -> void:
 	_draw_cargo()
 
 
-# --- bars -------------------------------------------------------------------------------
-
 func _segment(key: String, a: float, b: float) -> Rect2:
 	var r: Array = _intf[key]
 	var seg: PackedInt32Array = nova.classic_bar_segment(int(r[0]), int(r[1]), int(r[2] - r[0]), int(r[3] - r[1]), a, b)
@@ -205,8 +201,6 @@ func _draw_fuel() -> void:
 	if f[1] > 0.0:
 		draw_rect(_segment("fuel", f[0], f[0] + f[1]), _col("fuelPartial"))
 
-
-# --- radar --------------------------------------------------------------------------------
 
 func _draw_radar() -> void:
 	var rr := _rect("radar")
@@ -309,8 +303,6 @@ static func iff_color(cls: int) -> Color:
 		2: return Color(0, 1, 0)
 		_: return Color(0, 0, 1)
 
-
-# --- text readouts ---------------------------------------------------------------------------
 
 ## Draw `text` centred in `area` at design font size `size_d`, shrunk (down to 55%)
 ## when it is wider than the area, baseline at `y` (screen px).

@@ -69,7 +69,6 @@ final class GameDataController: ObservableObject {
         Self.registerBundledFallbackFonts()
     }
 
-    // MARK: Locations
 
     private var appSupport: URL {
         NovaStorage.root.appendingPathComponent("NovaSwift", isDirectory: true)
@@ -189,7 +188,6 @@ final class GameDataController: ObservableObject {
         return dirs
     }
 
-    // MARK: Loading
 
     func reloadIfNeeded() { if !loaded { reload() } }
 
@@ -484,7 +482,6 @@ final class GameDataController: ObservableObject {
         if loaded { reload() }
     }
 
-    // MARK: Multiplayer session plug-in override
 
     /// While non-nil, exactly these plug-in ids are enabled, whatever the player's saved choices say. Nothing
     /// is persisted: set it back to nil and the player's own set is back. Used to join a server that runs
@@ -510,7 +507,6 @@ final class GameDataController: ObservableObject {
         reload()
     }
 
-    // MARK: Per-total-conversion add-on lists (`TCAddOns`)
 
     /// The plug-ins the player put on each total conversion (an enhancement: the original needs the
     /// files copied into the conversion's own Plug-Ins folder). Same JSON as Godot's `tcAddOns`.

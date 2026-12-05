@@ -95,7 +95,6 @@ public struct SpriteOwnerIndex: Sendable {
         }
     }
 
-    // MARK: Pure helpers
 
     public static func title(names: [String], category: Category) -> String {
         guard let first = names.first else { return "" }
@@ -105,7 +104,6 @@ public struct SpriteOwnerIndex: Sendable {
         return "\(first) (+\(extra) \(noun))"
     }
 
-    // MARK: Build
 
     public init(game: NovaGame) {
         var owners: [Int: [Owner]] = [:]

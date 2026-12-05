@@ -115,8 +115,6 @@ static func required_from_manifest(manifest_json: String) -> Array:
 	return out
 
 
-# --- the player's own set, restored after a session --------------------------------------------------------
-
 const NetPrefs = preload("res://net/NetPrefs.gd")
 
 

@@ -263,7 +263,6 @@ func _draw_wheel() -> void:
 	var r0: float = radius * 0.38
 	var step: float = TAU / float(n)
 	var gap: float = 0.035
-	# Backing disc
 	cv.draw_circle(c, radius + 6.0 * us, Color(0.0, 0.0, 0.0, 0.42 * alpha))
 	for i in n:
 		var mid: float = float(i) * step - PI * 0.5
@@ -289,7 +288,6 @@ func _draw_wheel() -> void:
 		var lp: Vector2 = c + off + Vector2(cos(mid), sin(mid)) * (r0 + (radius - r0) * 0.52)
 		var tc: Color = Color(0.05, 0.04, 0.02, alpha) if hot else Color(1, 1, 1, 0.92 * alpha)
 		cv.draw_string(font, lp + Vector2(-sz.x * 0.5, sz.y * 0.3), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, tc)
-	# Hub
 	cv.draw_circle(c, r0 - 4.0 * us, Color(0.03, 0.03, 0.04, 0.92 * alpha))
 	cv.draw_arc(c, r0 - 4.0 * us, 0.0, TAU, 48, Color(1, 1, 1, 0.14 * alpha), 1.5 * us, true)
 	var title: String = str(_shown.get("title", ""))

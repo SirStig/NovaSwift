@@ -163,7 +163,6 @@ func load_data_async(dir: String, label := "Loading game data") -> bool:
 	return ok
 
 
-# --- loading screen (Apple LoadingView) ---------------------------------------------------
 #
 #   Shell.show_loading("Reloading plug-ins")            ; appears after LOADING_DELAY if still wanted
 #   Shell.set_loading_progress("Reading", 0.4, "3 / 7") ; real progress (else the bar just sweeps)
@@ -224,7 +223,6 @@ func is_loading() -> bool:
 	return loading != null
 
 
-# --- main menu --------------------------------------------------------------------
 
 func _open_main_menu() -> void:
 	if audio != null and audio.has_method("stop_all"):
@@ -370,7 +368,6 @@ func _on_pilot_chosen() -> void:
 	pilot_chosen.emit()
 
 
-# --- data setup -------------------------------------------------------------------
 
 func _open_data_setup(from_menu: bool, from_top := false) -> void:
 	_data_from_menu = from_menu
@@ -416,7 +413,6 @@ func _on_data_found(dir: String) -> void:
 	_open_main_menu()
 
 
-# --- settings (from the main menu or the pause menu) -------------------------------
 
 func _open_settings(underneath: Node) -> void:
 	var tok := _overlay_push(underneath)
@@ -578,7 +574,6 @@ func apply_prefs() -> void:
 		main_menu.refresh_music()
 
 
-# --- pause menu ---------------------------------------------------------------------
 
 func open_pause() -> void:
 	if pause_menu != null:

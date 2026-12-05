@@ -282,7 +282,6 @@ struct TouchLayout: Codable, Equatable {
                      anchor: .topTrailing, x: 12, y: 80, isCustom: true)
     }
 
-    // MARK: Presets
 
     enum Preset: String, CaseIterable, Identifiable {
         case standard = "Default", leftHanded = "Left-handed", minimal = "Minimal"

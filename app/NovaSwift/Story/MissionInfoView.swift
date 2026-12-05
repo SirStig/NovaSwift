@@ -56,7 +56,6 @@ struct MissionInfoView: View {
     private var items: Items { Items(game) }
 
     private let amber = Color(red: 1.0, green: 0.7, blue: 0.28)
-    private let missionOrange = Color(red: 1.0, green: 0.52, blue: 0.0)
 
     /// NovaUi_RunMissionComputerWindow 0x00446150: opens with snd 151, closes
     /// with snd 152, and Abort pressed with no mission picked sounds snd 153.
@@ -137,7 +136,6 @@ struct MissionInfoView: View {
         rebuild()
     }
 
-    // MARK: Chrome
 
     private func cx(_ i: (left: Int, top: Int, w: Int, h: Int), _ nw: CGFloat) -> CGFloat { CGFloat(i.left) - nw / 2 }
     private func cy(_ i: (left: Int, top: Int, w: Int, h: Int), _ nh: CGFloat) -> CGFloat { CGFloat(i.top) - nh / 2 }

@@ -134,8 +134,6 @@ func _save_cache(body: String) -> void:
 	f.store_string(JSON.stringify({"etag": _etag, "fetched_at": fetched_at, "body": body}))
 
 
-# --- pure helpers ------------------------------------------------------------------------------------------------
-
 ## servers.json text -> {ok, error, entries:[{id,name,host,port,region,description,owner,contact,rules,plugins,max,added,website}]}.
 ## Entries that fail basic checks are skipped; a wrong top-level shape fails the whole file.
 static func parse(text: String) -> Dictionary:

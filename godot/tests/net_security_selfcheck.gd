@@ -110,7 +110,6 @@ func _test_query() -> void:
 	var v1: PackedByteArray = Proto.build_query()
 	v1[4] = 1
 	_ok(Proto.query_kind(v1) == Proto.Q_V2, "version byte 1 (the status prober) is accepted")
-	# guard
 	var g: Proto.QueryGuard = Proto.QueryGuard.new()
 	var t: float = 100.0
 	var served: int = 0

@@ -107,7 +107,6 @@ struct ActionWheels: Equatable {
         return ((i % count) + count) % count
     }
 
-    // MARK: Persistence
 
     static let storageKey = "com.novaswift.actionwheels.v1"
 

@@ -16,7 +16,6 @@ import Foundation
 //    each with an optional second string, and each allowing `\"` escapes inside
 //    the strings. Rendering the raw bytes leaks `{b424 "` into the outfitter.
 
-// MARK: - Display names
 
 public extension String {
     /// The player-visible form of an EV Nova resource name: the developer
@@ -110,7 +109,6 @@ extension SystRes: NovaNamedResource {}
 // the designer's notes, not on the player's targeting readout or map legend.
 extension GovtRes: NovaNamedResource {}
 
-// MARK: - Grouped numbers
 
 public enum NovaNumberFormat {
     /// `DrawContext_DrawGroupedUInt` 0x00465af0 — the number form the outfitter,
@@ -128,7 +126,6 @@ public enum NovaNumberFormat {
     }
 }
 
-// MARK: - Description formatting
 
 /// What a `dësc` body needs to resolve its conditional segments.
 public struct NovaTextContext: Sendable {

@@ -93,7 +93,6 @@ public final class FlightComm {
         dismiss()
     }
 
-    // MARK: Opening
 
     /// Hail the ship `entityID` (0x00454910, then the comm window 0x0047e470).
     public func openShip(entityID: Int, world: World, game: NovaGame, pilot: inout PlayerState) -> Opening {
@@ -218,7 +217,6 @@ public final class FlightComm {
         w.middleEnabled = true
     }
 
-    // MARK: Buttons
 
     /// Greetings (both windows) / Offer Bribe (a refused stellar).
     public func pressTop(world: World, game: NovaGame, pilot: inout PlayerState) {
@@ -421,7 +419,6 @@ public final class FlightComm {
         assistRequested = false
     }
 
-    // MARK: Text helpers
 
     static func label(_ game: NovaGame, _ index: Int, _ fallback: String) -> String {
         game.stringList(150)?.string(at: index) ?? fallback
@@ -455,7 +452,6 @@ public final class FlightComm {
                                              pilotName: pilot.pilotName)
     }
 
-    // MARK: Live world → pilot
 
     /// Fold the crimes, reputation and combat rating the live world accrued into
     /// the pilot (`GameContainerView.syncCombatStanding`): the stellar comm reads

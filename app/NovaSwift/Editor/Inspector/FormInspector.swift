@@ -71,7 +71,6 @@ struct FieldRow: View {
         }
     }
 
-    // MARK: Label
 
     private func meaning(_ i: Int, _ selectorField: SchemaField?) -> ContextualValue.Meaning? {
         guard let ctx = field.contextual, let sf = selectorField else { return nil }
@@ -103,7 +102,6 @@ struct FieldRow: View {
         .frame(width: Self.labelWidth, alignment: .leading)
     }
 
-    // MARK: Elements
 
     private func commit(_ new: FieldValue, index i: Int) {
         let value: FieldValue

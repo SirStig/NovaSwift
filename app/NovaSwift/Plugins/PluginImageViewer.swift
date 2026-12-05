@@ -49,7 +49,6 @@ struct PluginImageViewer: View {
         .cursorModal()
     }
 
-    // MARK: Chrome
 
     private var topBar: some View {
         HStack(spacing: 10) {
@@ -160,7 +159,6 @@ struct PluginImageViewer: View {
         .accessibilityLabel(label)
     }
 
-    // MARK: Gestures
 
     #if !os(tvOS)
     private var magnifyGesture: some Gesture {
@@ -214,7 +212,6 @@ struct PluginImageViewer: View {
     }
     #endif
 
-    // MARK: Geometry
 
     /// Where the picture sits at 1x: aspect-fit inside the stage.
     private var fittedRect: CGRect {
@@ -236,7 +233,6 @@ struct PluginImageViewer: View {
         return CGSize(width: min(max(o.width, -maxX), maxX), height: min(max(o.height, -maxY), maxY))
     }
 
-    // MARK: Actions
 
     private func zoom(by factor: CGFloat) {
         let target = min(max(scale * factor, 1), Self.maxScale)

@@ -62,7 +62,6 @@ struct NewPilotView: View {
         nickname = PilotFactory.defaultName(.nickname, game: game)
     }
 
-    // MARK: Scenario select
 
     private var scenarioDialog: some View {
         NovaDialog(title: "Select a Scenario", width: 500, buttons: [
@@ -83,7 +82,6 @@ struct NewPilotView: View {
         }
     }
 
-    // MARK: Name entry
 
     // Real layout ground truth: DITL #3102 "new New Pilot" (the single-scenario
     // variant — item 12's "character popup" sits off-canvas at top=277 against a
@@ -253,7 +251,6 @@ struct NewPilotView: View {
         }
     }
 
-    // MARK: Actions
 
     private func start(_ scenario: CharRes) {
         // DLOG 3001: more than 64 bytes beeps and stays open. A leading "the "

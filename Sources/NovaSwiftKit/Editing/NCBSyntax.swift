@@ -29,7 +29,6 @@ public enum NCBSyntax {
 
     public static let maxBit = 9999
 
-    // MARK: Operators
 
     /// SET operators that name a resource, and the type they name.
     static let setResourceOps: [Character: FourCharCode] = [
@@ -49,7 +48,6 @@ public enum NCBSyntax {
     ]
     private static let setOpcodes = Set("!ACDEFGHKLMNPQSTUXY^")
 
-    // MARK: SET expressions
 
     /// Walks a SET expression the way the interpreter does: opcode letters arm a
     /// command, digits accumulate, any other byte executes it.
@@ -130,7 +128,6 @@ public enum NCBSyntax {
     public static func checkSet(_ text: String) -> [Issue] { scanSet(text).issues }
     public static func operands(set text: String) -> [Operand] { scanSet(text).operands }
 
-    // MARK: TEST expressions
 
     private static func scanTest(_ text: String) -> (operands: [Operand], issues: [Issue]) {
         let chars = Array(text)

@@ -28,7 +28,6 @@ final class PluginRuntime: @unchecked Sendable {
     private var manual = false
     private var stateLoaded = false
     private var stateFileOverride: URL?
-    // Session.
     private(set) var plugins: [PluginBundle] = []
     /// Whether `plugins` was arranged under manual order (Apple `pluginsAreManual`): only then
     /// does the in-memory enabled set carry over a rescan.
@@ -49,7 +48,6 @@ final class PluginRuntime: @unchecked Sendable {
     /// Set whenever installed content or the enabled set changed since the last data load.
     private(set) var needsReload = false
 
-    // Catalog / store.
     private var entries: [PluginCatalogEntry] = []
     private var catalogSource = "none"
     private var catalogError: String?
@@ -71,7 +69,6 @@ final class PluginRuntime: @unchecked Sendable {
     /// Disk scan of installed plug-in folders. Reused by every catalog paint; cleared when an install finishes.
     private var installedCache: [String: String]?
 
-    // MARK: Locations
 
     /// `…/NovaSwift` — the per-user data root (state file, catalog cache, Plug-ins folder).
     var root: URL {
@@ -131,7 +128,6 @@ final class PluginRuntime: @unchecked Sendable {
         return out
     }
 
-    // MARK: State persistence
 
     private struct StateFile: Codable {
         var manual: Bool
@@ -158,7 +154,6 @@ final class PluginRuntime: @unchecked Sendable {
         if let data = try? JSONEncoder().encode(s) { try? data.write(to: stateFile, options: .atomic) }
     }
 
-    // MARK: Discovery / merge (called from NovaWorld.loadGame)
 
     /// Re-discovers plug-ins for `base` and applies the persisted enabled flags and order
     /// (Apple `prepareReload`). Returns the plug-ins to merge and whether order is manual.
@@ -227,7 +222,6 @@ final class PluginRuntime: @unchecked Sendable {
         lock.lock(); failures = f; needsReload = false; lock.unlock()
     }
 
-    // MARK: Mutations (UI)
 
     func setManual(_ on: Bool) {
         lock.lock()
@@ -255,7 +249,6 @@ final class PluginRuntime: @unchecked Sendable {
         return true
     }
 
-    // MARK: Per-TC add-ons (`TCAddOns`)
 
     private func tcMutate(_ body: (inout TCAddOns.Lists) -> Bool) -> Bool {
         lock.lock(); defer { lock.unlock() }
@@ -349,7 +342,6 @@ final class PluginRuntime: @unchecked Sendable {
         return true
     }
 
-    // MARK: Import (a zip / loose container / folder the player already has)
 
     func importPlugin(from src: URL) throws -> String {
         let fm = FileManager.default
@@ -377,7 +369,6 @@ final class PluginRuntime: @unchecked Sendable {
         return id
     }
 
-    // MARK: Catalog + store
 
     private var provider: PluginCatalogProvider {
         PluginCatalogProvider(remoteURL: PluginCatalog.remoteURL,
@@ -587,7 +578,6 @@ class NovaPlugins: RefCounted {
     /// Point at the live `NovaWorld` (needed by `reload`). Idempotent.
     @Callable(autoSnakeCase: true) func attach(world: NovaWorld) { attached = world; PluginRuntime.shared.world = world }
 
-    // MARK: Installed plug-ins
 
     /// `[{id,name,kind,kindLabel,enabled,total_conversion,optional,files,index,folder,source,
     ///    deletable,loadsAutomatically,canToggle}]` in load order.
@@ -676,7 +666,6 @@ class NovaPlugins: RefCounted {
         return r.pluginID
     }
 
-    // MARK: Plug-in media (music, movies)
 
     /// Folders to search for loose media (title music, `dësc` movies) in priority order, as JSON
     /// `[path]`: the selected total conversion's own `Plug-Ins` + `Nova Files` (global plug-ins do
@@ -726,7 +715,6 @@ class NovaPlugins: RefCounted {
                           "fill": d.movieFillsScreen] as [String: Any])
     }
 
-    // MARK: Per-conversion add-ons (shared `TCAddOns`; the JSON in `plugins-state.json` under `tcAddOns`)
 
     /// `{tc,name,own,list,candidates,analysing}` for the selected total conversion (`{}` when none).
     @Callable(autoSnakeCase: true) func tcAddons() -> String { Self.json(PluginRuntime.shared.tcInfo()) }
@@ -741,7 +729,6 @@ class NovaPlugins: RefCounted {
     /// Start the background record-overlap compatibility check; poll `tc_addons().analysing`.
     @Callable(autoSnakeCase: true) func tcAddonsAnalyze() { PluginRuntime.shared.tcAnalyze() }
 
-    // MARK: Folders (tests, "add folder")
 
     @Callable(autoSnakeCase: true) func addDir(path: String) { PluginRuntime.shared.addDir(URL(fileURLWithPath: path, isDirectory: true)) }
     @Callable(autoSnakeCase: true) func clearDirs() { PluginRuntime.shared.clearDirs() }
@@ -767,7 +754,6 @@ class NovaPlugins: RefCounted {
 
     @Callable(autoSnakeCase: true) func delete(id: String) -> Bool { PluginRuntime.shared.delete(id) }
 
-    // MARK: Online catalog
 
     /// The catalog copy shipped with the Godot project, used when offline and uncached.
     @Callable(autoSnakeCase: true) func setBundledCatalog(path: String) -> Bool {

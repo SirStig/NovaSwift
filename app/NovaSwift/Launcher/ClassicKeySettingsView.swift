@@ -23,15 +23,11 @@ struct ClassicKeySettingsView: View {
 
     /// Cell order of the art: Navigation, Battle, Escort, Miscellaneous.
     static let cells: [GameAction?] = [
-        // Navigation Controls
         .accelerate, .decelerate, .turnRight, .turnLeft, .afterburner, .autopilot,
         .hyperspaceArm, .cycleHyperspaceLink, .hyperjump, .clearTarget, .hailTarget, .land,
-        // Battle Controls
         .firePrimary, .fireSecondary, .selectSecondaryNext, .clearSecondary, .targetNext, .nearestHostile,
-        // Escort Controls
         .openEscorts, .commandEscortAggressive, .commandEscortDefensive, .commandEscortHold,
         .commandEscortFormation,
-        // Miscellaneous Controls
         .pauseGame, .dismissMessage, .board, nil, .eject, .selfDestruct, .toggleCloak,
         .galaxyMap, .playerInfo, .missionInfo, nil,
     ]

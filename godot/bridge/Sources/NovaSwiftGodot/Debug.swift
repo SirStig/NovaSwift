@@ -26,7 +26,6 @@ import OSLog
 @Godot
 class NovaDebug: RefCounted {
 
-    // MARK: State
 
     private weak var host: NovaWorld?
     private let console = DebugConsole()
@@ -52,7 +51,6 @@ class NovaDebug: RefCounted {
     private var lastSpikePhases: [PerfPhase] = []
     private var profiledWorld: World?
 
-    // Log capture.
     private var logStarted = false
     private var osLogPoller: Foundation.Thread?
 
@@ -63,7 +61,6 @@ class NovaDebug: RefCounted {
     private var ncbBuiltFor: String?
     private var ncbReadyFlag = false
 
-    // MARK: Attach
 
     /// Point the suite at the live `NovaWorld`. Idempotent; registers the commands once.
     @Callable(autoSnakeCase: true) func attach(world: NovaWorld) {
@@ -75,7 +72,6 @@ class NovaDebug: RefCounted {
         }
     }
 
-    // MARK: Console
 
     /// Run one line. Returns JSON `[{kind: echo|output|error, text}]` (also appended to the log).
     @Callable(autoSnakeCase: true) func consoleRun(line: String) -> String {
@@ -108,7 +104,6 @@ class NovaDebug: RefCounted {
 
     @Callable(autoSnakeCase: true) func consoleHistory() -> String { Self.json(console.history) }
 
-    // MARK: Log
 
     /// Start capturing the engine's `Logging` output (stderr shim off-Apple, OSLogStore on Apple).
     /// Idempotent. Godot's own log is fed in by the GDScript `Logger` via `log_append`.
@@ -223,7 +218,6 @@ class NovaDebug: RefCounted {
     }
     #endif
 
-    // MARK: Diagnostics & behavioural tests
 
     /// The diagnostics battery over the loaded data, the live pilot and the live ship.
     @Callable(autoSnakeCase: true) func diagnosticsRun() -> String {
@@ -253,7 +247,6 @@ class NovaDebug: RefCounted {
         ] as [String: Any])
     }
 
-    // MARK: Control-bit (NCB) browser
 
     /// Start building the bit cross-reference off the main thread (once per loaded data set).
     @Callable(autoSnakeCase: true) func ncbBuild() {
@@ -329,7 +322,6 @@ class NovaDebug: RefCounted {
         return Self.json(["bit": bit, "set": host?.dbgPilot.setBits.contains(bit) ?? false, "refs": refs] as [String: Any])
     }
 
-    // MARK: Browsers (ships / outfits / governments)
 
     /// `[{id, name, stats, owned?}]` ships matching `query` (name substring or exact id).
     @Callable(autoSnakeCase: true) func shipsJson(query: String, limit: Int) -> String {
@@ -383,7 +375,6 @@ class NovaDebug: RefCounted {
         return "\(credits) cr"
     }
 
-    // MARK: Live game state
 
     /// Everything the Game State pane shows, as JSON: pilot, live ship, fleet, cheats, outfits.
     @Callable(autoSnakeCase: true) func stateJson() -> String {
@@ -451,7 +442,6 @@ class NovaDebug: RefCounted {
         return preferStellar ? (spob ?? ship) : (ship ?? spob)
     }
 
-    // MARK: Per-frame hooks
 
     /// Call once per frame: holds the continuous cheats (god mode, infinite fuel — the Apple
     /// scene's `applyDebugCheats`) and wires the engine's phase profiler while the suite is open.
@@ -519,7 +509,6 @@ class NovaDebug: RefCounted {
         ] as [String: Any])
     }
 
-    // MARK: AI overlay
 
     /// One row per live NPC for the AI overlay: world position, an abbreviated state, colour
     /// class, and the points its combat-target / leader lines run to (engine coordinates).
@@ -572,7 +561,6 @@ class NovaDebug: RefCounted {
         }
     }
 
-    // MARK: Bug report
 
     /// Assemble the bug-report bundle's text files (the Apple `BugReport.make`, minus the zip
     /// and the share sheet — the frontend zips with `ZIPPacker` and reveals the file).
@@ -600,7 +588,6 @@ class NovaDebug: RefCounted {
         return Self.json(["stamp": stamp, "summary": summary, "files": files] as [String: Any])
     }
 
-    // MARK: Command registry
 
     private func hostileCount(_ w: World) -> Int {
         w.npcs.filter { $0.isAlive && isHostileToPlayer($0, w) }.count
@@ -998,7 +985,6 @@ class NovaDebug: RefCounted {
         }
     }
 
-    // MARK: Stress test (GameScene.startPerformanceTest / stopPerformanceTest)
 
     private func startStressTest(count: Int) throws {
         guard let host, let w = host.dbgWorld, let galaxy = host.dbgGalaxy else { throw fail("No live scene.") }
@@ -1044,7 +1030,6 @@ class NovaDebug: RefCounted {
         note("stopPerformanceTest: fleet cleared, ambient spawner restored")
     }
 
-    // MARK: Helpers
 
     private static func tagShip(_ id: Int, _ name: String) -> String { "«ship:\(id):\(name)»" }
     private static func tagSpob(_ id: Int, _ name: String) -> String { "«spob:\(id):\(name)»" }
@@ -1059,7 +1044,6 @@ class NovaDebug: RefCounted {
         return text
     }
 
-    // MARK: Classic sprite viewer (HD viewer stand-in)
     //
     // NovaSwiftHD is not linked here. The catalog is SpriteOwnerIndex (names, no decode).
     // A preview is one classic rlëD frame as RGBA8.

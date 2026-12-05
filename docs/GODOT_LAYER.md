@@ -1,18 +1,12 @@
-# Godot Layer — Linux / Windows support
+# Godot layer
 
-**In progress.** The frontend plays a pilot from the main menu through flight,
-landing, the spaceport, missions, the map and saving. Verified on-toolchain (macOS,
-Swift 6.3 + Godot 4.7): the bridge builds, headless self-checks load real EV Nova
-data and step the simulation, and all 13 catalog plug-ins load. v1.0.0-beta.1 (2026-10-14; earlier betas v0.7.0-beta.1 and -beta.2) ships macOS arm64, Linux x86_64
-(Steam Deck) and Windows x86_64 packages (see [PACKAGING.md](PACKAGING.md)). The maintainer has played the Windows build on a
-Windows PC, the Linux build on Linux hardware and a Steam Deck, and multiplayer across two machines, so flight visuals have run
-on real GPUs; there has been no shader-by-shader comparison against the original. The galaxy map, gate movies, sound
-parity and brightness work was built and tested on 2026-10-13, and the 2026-10-13 closing pass (Key Settings,
-`.mov` title music, shot murk, quick hyperjump, status text and travel hints, Player Info) on 2026-10-14.
+The desktop frontend for Linux, Steam Deck and Windows. Godot 4 draws the game and calls the same Swift engine as the Apple app. A pilot can be started from the main menu and played through flight, landing, the spaceport, missions, the map and saving.
 
-This file describes how the layer is built. What is done and
-open is tracked in [GODOT_FIDELITY_GAPS.md](GODOT_FIDELITY_GAPS.md), summarised in
-[STATUS.md](STATUS.md#linux-and-windows). Where this file and those disagree, they win.
+The version in this tree is v1.0.0-beta.4 (`config/version` in `godot/project.godot`, `CrossPlay.appVersion` in `Sources/NovaSwiftNet/CrossPlay.swift`). Packages for macOS arm64, Linux x86_64 and Windows x86_64 are in [PACKAGING.md](PACKAGING.md). v1.0.0-beta.1 shipped on 2026-10-14. The v0.7.0 betas came before it. The maintainer has played the Windows, Linux and Steam Deck builds, and multiplayer across two machines. Flight visuals have run on those GPUs. There has been no shader-by-shader comparison against the original.
+
+Headless self-checks on the maintainer's Mac (Swift 6.3, Godot 4.7) load real EV Nova data, step the simulation, and load the plug-in set from `scripts/fetch-plugins.sh`. The galaxy map, gate movies, sound parity and brightness work was built and tested on 2026-10-13. The closing pass (Key Settings, `.mov` title music, shot murk, quick hyperjump, status text, travel hints, Player Info) was tested on 2026-10-14.
+
+This file describes how the layer is built. What is done and open is in [GODOT_FIDELITY_GAPS.md](GODOT_FIDELITY_GAPS.md), summarised in [STATUS.md](STATUS.md#linux-and-windows). Where this file and those disagree, they win.
 
 ## Version matrix
 
@@ -41,23 +35,11 @@ end state.
 > SpriteKit cannot reach. It does not replace the Apple frontend; it adds a
 > second, cross-platform frontend on top of the same Swift core.
 
-## The problem
+## The split
 
-NOVA Swift is split into two halves:
+The Apple app is SwiftUI and SpriteKit (`app/NovaSwift/`), on macOS, iPadOS, iOS and tvOS. This Godot project is the frontend for Linux and Windows, and it also runs on macOS. The packages in `Package.swift` hold the simulation, the data decoders and the story runtime. Godot owns the window, input, audio and drawing.
 
-| Half | Platforms | Status |
-|---|---|---|
-| **Core** — `NovaSwiftKit`, `NovaSwiftEngine`, `NovaSwiftStory`, `NovaSwiftNet` | portable Swift | builds on any Swift toolchain |
-| **Frontend** — `app/NovaSwift/` (SwiftUI + SpriteKit) | Apple only | macOS / iPadOS / iOS / tvOS |
-
-The simulation, data layer, and story runtime are plain Swift with almost no
-Apple-framework coupling (an audit found exactly **one** unconditional
-`import CoreGraphics`, in `ColorModels.swift`, needing only `CGPoint` — now
-guarded). The Apple-only part is the *frontend*: SwiftUI for UI and SpriteKit
-for rendering. Those two frameworks are what pin the game to Apple hardware.
-
-To reach **Linux and Windows** we need a cross-platform host for windowing,
-rendering, input, and audio — the exact job SpriteKit does today on Apple.
+SpriteKit is how the Apple app draws a frame. The engine has already computed the state the scene reads, which is why the desktop build can call `World.step` and draw the result itself. Graphics decoding in `NovaSwiftKit` and `NovaSwiftHD` imports CoreGraphics in several files. That is separate from the flight step.
 
 ## Decision: Godot 4 host + SwiftGodot GDExtension bridge
 
@@ -87,9 +69,9 @@ GDExtension**. The simulation stays in Swift; Godot owns the screen.
 
 | Option | Verdict |
 |---|---|
-| **SwiftGodot GDExtension** (chosen) | ✅ Reuses the entire ~76-file Swift core unchanged. Godot handles Linux/Windows/macOS windowing, rendering, input, audio, and UI for free. One binary per platform + one shared Godot project. Swift ↔ Godot is a maintained, macro-driven binding. |
-| **C-ABI core + full GDScript reimplementation** | ❌ Thinner bridge, but the whole UI/render layer is rewritten in GDScript and every engine value crosses a hand-rolled C boundary. More new code, more drift from the Swift source of truth. |
-| **Full GDScript/Godot rewrite** | ❌ Discards the Swift engine that already reproduces EV Nova faithfully. Two engines to keep in sync forever. Non-starter. |
+| SwiftGodot GDExtension (chosen) | Reuses the Swift core. Godot handles Linux, Windows and macOS windowing, rendering, input, audio and UI. One binary per platform, one Godot project. |
+| C-ABI core, UI rewritten in GDScript | A thinner bridge, and every engine value crosses a hand-rolled C boundary. More code that can drift from the Swift source. |
+| Full GDScript rewrite | A second engine beside the Swift one that already reproduces the game. |
 
 ### Why Godot (not SDL/raylib/a custom loop)
 
@@ -495,7 +477,7 @@ and not yet tested end to end.
    Headless checks: `tests/story_selfcheck.gd` (accept a BBS delivery, jump, land,
    pay + text, calendar advance) and `tests/story_menu_check.gd` (offer modal
    owns input, BBS/bar/info focus). Gambling, hire escort, jettison and in-flight `pêrs` offers are wired through the same helpers as the Apple app. The gambling reset fix (the previous winner resets when the bar opens, `barOpened`) is DONE (EC-26, built and tested 2026-10-14). The outfitter bank promotion and visit-scoped items (`outfitterOpen` / `outfitterClose`, EC-09, EC-28) are likewise DONE (built and tested 2026-10-14). Mission-offer `dësc` movies are wired (see "Total-conversion add-ons").
-6. **Packaging** — Godot export presets and local package scripts: macOS arm64, Linux x86_64 and Windows x86_64 packages ship in v1.0.0-beta.1 (since v0.7.0-beta.2) and have been run on real hardware; auto-updater built, signed manifests published, not yet tested end to end.
+6. **Packaging** — Godot export presets and local package scripts. macOS arm64, Linux x86_64 and Windows x86_64 packages have shipped since v0.7.0-beta.2. The tag in this tree is v1.0.0-beta.4. They have been run on real hardware. The auto-updater is built and the release manifests are signed. An installed build updating itself has not been verified end to end.
 
 ## Non-goals
 
@@ -891,7 +873,7 @@ Port of `app/NovaSwift/Debug/`. Developer UI in Apple's dev style (dark/green mo
 
 **Opening.** Gated by `Prefs developer/debug_mode` (= Apple `debugModeEnabled`; Settings > Support > Debug mode). With it on: **F12**, **Ctrl/Cmd+`**, **L3+R3**, pause menu > Debug Suite, Settings > Support > Open Debug Suite, or the corner chip (`>_` / fps). With it off none of these exist. **Report a Bug** is never gated (Settings > Support, pause menu). While open, Main.gd does not read flight input (`DevTools.captures_input()`) but the sim keeps running; Esc / pad B close, LB/RB or Ctrl+PgUp/PgDn switch tabs.
 
-**Files.** `debug/DevTools.gd` (host, hotkeys, metrics, Godot log capture via `OS.add_logger`), `ConsolePane` (filters, search, history, Tab completion, hints, entity-link chips), `ToolsPane` (SELECTED/PERFORMANCE/CHEATS/WORLD/HD/STRESS/EDITORS), `StatePane` (game-state editor), `BitsPane` (NCB browser), `BrowserPane` (ships/outfits/govts), `ChecksPane` (diagnostics + self-tests), `ReportPane` (bug-report zip), `DevOverlay` (AI overlay + measurement grid), `DevSettingsPage`. Main.gd hooks: create `DevTools`, `_dbg_to_screen`, and the `captures_input()` early-out.
+**Files.** `debug/DevTools.gd` (host, hotkeys, metrics, Godot log capture via `OS.add_logger`), `ConsolePane` (filters, search, history, Tab completion, hints, entity-link chips), `ToolsPane` (SELECTED/PERFORMANCE/CHEATS/WORLD/HD/STRESS/EDITORS), `StatePane` (game-state editor), `BitsPane` (NCB browser), `BrowserPane` (ships/outfits/govts), `ChecksPane` (diagnostics + self-tests), `ReportPane` (bug-report zip), `DevOverlay` (AI overlay + measurement grid). Main.gd hooks: create `DevTools`, `_dbg_to_screen`, and the `captures_input()` early-out.
 
 **Bridge.** `NovaDebug` (second `@Godot` class, registered beside `NovaWorld`) holds a `DebugConsole`, a `DebugLogBuffer` and a `FrameProfiler`, and reaches the engine through `dbg*` accessors in the `// MARK: Debug suite` extension at the end of `NovaWorld.swift`. All world-touching commands (god, fuel, heal, refuel, credits, spawn, ship, outfit, relation, bit, date, select, destroy, disable, capture, conquer, cycle, perf, ai, uidebug, ...) are registered there; extras for the state editor: `rebuild, outfits, rating, set, damage, escorts, hostiles, date set`. `hd` reports that HD is Apple-only.
 

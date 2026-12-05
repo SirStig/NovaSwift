@@ -74,7 +74,6 @@ final class GameControllerInput {
     private var blocked: Set<PadButton> = []
     private var wasActive = true
 
-    // MARK: Action wheels
 
     /// Live wheel set (a button that is a wheel's trigger is tap/hold dual-use).
     /// Set by `GameHost` / the container like `bindings`.

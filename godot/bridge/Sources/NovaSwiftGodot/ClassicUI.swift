@@ -73,7 +73,6 @@ enum ClassicUIBackend {
                                      viewportWidth: viewW, viewportHeight: viewH)
     }
 
-    // MARK: Buttons
 
     private static func image(_ game: NovaGame, _ id: Int) -> ThreeStateButtonRaster.Image? {
         guard let s = game.pictSheet(id) else { return nil }
@@ -106,7 +105,6 @@ enum ClassicUIBackend {
             right: slice(game, st, 2, masked: true)).rgba
     }
 
-    // MARK: Palette and status bar
 
     /// The `cölr` palette as JSON (`"#rrggbb"` colours). Pure-black decodes are
     /// reported as-is; the frontend applies the same "black means fallback"
@@ -165,7 +163,6 @@ enum ClassicUIBackend {
         game.stringList(id)?.strings ?? []
     }
 
-    // MARK: Main menu (AuthenticMainMenuView / MainMenuReadout)
 
     /// cölr #128's fallbacks, as the Apple view's (the base game's real values).
     private static let fallbackButtons: [(Int, Int)] = [(349, 400), (344, 464), (345, 528), (555, 401), (581, 464), (580, 528)]

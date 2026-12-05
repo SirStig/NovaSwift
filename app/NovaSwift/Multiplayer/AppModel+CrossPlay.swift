@@ -29,7 +29,6 @@ extension AppModel {
             .store(in: &crossPlay.cancellables)
     }
 
-    // MARK: Joining
 
     static let encryptedNotice = "Encrypted server - not supported on this device yet. Ask the host to turn encryption off, or join from the desktop app."
 
@@ -118,7 +117,6 @@ extension AppModel {
         }
     }
 
-    // MARK: Hosting
 
     /// Open this game to ENet joiners. Throws `ENetHostTransport.HostError.cannotBind` when the port is taken.
     func hostENetGame(name: String, rules: SessionRules, port: Int, password: String, maxPlayers: Int,
@@ -137,7 +135,6 @@ extension AppModel {
                              requirements: currentPluginRequirements())
     }
 
-    // MARK: Plug-in plan
 
     func presentPluginPlan(_ join: PendingENetJoin, requirements: PluginRequirements, compat: PluginCompatibility) {
         let installed = Dictionary(data.plugins.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })

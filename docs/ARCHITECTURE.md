@@ -1,118 +1,56 @@
 # Architecture
 
-How the port is put together, and why. Revisit only if a milestone invalidates
-the engine decision below.
+How the port is put together. The Apple app and the Godot frontend are two hosts for the same Swift packages.
 
 ## Target
 
-Native **iOS / iPadOS / macOS** app that runs EV Nova + arbitrary plug-ins and
-total conversions. Touch-first on iPhone/iPad; keyboard + mouse + game
-controller on macOS.
+A native app on iOS, iPadOS, macOS and tvOS, plus a Godot 4 frontend for Linux, Steam Deck and Windows. The player supplies their own EV Nova data. Touch on iPhone and iPad. Keyboard, mouse and a controller on Mac and on the desktop build.
 
-## Decision: native Swift + Metal (via SpriteKit), BYO-data
+## Why a Swift engine
 
-We build a clean native Apple codebase rather than forking the existing C++
-engine.
-
-### Options considered
+The simulation is written here, in Swift. Two existing codebases were read and left as references:
 
 | Option | Verdict |
 |---|---|
-| **Fork Kestrel** (C++20, MIT, has a Metal renderer) | ❌ macOS-desktop only, **no iOS target, no touch/UIKit host, no mobile lifecycle**, and dormant since Oct 2023. Reviving dormant C++20 *and* writing the entire iOS host layer is more work than a native codebase — and Lua-content-driven, so not data-compatible with Nova plug-ins without KDL retooling. |
-| **NovaJS in WKWebView** (TS, MIT) | ❌ Fastest "it runs," but WebGL-in-WKWebView perf/input/audio penalties on iOS, App-Store scrutiny of web-wrapper games, drags in a Bazel/TS + multiplayer-server stack. Great as a *reference*, not the shipping engine. |
-| **Native Swift + Metal (SpriteKit)** | ✅ First-class iOS/iPadOS/macOS from day one, touch + controller, App-Store-friendly, single codebase. We own the code. Decoders build cleanly in Swift (ResForge proves it). |
+| Fork Kestrel (C++20, MIT, Metal renderer) | macOS desktop only, no iOS host, dormant since 2023, and its content is Lua rather than Nova plug-in data. |
+| NovaJS in WKWebView | The field layouts are a useful reference. A web view is a poor fit for iOS input, audio and the App Store. |
+| Swift, with SpriteKit on Apple and Godot on the desktop | What this repo is. One simulation. Two programs that draw it. |
 
-### Consequence
+`NovaSwiftEngine` steps a `World`. The frontend reads that state and draws it. SpriteKit and Godot stay in the frontends.
 
-More engine work than adopting Kestrel — we reimplement the simulation
-ourselves — but every line targets Apple platforms natively and there is no
-dormant-codebase-revival tax.
+## Packages
 
-## Layers
+`Package.swift` is the list. Dependencies are [ZIPFoundation](https://github.com/weichsel/ZIPFoundation) on Apple and Linux, and [swift-crypto](https://github.com/apple/swift-crypto). The Windows server extracts zips with `tar.exe`. ZIPFoundation is limited to Apple and Linux in the package manifest.
 
-The package is `Package.swift` at the repo root, with seven `Sources/` targets
-plus the app. Actual layout (`find Sources -maxdepth 1 -type d`):
-`NovaSwiftKit`, `NovaSwiftEngine`, `NovaSwiftStory`, `NovaSwiftNet`,
-`NovaSwiftSync`, `NovaSwiftPluginStore`, `novaswift-extract`.
+| Target | Role |
+|---|---|
+| `NovaSwiftKit` | Resource forks, `.ndat`, `.rez`, typed decoders, sprites, PICT, sound. |
+| `NovaSwiftEngine` | Flight, combat, AI, spawning. Depends on Kit. |
+| `NovaSwiftStory` | Missions, crön, NCB, pilots, economy. Depends on Kit and Engine. |
+| `NovaSwiftNet` | Transports and the session wire format. No engine dependency. |
+| `CENet` | Vendored ENet 1.3.18. Its own target so Game Center and Multipeer builds link it only when they import `NovaSwiftENet`. |
+| `NovaSwiftENet` | ENet client, host and LAN discovery. Depends on Net, CENet and Crypto. |
+| `NovaSwiftSync` | Maps `World` and `ControlIntent` onto the wire. Depends on Engine and Net. Sync is the package that imports both. |
+| `NovaSwiftPluginStore` | Catalog, download and install. Depends on Kit, ZIPFoundation (Apple and Linux) and Crypto. |
+| `NovaSwiftHD` | HD sprites and 3D model baking for the Apple app. Depends on Kit. |
+| `NovaSwiftServerCore` | Dedicated server without `main`, so tests can drive it. |
+| `NovaSwiftServer` | The `novaswift-server` executable. |
+| `novaswift-extract` | CLI inspector. `swift run novaswift-extract`. Source is `Sources/novaswift-extract`. |
+| `novaswift-hd` | CLI for HD packs. `swift run novaswift-hd`. |
 
-```
-┌──────────────────────────────────────────────────────────────────┐
-│  app/NovaSwift/  (SwiftUI shells + feature UI)                     │
-│    iOS/iPadOS · macOS  → host a SpriteKit scene, per-platform      │
-│    input adapters. Feature dirs include Multiplayer/ (lobby/       │
-│    session UI over NovaSwiftSync+NovaSwiftNet) and Store/ (plug-in │
-│    browser/download UI over NovaSwiftPluginStore).                 │
-├────────────────────────────────────────────────────────────────────┤
-│  NovaSwiftSync  (Swift) — depends on NovaSwiftEngine + NovaSwiftNet │
-│    Bridges engine ↔ net: maps World/ControlIntent to/from wire     │
-│    types, drives per-system Layer-2 sync between host and guests.  │
-├───────────────────────────────┬────────────────────────────────────┤
-│  NovaSwiftNet   (Swift)       │  NovaSwiftEngine   (Swift)          │
-│    Multiplayer transport:     │    deterministic simulation:       │
-│    transport abstraction,     │    Newtonian flight, AI, weapons,  │
-│    presence, session wire     │    economy, galaxy/jump, save      │
-│    protocol. No engine dep.   │    games; renders via SpriteKit    │
-│                                │    (sprites, HUD, starfield)/Metal │
-├───────────────────────────────┴────────────────────────────────────┤
-│  NovaSwiftStory   (Swift) — depends on NovaSwiftKit                 │
-│    Mission/control-bit runtime: mïsn/crön decode, NCB control-bit   │
-│    engine, story state, mission spawning.                          │
-├──────────────────────────────────────────────────────────────────┤
-│  NovaSwiftPluginStore  (Swift) — depends on NovaSwiftKit + ZIPFoundation │
-│    Plug-in catalog metadata + download/install pipeline (unzips   │
-│    into the plug-in chain NovaSwiftKit resolves).                 │
-├──────────────────────────────────────────────────────────────────┤
-│  NovaSwiftKit      (Swift package — the reusable core)            │
-│    ResourceFork  parse resource-fork / .ndat container          │
-│    NovaTypes     decode shïp wëap oütf mïsn spöb sÿst gövt …     │
-│    Graphics      rlëD / rlë8 / PICT  → CGImage / texture         │
-│    Audio         snd  → PCM / CoreAudio                          │
-│    PluginChain   layer plug-ins over base by (type,id) override  │
-├──────────────────────────────────────────────────────────────────┤
-│  data/ (git-ignored)   base game (user-supplied) + plug-ins     │
-└──────────────────────────────────────────────────────────────────┘
-```
-
-Dependency chain (from `Package.swift`): `NovaSwiftEngine` and `NovaSwiftStory`
-both depend only on `NovaSwiftKit`. `NovaSwiftNet` has no dependencies.
-`NovaSwiftSync` depends on both `NovaSwiftEngine` and `NovaSwiftNet`, and is
-the only thing that bridges simulation state onto the wire — neither Engine
-nor Net know about each other directly. `NovaSwiftPluginStore` depends on
-`NovaSwiftKit` plus the third-party `ZIPFoundation` package (the only
-non-Apple dependency in the graph). `novaswift-extract` depends on
-`NovaSwiftKit`, `NovaSwiftEngine`, and `NovaSwiftStory`.
-
-`tools/extractor/` (`novaswift-extract` CLI) is a thin front-end over `NovaSwiftKit`
-that converts a data set into an open **asset pack** (JSON + PNG + audio) for
-build-time bake or offline inspection. The app can also import on-device using
-the same `NovaSwiftKit` code.
+The Apple UI is the Xcode project `app/NovaSwift/`. The desktop UI is `godot/`, with the SwiftGodot bridge in `godot/bridge/` (its own package).
 
 ## Data flow
 
-```
-data/base/*.ndat  ─┐
-data/plugins/*   ─┼─► NovaSwiftKit.PluginChain ─► resolved resource table
-                   │        (base first, plug-ins override by type+id)
-                   └─► Graphics/Audio decoders ─► textures / audio
-                                    │
-                                    ▼
-                         NovaSwiftEngine runtime model ─► SpriteKit scene
-```
+`data/base/` and `data/plugins/` are git-ignored. NovaSwiftKit loads them. Plug-ins override by resource type and id. Both frontends build sprites from that resolved set, then call the same `World.step`.
 
-## Reference implementations (studied, MIT — vendored under `third_party/`)
+`scripts/setup.sh` clones reference code into `third_party/`. That directory is git-ignored. The Swift decoders are a separate implementation, checked against:
 
-- **ResForge** (Swift) — resource-fork / Rez / PICT / `snd` decoding to model in Swift.
-- **Graphite** (C++17) — reference for the `rlëD` RLE decoder and QuickDraw types.
-- **novaparse** in **NovaJS** (TS) — reference for every Nova resource-type field layout.
-- **novaswift-utils** (Perl) — cross-check for field semantics.
+- ResForge, for resource-fork, Rez, PICT and `snd` layouts
+- Graphite, for `rlëD` and QuickDraw
+- NovaJS (`novaparse`), for resource field layouts
+- [evnova-utils](https://github.com/vasi/evnova-utils), for Perl field checks
 
-We do not link these at runtime; we reimplement in Swift and use them as
-executable specifications.
+## Rendering
 
-## Rendering: why SpriteKit first
-
-SpriteKit is Apple-native, Metal-backed, cross-platform (iOS+macOS), and gives
-us sprite nodes, texture atlases, a scene graph, and a physics/step loop for
-free — ideal for a top-down 2D sprite game. We keep the simulation independent
-of SpriteKit (engine computes state; SpriteKit only draws) so we can drop to raw
-Metal for the starfield / shader effects later without touching game logic.
+On Apple, SpriteKit draws the scene, the HUD and the starfield from engine state. On the desktop, Godot does that job. The Godot design notes are in [GODOT_LAYER.md](GODOT_LAYER.md).

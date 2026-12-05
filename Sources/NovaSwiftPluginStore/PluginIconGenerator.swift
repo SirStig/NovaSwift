@@ -72,7 +72,6 @@ public enum PluginIconGenerator {
         return sheet?.pngData()
     }
 
-    // MARK: - Installed plug-in + disk cache
 
     /// Icon PNG for installed plug-in `id`: from `cacheDir` when present,
     /// else generated from the files in `pluginsRoot/<id>` and cached (a

@@ -107,8 +107,6 @@ func show_resource(editor: Object, ty: String, id: int) -> void:
 	_references_card()
 
 
-# --- header -------------------------------------------------------------------------------------
-
 func _header() -> void:
 	var card := EdTheme.card(16)
 	add_child(card)
@@ -200,8 +198,6 @@ func _diff_card(diff: Array) -> void:
 		body.add_child(EdTheme.label("+%d more" % (diff.size() - 24), 11, EdTheme.TERTIARY))
 
 
-# --- form ---------------------------------------------------------------------------------------
-
 func _form() -> void:
 	var fields: Array = info.get("fields", [])
 	var order: Array = info.get("groups", [])
@@ -217,7 +213,6 @@ func _form() -> void:
 	for g in order:
 		if by_group.has(g):
 			groups.append(g)
-	# Jump bar
 	if groups.size() > 3:
 		var flow := HFlowContainer.new()
 		flow.add_theme_constant_override("h_separation", 6)
@@ -678,8 +673,6 @@ func _after_edit(note: String) -> void:
 		message.emit(note, false)
 
 
-# --- resource picker ----------------------------------------------------------------------------
-
 func open_picker(ref_type: String, current_id: int, anchor: Control, cb: Callable) -> void:
 	if _picker == null or not is_instance_valid(_picker):
 		_picker = PopupPanel.new()
@@ -749,8 +742,6 @@ func _pick(i: int) -> void:
 	if _picker_cb.is_valid():
 		_picker_cb.call(rid)
 
-
-# --- text ---------------------------------------------------------------------------------------
 
 func _text_editor() -> void:
 	var text: Dictionary = info.get("text", {})
@@ -875,8 +866,6 @@ func _string_list(strings: Array) -> void:
 	foot.add_child(EdTheme.label("A line break inside a string is written \\n.", 11, EdTheme.TERTIARY))
 
 
-# --- graphics & sound ---------------------------------------------------------------------------
-
 func _graphic() -> void:
 	var parsed: Variant = JSON.parse_string(ed.graphic_info(type_code, res_id))
 	var meta: Dictionary = parsed if parsed is Dictionary else {}
@@ -992,8 +981,6 @@ func _sound() -> void:
 		play.text = "Play"
 		EdTheme.set_icon(play, "play.fill", EdTheme.INK))
 
-
-# --- art previews -------------------------------------------------------------------------------
 
 const _ART := ["rlëD", "rlë8", "PICT", "cicn", "ppat"]
 const _FIELD_NAMES := {"type": "Graphic", "graphic": "Graphic", "Shan": "Sprite", "custPicID": "Landing Picture", "Target Pict": "Target Picture", "Shipyard Pict": "Shipyard Picture", "Outfitter Pict": "Outfitter Picture", "graphicIndex": "Graphic"}
@@ -1134,8 +1121,6 @@ func _frame_texture(ty: String, id: int, meta: Dictionary, frame: int) -> Textur
 		image = Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, bytes)
 	return ImageTexture.create_from_image(image)
 
-
-# --- raw bytes & references ---------------------------------------------------------------------
 
 func _raw_card(collapsed: bool) -> void:
 	var card := EdTheme.card(14)

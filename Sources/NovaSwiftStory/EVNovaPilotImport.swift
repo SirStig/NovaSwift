@@ -39,7 +39,6 @@ public enum EVNovaPilotImporter {
         return convert(blocks, pilotName: blocks.containerName, game: game)
     }
 
-    // MARK: Conversion
 
     public static func convert(_ blocks: EVNovaPilotFile.Blocks, pilotName: String?,
                                game: NovaGame) -> EVNovaPilotImportResult {
@@ -47,7 +46,6 @@ public enum EVNovaPilotImporter {
         var warnings: [String] = []
         var unmapped: [String] = []
 
-        // MARK: date
         var date = GameDate.defaultStart
         let month = Int(r.u16(1, 0x14)), day = Int(r.u16(1, 0x16)), year = Int(r.u16(1, 0x18))
         if (1...12).contains(month), (1...31).contains(day), year > 0 {
@@ -56,7 +54,6 @@ public enum EVNovaPilotImporter {
             warnings.append("The saved date (\(day)/\(month)/\(year)) is invalid; using the default start date.")
         }
 
-        // MARK: ship, name
         let shipIdx = Int(r.u16(1, 0x02))
         var shipID = 128 + shipIdx
         if game.ship(shipID) == nil {
@@ -81,7 +78,6 @@ public enum EVNovaPilotImporter {
         p.datePrefix = r.text(2, 0x5EDE, limit: 15)
         p.dateSuffix = r.text(2, 0x5EEE, limit: 15)
 
-        // MARK: cargo, junk, fuel
         for i in 0..<6 {
             let v = Int(r.u16(1, 0x04 + 2 * i))
             if v > 0 { p.cargo[i] = v }
@@ -97,7 +93,6 @@ public enum EVNovaPilotImporter {
         // 0x10 (shield) is ignored by the original loader too: it reloads at full
         // shield and armor. NovaSwift does the same (nil = full).
 
-        // MARK: outfits, weapon banks
         var missingOutfits: [Int] = []
         for i in 0..<0x200 {
             let v = Int(r.u16(1, 0x101A + 2 * i))
@@ -127,10 +122,8 @@ public enum EVNovaPilotImporter {
             warnings.append("Weapon bank(s) \(idList(unresolvedWeapons)) have no matching outfit in the loaded data; their rounds were not carried over.")
         }
 
-        // MARK: control bits
         for i in 0..<10000 where r.b1[0xB7BE + i] != 0 { p.setBits.insert(i) }
 
-        // MARK: exploration, legal record
         var droppedSystems = 0
         var landed: Set<Int> = []
         for i in 0..<0x800 {
@@ -147,7 +140,6 @@ public enum EVNovaPilotImporter {
         p.landedSystems = landed
         if droppedSystems > 0 { warnings.append("\(droppedSystems) explored system(s) are not in the loaded data.") }
 
-        // MARK: position
         let jump = Int(r.u16(1, 0x00))
         let spobID = 128 + jump
         if jump != 0xFFFF, game.spob(spobID) != nil, let sys = game.systemContaining(spob: spobID) {
@@ -160,14 +152,12 @@ public enum EVNovaPilotImporter {
         p.exploredSystems.insert(p.currentSystem)
         let location = game.spob(spobID)?.name ?? game.system(p.currentSystem)?.displayName ?? ""
 
-        // MARK: ranks
         var badRanks = 0
         for i in 0..<0x80 where r.u16(2, 0x5DDE + 2 * i) != 0 {
             if game.rank(128 + i) != nil { p.activeRanks.insert(128 + i) } else { badRanks += 1 }
         }
         if badRanks > 0 { warnings.append("\(badRanks) rank(s) are not in the loaded data.") }
 
-        // MARK: cron events
         var crons: [Int: CronRuntime] = [:]
         var badCrons = 0
         for i in 0..<0x200 {
@@ -181,7 +171,6 @@ public enum EVNovaPilotImporter {
         p.cronRuntime = crons
         if badCrons > 0 { warnings.append("\(badCrons) running crön event(s) are not in the loaded data.") }
 
-        // MARK: disasters
         var disasters: [Int: GameDate] = [:]
         var picked: [Int: Int] = [:]
         for i in 0..<0x100 {
@@ -194,7 +183,6 @@ public enum EVNovaPilotImporter {
         p.activeDisasters = disasters
         p.disasterStellars = picked.isEmpty ? nil : picked
 
-        // MARK: stellars (dominated, destroyed, garrisons), system cooldowns
         var dominated: Set<Int> = [], destroyed: Set<Int> = []
         var destroyedOn: [Int: Int] = [:], garrison: [Int: Int] = [:], reinf: [Int: Int] = [:]
         let now = date.julianDay
@@ -237,7 +225,6 @@ public enum EVNovaPilotImporter {
         p.persGrudges = grudges.isEmpty ? nil : grudges
         p.defeatedPers = defeated.isEmpty ? nil : defeated
 
-        // MARK: escorts
         for i in 0..<0x40 {
             let raw = Int(r.i16(1, 0xE6CE + 2 * i))
             guard raw >= 0 else { continue }
@@ -256,7 +243,6 @@ public enum EVNovaPilotImporter {
             }
         }
 
-        // MARK: missions
         var slotsMissing = 0
         for slot in 0..<16 {
             let f = 0x281E + slot * 0x14, m = 0x295E + slot * 0x8E6
@@ -329,7 +315,6 @@ public enum EVNovaPilotImporter {
             p.escortCategoryOrders = orders.map { (0...4).contains($0) ? $0 : -1 }
         }
 
-        // MARK: not carried over
         func count(_ n: Int, _ f: (Int) -> Bool) -> Int { (0..<n).filter(f).count }
         if r.u16(1, 0x10) > 0 { unmapped.append("Shield points (the original ignores them too; ships load at full shield and armor)") }
         let fighters = count(0x40) { r.i16(1, 0xE74E + 2 * $0) >= 0 }
@@ -360,7 +345,6 @@ public enum EVNovaPilotImporter {
         return ids.count > 8 ? head + ", …" : head
     }
 
-    // MARK: Field reader
 
     struct Reader {
         let b1: [UInt8], b2: [UInt8], big: Bool

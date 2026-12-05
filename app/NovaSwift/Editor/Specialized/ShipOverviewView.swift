@@ -94,7 +94,6 @@ final class ShipLayersLoader: ObservableObject {
     }
 }
 
-// MARK: - Ship overview
 
 struct ShipOverviewView: View {
     @ObservedObject var model: EditorModel
@@ -157,7 +156,6 @@ struct ShipOverviewView: View {
         }
     }
 
-    // MARK: Sections
 
     private var topRow: some View {
         HStack(alignment: .top, spacing: 12) {

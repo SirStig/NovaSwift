@@ -14,7 +14,6 @@ public struct ServerConfig: Equatable {
     public static let defaultAdminPort = 53737
     public static let regions = ServerDirectory.regions
 
-    // [server]
     public var name = ""
     public var description = ""
     public var port = defaultGamePort
@@ -40,7 +39,6 @@ public struct ServerConfig: Equatable {
     public var allowTrade = true
     public var gameSpeed = 1.0
 
-    // [admin]
     public var adminPort = defaultAdminPort
     /// "127.0.0.1" or "::1" (this computer only), "0.0.0.0" or "::" (every interface),
     /// or one IPv6 address of this computer. The default stays this computer's IPv4 loopback.
@@ -54,7 +52,6 @@ public struct ServerConfig: Equatable {
     /// cosmetic-only ones are listed as optional automatically.
     public var enabledPlugins: [String] = []
 
-    // [public]
     public var publicListed = false
     /// Public DNS name or IP players use to reach the server (for the directory entry).
     public var publicAddress = ""
@@ -62,11 +59,9 @@ public struct ServerConfig: Equatable {
     public var ownerContact = ""
     public var website = ""
 
-    // [updates]
     public var checkForUpdates = true
     public var autoUpdate = false
 
-    // [bans]  ip -> note
     public var bans: [String: String] = [:]
 
     // [moderation]
@@ -111,7 +106,6 @@ public struct ServerConfig: Equatable {
 
     public static func machineName() -> String { ProcessInfo.processInfo.hostName }
 
-    // MARK: Rules
 
     public var sessionRules: SessionRules {
         switch rulesPreset {
@@ -133,7 +127,6 @@ public struct ServerConfig: Equatable {
         return IPAddressTools.isIPv6(n) ? n : nil
     }
 
-    // MARK: Validation
 
     /// Plain-language problems; empty when the config can run. Values are clamped by `normalized()` first.
     public func problems() -> [String] {
@@ -173,7 +166,6 @@ public struct ServerConfig: Equatable {
         return c
     }
 
-    // MARK: Parse
 
     /// Parse INI text. Unknown keys and bad values are reported in `warnings` and skipped, never fatal.
     public static func parse(_ text: String) -> (config: ServerConfig, warnings: [String]) {
@@ -254,7 +246,6 @@ public struct ServerConfig: Equatable {
         return (c, warnings)
     }
 
-    // MARK: Render
 
     /// The commented file. Passwords are written as typed (the file is as private as the folder it sits in).
     public func render() -> String {
@@ -353,7 +344,6 @@ public struct ServerConfig: Equatable {
     }
 }
 
-// MARK: - Admin password hashing
 
 public enum AdminPassword {
     static let rounds = 100_000
@@ -420,7 +410,6 @@ public enum AdminPassword {
     }
 }
 
-// MARK: - Where the files live
 
 /// The server's folder: `server.cfg`, `plugins/`, `logs/`, `cache/`. Zero-config choice: the folder the program sits in
 /// (so a download you unzip is fully portable) when it can write there, else the platform's data folder.

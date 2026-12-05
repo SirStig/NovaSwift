@@ -33,8 +33,6 @@ static func _radial(d: int) -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-# MARK: Projectiles
-
 ## Per-frame: leave trails behind shots. Called from FlightRenderer.update (not from _draw).
 func spawn_trails() -> void:
 	var xf: PackedFloat32Array = r.shot_xf
@@ -125,8 +123,6 @@ func draw_bolts(ci: CanvasItem) -> void:
 		i += 3
 		n += 1
 
-
-# MARK: Beams
 
 func _envelope(core_w: float, falloff: float, coreless: bool) -> Vector2:
 	var cw := maxf(1.0, core_w)

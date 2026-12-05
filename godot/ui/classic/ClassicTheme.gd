@@ -66,8 +66,6 @@ static func has_data() -> bool:
 	return _nova != null and _nova.has_game()
 
 
-# --- last input device (focus indication) -----------------------------------------
-
 ## Tracks the last input device. One instance lives under the scene-tree root.
 class NavTracker extends Node:
 	signal changed(active: bool)
@@ -159,8 +157,6 @@ static func set_pad_hover(c: Control) -> void:
 			ctl.call("_sync")
 		ctl.queue_redraw()
 
-
-# --- fonts ---------------------------------------------------------------------
 
 ## The font for an original font name (cölr / ïntf): Charcoal -> Rubik, else Arimo. A font file the
 ## selected total conversion ships (EV Classic / EV Override: Sillycon.ttf, named "Sillycon Plain" by
@@ -271,8 +267,6 @@ static func color(key: String) -> Color:
 	return palette().get(key, Color.WHITE)
 
 
-# --- textures --------------------------------------------------------------------
-
 ## A PICT as a Texture2D (cached), or null when absent. Nearest-filtered by the
 ## owning CanvasItem (the kit sets texture_filter on every root it builds).
 static func pict(id: int) -> Texture2D:
@@ -315,8 +309,6 @@ static func string_at(list_id: int, index1: int, fallback := "") -> String:
 	var all: PackedStringArray = _nova.classic_strings(list_id)
 	return all[index1 - 1] if index1 >= 1 and index1 <= all.size() and all[index1 - 1] != "" else fallback
 
-
-# --- presentation setting --------------------------------------------------------
 
 ## True when the screen kind should use the authentic UI: data is loaded and the
 ## matching Prefs flag is off. `kind`: "dialogs" | "hud" | "menu".

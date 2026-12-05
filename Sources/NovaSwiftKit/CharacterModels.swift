@@ -73,7 +73,6 @@ public struct CharRes: Sendable {
     public let id: Int
     public let name: String
 
-    /// Starting money.
     public let cash: Int
     /// Starting hull `shïp` id.
     public let shipID: Int
@@ -100,7 +99,6 @@ public struct CharRes: Sendable {
     public let datePrefix: String
     public let dateSuffix: String
 
-    // MARK: Legacy accessors (kept for existing callers)
 
     /// Starting money. (Legacy name; same as `cash`.)
     public var startingCredits: Int { cash }
@@ -111,7 +109,6 @@ public struct CharRes: Sendable {
     /// The system the pilot begins in (first candidate, else 128). (Legacy.)
     public var startingSystem: Int { startSystems.first ?? 128 }
 
-    // MARK: Derived
 
     /// Whether this is the "default character" (flags bit 0x0001).
     public var isDefault: Bool { (flags & 0x0001) != 0 }

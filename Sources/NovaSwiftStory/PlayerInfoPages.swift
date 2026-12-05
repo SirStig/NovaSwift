@@ -50,7 +50,6 @@ public struct PlayerInfoPages {
         public let value: String
     }
 
-    // MARK: Page 1
 
     /// The left column: pilot, date, system, legal status, combat rating, then
     /// shield / armor / energy status.
@@ -124,7 +123,6 @@ public struct PlayerInfoPages {
         return "\(text.misc(266)) \(text.misc(265)) \(OriginalText.grouped(income - expenses)) \(perDay)"
     }
 
-    // MARK: Pages 2–4
 
     /// Whether the cargo page has anything to list (0x0046a680): a commodity
     /// or junk ton, or a loaded mission cargo of some type — even at 0 tons.

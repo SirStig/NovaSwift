@@ -85,7 +85,6 @@ public enum PlatformTools {
         return nil
     }
 
-    // MARK: Browser
 
     @discardableResult
     public static func openBrowser(_ url: String) -> Bool {
@@ -101,7 +100,6 @@ public enum PlatformTools {
         #endif
     }
 
-    // MARK: Start with the computer
 
     public struct AutostartStatus: Equatable {
         public var supported: Bool
@@ -205,7 +203,6 @@ public enum PlatformTools {
     }
 }
 
-// MARK: - Updates
 
 /// Looks for newer server releases on GitHub (tags `server-v<version>`) and, only if the admin asks (or opted in to
 /// automatic updates), replaces the program file. Nothing is ever downloaded without a visible setting or click.

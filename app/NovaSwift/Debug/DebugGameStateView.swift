@@ -71,7 +71,6 @@ struct DebugGameStateView: View {
         }
     }
 
-    // MARK: Pilot — credits / combat rating
 
     private var pilotSection: some View {
         Section("Pilot") {
@@ -97,7 +96,6 @@ struct DebugGameStateView: View {
         }
     }
 
-    // MARK: Ship — current hull
 
     private var shipSection: some View {
         Section {
@@ -115,7 +113,6 @@ struct DebugGameStateView: View {
         }
     }
 
-    // MARK: Health — shield / armor / fuel (live)
 
     @ViewBuilder
     private var healthSection: some View {
@@ -155,7 +152,6 @@ struct DebugGameStateView: View {
         }
     }
 
-    // MARK: Cheats — live player toggles
 
     private var cheatsSection: some View {
         Section {
@@ -182,7 +178,6 @@ struct DebugGameStateView: View {
         }
     }
 
-    // MARK: Fleet & escorts (live)
 
     @ViewBuilder
     private var fleetSection: some View {
@@ -233,7 +228,6 @@ struct DebugGameStateView: View {
         }
     }
 
-    // MARK: Time — galaxy date
 
     private var timeSection: some View {
         Section {
@@ -253,7 +247,6 @@ struct DebugGameStateView: View {
         }
     }
 
-    // MARK: Relations
 
     private var relationsSection: some View {
         Section {
@@ -269,7 +262,6 @@ struct DebugGameStateView: View {
         }
     }
 
-    // MARK: Mission control bits (NCB)
 
     private var missionBitsSection: some View {
         Section {
@@ -307,7 +299,6 @@ struct DebugGameStateView: View {
         }
     }
 
-    // MARK: Outfits
 
     private var outfitsSection: some View {
         Section {
@@ -324,7 +315,6 @@ struct DebugGameStateView: View {
         }
     }
 
-    // MARK: Spawn enemies
 
     private var spawnSection: some View {
         Section {
@@ -346,7 +336,6 @@ struct DebugGameStateView: View {
         }
     }
 
-    // MARK: Local editor state
 
     @State private var bitInput: Int = 1000
     @State private var spawnCount: Int = 5
@@ -354,7 +343,6 @@ struct DebugGameStateView: View {
     @State private var escortCount: Int = 2
     @State private var fleetResult: String?
 
-    // MARK: Helpers
 
     /// A binding into the live `PlayerState` that saves on every write.
     private func pilotBinding<T>(_ kp: WritableKeyPath<PlayerState, T>) -> Binding<T> {
@@ -446,7 +434,6 @@ private struct FractionSlider: View {
     }
 }
 
-// MARK: - Current-ship picker
 
 /// Pick the pilot's current hull from every `shïp` in the data.
 private struct DebugShipPicker: View {
@@ -484,7 +471,6 @@ private struct DebugShipPicker: View {
     }
 }
 
-// MARK: - Fleet spawn picker
 
 /// Pick any hull and drop it into the live world with a chosen disposition —
 /// hostile (attacks you), escort (joins your wing), or neutral traffic.
@@ -540,7 +526,6 @@ private struct DebugFleetSpawnPicker: View {
     }
 }
 
-// MARK: - Outfit add/remove
 
 /// Add or remove any `oütf` from the pilot's inventory, plus bulk grant/strip.
 private struct DebugOutfitsView: View {
@@ -602,7 +587,6 @@ private struct DebugOutfitsView: View {
     }
 }
 
-// MARK: - Relations editor
 
 /// Set the player's reputation in the current system — the original keeps one
 /// per system (EC-02) — persisted to `systemReputation` and pushed live so

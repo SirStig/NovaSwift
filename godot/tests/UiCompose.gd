@@ -167,8 +167,6 @@ static func _bars(img: Image, text: String, r: Rect2i, fs: float, col: Color, ce
 			break
 
 
-# --- StyleBoxFlat / Button / slider drawing (the NovaSwift kit is StyleBox-based) -----------------
-
 ## A StyleBoxFlat: fill, rounded corners and border, composed into a temp image and blended.
 static func _flat(img: Image, r: Rect2i, sb: StyleBox, sc: float) -> void:
 	if not (sb is StyleBoxFlat) or r.size.x <= 0 or r.size.y <= 0:

@@ -106,7 +106,6 @@ public struct PoliticalOverlay {
     }
 }
 
-// MARK: Building the overlay from game data (shared by the Apple map and the Godot bridge)
 
 extension PoliticalOverlay {
     /// Whether two governments share a colour slot: the same government, or either lists the other as

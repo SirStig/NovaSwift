@@ -109,7 +109,6 @@ public final class SpriteDiskCache: @unchecked Sendable {
         }
     }
 
-    // MARK: - Record format
     //
     // [ "NSS", codec(1) ]
     // [ frameWidth, frameHeight, frameCount, columns, rows,
@@ -190,7 +189,6 @@ public final class SpriteDiskCache: @unchecked Sendable {
                            rgba: [UInt8](raw))
     }
 
-    // MARK: - Housekeeping
 
     /// Delete sibling fingerprint directories (previous data sets / plug-in
     /// configurations) so the cache doesn't grow without bound as the player

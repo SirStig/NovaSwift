@@ -101,7 +101,6 @@ func _process(delta: float) -> void:
 	_poll_land_confirm()
 
 
-# --- the running scene -------------------------------------------------------------------------
 
 func _main() -> Node:
 	var m := get_tree().current_scene
@@ -114,7 +113,6 @@ func _in_flight() -> bool:
 	return m != null and bool(m.call("_can_pause"))
 
 
-# --- Caps Lock ---------------------------------------------------------------------------------
 
 ## Caps Lock is the original's 2x mode. Tests / an on-screen toggle may set it directly.
 func set_caps_lock(on: bool) -> void:
@@ -137,7 +135,6 @@ func _input(event: InputEvent) -> void:
 		_answer_land(false)
 
 
-# --- mouse aim (Apple GameScene.updateMouseAim) --------------------------------------------------
 
 func _mouse_motion(screen_pos: Vector2) -> void:
 	if nova == null or not nova.has_method("set_mouse_aim") or not _in_flight():
@@ -157,7 +154,6 @@ func _set_mouse_aim(active: bool, heading: float) -> void:
 		nova.set_mouse_aim(active, heading)
 
 
-# --- presentation settings ---------------------------------------------------------------------------
 
 func _apply_presentation() -> void:
 	var headless := DisplayServer.get_name() == "headless"
@@ -261,7 +257,6 @@ func _apply_hud_opacity() -> void:
 			hud.modulate.a = a
 
 
-# --- pause on focus loss -------------------------------------------------------------------------------
 
 func _on_focus_lost() -> void:
 	if not bool(Prefs.get_value("gameplay", "pause_on_focus_loss")) or not _in_flight():
@@ -271,7 +266,6 @@ func _on_focus_lost() -> void:
 		shell.open_pause()
 
 
-# --- "Land here?" (Settings > Confirm landing) ----------------------------------------------------------
 
 func _poll_land_confirm() -> void:
 	if nova == null or not is_instance_valid(nova) or not nova.has_method("pending_land_confirm"):

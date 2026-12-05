@@ -37,8 +37,8 @@ enum PerfSupport {
         return SpriteDiskCache(fingerprint: fp, subdirectory: "NovaSwift/GodotDecodedSprites")
     }
 
-    // MARK: Sprite kinds (mirror `SpriteKind` in NovaWorld.swift and FlightSprites.gd)
 
+    // Keep in step with `SpriteKind` in NovaWorld.swift and FlightSprites.gd.
     static let ship = 0, engineGlow = 1, shield = 2, lights = 3, weaponGlow = 4, spob = 5,
                spobDestroyed = 6, weapon = 7, boom = 8, asteroid = 9, starfield = 10, shipAlt = 11
 

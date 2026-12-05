@@ -245,8 +245,6 @@ static func install(root: Control) -> void:
 	root.theme = theme
 
 
-# --- builders -----------------------------------------------------------------------------------
-
 ## kind: "plain" (bordered grey), "accent" (amber fill), "ghost" (no fill until hover),
 ## "danger" (red text), "nav" (sidebar row).
 static func button(text: String, cb: Callable, kind := "plain", icon_name := "") -> Button:

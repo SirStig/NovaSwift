@@ -60,7 +60,6 @@ public final class PluginManager {
         }
     }
 
-    // MARK: Catalog
 
     public var catalog: CatalogState { lock.lock(); defer { lock.unlock() }; return catalogState }
 
@@ -93,7 +92,6 @@ public final class PluginManager {
 
     public func catalogEntry(_ id: String) -> PluginCatalogEntry? { catalog.entries.first { $0.id == id } }
 
-    // MARK: Install / remove
 
     public var activeJobs: [Job] { lock.lock(); defer { lock.unlock() }; return jobs.values.sorted { $0.id < $1.id } }
     public func job(_ id: String) -> Job? { lock.lock(); defer { lock.unlock() }; return jobs[id] }
@@ -217,7 +215,6 @@ public final class PluginManager {
         dropAnalysis(id)
     }
 
-    // MARK: Manifest from the files
 
     /// Plug-ins found on disk (top level only, as the game itself loads them).
     public func installed() -> [InstalledPlugin] {

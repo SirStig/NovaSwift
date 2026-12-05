@@ -38,7 +38,6 @@ struct DevToolsPane: View {
         }
     }
 
-    // MARK: Selected entity
     //
     // The same Destroy/Disable/Capture/Conquer actions the right-click
     // (macOS) / long-press (iOS/tvOS) context menu offers on a ship/planet in
@@ -98,7 +97,6 @@ struct DevToolsPane: View {
         }
     }
 
-    // MARK: Performance
 
     private var performanceSection: some View {
         section("PERFORMANCE", "Performance", "speedometer") {
@@ -183,7 +181,6 @@ struct DevToolsPane: View {
         }
     }
 
-    // MARK: Cheats
 
     private var cheatsSection: some View {
         section("CHEATS", "Cheats", "wand.and.stars", accent: devConsoleOrange) {
@@ -197,7 +194,6 @@ struct DevToolsPane: View {
         }
     }
 
-    // MARK: World
 
     private var worldSection: some View {
         section("WORLD", "World", "globe", accent: devConsoleBlue) {
@@ -215,7 +211,6 @@ struct DevToolsPane: View {
         }
     }
 
-    // MARK: Stress test
 
     private var stressSection: some View {
         section("STRESS TEST", "Stress test", "waveform.path.ecg", accent: devConsoleRed) {
@@ -246,7 +241,6 @@ struct DevToolsPane: View {
         }
     }
 
-    // MARK: HD / 3D
     //
     // The HD graphics layer (docs/HD_PIPELINE.md): A/B the packs' art against
     // the originals live, check model alignment, and open the turntable viewer.
@@ -272,7 +266,6 @@ struct DevToolsPane: View {
         }
     }
 
-    // MARK: Editors
     //
     // The old sheets (Game State, Diagnostics, Self-Tests, Bug Report) are now
     // full tabs of the console; these rows jump there.
@@ -286,7 +279,6 @@ struct DevToolsPane: View {
         }
     }
 
-    // MARK: Building blocks
 
     /// A switch that submits `<command> on|off` instead of writing the flag —
     /// so flipping it shows up in the log exactly like typing it would.

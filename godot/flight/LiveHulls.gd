@@ -321,8 +321,6 @@ func draw_band(ci: CanvasItem, band: int) -> void:
 	ci.draw_set_transform_matrix(r.base_xf)
 
 
-# MARK: Budget
-
 ## HDGraphics.liveCeiling: the bridge answers on a Mac (Apple GPU or not, memory); elsewhere the
 ## LiveHullBudget.ceiling rule for a non-Apple GPU: 2 on an integrated one, 6 on a discrete one.
 func _ceiling() -> int:
@@ -355,8 +353,6 @@ func _frame_target() -> float:
 	return 0.0
 
 
-# MARK: Effect layers
-
 ## ModelStage.setPass(.hull(baked:)) plus the overlay sheets on top: a layer with a classic overlay
 ## lights with that overlay's alpha this frame; every other layer stays as the template built it.
 func _apply_layers(hull: Dictionary, row: int, has_row: bool) -> void:
@@ -381,8 +377,6 @@ func _apply_layers(hull: Dictionary, row: int, has_row: bool) -> void:
 			m.emission_enabled = a > 0.01
 			m.emission_energy_multiplier = a
 
-
-# MARK: Stage
 
 func _ensure_view() -> void:
 	var size := Vector2i(r.get_viewport_rect().size)
@@ -571,8 +565,6 @@ static func _plume_image() -> Image:
 	return img
 
 
-# MARK: Hulls
-
 ## holder (place, scale) -> pivot (heading) -> roll (bank) -> the template's model in roll space.
 ## Parts and emitters whose layer has a classic overlay get their own material, lit per frame.
 func _hull_for(id: int, type: int, info: Dictionary) -> Dictionary:
@@ -725,8 +717,6 @@ func _load_template(type: int, index: int, parsed):
 		"match": light_match,
 	}
 
-
-# MARK: Light matching
 
 ## HDAssetPipeline.matchBrightness, in Godot: the hull at the classic sheet's eight sampled headings,
 ## under its own rig, measured like ClassicFootprint.tones and its light scaled until the median and
@@ -886,8 +876,6 @@ func _publish(type: int, tpl: Dictionary) -> void:
 	_matching.erase(type)
 	_templates[type] = tpl
 
-
-# MARK: glTF
 
 func _load_gltf(path: String) -> Node3D:
 	if path.is_empty() or not FileAccess.file_exists(path) or not _gltf_refs_contained(path):
@@ -1309,8 +1297,6 @@ static func _nvm2_material(b: PackedByteArray, o: int, textures: Array) -> Stand
 static func _tex(textures: Array, i: int) -> Texture2D:
 	return textures[i] if i >= 0 and i < textures.size() else null
 
-
-# MARK: Emitters
 
 ## ModelStage.addEmitters: a soft billboard glow at each point (radius `r`, colour), and for engines an
 ## exhaust plume lying flat behind the nozzle along the ship's tail (-Z). Coordinates are roll space.

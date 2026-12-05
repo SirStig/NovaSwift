@@ -48,7 +48,6 @@ struct PluginSpaceArt: View {
                      with: .radialGradient(Gradient(colors: [tint.opacity(0.55), tint.opacity(0.12)]),
                                            center: CGPoint(x: c.x - r * 0.3, y: c.y - r * 0.3),
                                            startRadius: 0, endRadius: r * 1.2))
-            // Small moon.
             let mr = r * 0.22
             let moon = CGRect(x: w * 0.42 - mr, y: h * 0.58 - mr, width: mr * 2, height: mr * 2)
             ctx.fill(Path(ellipseIn: moon), with: .color(tint.opacity(0.18)))
@@ -266,7 +265,6 @@ struct PluginProgressBar: View {
     }
 }
 
-// MARK: Reveal on disk (macOS)
 
 /// Where an installed plug-in lives: its folder, else the folder holding its first file.
 func pluginRevealURL(_ bundle: PluginBundle, pluginsRoot: URL) -> URL? {

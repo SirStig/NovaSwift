@@ -69,7 +69,6 @@ public enum SndDecoder {
     public static func decode(_ data: Data) throws -> NovaSound {
         let r = BinaryReader(data, bigEndian: true)
 
-        // --- 'snd ' resource header + command list -------------------------
         let format = try r.readU16()
         switch format {
         case 1:
@@ -93,7 +92,6 @@ public enum SndDecoder {
         }
         guard let headerOffset = sampleOffset else { throw Error.unsupportedCommand }
 
-        // --- Sampled Sound Header -----------------------------------------
         let bytes = [UInt8](data)
         func u32(_ at: Int) -> UInt32? {
             guard at >= 0, at + 4 <= bytes.count else { return nil }
@@ -166,7 +164,6 @@ public enum SndDecoder {
         return Float(linear) / 32768.0
     }
 
-    // MARK: IMA-4 (ADPCM) decode — 34-byte packets → 64 samples each
 
     private static let imaIndexTable: [Int] = [
         -1, -1, -1, -1, 2, 4, 6, 8,
@@ -188,6 +185,7 @@ public enum SndDecoder {
         return ((v >> 3) != 0 ? -1.0 : 1.0) * (Double(v & 7) + 0.5)
     }
 
+    /// 34-byte packets (2-byte preamble + 32 bytes) → 64 samples each.
     private static func decodeIMA4(_ bytes: [UInt8], packets: Int) -> [Float] {
         var out = [Float](); out.reserveCapacity(packets * 64)
         var p = 0
@@ -215,7 +213,6 @@ public enum SndDecoder {
     }
 }
 
-// MARK: - WAV export (for the CLI / debugging)
 
 public extension NovaSound {
     /// The samples as signed 16-bit little-endian mono PCM bytes (what a WAV

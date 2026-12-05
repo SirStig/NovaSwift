@@ -61,7 +61,6 @@ public struct StoryGraph: Sendable {
     public init(collection: ResourceCollection, index: ControlBitIndex, touched: Set<ResourceKey>) {
         let cronType = FourCharCode("crön")!
         let schemaM = ResourceSchemas.schema(for: NovaType.mission)
-        // Nodes.
         for type in [NovaType.mission, cronType] {
             for r in collection.resources(of: type) {
                 let key = ResourceKey(type, r.id)
@@ -109,7 +108,6 @@ public struct StoryGraph: Sendable {
         layout()
     }
 
-    // MARK: Layout
 
     private mutating func layout() {
         let n = nodes.count

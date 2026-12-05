@@ -14,7 +14,6 @@ import Foundation
 // unit-testable. State access is provided via `NCBTestContext`; SET effects are
 // handed back to the caller as a list of `NCBSetOp` to apply.
 
-// MARK: - Test expressions
 
 /// What a TEST expression can read. `PlayerState` conforms to this.
 public protocol NCBTestContext {
@@ -235,7 +234,6 @@ public struct NCBTest: Sendable {
     }
 }
 
-// MARK: - Set expressions
 
 /// One side-effect operation from a SET expression. The story engine applies
 /// these — some mutate `PlayerState` directly (bits, missions, ranks, outfits),

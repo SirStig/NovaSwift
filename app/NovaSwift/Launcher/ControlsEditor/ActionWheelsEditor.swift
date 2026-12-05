@@ -24,7 +24,6 @@ struct ActionWheelsEditor: View {
         }
     }
 
-    // MARK: Overview
 
     private var overview: some View {
         ScrollView {
@@ -109,7 +108,6 @@ struct ActionWheelsEditor: View {
         .accessibilityLabel(label)
     }
 
-    // MARK: Chooser
 
     /// Every eligible action grouped by category, tap to assign.
     private func chooser(_ ref: SlotRef) -> some View {
@@ -161,7 +159,6 @@ struct ActionWheelsEditor: View {
         .cursorCancel { choosing = nil }
     }
 
-    // MARK: Editing
 
     /// Buttons that may trigger `wheel`: not bound to a held control and not
     /// already another wheel's trigger.

@@ -18,7 +18,6 @@ extends RefCounted
 const ClassicTheme = preload("res://ui/classic/ClassicTheme.gd")
 const Icons = preload("res://ui/novaswift/NovaIcons.gd")
 
-# --- colours (NovaUITheme.fallback + SwiftUI dark-mode system colours) -----------------------
 const AMBER := Color(1.0, 0.7, 0.28)            # novaAmber
 const ACCENT := Color(1.0, 0.68, 0.25)          # AccentColor.colorset (the tint of bordered-prominent)
 const WHITE := Color(1, 1, 1)
@@ -45,7 +44,6 @@ const BORDERED_BG := Color(1, 1, 1, 0.14)       # stock .bordered button on dark
 const PLUGINS_BG_TOP := Color(0.06, 0.06, 0.06) # PluginsView backdrop gradient
 const PLUGINS_BG_BOTTOM := Color(0.11, 0.11, 0.11)
 
-# --- NovaFontRole sizes -----------------------------------------------------------------------
 const SIZE := {"title": 28, "heading": 20, "body": 15, "caption": 13, "button": 15, "hud": 14}
 const WEIGHT := {"regular": 400, "medium": 500, "semibold": 600, "bold": 700}
 const _WGHT_TAG := 2003265652   # TextServer.name_to_tag("wght"): the weight axis of both bundled fonts
@@ -87,8 +85,6 @@ static func style_text(c: Control, role: String = "body", weight := "regular", c
 		c.add_theme_color_override("font_color", color)
 
 
-# --- style boxes ---------------------------------------------------------------------------------
-
 ## SwiftUI's RoundedRectangle().fill(bg).overlay(strokeBorder(border, bw)): `pad` is the content
 ## padding (h, v).
 static func box(bg: Color, radius := 5, border := Color(0, 0, 0, 0), bw := 0, pad := Vector2(0, 0)) -> StyleBoxFlat:
@@ -117,8 +113,6 @@ static func icon(name: String, px := 16, color := Color(1, 1, 1)) -> Texture2D:
 		_icon_cache[key] = Icons.texture(name, px, color)
 	return _icon_cache[key]
 
-
-# --- the shared Theme ----------------------------------------------------------------------------
 
 static func theme() -> Theme:
 	if _theme != null:

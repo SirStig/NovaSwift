@@ -161,8 +161,6 @@ func _fixed_text(c: Dictionary) -> String:
 	return str((Art.FIXED_ROLES.get(group, {}) as Dictionary).get(role, ""))
 
 
-# --- layout --------------------------------------------------------------------------------------
-
 func _layout() -> void:
 	if lay.is_empty() or size.x < 10.0:
 		return
@@ -256,8 +254,6 @@ func _build_callouts() -> void:
 			var tw := (edge - 10.0) if side == "L" else (size.x - edge - 10.0)
 			callouts.append({"c": c, "side": side, "y": ly, "line": line, "edge": edge, "text_w": maxf(40.0, tw)})
 
-
-# --- drawing -------------------------------------------------------------------------------------
 
 func _states() -> Dictionary:
 	var st: Dictionary = {}

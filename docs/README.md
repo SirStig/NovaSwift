@@ -47,6 +47,16 @@ Platforms and features
 - [MULTIPLAYER.md](MULTIPLAYER.md): host-authoritative co-op.
 - [GODOT_LAYER.md](GODOT_LAYER.md): the Linux/Windows frontend.
 - [HD_PIPELINE.md](HD_PIPELINE.md): HD sprites and 3D models from plug-ins.
+- [CONTROLS_EDITOR.md](CONTROLS_EDITOR.md): the visual controls screen on both frontends.
+- [GODOT_SETTINGS_KEYS.md](GODOT_SETTINGS_KEYS.md): Apple `GameSettings` fields and their `Prefs.gd` keys.
+- [GODOT_FIDELITY_GAPS.md](GODOT_FIDELITY_GAPS.md): Godot behaviour that is still open, and what has been wired.
+
+Shipping and multiplayer operations
+
+- [PACKAGING.md](PACKAGING.md): local Linux, Windows and macOS packages.
+- [UPDATER.md](UPDATER.md): the signed desktop auto-updater.
+- [DEDICATED_SERVER.md](DEDICATED_SERVER.md): `novaswift-server`.
+- [SECURITY.md](SECURITY.md): what the public relay checks, and what it cannot.
 
 Plans
 

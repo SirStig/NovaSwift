@@ -1,7 +1,6 @@
 import Foundation
 import Crypto
 
-// MARK: - NovaSwift graphics extensions (HD sprites and 3D models)
 //
 // An optional layer that upgrades how a plug-in's (or the base game's) art
 // looks, without changing a single gameplay byte. Spec: docs/HD_PIPELINE.md.
@@ -375,7 +374,6 @@ public struct GraphicsEnhancementCatalog: Sendable {
     }
 }
 
-// MARK: - Discovery and layering
 
 extension GameLibrary {
     /// Every `.nsx` sidecar pack under the plug-in folders: directly in a

@@ -5,7 +5,6 @@ import NovaSwiftKit
 import NovaSwiftEngine
 import NovaSwiftStory
 
-// MARK: - Test run: story runtime, real landing, comms
 //
 // The second half of `EditorTestSession`. It mirrors what `GameContainerView` does around the
 // flight scene, over the SANDBOX pilot (`PilotStore(editorSandbox:)`, never saved) and the
@@ -27,7 +26,6 @@ import NovaSwiftStory
 
 extension EditorTestSession {
 
-    // MARK: Wiring
 
     /// Point the story seam at this session (once, at start).
     func wireStoryServices() {
@@ -132,7 +130,6 @@ extension EditorTestSession {
         scene.onEscortLost = nil; scene.onEscortAbandoned = nil
     }
 
-    // MARK: Entering a system
 
     /// A system just became current (jump, debug jump, host rebuild): nav visibility, the
     /// active missions' special ships whose `ShipSyst` matches, and the escort wing.
@@ -196,7 +193,6 @@ extension EditorTestSession {
         }
     }
 
-    // MARK: Story ticks
 
     /// Follow the pilot into `systemID`: explored, nebula events, fresh offer rolls.
     func storyArrival(in systemID: Int, via hops: [Int] = []) {
@@ -264,7 +260,6 @@ extension EditorTestSession {
         return StoryEngine(game: game, player: pilot.state).activeMissionSummaries()
     }
 
-    // MARK: Sandbox state ↔ flight
 
     /// Fold the combat consequences played out in flight into the pilot (legal record,
     /// ranks, stellar damage, combat rating).
@@ -313,7 +308,6 @@ extension EditorTestSession {
         host.hud.maxSpeed = lo.speed
     }
 
-    // MARK: Landing
 
     /// Dock at `id`: the story's landing pass runs (deliveries, pickups, completions), the
     /// landing fee is charged and the hull repaired; the view then shows the real spaceport.
@@ -349,7 +343,6 @@ extension EditorTestSession {
         pilot.state.shield = ship.shield
     }
 
-    // MARK: Take-off
 
     /// Leave the spaceport: the escort pass, payroll and the visit's days run (crön tick), the
     /// launch hook fires, the ship is rebuilt from the sandbox pilot (hull / outfits / cargo /
@@ -436,7 +429,6 @@ extension EditorTestSession {
         return (ship, GameHost.editorShipArt(game: game, shipID: s.shipType), name)
     }
 
-    // MARK: Hyperjump
 
     /// Engage the hyperdrive along the map's armed route (the `J` key / map button). On
     /// arrival: fuel spent, the story follows the pilot, the travel days run (crön tick),
@@ -473,7 +465,6 @@ extension EditorTestSession {
         return true
     }
 
-    // MARK: Hail
 
     /// Hail the selected ship (or `stellar`: the selected stellar) and open the comm window.
     func hailTarget(stellar: Bool = false) {
@@ -637,7 +628,6 @@ extension EditorTestSession {
         touch()
     }
 
-    // MARK: Board / plunder
 
     func boardTarget() {
         guard landedSpobID == nil, hail == nil, boardManifest == nil, let scene = host?.scene,

@@ -13,7 +13,6 @@ import GameKit
 private let hubAmber = Color(red: 1.0, green: 0.7, blue: 0.28)
 private let hubWarn = Color(red: 1.0, green: 0.6, blue: 0.2)
 
-// MARK: - Game Center flow (matchmaker sheet state)
 
 #if canImport(GameKit)
 /// Holds the Game Center matchmaker sheet state shared by Browse (Quick Match) and Host (invite friends / public lobby).
@@ -24,7 +23,6 @@ final class GameCenterFlow: ObservableObject {
 }
 #endif
 
-// MARK: - Browse
 
 struct MultiplayerBrowseView: View {
     @EnvironmentObject private var model: AppModel
@@ -85,7 +83,6 @@ struct MultiplayerBrowseView: View {
                    }])
     }
 
-    // MARK: Chips
 
     private var chips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -132,7 +129,6 @@ struct MultiplayerBrowseView: View {
         .padding(.horizontal)
     }
 
-    // MARK: List
 
     private var onlineLobbies: [OnlineLobbyInfo] {
         #if canImport(CloudKit) && canImport(GameKit)
@@ -218,7 +214,6 @@ struct MultiplayerBrowseView: View {
         .padding(.vertical, 8)
     }
 
-    // MARK: Actions
 
     private func toggleSave(_ e: BrowseEntry) {
         guard let a = e.address else { return }
@@ -267,7 +262,6 @@ struct MultiplayerBrowseView: View {
     }
 }
 
-// MARK: - One row
 
 struct BrowseRowView: View {
     let entry: BrowseEntry
@@ -399,7 +393,6 @@ struct BrowseRowView: View {
     }
 }
 
-// MARK: - Quick Connect
 
 struct QuickConnectSheet: View {
     @EnvironmentObject private var model: AppModel
@@ -492,7 +485,6 @@ struct QuickConnectSheet: View {
     }
 }
 
-// MARK: - Host
 
 struct MultiplayerHostView: View {
     @EnvironmentObject private var model: AppModel
@@ -595,7 +587,6 @@ struct MultiplayerHostView: View {
     }
 }
 
-// MARK: - Plug-in dialog
 
 /// "This server uses these plug-ins ... Install and enable them for this session?" - one click when everything is
 /// in the catalog; otherwise the full missing / extra / other-version / total-conversion list with the steps

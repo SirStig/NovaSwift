@@ -231,8 +231,6 @@ func _seed_stars() -> void:
 			"size": 0.8 + depth * 1.8, "alpha": 0.25 + depth * 0.6})
 
 
-# --- reporting ---------------------------------------------------------------------
-
 ## Real progress: `frac` in 0...1 (monotonic -- the bar never steps back), optional "12 / 40".
 func set_progress(new_phase: String, frac: float, count := "") -> void:
 	phase = new_phase
@@ -291,8 +289,6 @@ func _process(delta: float) -> void:
 	_stars.queue_redraw()
 	_bar.queue_redraw()
 
-
-# --- drawing helpers (inner controls call back into the screen) ------------------------
 
 class _Stars extends Control:
 	var owner_screen: Node

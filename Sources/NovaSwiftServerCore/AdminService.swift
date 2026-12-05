@@ -44,7 +44,6 @@ public final class AdminService {
 
     func setCachedPublicIP(_ ip: String?) { lock.lock(); cachedPublicIP = (ip, Date()); lock.unlock() }
 
-    // MARK: Entry point
 
     public func handle(_ req: HTTPRequest) -> HTTPResponse {
         if let refused = guardRequest(req) { return Self.secured(refused) }
@@ -117,7 +116,6 @@ public final class AdminService {
         }
     }
 
-    // MARK: Auth
 
     private func isAuthed(_ req: HTTPRequest) -> Bool {
         guard let token = req.cookies["nsadmin"] else { return false }
@@ -178,7 +176,6 @@ public final class AdminService {
 
     private func clearFailures(_ ip: String) { lock.lock(); failures[ip] = nil; lock.unlock() }
 
-    // MARK: API router
 
     static func sameSecret(_ a: String, _ b: String) -> Bool { AdminPassword.constantTimeEqual(Array(a.utf8), Array(b.utf8)) }
 
@@ -380,7 +377,6 @@ public final class AdminService {
         }
     }
 
-    // MARK: JSON builders
 
     private func playerJSON(_ p: GameServer.Player) -> [String: Any] {
         var d: [String: Any] = ["id": p.id, "name": p.name, "ip": p.ip, "pingMs": p.pingMs,

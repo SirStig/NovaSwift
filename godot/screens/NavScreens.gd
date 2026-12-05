@@ -119,8 +119,6 @@ func _on_arrived(system_name: String) -> void:
 	arrived.emit(system_name)
 
 
-# MARK: Headless self-test
-
 var _map_test_frames := -1
 
 

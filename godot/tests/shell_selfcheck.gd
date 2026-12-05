@@ -53,7 +53,6 @@ func _init() -> void:
 	root.add_child(shell)
 	shell.setup(nova, audio)
 
-	# --- start: main menu with data ----------------------------------------------
 	shell.start()
 	await process_frame
 	await process_frame
@@ -71,7 +70,6 @@ func _init() -> void:
 	var track := TitleMusic.locate(shell.data_dir, nova.title_music_name())
 	print("INFO title music name='%s' file='%s'" % [nova.title_music_name(), track])
 
-	# --- open pilots and back -----------------------------------------------------
 	var opener := root.gui_get_focus_owner()
 	var menu_buttons: Array = shell.main_menu.find_children("*", "Button", true, false)
 	shell._open_pilots(false)
@@ -87,7 +85,6 @@ func _init() -> void:
 	_ok(menu_buttons.all(func(b): return b.focus_mode == Control.FOCUS_ALL), "...whose controls are live again")
 	_ok(root.gui_get_focus_owner() == opener, "...and focus is back on the control that opened it (%s)" % (opener.text if opener else "none"))
 
-	# --- settings: focus navigation -------------------------------------------------
 	opener = root.gui_get_focus_owner()
 	shell._open_settings(shell.main_menu)
 	await process_frame
@@ -133,7 +130,6 @@ func _init() -> void:
 				missing.append(a)
 	_ok(missing.is_empty(), "every grouped action exists in BINDINGS " + str(missing))
 
-	# --- rebinding -------------------------------------------------------------------
 	_ok(_keys_of("land") == [KEY_L], "land default key is L")
 	ed._on_row("land")
 	_ok(ed.capture_event(_key(KEY_H)), "capture consumes a key")
@@ -143,11 +139,9 @@ func _init() -> void:
 	ed._on_row("galaxy_map")
 	ed.capture_event(_key(KEY_H))
 	_ok(_keys_of("galaxy_map") == [KEY_H] and _keys_of("land") == [KEY_M], "conflict swaps: galaxy_map=H, land=M")
-	# cancel with Esc
 	ed._on_row("hyperjump")
 	ed.capture_event(_key(KEY_ESCAPE))
 	_ok(_keys_of("hyperjump") == [KEY_J], "Esc cancels a capture")
-	# pad button
 	ed.set_tab(1)
 	ed._on_row("fire_primary")
 	var jb := InputEventJoypadButton.new()
@@ -163,7 +157,6 @@ func _init() -> void:
 	ed.close()
 	await process_frame
 
-	# --- persist + reload --------------------------------------------------------------
 	st.close()
 	await process_frame
 	await process_frame
@@ -182,7 +175,6 @@ func _init() -> void:
 	_ok(is_equal_approx(Controls.stick_deadzone, 0.3), "reload: dead zone 0.3")
 	_ok(_keys_of("galaxy_map") == [KEY_H] and _keys_of("land") == [KEY_M], "reload: rebinds re-applied by register()")
 
-	# --- reset defaults ------------------------------------------------------------------
 	shell._open_settings(shell.main_menu)
 	await process_frame
 	st = shell.settings
@@ -194,7 +186,6 @@ func _init() -> void:
 	st.close()
 	await process_frame
 
-	# --- pause menu -------------------------------------------------------------------------
 	_ok(InputMap.has_action("pause_menu"), "pause_menu action registered")
 	shell.main_menu.queue_free()
 	shell.main_menu = null
@@ -229,7 +220,6 @@ func _init() -> void:
 	await process_frame
 	_ok(not shell.is_paused() and resumed[0] == 1, "pause closes, resumed emitted")
 
-	# --- data setup ---------------------------------------------------------------------------
 	var had_data: bool = shell.has_data
 	shell.has_data = false   # the no-data gate: the wizard can't be dismissed
 	shell._open_data_setup(false)

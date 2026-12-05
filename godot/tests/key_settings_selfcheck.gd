@@ -37,7 +37,6 @@ func _run() -> void:
 	Prefs.load_all()
 	Controls.overrides = {}
 
-	# --- the table -------------------------------------------------------------------------
 	_ok(KS.CELLS.size() == 34, "34 key cells (DITL items 4...37)")
 	var blanks: int = 0
 	for a in KS.CELLS:
@@ -51,7 +50,6 @@ func _run() -> void:
 	_ok(KS.label_for("eject") == "Alt+" + OS.get_keycode_string(KEY_X), "Eject shows Alt+X")
 	_ok(KS.label_for("") == "", "a blank cell has no label")
 
-	# --- capture ---------------------------------------------------------------------------
 	_ok(KS.capture_of(_key(KEY_Q)) == {"field": "keys", "code": KEY_Q}, "plain key captured")
 	_ok(KS.capture_of(_key(KEY_Q, true)) == {"field": "alt_keys", "code": KEY_Q}, "Alt chord captured")
 	_ok(KS.capture_of(_key(KEY_Q, false, true)) == {"field": "shift_keys", "code": KEY_Q}, "Shift chord captured")
@@ -63,7 +61,6 @@ func _run() -> void:
 	rel.pressed = false
 	_ok(KS.capture_of(rel).is_empty(), "key release ignored")
 
-	# --- the window ------------------------------------------------------------------------
 	var nova = ClassDB.instantiate("NovaWorld")
 	root.add_child(nova)
 	var dir: String = OS.get_environment("NOVA_DATA_DIR")
@@ -107,7 +104,6 @@ func _run() -> void:
 	Prefs.load_all()
 	_ok(Controls.effective("thrust")["keys"] == [KEY_Q], "the rebind persisted in the settings file")
 
-	# Cancel restores the snapshot
 	var ks2: Node = KS.new()
 	root.add_child(ks2)
 	ks2.setup(nova)

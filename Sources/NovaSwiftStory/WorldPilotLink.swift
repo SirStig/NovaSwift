@@ -18,7 +18,6 @@ import NovaSwiftEngine
 /// retrigger), `collectMined`, `resolveBoarding`, `HazardOutfits` (bombs).
 public enum WorldPilotLink {
 
-    // MARK: Inbound
 
     /// Seed the (per-galaxy cached) `Diplomacy` from the pilot before a world is built:
     /// the per-system legal record (EC-02), the system the pilot is in (where a crime's
@@ -101,7 +100,6 @@ public enum WorldPilotLink {
         w.spawner?.holdReinforcements(retriggerDaysLeft: (p.reinforcementRetriggerDays ?? [:])[systemID] ?? 0)
     }
 
-    // MARK: Outbound
 
     /// Fold what the live world accrued into the pilot: crimes -> the per-system legal
     /// record (EC-02) and the crime-sensitive rank revocation (EC-10), kills -> the combat
@@ -185,7 +183,6 @@ public enum WorldPilotLink {
     }
 }
 
-// MARK: - Bombs
 
 /// Bomb outfits (OS-08): a fuse seeded at `rand(100)` counts 30 Hz ticks to 300
 /// (6.7-10 s after the bomb comes aboard, 0x0044b3d4). A lethal bomb (ModType 47) then
@@ -275,7 +272,6 @@ extension OriginalText {
     }
 }
 
-// MARK: - Jump engage
 
 extension World {
     /// At hyperjump engage, deployed bay fighters that can't make the jump (and whose class

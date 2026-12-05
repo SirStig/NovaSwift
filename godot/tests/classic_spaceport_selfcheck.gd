@@ -104,7 +104,6 @@ func _run() -> void:
 	var info = _j(nova.spaceport_info())
 	print("viewport rect: ", sp._root.get_viewport_rect().size, " window ", root.size)
 
-	# --- landing screen ---------------------------------------------------------------------
 	var hub = sp._c.hub_dlg
 	_ok(hub != null and sp._classic(), "classic hub dialog built")
 	_ok(hub.window_size == Vector2i(618, 517), "hub is the 618x517 spaceport frame (PICT 8500)", str(hub.window_size))
@@ -125,7 +124,6 @@ func _run() -> void:
 		str(root.gui_get_focus_owner().name))
 	Compose.compose(sp._root, VIEW, OUT + "classic_landing.png")
 
-	# --- trade center -------------------------------------------------------------------------
 	sp._show_trade()
 	await _frames()
 	var win = sp._c.win_dlg
@@ -165,7 +163,6 @@ func _run() -> void:
 	await _frames()
 	_ok(sp._screen == "hub" and sp._c.win_dlg == null, "ui_cancel returns to the landing screen")
 
-	# --- outfitter -----------------------------------------------------------------------------
 	sp._show_outfitter()
 	await _frames()
 	win = sp._c.win_dlg
@@ -214,7 +211,6 @@ func _run() -> void:
 	_key("ui_cancel")
 	await _frames()
 
-	# --- shipyard + ship info --------------------------------------------------------------------
 	sp._show_shipyard()
 	await _frames()
 	win = sp._c.win_dlg
@@ -251,7 +247,6 @@ func _run() -> void:
 	_key("ui_cancel")
 	await _frames()
 
-	# --- mission BBS + bar ------------------------------------------------------------------------
 	sp._open_bbs()
 	await _frames()
 	if sp._screen == "bbs":
@@ -286,7 +281,6 @@ func _run() -> void:
 	await _frames()
 	_ok(sp._screen == "hub", "back at the landing screen")
 
-	# --- modern toggle -------------------------------------------------------------------------------
 	Prefs.apply_ui_mode(Prefs.UI_NOVA_SWIFT)
 	sp.close()
 	sp.open()
@@ -313,7 +307,6 @@ func _comm_and_story() -> void:
 	var ia = Interactions.new()
 	root.add_child(ia)
 	ia.setup(nova)
-	# ship hail
 	var opened := false
 	for id in nova.ship_ids():
 		if id == 0 or not nova.select_target(id):
@@ -337,7 +330,6 @@ func _comm_and_story() -> void:
 		_ok(ia._dialog == null, "ui_cancel closes the channel")
 	else:
 		print("  (no hailable ship this run)")
-	# plunder
 	var victim := -1
 	for id in nova.ship_ids():
 		if id != 0 and nova.debug_make_hulk(id, 5000):
@@ -378,7 +370,6 @@ func _comm_and_story() -> void:
 	_key("ui_cancel")
 	await _frames()
 
-	# story screens
 	var ss = StoryScreens.new()
 	root.add_child(ss)
 	ss.setup(nova)

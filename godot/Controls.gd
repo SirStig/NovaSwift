@@ -84,7 +84,6 @@ const THRUST_CONE_DEG := 55.0
 # plain key too (extra modifiers are ignored), so the polling code tests the chord
 # variant of a pair first (Main.gd `_chord`, Interactions.gd).
 const BINDINGS := {
-	# Flight (held)
 	"turn_left": {"keys": [KEY_LEFT], "axes": [[JOY_AXIS_LEFT_X, -1.0]]},
 	"turn_right": {"keys": [KEY_RIGHT], "axes": [[JOY_AXIS_LEFT_X, 1.0]]},
 	"thrust": {"keys": [KEY_UP],

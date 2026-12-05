@@ -198,7 +198,6 @@ public final class SystemSyncCoordinator {
         }
     }
 
-    // MARK: - Authority handoff
 
     /// Promote the world we were mirroring (as a client) into one we now own (as the
     /// new authority) — a **seamless handoff**: nothing is torn down and respawned.
@@ -224,7 +223,6 @@ public final class SystemSyncCoordinator {
         return npcs
     }
 
-    // MARK: - Authority side
 
     /// Ensure the authority's `World` holds a driven mirror ship for every
     /// co-located client, and remove mirrors for clients who left. The population
@@ -460,7 +458,6 @@ public final class SystemSyncCoordinator {
         return s
     }
 
-    // MARK: - Client side
 
     /// This frame's input to send to the authority (from the local player's intent),
     /// carrying our ship's predicted pose, and its combat loadout when that changed (plus a slow refresh).

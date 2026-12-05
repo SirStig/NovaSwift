@@ -39,7 +39,6 @@ private func gridMove(_ key: KeyEquivalent, from index: Int, count: Int) -> Int?
     return (0..<count).contains(target) ? target : index
 }
 
-// MARK: - Trade Center (commodity exchange)
 
 /// One row in the Trade dialog: a standard `Commodity` at its Low/Med/High
 /// price, or one of the two junk rows (a junk this stellar buys, priced high;
@@ -344,7 +343,6 @@ struct PadFallbackButton: View {
     }
 }
 
-// MARK: - Outfitter
 
 struct OutfitterView: View {
     let graphics: SpaceportGraphics
@@ -647,7 +645,6 @@ struct OutfitterView: View {
     }
 }
 
-// MARK: - Shipyard
 
 struct ShipyardView: View {
     let graphics: SpaceportGraphics
@@ -932,7 +929,6 @@ struct ShipyardView: View {
     }
 }
 
-// MARK: - Bar
 
 struct BarView: View {
     let graphics: SpaceportGraphics
@@ -1145,7 +1141,6 @@ struct BarView: View {
     }
 }
 
-// MARK: - Holovid (news)
 
 /// The bar's **Holovid** screen — EV Nova's spaceport news broadcast. The beta
 /// history calls this the "holovid dialog," where generic, disaster, and crön
@@ -1272,7 +1267,6 @@ struct ShipyardPictureView: View {
     }
 }
 
-// MARK: - Shared item tile
 
 /// One tile in an outfitter/shipyard grid: the item's picture (or a placeholder),
 /// its name, and an owned-quantity badge.

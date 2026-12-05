@@ -153,7 +153,6 @@ public enum IPAddressTools {
         return (b[0] & 0xFE) == 0xFC || (b[0] == 0xFE && (b[1] & 0xC0) == 0x80)   // fc00::/7, fe80::/10
     }
 
-    // MARK: Host:port text
 
     /// Splits "host", "host:port", "[v6]", "[v6]:port" or a bare IPv6 literal. Port is nil when absent/invalid.
     public static func splitHostPort(_ text: String) -> (host: String, port: Int?) {

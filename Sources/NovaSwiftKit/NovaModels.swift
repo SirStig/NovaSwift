@@ -295,7 +295,6 @@ public struct ShipRes {
     public let id: Int
     public let name: String
 
-    // Cargo & mass
     public let cargoSpace: Int      // @0  base cargo hold, tons (always non-negative — see `blocksMassExpansion`)
     /// Bible `Holds`: "Put a negative sign in front of this value if you want
     /// to prevent the player from purchasing mass expansions." The sign is a
@@ -306,7 +305,6 @@ public struct ShipRes {
     public let freeMass: Int        // @12 free mass available for outfits, tons
     public let mass: Int            // @62 hull mass (inertia / scan)
 
-    // Defenses
     public let shield: Int          // @2  max shield
     public let shieldRecharge: Int  // @16 shield regen stat (→ pts/sec via ×FPS/1000)
     public let armor: Int           // @14 max armor
@@ -318,7 +316,6 @@ public struct ShipRes {
     /// `breakupExplosionBoomID` when absent.
     public let finalExplosionBoomID: Int?    // @58
 
-    // Flight
     public let acceleration: Int    // @4
     public let speed: Int           // @6  max speed
     public let turnRate: Int        // @8
@@ -327,11 +324,9 @@ public struct ShipRes {
     public let fuelCapacity: Int    // @10 fuel units (100 = one jump)
     public let fuelRegen: Int       // @94 fuel regen stat (frames per unit; 0 = none)
 
-    // Weapon mounts
     public let maxGuns: Int         // @42
     public let maxTurrets: Int      // @44
 
-    // Economy / meta
     public let techLevel: Int       // @46
     /// `DispWeight` @60 (0x3c): the shipyard and hire lists run highest first.
     public let displayWeight: Int
@@ -501,7 +496,6 @@ public struct ShipRes {
     /// behavior-layer (PilotStore) consumer, not this decode.
     public let escortSellValue: Int
 
-    // MARK: Escort hire economics
     //
     // EV Nova charges a flat fee to hire an escort at a bar PLUS a recurring
     // daily fee while you keep it (captured/mission escorts are free). Neither
@@ -1167,7 +1161,6 @@ public struct SpobRes {
     }
 }
 
-// MARK: High-level accessor over a resolved ResourceCollection
 
 /// Decode results shared by every copy of a `NovaGame` built from the same
 /// `ResourceCollection`. Parsing a resource's raw bytes into its typed `...Res`
@@ -1801,7 +1794,6 @@ public struct NovaGame {
                            frameCount: shan.framesPerSet * shan.altSetCount)
     }
 
-    // MARK: Stellar objects
 
     /// Resolve a stellar object's sprite: spöb.Graphic → spïn (Graphic + 1000)
     /// → `rlëD` or PICT sheet (0x004b0a30). No spïn, no sprite.
@@ -1858,7 +1850,6 @@ public struct NovaGame {
         }
     }
 
-    // MARK: Audio
 
     /// All `snd ` resource ids present in the loaded data, ascending.
     public func soundIDs() -> [Int] { resources.resources(of: NovaType.snd).map(\.id) }
@@ -1876,7 +1867,6 @@ public struct NovaGame {
         return try? SndDecoder.decode(r.data)
     }
 
-    // MARK: Prewarming
 
     /// Eagerly decodes the catalog data + sprites that would otherwise be
     /// parsed lazily on first access (e.g. the first Shipyard/Outfitter visit,
