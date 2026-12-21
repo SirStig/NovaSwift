@@ -7612,3 +7612,13 @@ final class GameScene: SKScene {
         }
     }
 }
+
+#if os(macOS)
+// Keys are read by FlightKeyboardMonitor. SKView still forwards keyDown to the
+// scene, and an unhandled keyDown makes AppKit play the alert sound on every
+// arrow press. Swallow them here.
+extension GameScene {
+    override func keyDown(with event: NSEvent) {}
+    override func keyUp(with event: NSEvent) {}
+}
+#endif
