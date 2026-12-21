@@ -54,15 +54,21 @@ private struct ClassicPromptModifier: ViewModifier {
         if let text {
             // Over 64 bytes: beep and stay open.
             guard text.wrappedValue.utf8.count <= 64 else { model.audio.play(.uiError); return }
+            // Action first, then dismiss — the order `NovaAlert` uses, so a
+            // `Binding(get: { item != nil })` caller still sees its item.
+            let answer = classicPromptAnswer(text.wrappedValue)
+            onOK(answer)
             isPresented = false
-            onOK(classicPromptAnswer(text.wrappedValue))
         } else {
-            isPresented = false
             onOK(nil)
+            isPresented = false
         }
     }
 
-    private func cancel() { isPresented = false; onCancel() }
+    private func cancel() {
+        onCancel()
+        isPresented = false
+    }
 
     func body(content: Content) -> some View {
         if classic {

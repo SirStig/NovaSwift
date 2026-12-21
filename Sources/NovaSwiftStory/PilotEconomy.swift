@@ -701,12 +701,14 @@ public enum PilotEconomy {
     /// EC-17): every outfit that does not stay with the player (`oütf` Flags
     /// 0x0004) goes with the old hull; the prize's stock armament and
     /// DefaultItems arrive; the old hull's OnRetire runs, then the prize's
-    /// OnCapture; the old hull joins the wing as a captured escort when there
-    /// is room. Returns whether the old hull was kept.
+    /// OnCapture; the old hull joins the wing as a captured escort. The
+    /// player takes the prize's cargo, shields 0, armor at the disable line
+    /// + 1, and a random fuel load. Capture itself is refused at the escort
+    /// cap (0x00482940), so this swap always keeps the outgoing hull.
     @discardableResult
-    public static func takeCommandOfCapturedHull(_ state: inout PlayerState, hull: Int, game: NovaGame) -> Bool {
+    public static func takeCommandOfCapturedHull(_ state: inout PlayerState, hull: Int, game: NovaGame,
+                                                 prizeCargo: [Int: Int]? = nil) -> Bool {
         let oldType = state.shipType
-        let kept = canAddEscort(state)
         state.outfits = state.outfits.filter { id, _ in (game.outfit(id)?.flags ?? 0) & 0x0004 != 0 }
         if let old = game.ship(oldType) {
             runControlBitSet(&state, old.onRetire, game: game, source: "shïp \(old.id) \"\(old.name)\" OnRetire")
@@ -717,12 +719,19 @@ public enum PilotEconomy {
             state.shipName = prize.displayName
             grantHullFittings(&state, ship: prize, game: game)
             runControlBitSet(&state, prize.onCapture, game: game, source: "shïp \(prize.id) \"\(prize.name)\" OnCapture")
+            let fraction = prize.flags & 0x0010 != 0 ? 0.1 : 0.3333
+            state.armor = Double(prize.armor) * fraction + 1
         }
-        if kept {
-            state.registerEscort(shipType: oldType, name: game.ship(oldType)?.name ?? "Escort", origin: .captured)
+        state.registerEscort(shipType: oldType, name: game.ship(oldType)?.name ?? "Escort", origin: .captured)
+        if let prizeCargo {
+            state.cargo = prizeCargo
+        } else {
+            shrinkCargoToCapacity(&state, galaxy: Galaxy(game: game))
         }
-        shrinkCargoToCapacity(&state, galaxy: Galaxy(game: game))
-        return kept
+        state.shield = 0
+        let capacity = Int(loadout(state, galaxy: Galaxy(game: game))?.maxFuel ?? 0)
+        state.fuel = capacity < 1 ? 0 : Double(Int.random(in: 0..<capacity))
+        return true
     }
 
     //

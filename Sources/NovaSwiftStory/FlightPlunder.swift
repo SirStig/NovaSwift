@@ -288,17 +288,19 @@ public final class FlightPlunder {
         return [OriginalText(game: game).capturedAsEscortLine]   // #123
     }
 
-    /// "Take command": the captured hull becomes the flagship and the old one
-    /// joins the wing when there is room (STR# 2002 #304/#305). The caller
-    /// rebuilds the flight world from the pilot's new hull. `name` is the new
-    /// ship's name (default: the class and three digits 1–9, 0x00482940).
+    /// "Use As My Ship" (`Player_ReplaceShipWithCapturedHull` 0x00423fa0):
+    /// the captured hull becomes the flagship and the old one joins the wing
+    /// (STR# 2002 #304). The captured ship is deactivated by the caller's
+    /// world rebuild. `name` is the new ship's name (default: the class and
+    /// three digits 1–9, 0x00482940).
     public static func takeCommand(_ cap: CaptureChoice, name: String?, world: World, game: NovaGame,
                                    pilot: inout PlayerState) -> [String] {
-        let kept = PilotEconomy.takeCommandOfCapturedHull(&pilot, hull: cap.shipTypeID, game: game)
-        let line = game.stringList(2002)?.string(at: kept ? 304 : 305)
-            ?? (kept ? "You retained your old ship as an escort." : "You were unable to retain your old ship as an escort.")
+        let prizeCargo = world.ship(id: cap.shipID)?.cargo
+        _ = PilotEconomy.takeCommandOfCapturedHull(&pilot, hull: cap.shipTypeID, game: game,
+                                                   prizeCargo: prizeCargo)
+        let line = game.stringList(2002)?.string(at: 304)
+            ?? "You retained your old ship as an escort."
         pilot.shipName = name ?? world.capturedShipDefaultName(shipTypeID: cap.shipTypeID)
-        applyOnCapture(shipType: cap.shipTypeID, game: game, pilot: &pilot)
         return [line]
     }
 

@@ -3163,7 +3163,7 @@ class NovaWorld: Node2D {
             "name": c.name, "shipType": c.shipTypeID,
             "message": s?.string(at: 118) ?? "Do you want to use this ship as an escort, or would you rather trade places with its captain and use it as your own ship?",
             "prompt": s?.string(at: 119) ?? "Name your new ship.",
-            "cancelled": s?.string(at: 122) ?? "Cancelled.",
+            "cancelled": s?.string(at: 122) ?? "You decided not to capture this ship after all.",
             "defaultName": interact.captureName ?? "", "canEscort": PilotEconomy.canAddEscort(pilot),
         ] as [String: Any])
     }
@@ -3177,10 +3177,13 @@ class NovaWorld: Node2D {
         interact.captureName = nil
         let lines: [String]
         if takeCommand {
-            pilot.cargo = world.player.cargo
+            let prize = world.ship(id: choice.shipID)
+            let prizePose = prize.map { (position: $0.position, velocity: $0.velocity, angle: $0.angle) }
+            let oldPose = (position: world.player.position, velocity: world.player.velocity, angle: world.player.angle)
+            let oldType = pilot.shipType
             lines = FlightPlunder.takeCommand(choice, name: name.isEmpty ? nil : name, world: world, game: game,
                                               pilot: &pilot)
-            rebuildAfterShipSwap()
+            rebuildAfterShipSwap(playerPose: prizePose, oldEscortPose: oldPose, oldEscortType: oldType)
         } else {
             lines = FlightPlunder.useAsEscort(choice, world: world, game: game, pilot: &pilot)
         }
@@ -3194,20 +3197,32 @@ class NovaWorld: Node2D {
     }
 
     /// Take command: the pilot's hull changed — rebuild the flight world around
-    /// the new ship where the old one was (the Apple app's `rebuildFlightHost`).
-    private func rebuildAfterShipSwap() {
+    /// the prize's pose (0x00423fa0). The outgoing hull, now an escort, keeps
+    /// the pose the player had.
+    private func rebuildAfterShipSwap(playerPose: (position: Vec2, velocity: Vec2, angle: Double)?,
+                                      oldEscortPose: (position: Vec2, velocity: Vec2, angle: Double),
+                                      oldEscortType: Int) {
         guard let old = world?.player, let game, let galaxy, let sysID = currentSystemID else { return }
-        let ship = galaxy.makeLoadedShip(pilot.shipType, extraOutfits: pilot.outfits, at: old.position,
+        let at = playerPose?.position ?? old.position
+        let ship = galaxy.makeLoadedShip(pilot.shipType, extraOutfits: pilot.outfits, at: at,
                                          includeDefaultItems: false, includeHullWeapons: false) ?? old
         ship.cargo = pilot.cargo
         if ship !== old { Munitions.loadCarriedFighters(into: ship, state: pilot, game: game) }
         ship.fuel = pilot.fuel.map { min($0, ship.maxFuel) } ?? ship.maxFuel
+        ship.shield = pilot.shield ?? 0
+        if let armor = pilot.armor { ship.armor = min(armor, ship.maxArmor) }
         let (w, _) = makeConfiguredWorld(game: game, systemID: sysID, player: ship, galaxy: galaxy)
-        ship.position = old.position
-        ship.velocity = old.velocity
-        ship.angle = old.angle
+        ship.position = at
+        ship.velocity = playerPose?.velocity ?? old.velocity
+        ship.angle = playerPose?.angle ?? old.angle
         self.world = w
         resetFrameState()
+        if let escort = pilot.escortWing.last(where: { $0.shipType == oldEscortType && $0.origin == .captured }),
+           let hull = w.playerEscorts.first(where: { $0.escortRecordID == escort.id }) {
+            hull.position = oldEscortPose.position
+            hull.velocity = oldEscortPose.velocity
+            hull.angle = oldEscortPose.angle
+        }
     }
 
     // Escorts. The panel's keys keep the original's table (E, 1–5, then F attack ·
@@ -6596,7 +6611,12 @@ extension NovaWorld {
     func dbgPersistPilot() -> Bool { writePilot(backup: false) }
 
     /// Rebuild the flight world around the pilot's (possibly changed) hull and outfits now.
-    func dbgRebuildShip() { rebuildAfterShipSwap() }
+    func dbgRebuildShip() {
+        guard let old = world?.player else { return }
+        rebuildAfterShipSwap(playerPose: (old.position, old.velocity, old.angle),
+                             oldEscortPose: (old.position, old.velocity, old.angle),
+                             oldEscortType: pilot.shipType)
+    }
 
     /// Status-line message (the one-line message log).
     func dbgPost(_ line: String) { post(line) }

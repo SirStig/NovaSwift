@@ -639,12 +639,26 @@ final class EconomyFidelityTests: XCTestCase {
         ])
         var state = PlayerState(shipType: 128)
         state.outfits = [300: 2, 301: 1]
-        XCTAssertTrue(PilotEconomy.takeCommandOfCapturedHull(&state, hull: 129, game: game))
+        state.cargo = [0: 4]
+        state.shield = 80
+        state.armor = 90
+        state.fuel = 50
+        XCTAssertTrue(PilotEconomy.takeCommandOfCapturedHull(&state, hull: 129, game: game,
+                                                            prizeCargo: [1: 3]))
+        XCTAssertEqual(state.shipType, 129, "the player flies the boarded hull")
         XCTAssertEqual(state.outfits, [301: 1, 302: 1], "the new hull's defaults plus persistent items")
-        XCTAssertEqual(state.escortWing.map(\.shipType), [128])
+        XCTAssertEqual(state.escortWing.map(\.shipType), [128],
+                       "0x00423fa0 demotes the old hull into a behavior-6 escort")
+        XCTAssertEqual(state.cargo, [1: 3], "the player takes the prize's cargo bins")
+        XCTAssertEqual(state.shield, 0)
+        XCTAssertEqual(state.armor, 1, "promoted hull armor is disable fraction × max + 1")
+        XCTAssertNotNil(state.fuel)
         for i in 0..<6 { state.registerEscort(shipType: 128, name: "E\(i)", origin: .hired) }
-        XCTAssertFalse(PilotEconomy.takeCommandOfCapturedHull(&state, hull: 128, game: game),
-                       "a full wing can't keep the old hull")
+        XCTAssertTrue(PilotEconomy.takeCommandOfCapturedHull(&state, hull: 128, game: game),
+                      "0x00423fa0 still swaps; a full wing is refused earlier, at capture")
+        XCTAssertEqual(state.shipType, 128)
+        XCTAssertEqual(state.escortWing.count, 8, "the outgoing hull still joins the wing")
+        XCTAssertEqual(state.escortWing.last?.shipType, 129)
     }
 
     func testBootyCreditsAndPlunderPanic() {

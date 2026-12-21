@@ -3076,6 +3076,13 @@ final class GameScene: SKScene {
     /// plunder dialog after taking loot.
     func boardManifest(_ id: Int) -> World.BoardingManifest? { world?.boardingManifest(for: id) }
 
+    /// Live pose and cargo of a boarded hull, read before a take-command swap
+    /// deactivates it (`Player_ReplaceShipWithCapturedHull` 0x00423fa0).
+    func capturedHullState(_ id: Int) -> (position: Vec2, velocity: Vec2, angle: Double, cargo: [Int: Int])? {
+        guard let s = world?.ship(id: id) else { return nil }
+        return (s.position, s.velocity, s.angle, s.cargo)
+    }
+
     /// The `pêrs` id of an entity, if it's a named character (for hail quotes).
     func personID(forEntity id: Int) -> Int? { world?.ship(id: id)?.personID }
     /// Whether the entity's ship is currently a disabled hulk.

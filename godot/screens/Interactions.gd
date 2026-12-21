@@ -340,9 +340,9 @@ func _show_capture() -> void:
 	_box.add_child(msg)
 	var row := HBoxContainer.new()
 	_box.add_child(row)
-	row.add_child(_button("cmd", "Take Command", _show_name_prompt, true))
+	row.add_child(_button("cmd", "Use As My Ship", _show_name_prompt, true))
 	if _capture["canEscort"]:
-		row.add_child(_button("esc", "Use as Escort", _capture_escort, true))
+		row.add_child(_button("esc", "Use As Escort", _capture_escort, true))
 	_apply_focus(["cmd"])
 
 
@@ -382,7 +382,7 @@ func _name_ok() -> void:
 
 
 func _name_cancel() -> void:
-	log_message.emit(str(_capture.get("cancelled", "Cancelled.")))
+	log_message.emit(str(_capture.get("cancelled", "You decided not to capture this ship after all.")))
 	nova.capture_cancel()
 	_close_dialog()
 
@@ -798,7 +798,7 @@ func _plunder_classic(st: Dictionary) -> void:
 func _capture_classic() -> void:
 	var host := _begin_classic()
 	var can_escort: bool = _capture["canEscort"]
-	var d := CD.from_ditl(nova, 3002, {"texts": {2: str(_capture["message"])}, "labels": {0: "Take Command", 4: "Use as Escort"},
+	var d := CD.from_ditl(nova, 3002, {"texts": {2: str(_capture["message"])}, "labels": {0: "Use As My Ship", 4: "Use As Escort"},
 		"hidden": [] if can_escort else [4], "default_item": 0, "cancel_item": -1, "fallback_size": Vector2i(354, 140),
 		"actions": {0: _show_name_prompt, 4: _capture_escort}})
 	d.beep = false

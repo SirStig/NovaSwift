@@ -798,6 +798,9 @@ struct GameContainerView: View {
     /// The captured-ship name prompt (`nv_ShowPrompt`, STR# 2002 #119): the
     /// prize and the text being edited.
     @State private var captureNamePrompt: (cap: (entityID: Int, shipType: Int, name: String), text: String)?
+    /// The prize whose name is being edited. Kept apart from `captureNamePrompt`
+    /// so dismissing the prompt cannot drop the Take Command commit.
+    @State private var captureNameCap: (entityID: Int, shipType: Int, name: String)?
     @State private var pendingCaptureChoice: (entityID: Int, shipType: Int, name: String)?
     /// Credit cost of "Request Assistance" by how the hailed crew feels about
     /// the player (`GameScene.AssistanceTier`) — allies help for free; a
@@ -1441,15 +1444,17 @@ struct GameContainerView: View {
             text: Binding(get: { captureNamePrompt?.text ?? "" },
                           set: { captureNamePrompt?.text = $0 }),
             onOK: { name in
-                if let p = captureNamePrompt {
-                    captureNamePrompt = nil
-                    takeCommandOfCapturedShip(p.cap, name: name)
-                }
+                guard let cap = captureNameCap ?? captureNamePrompt?.cap else { return }
+                captureNameCap = nil
+                captureNamePrompt = nil
+                takeCommandOfCapturedShip(cap, name: name)
             },
             onCancel: {
+                captureNameCap = nil
                 captureNamePrompt = nil
                 pendingCaptureChoice = nil
-                host?.hud.post(model.data.game?.stringList(2002)?.string(at: 122) ?? "Cancelled.")
+                host?.hud.post(model.data.game?.stringList(2002)?.string(at: 122)
+                               ?? "You decided not to capture this ship after all.")
             })
         // Leaving the game unsuppresses the UI cursor so it works on the menus.
         .onDisappear { CursorTargets.shared.suppressed = false }
@@ -2977,11 +2982,11 @@ struct GameContainerView: View {
     /// of the captured hull, just not add it as an escort.
     private var captureChoiceButtons: [NovaAlertButton] {
         guard let cap = pendingCaptureChoice else { return [] }
-        var buttons = [NovaAlertButton(title: "Take Command") {
+        var buttons = [NovaAlertButton(title: "Use As My Ship") {
             model.audio.play(.beep2); openCaptureNamePrompt(cap)
         }]
         if model.pilot.canAddEscort() {
-            buttons.append(NovaAlertButton(title: "Use as Escort") {
+            buttons.append(NovaAlertButton(title: "Use As Escort") {
                 model.audio.play(.beep2); recruitCapturedShipAsEscort(cap)
             })
         }
@@ -3434,19 +3439,41 @@ struct GameContainerView: View {
         let cls = model.data.game?.ship(cap.shipType)?.name ?? cap.name
         let digits = host?.scene.rollCaptureNameDigits() ?? "111"
         pendingCaptureChoice = nil
+        captureNameCap = cap
         captureNamePrompt = (cap, String("\(cls) \(digits)".prefix(63)))
     }
 
     private func takeCommandOfCapturedShip(_ cap: (entityID: Int, shipType: Int, name: String), name: String? = nil) {
         guard let game = model.data.game else { return }
-        // The old hull joins the wing when there is room (STR# 2002 #304/#305).
-        let kept = PilotEconomy.takeCommandOfCapturedHull(&model.pilot.state, hull: cap.shipType, game: game)
-        host?.hud.post(game.stringList(2002)?.string(at: kept ? 304 : 305)
-                       ?? (kept ? "You retained your old ship as an escort." : "You were unable to retain your old ship as an escort."))
+        // 0x00423fa0: the player takes the prize's pose and cargo; the old
+        // hull stays where the player was and becomes an escort. The captured
+        // hulk is deactivated — `rebuildFlightHost` drops it with the old world.
+        recordMunitions()
+        let live = host?.scene.playerShip
+        let oldPosition = live?.position
+        let oldVelocity = live?.velocity
+        let oldAngle = live?.angle
+        let prize = host?.scene.capturedHullState(cap.entityID)
+        let oldType = model.pilot.state.shipType
+        _ = PilotEconomy.takeCommandOfCapturedHull(&model.pilot.state, hull: cap.shipType, game: game,
+                                                   prizeCargo: prize?.cargo)
+        host?.hud.post(game.stringList(2002)?.string(at: 304)
+                       ?? "You retained your old ship as an escort.")
         if let name, !name.isEmpty { model.pilot.state.shipName = name }
         model.pilot.save()
         pendingCaptureChoice = nil
         rebuildFlightHost(reason: "captured-ship command swap")
+        if let ship = host?.scene.playerShip, let prize {
+            ship.position = prize.position
+            ship.velocity = prize.velocity
+            ship.angle = prize.angle
+        }
+        if let escort = model.pilot.state.escortWing.last(where: { $0.shipType == oldType && $0.origin == .captured }),
+           let oldPosition, let hull = host?.scene.liveEscort(recordID: escort.id) {
+            hull.position = oldPosition
+            if let oldVelocity { hull.velocity = oldVelocity }
+            if let oldAngle { hull.angle = oldAngle }
+        }
     }
 
     /// Bible `shïp.OnCapture`: control-bit set expression run when the player
