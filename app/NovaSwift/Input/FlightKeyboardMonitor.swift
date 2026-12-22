@@ -79,7 +79,10 @@ struct FlightKeyboardMonitor: NSViewRepresentable {
         func install() {
             guard monitor == nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
-                self?.handle(event) ?? event
+                // Not `self?.handle(event) ?? event`: that turns handle's nil
+                // ("consume") back into the event.
+                guard let self else { return event }
+                return self.handle(event)
             }
         }
 

@@ -5022,7 +5022,12 @@ struct KeyboardControls: ViewModifier {
     var onRawKey: (String) -> Bool = { _ in false }
 
     func body(content: Content) -> some View {
-        content.onKeyPress(phases: [.down, .up]) { press in
+        content.onKeyPress(phases: [.down, .repeat, .up]) { press in
+            // A held bound key is already applied by its `.down`. Claim the
+            // repeats without acting on them, or macOS beeps on each one.
+            if press.phase == .repeat {
+                return bindings.action(for: KeyToken.from(press)) == nil ? .ignored : .handled
+            }
             let pressed = press.phase == .down
             #if !os(macOS)
             CapsLockState.note(press.modifiers.contains(.capsLock))   // 2x mode reads the toggle state
