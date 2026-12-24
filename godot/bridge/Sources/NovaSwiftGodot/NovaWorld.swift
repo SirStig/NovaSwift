@@ -3106,7 +3106,7 @@ class NovaWorld: Node2D {
         return true
     }
 
-    /// Board: JSON `{result: nothing|recovered|window, message, beep}`.
+    /// Board: JSON `{result: nothing|recovered|mission|window, message, beep}`.
     @Callable(autoSnakeCase: true) func boardAttempt() -> String {
         guard let world, let game, dockedSpobID == nil else { return interactionJSON("nothing") }
         let r = interact.plunder.board(world: world, game: game, pilot: &pilot)
@@ -3115,6 +3115,7 @@ class NovaWorld: Node2D {
         switch r {
         case .nothing: return interactionJSON("nothing", beep: 4)     // snd 153 (0x0045a3d0)
         case let .recovered(line): return interactionJSON("recovered", message: line)
+        case .missionShip: return interactionJSON("mission")
         case .window:
             gapsBoardedPersOffer()
             return interactionJSON("window")

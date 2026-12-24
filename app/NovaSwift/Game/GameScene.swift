@@ -203,6 +203,7 @@ final class GameScene: SKScene {
     var missionBoardStandsDown: ((Int) -> Bool)?
     /// Host gate: whether mission `id` costs a jump of fuel (mïsn Flags 0x0008).
     var missionBoardTransfersFuel: ((Int) -> Bool)?
+    var missionBoarding: ((Int) -> World.MissionBoarding)?
     /// The player's mining scoop collected (cargoType, quantity) from a destroyed
     /// asteroid; the host adds it to pilot cargo (clamped to free hold) and returns
     /// the tonnage actually stowed plus the commodity's display name, or nil if the
@@ -3048,6 +3049,11 @@ final class GameScene: SKScene {
         // Deliver boarding effects before the host presents its paused plunder
         // sheet, and drain them once so resuming cannot count the same event.
         func board(_ ship: Ship) -> World.BoardingManifest? {
+            if let mission = ship.missionID, let boarding = missionBoarding?(mission),
+               w.boardMissionShip(shipID: ship.entityID, as: boarding) {
+                processWorldEvents(listener: renderPoint(w.player))
+                return nil
+            }
             guard let manifest = w.board(shipID: ship.entityID) else { return nil }
             // AI-38 / AI-41: a former escort is repaired back into the wing,
             // and a fighter the player's bays carry goes into a bay — no

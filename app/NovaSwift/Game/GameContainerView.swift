@@ -280,6 +280,10 @@ final class GameHost {
             }
             scene.missionBoardStandsDown = { scanGame.mission($0)?.boardingStandsDown ?? false }
             scene.missionBoardTransfersFuel = { scanGame.mission($0)?.costsJumpOfFuel ?? false }
+            scene.missionBoarding = { [weak pilotStore] id in
+                guard let store = pilotStore else { return .plunder }
+                return WorldPilotLink.missionBoarding(id, pilot: store.state, game: scanGame)
+            }
             if let holdGalaxy = aiGalaxy {
                 scene.playerHoldHasRoom = { [weak pilotStore] in
                     guard let store = pilotStore else { return false }

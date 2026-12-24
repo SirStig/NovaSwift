@@ -124,6 +124,14 @@ extension OriginalText {
         return "\(lead)\(lead.hasSuffix(" ") ? "" : " ")\(amount) \(count < 2 ? singular : plural) \(misc(108))"
     }
 
+    /// "You retrieved the <cargo> from this ship." Names starting with "*" take no "the".
+    public func retrievedCargo(type: Int) -> String? {
+        guard let name = game.stringList(4001)?.string(at: type + 1), !name.isEmpty else { return nil }
+        let cargo = name.hasPrefix("*") ? String(name.dropFirst()) : "\(misc(107)) \(name)"
+        let lead = misc(106)
+        return "\(lead)\(lead.hasSuffix(" ") ? "" : " ")\(cargo) \(misc(108))"
+    }
+
     /// "You assigned this ship to your fleet of escorts." — #123, the capture
     /// that becomes an escort (0x00482940).
     public var capturedAsEscortLine: String { misc(123) }

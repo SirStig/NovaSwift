@@ -4116,7 +4116,7 @@ with the decompiled call site:
 | "Ship captured — it joins your escorts." (and the Godot debug console's copy) | replaced | #123 (0x00482940) |
 | "<name> transfers fuel and makes repairs." | replaced | `<class>:  Repairs complete, <ship>.` — #384, 0xf0, snd 151 (`Ship_ApplyShipAiControls` 0x00408150, only when the target is the player). It never showed: the original-AI repair arm never emitted `.assistanceDelivered`; it does now |
 | (none) | added | `<class>:  Fuel transfer complete, <ship>.` — #3, 0xf0, snd 151, when an ally's fuel transfer takes the player past 100 (`Ship_UpdateShipAiState` 0x00405590) |
-| (none) | added | Boarding a stand-down mission ship (mïsn Flags 0x0001, one ship, board/rescue goal): "Target ship has been boarded." (#126), or with Flags 0x0008 `<class>:  Fuel transfer complete, <ship>.`, 0xfa, snd 154, then the plunder window (`Player_HandleBoardTargetCommand` 0x0045a3d0). Godot now also runs this branch's stand-down (`WorldPilotLink.configure`) |
+| (none) | added | Boarding a stand-down mission ship (mïsn Flags 0x0001, one ship, board/rescue goal): "Target ship has been boarded." (#126), or with Flags 0x0008 `<class>:  Fuel transfer complete, <ship>.`, 0xfa, snd 154 (`Player_HandleBoardTargetCommand` 0x0045a3d0). No plunder window: that opens only for a ship with no mission or a failed one. Godot now also runs this branch's stand-down (`WorldPilotLink.configure`) |
 | "<stellar> scrambles N defenders." | removed | the original prints no line when defenders launch (Demand Tribute is the comm window, 0x00480030) |
 | "<stellar> submits to your rule — it will pay tribute daily." | removed | no status line (0x00480030); the comm window shows the reply (also removed from the shared `FlightComm.apply` Godot uses) |
 | "<stellar> has been destroyed." / "… has been restored." (shot down, story Y/Z) | removed | no line in the original; also removed from `FlightComm.apply` and the Godot story services |
@@ -4229,3 +4229,9 @@ every disabled hull to set 0 (banking and key-carried hulks still show the level
 
 **Function-grid tooltips refreshed.** EC-09 and EC-26 items got explicit **Functions.** lines. New counts: 636 green / 33 teal /
 15 amber; matched 656 / 671.
+
+**Boarding a mission ship (issue #36).** `Player_HandleBoardTargetCommand` 0x0045a3d0 opens the plunder window only when the target has
+no mission slot or its mission has failed. A running mission's ship is marked boarded, everyone targeting it stands down, and a
+CargoPickup 2 mission shows "You retrieved the <cargo> from this ship." (#106 / #107 / #108, cargo name from STR# 4001). We used to
+open the plunder window for these too. The "Set and Launch Trap" target (mïsn 710) still often dies to the player's own escorts before it
+can be boarded; the original does the same, so that is left alone. Tests: `MissionShipBoardingTests`.

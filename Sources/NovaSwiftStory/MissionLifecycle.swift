@@ -400,13 +400,17 @@ extension StoryEngine {
         if m.cargoPickup == .onSpecialShip, !am.cargoPickedUp {
             guard cargoRoomCheck(am.resolvedCargoQty ?? 0) else { return false }
             loadCargo(at: i)
+            showRetrievedCargo(am)
             showMissionText(m.loadCargoText, for: m, active: player.activeMissions[i])
             player.activeMissions[i].shipsBoarded = (am.shipsBoarded ?? 0) + 1
         } else if m.shipGoal == .board || m.shipGoal == .rescue {
             // Original quirk (0x00443c60): the 2nd and later special ships still
             // demand the free hold space, but load nothing — the cargo is
             // already aboard.
-            if m.cargoPickup == .onSpecialShip, !cargoRoomCheck(am.resolvedCargoQty ?? 0) { return false }
+            if m.cargoPickup == .onSpecialShip {
+                guard cargoRoomCheck(am.resolvedCargoQty ?? 0) else { return false }
+                showRetrievedCargo(am)
+            }
             player.activeMissions[i].shipsBoarded = (am.shipsBoarded ?? 0) + 1
         }
         updateRemaining(at: i, m)
@@ -590,6 +594,12 @@ extension StoryEngine {
         if !silent { services?.notify(.missionAborted(missionID: missionID, name: m.name)) }
     }
 
+
+    private func showRetrievedCargo(_ am: ActiveMission) {
+        guard let type = am.resolvedCargoType,
+              let line = OriginalText(game: game).retrievedCargo(type: type) else { return }
+        services?.showOverlayMessage(line)
+    }
 
     private func cargoRoomCheck(_ qty: Int) -> Bool {
         guard qty > 0 else { return true }

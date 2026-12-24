@@ -5620,6 +5620,38 @@ public final class World {
         }
     }
 
+    public enum MissionBoarding: Sendable { case plunder, board, noRoom }
+
+    /// A running mission's ship is boarded without the plunder window
+    /// (0x0045a3d0). Returns false if it should be plundered instead.
+    public func boardMissionShip(shipID: Int, as boarding: MissionBoarding) -> Bool {
+        guard boarding != .plunder, let s = ship(id: shipID), s !== player,
+              s.isAlive, s.disabled, let mid = s.missionID else { return false }
+
+        if s.missionBoardingGoalReported || originalAI.isBoarded(shipID) {
+            postCantBoard()
+            return true
+        }
+        if boarding == .noRoom {
+            // The story refuses this with its cargo space text.
+            events.append(.missionShipGoalReached(missionID: mid, entityID: shipID,
+                                                  goal: s.missionShipGoal ?? .none, byPlayer: true))
+            postCantBoard()
+            return true
+        }
+
+        board(shipID: shipID)
+        player.velocity = s.velocity
+        originalAI.setBoarded(shipID, true)
+        originalAI.clearShipsTargeting(s, in: self)
+        return true
+    }
+
+    private func postCantBoard() {
+        guard let line = galaxy?.game.stringList(2002)?.string(at: 130) else { return }
+        postOverlayMessage(line, frames: 0x168, beep: 153)
+    }
+
     /// Board disabled hulk `shipID`: emit `.shipBoarded` and return its plunder
     /// manifest (credits/cargo/capture odds). The canonical "player docks with
     /// the hulk" entry point — the host then calls `takePlunderCredits` /
@@ -5654,7 +5686,7 @@ public final class World {
                 originalAI.clearShipsTargeting(s, in: self)
                 // 0x0045a3d0: "Target ship has been boarded." (#126), or with
                 // Flags 0x0008 "<class>:  Fuel transfer complete, <ship>."
-                // (#3), 0xfa raw calls, snd 154. The plunder window follows.
+                // (#3), 0xfa raw calls, snd 154.
                 if let list = galaxy?.game.stringList(2002) {
                     let line: String
                     if missionBoardTransfersFuel(mid) {

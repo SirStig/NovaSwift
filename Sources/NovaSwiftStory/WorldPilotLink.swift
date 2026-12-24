@@ -53,6 +53,14 @@ public enum WorldPilotLink {
         return StoryEngine(game: game, player: pilot).evaluate(test: ship.appearOn)
     }
 
+    public static func missionBoarding(_ id: Int, pilot: PlayerState, game: NovaGame) -> World.MissionBoarding {
+        guard let am = pilot.activeMission(id), !am.isFailed, let m = game.mission(id) else { return .plunder }
+        let qty = am.resolvedCargoQty ?? 0
+        if m.cargoPickup == .onSpecialShip, qty > 0,
+           StoryEngine(game: game, player: pilot).freeCargoSpace() < qty { return .noRoom }
+        return .board
+    }
+
     /// The per-day world RNG seed (so ambient traffic differs between visits). Same
     /// SplitMix64-style mix the Apple scene uses.
     public static func worldSeed(systemID: Int, day: Int) -> UInt64 { GameSession.worldSeed(systemID: systemID, day: day) }

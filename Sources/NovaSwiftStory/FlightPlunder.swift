@@ -46,6 +46,7 @@ public final class FlightPlunder {
         /// A former escort/fighter was taken back aboard (no plunder window): the
         /// line to show (STR# 2002 #127–#129), snd 154.
         case recovered(String?)
+        case missionShip
         /// The plunder window is open (`view`); the boarding crime is recorded
         /// and a përs's outfit loot handed over.
         case window
@@ -95,7 +96,13 @@ public final class FlightPlunder {
             world.selectTarget(id: nearest.entityID)   // lock it so the plunder targets it
             hulk = nearest
         }
-        guard let hulk, let manifest = world.board(shipID: hulk.entityID) else { return .nothing }
+        guard let hulk else { return .nothing }
+        if let mission = hulk.missionID,
+           world.boardMissionShip(shipID: hulk.entityID,
+                                  as: WorldPilotLink.missionBoarding(mission, pilot: pilot, game: game)) {
+            return .missionShip
+        }
+        guard let manifest = world.board(shipID: hulk.entityID) else { return .nothing }
         let strs = game.stringList(2002)
         // AI-38 / AI-41: a former escort is repaired back into the wing, and a
         // fighter the player's bays carry goes into a bay — no plunder window.
