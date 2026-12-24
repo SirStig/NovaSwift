@@ -1,5 +1,3 @@
-# Galaxy map canvas: every sÿst at its map position, hyperlinks, nebulae. Select / drag systems,
-# link mode toggles a hyperlink between two clicked systems, double-click opens the system.
 extends "res://editor/EditorCanvas.gd"
 
 signal selected(id: int)

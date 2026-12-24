@@ -1,6 +1,5 @@
 import Foundation
 
-/// Escort commands (`escort_command_code`).
 public enum OriginalEscortCommand {
     public static let formation = 0
     public static let defend = 1
@@ -9,13 +8,8 @@ public enum OriginalEscortCommand {
     public static let hold = 4
 }
 
-/// Squads: NPC-fleet escort orders, the escort supervisor, leadership
-/// succession, formation geometry and the cloak triggers.
 extension OriginalAI {
-    /// `Ship_SyncJumpStateToSquad` 0x00422340 / `Ship_EnterShipAiState0x0B_SquadJump`
-    /// 0x004106b0: every spin-up tick each of the player's escorts without a
-    /// defense home takes the leader's jump timer, enters the squad-jump state
-    /// with no target and its hostility cleared, and seeds its timer if empty.
+    /// 0x00422340 / 0x004106b0: each spin-up tick, player escorts without a defense home take the leader's jump timer.
     func syncSquadJump(world: World, leaderTimer: Double) {
         for npc in world.npcs where npc.isAlive {
             guard let rec = records[npc.entityID], leader(of: npc) == World.playerEntityID,
@@ -32,9 +26,7 @@ extension OriginalAI {
 
     // MARK: Player orders (Ship_CommandPlayerEscortGroup 0x0045c880)
 
-    /// The port's command-window orders map onto the original's: Aggressive →
-    /// Attack, Defensive → Defend, Hold → Hold Position, Evasive (no original
-    /// counterpart) → Formation, all to every category.
+    /// Evasive has no original counterpart, so maps to Formation.
     func commandPlayerEscorts(_ order: EscortOrder, world: World) {
         let command: Int
         switch order {
@@ -46,23 +38,13 @@ extension OriginalAI {
         commandPlayerEscortGroup(category: nil, command: command, world: world)
     }
 
-    /// `Ship_CommandPlayerEscortGroup` (0x0045c880): give `command` to the
-    /// player's escorts of EscortType `category` (0 fighters, 1 medium, 2
-    /// warships, 3 freighters; nil every ship, group keys 1–5). Each escort
-    /// keeps its own order. Return to Hangar only reaches carried fighters;
-    /// any other escort is sent back to Formation instead (if it isn't there
-    /// already). Attack copies the player's target unless it flies in the
-    /// player's squad. A fighter heading home is turned around by any other
-    /// order. Something changed → the HUD reads "New escort orders assigned:
-    /// <group> <action>" (STR# 2002 #134–#159) for 250 frames; the text is
-    /// returned too.
+    /// 0x0045c880: EscortType 0-3, nil = all. Return to Hangar only reaches carried fighters (others go to Formation); any other order turns them back.
+    /// Returns the STR# 2002 #134-#159 line shown.
     @discardableResult
     public func commandPlayerEscortGroup(category: Int?, command: Int, world: World) -> String? {
         let F = OriginalEscortCommand.self
         let host = WorldAIHost(world: world, ai: self)
-        // The order keys first set the standing order of the category, or of
-        // all four (0x0044b120), which every escort of that EscortType then
-        // copies each frame (0x004048a0).
+        // 0x0044b120 sets the category order; escorts copy it each frame (0x004048a0).
         if let category, (0..<4).contains(category) {
             categoryCommand[category] = command
         } else if category == nil {
@@ -70,8 +52,7 @@ extension OriginalAI {
         }
         var changed = false
         var reported = command
-        // Chatter: one acknowledging escort, picked as the loop goes (the
-        // first speaker, then each later one on a coin flip).
+        // One acknowledging escort: first speaker, then each later one on a coin flip.
         var chatterGovt = -2, chatterVoice = -1
         var voiced = false
         for ship in world.npcs where ship.isAlive && leader(of: ship) == World.playerEntityID {
@@ -97,7 +78,6 @@ extension OriginalAI {
                 }
                 if thisChanged && !muted { voiced = true }
             }
-            // The port's wing-order readout follows the original order.
             switch rec.playerOrder {
             case F.attack: ship.brain?.escortOrder = .aggressive
             case F.defend: ship.brain?.escortOrder = .defensive
@@ -126,8 +106,7 @@ extension OriginalAI {
         }
         guard changed else { return nil }
         defer {
-            // The acknowledgement (category 0, or 1 for an Attack on a ship
-            // outside the squad) once the readout is up.
+            // Acknowledgement category 0, or 1 for Attack on a ship outside the squad.
             if voiced {
                 var chatterCategory = 0
                 if reported == F.attack, let t = world.player.currentTargetID.flatMap({ world.ship(id: $0) }),
@@ -160,14 +139,11 @@ extension OriginalAI {
             action = jumping || ownTarget ? 154 : 159
         }
         let text = s(134) + group + " " + s(action)
-        // Ship_CommandPlayerEscortGroup 0x0045c880 sounds snd 151 with the line.
         world.postOverlayMessage(text, frames: 250, beep: 151)
         return text
     }
 
-    /// Chatter category 2 (0x00437780): a player escort (behavior above 2) in
-    /// the attack state whose target was just destroyed calls it out, unless
-    /// its hull mutes chatter (Flags2 0x10).
+    /// 0x00437780: escorts in attack state call out kills unless hull Flags2 0x10.
     func escortsSawKill(of victim: Ship, world: World) {
         let host = WorldAIHost(world: world, ai: self)
         for ship in world.npcs where ship.isAlive && ship.entityID != victim.entityID
@@ -182,8 +158,7 @@ extension OriginalAI {
 
     // MARK: NPC-fleet orders (Ship_IssueEscortOrders 0x004152e0)
 
-    /// Orders per follower category [fighter, medium, warship, freighter],
-    /// from the leader's disposition, shields, target and odds.
+    /// Returns orders for [fighter, medium, warship, freighter].
     func escortOrders(_ rec: OriginalAIShipState, ship: Ship, host: OriginalAIHost) -> [Int] {
         let F = OriginalEscortCommand.self
         var commands = [F.returnToHangar, F.returnToHangar, F.returnToHangar, F.returnToHangar]
@@ -194,9 +169,7 @@ extension OriginalAI {
             var targetDisabled = false
             var withinProbe = false
             if let pid = rec.primary, let target = host.ship(pid) {
-                // Both range probes read the literal wëap index 1, so "the
-                // target outranges the leader" never holds; the envelope only
-                // decides the fighters at high shields.
+                // Both probes read wëap index 1, so "target outranges leader" never holds.
                 let locked = records[pid].map { $0.primary == ship.entityID && $0.state == OriginalAIState.attack } ?? false
                 if locked {
                     let reach = Int(host.escortProbeRange)
@@ -273,14 +246,12 @@ extension OriginalAI {
         let leaderRec = records[leaderID]
 
         if leaderShip.isPlayer {
-            // A player escort outside a mission fleet flies for no government,
-            // and keeps a chatter voice of 0 or 1.
+            // Non-mission player escorts have no government and chatter voice 0 or 1.
             if ship.missionID == nil { ship.government = independentGovt }
             if rec.voice != 0 && rec.voice != 1 { rollVoice(rec, hull: hull, host: host) }
         }
 
-        // The leader is preparing to jump: mirror its destination and follow
-        // its spin-up (state 0x0B). An inertialess escort jumps on its own.
+        // An inertialess escort jumps on its own.
         let leaderJump = leaderShip.isPlayer ? host.playerJumpTimer : (leaderRec?.jumpTimer ?? 0)
         let npcFollowMode = !leaderShip.isPlayer
             && (leaderRec?.mode == OriginalAIMode.jumpSpinUp || leaderRec?.mode == OriginalAIMode.squadJumpHold)
@@ -306,8 +277,7 @@ extension OriginalAI {
         }
 
         if leaderShip.isPlayer {
-            // The standing order of this escort's category; −1 is Formation,
-            // and Return only holds for a carried fighter that was ordered.
+            // -1 is Formation; Return only holds for an ordered carried fighter.
             let category = hull.escortClass
             rec.playerOrder = (0..<4).contains(category) ? categoryCommand[category] : -1
             if rec.playerOrder == -1 { rec.playerOrder = F.formation }
@@ -316,7 +286,6 @@ extension OriginalAI {
             }
             rec.escortCommand = rec.playerOrder
         } else if leader(of: leaderShip) == World.playerEntityID, let sub = leaderRec {
-            // A wingman of one of the player's escorts mirrors its orders.
             if sub.escortCommand == F.defend || sub.escortCommand == F.attack {
                 rec.escortCommand = sub.state == S.escortStation ? F.returnToHangar : sub.escortCommand
             } else {
@@ -324,7 +293,7 @@ extension OriginalAI {
             }
         }
 
-        // Hulls that run when dry (Flags2 0x0080) downgrade attack orders.
+        // Flags2 0x0080 hulls downgrade attack orders when dry.
         if rec.escortCommand == F.defend || rec.escortCommand == F.attack, hull.flags2 & 0x0080 != 0 {
             let readiness = host.ammoReadiness(ship)
             if readiness != 0 {
@@ -347,15 +316,14 @@ extension OriginalAI {
             rec.maneuverTimer = -1
             let defend = rec.escortCommand == F.defend
             if defend, let pid = rec.primary, let t = host.ship(pid) {
-                // Defend drops a target beyond 408375 px² (≈ 639 px) of the leader.
+                // 408375 px² (≈ 639 px).
                 let d = t.position - leaderShip.position
                 if d.x * d.x + d.y * d.y > 408_375 { rec.primary = nil } else { rec.state = S.attack }
             }
             if rec.primary == nil {
                 rec.primary = bestAssistTarget(ship, radius: defend ? 0x226 : -1, host: host)
                 if !defend { rec.secondary = .none }
-                // A player fighter or medium escort calls out its new target,
-                // one time in three (chatter category 1).
+                // Chatter category 1, one time in three.
                 if leaderShip.isPlayer, rec.primary != nil, host.chatterIdle,
                    hull.escortClass < 2, hull.flags2 & 0x0010 == 0, host.random(3) == 0 {
                     host.queueChatter(category: 1, govt: hull.attributesGovt, voice: rec.voice)
@@ -376,9 +344,7 @@ extension OriginalAI {
             rec.primary = nil
             rec.secondary = .ship(leaderID)
         default:
-            // Formation: hold station; keep (or pick) a ship pressing the
-            // squad only as a turret target, while it is inside the class's
-            // stock weapon envelope (0x00411600 with bank −1).
+            // Turret target only, within stock weapon range (0x00411600, bank -1).
             rec.jumpTimer = -1
             rec.maneuverTimer = -1
             if let pid = rec.primary, let t = host.ship(pid), !host.withinStockWeaponRange(ship, of: t) {
@@ -415,9 +381,7 @@ extension OriginalAI {
         }
     }
 
-    /// `Ship_ReacquireSquadLeader` (0x004156a0): when the leader is gone or
-    /// disabled the heaviest live sibling takes over; with none, the ship
-    /// reverts to its class AI in state 0x13.
+    /// 0x004156a0: heaviest live sibling takes over; else class AI in state 0x13.
     func reacquireSquadLeader(_ rec: OriginalAIShipState, ship: Ship, snapshot: [Int: Int], host: OriginalAIHost) {
         guard let stale = leader(of: ship), stale != World.playerEntityID else { return }
         if let l = host.ship(stale), l.isAlive, !l.disabled { return }
@@ -477,9 +441,7 @@ extension OriginalAI {
 
     // MARK: Formation (0x00413990 / 0x00413b60 / 0x00414390)
 
-    /// The wedge slot table: (lateral, forward) in units of the spacing, for
-    /// slots 2–21; the follower count's parity picks the variant of slots
-    /// 4–8. Beyond slot 21 everyone sits on the leader.
+    /// Wedge (lateral, forward) in spacing units for slots 2-21; follower parity varies slots 4-8; past 21 sit on the leader.
     static func wedgeSlot(_ slot: Int, spacing v: Double, evenCount: Bool) -> (lateral: Double, forward: Double) {
         switch slot {
         case 2: return (-v, -v)
@@ -506,8 +468,7 @@ extension OriginalAI {
         }
     }
 
-    /// Spacing `clamp(trunc(max sprite span × 0.7), 24, 60)`; offsets turn
-    /// with the leader's truncated heading.
+    /// Spacing `clamp(trunc(max sprite span × 0.7), 24, 60)`; uses the leader's truncated heading.
     func updateEscortFormations(leader: Ship, host: OriginalAIHost) {
         let followers = host.ships.filter { s in
             !s.isPlayer && s.isAlive && s.entityID != leader.entityID
@@ -527,8 +488,7 @@ extension OriginalAI {
         }
     }
 
-    /// Creep onto the wedge offset per axis at thrust × 10 px/tick with an
-    /// 8 px deadzone, slowed while ionized; never during a jump.
+    /// thrust × 10 px/tick, 8 px deadzone, slowed while ionized, never during a jump.
     func moveTowardFormationOffset(_ rec: OriginalAIShipState, ship: Ship, ticks: Double) {
         guard rec.jumpTimer <= 0, rec.resolvedLeader != nil, let offset = rec.formationOffset else { return }
         var step = Flight(ship).thrust * 10
@@ -567,14 +527,7 @@ extension OriginalAI {
     }
 
 
-    /// `Ship_ApplyDamageToShip`'s AI arm. A hit on an NPC: it adds the damage to its hostility and turns on the
-    /// attacker (and so does its squad leader); a hit from the player makes it
-    /// hostile to the player. A defense ship away from home counts an attacker
-    /// nearer than half the home distance 30×.
-    /// `Government_PropagateHostilityFromAttack` (0x004102e0), responder arm:
-    /// a warship or interceptor not already attacking goes to state 4 on the
-    /// attacker. `World.propagateHostilityFromPlayerAttack` picks the
-    /// responders (AI-06).
+    /// 0x004102e0 (AI-06): idle warships and interceptors go to state 4. Responders are picked by `World.propagateHostilityFromPlayerAttack`.
     func joinAttack(_ responder: Ship, attackerID: Int) {
         guard let rec = records[responder.entityID], (3...4).contains(rec.behavior),
               rec.state != OriginalAIState.attack else { return }
@@ -583,8 +536,7 @@ extension OriginalAI {
         mirror(rec, responder)
     }
 
-    /// AI-06's propagation to allied responders runs beside this arm
-    /// (`World.propagateHostilityFromPlayerAttack` → `joinAttack`).
+    /// `Ship_ApplyDamageToShip` AI arm. Ally propagation runs separately (AI-06).
     func noteHit(_ victim: Ship, attackerID: Int, shield: Double, armor: Double, world: World) {
         guard !victim.isPlayer, victim.isAlive, let rec = records[victim.entityID] else { return }
         let host = WorldAIHost(world: world, ai: self)
@@ -598,7 +550,6 @@ extension OriginalAI {
         var retargeted = false
         if rec.defenseHome == nil {
             retargeted = true
-            // Already lined up on a much nearer target: keep it.
             if let pid = rec.primary, rec.state == OriginalAIState.attack, let primary = world.ship(id: pid),
                let attacker {
                 let off = abs(Self.deltaDeg(from: Self.headingDeg(victim), to: Double(rec.desiredHeadingDeg)))

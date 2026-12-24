@@ -7,37 +7,17 @@ import NovaSwiftPluginStore
 import UIKit
 #endif
 
-/// Packages everything needed to diagnose a bug into one shareable `.zip`.
-///
-/// The app already *collects* almost everything a report needs — the console
-/// tails this process's own log, the pilot is plain `Codable` JSON, and
-/// `DebugDiagnostics` can self-check the data set, the save and the live world.
-/// None of it could leave the device, so a tester's only channel was a
-/// screenshot and a sentence of prose, and reconstructing what their save
-/// actually looked like meant reading raw `.rez` bytes by hand.
-///
-/// **What goes in — and what deliberately doesn't.** Pilot state, logs and
-/// diagnostics only. No decoded resources, no sprites, no copy of the imported
-/// `Nova Files`: the project's BYO-data model means the player brings their own
-/// EV Nova install, and a bug report must never become a way to pass that data
-/// around. Plug-ins are listed by name and id, never attached.
+/// Diagnostic zip: pilot state, logs and diagnostics only.
+/// Never include game data or plug-in files (BYO-data).
 @MainActor
 enum BugReport {
 
-    /// A finished report on disk, ready to hand to `ShareLink`.
     struct Bundle {
-        /// The `.zip`, written under Documents/Diagnostics so it's also reachable
-        /// over Finder file sharing if the share sheet is awkward on the device.
         let url: URL
-        /// The same headline the report opens with, shown in the UI so the
-        /// reporter can see what they're about to send.
         let summary: String
-        /// File names inside the zip, for the "Report ready" card's pills.
         var files: [String] = []
     }
 
-    /// Build the bundle. Off-main work (log read, zip) is awaited, so call this
-    /// from a `Task` and show progress — a long session's log can take a moment.
     static func make(note: String,
                      model: AppModel,
                      pilot: PilotStore,
@@ -52,8 +32,6 @@ enum BugReport {
         try Data(summary.utf8).write(to: staging.appendingPathComponent("report.txt"))
         var files = ["report.txt"]
 
-        // The save itself: bits, outfits, hull, system, missions, legal record.
-        // This is the single most useful file in the bundle — it's a repro.
         if let json = BugReportText.pilotJSON(pilot.state) {
             try json.write(to: staging.appendingPathComponent("pilot.json"))
             files.append("pilot.json")
@@ -69,7 +47,6 @@ enum BugReport {
             files.append("diagnostics.txt")
         }
 
-        // The previous run's uncaught exception, if it died in one.
         if let crash = CrashDiagnostics.previousReport() {
             try Data(crash.utf8).write(to: staging.appendingPathComponent("previous-exception.txt"))
             files.append("previous-exception.txt")
@@ -80,7 +57,6 @@ enum BugReport {
             .write(to: staging.appendingPathComponent("console.log"))
         files.append("console.log")
 
-        // Zip, then park it somewhere the reporter can find it again.
         let zipped = try GameDataArchiver.zip(directory: staging)
         let destination = try Self.reportsDirectory()
             .appendingPathComponent("NovaSwift-report-\(stamp).zip")
@@ -91,8 +67,6 @@ enum BugReport {
         return Bundle(url: destination, summary: summary, files: files)
     }
 
-    /// Previously written reports, newest first — so a reporter who dismissed
-    /// the share sheet can get back to one instead of regenerating it.
     static func existingReports() -> [URL] {
         guard let dir = try? reportsDirectory(),
               let urls = try? FileManager.default.contentsOfDirectory(
@@ -103,12 +77,7 @@ enum BugReport {
         }
     }
 
-    /// `Documents/Diagnostics`. Documents (not Application Support, where saves
-    /// live) because that's the only directory `UIFileSharingEnabled` exposes,
-    /// which is the fallback route off the device when sharing is inconvenient.
-    ///
-    /// tvOS has no writable Documents directory at all — only Caches — so it
-    /// lands there instead, mirroring what `NovaStorage.root` already does.
+    /// Documents is the only directory `UIFileSharingEnabled` exposes; tvOS only has Caches.
     private static func reportsDirectory() throws -> URL {
         #if os(tvOS)
         let parent = try FileManager.default.url(for: .cachesDirectory, in: .userDomainMask,
@@ -123,8 +92,6 @@ enum BugReport {
     }
 
 
-    /// The platform-specific rows (app/device/OS, base data, plug-ins) around the shared
-    /// `BugReportText.summary` body.
     private static func summaryText(note: String, model: AppModel,
                                     pilot: PilotStore, stamp: String) -> String {
         var build: [String] = []

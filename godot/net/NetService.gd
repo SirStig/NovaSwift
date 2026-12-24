@@ -11,7 +11,7 @@
 #   * is the one place screens/multiplayer/MultiplayerHub.gd calls into.
 #
 # Every bridge call is guarded with has_method(): on a bridge built before the net_* API, hosting/joining and
-# chat still work (transport chat), they just carry no simulation (docs/MULTIPLAYER.md "Godot").
+# chat still work (transport chat), they just carry no simulation (docs/development/MULTIPLAYER.md "Godot").
 #
 # project.godot: NetService="*res://net/NetService.gd".
 extends Node
@@ -28,14 +28,13 @@ const Alert = preload("res://ui/novaswift/NovaAlert.gd")
 const Overlay = preload("res://screens/multiplayer/NetOverlay.gd")
 
 signal session_changed
-## Every UI-level event (transport + bridge), already normalised: {type, ...}. The hub listens.
 signal ui_event(ev: Dictionary)
 
 var nova: Object = null
 var transport: RefCounted = null
 var lan: RefCounted = null
 var overlay: CanvasLayer = null
-## True while the Multiplayer hub is up (it owns the keyboard; the chat hotkey stands down).
+## The chat hotkey stands down while true.
 var hub_open: bool = false
 var chat_log: Array = []        # [{name, text, system}], newest last, at most 100
 var players: Array = []         # [{id, name, system_id?, ship?, in_my_system?, is_authority?, rtt?}]
@@ -71,8 +70,7 @@ func is_hosting() -> bool:
 	return is_active() and transport.mode == "server"
 
 
-## True while a connected multiplayer session with other pilots in it wants the local sim stepped even though a
-## menu has paused the game (see Main._net_background_step). Never for single-player or a lone host.
+## Step the sim under a pause menu, only with other pilots connected.
 func wants_background_sim() -> bool:
 	if not is_connected_to_session() or transport == null or not transport.bridge_active or nova == null:
 		return false
@@ -81,8 +79,7 @@ func wants_background_sim() -> bool:
 	return players.size() > 1
 
 
-## Docked with other pilots in the session: the shared world keeps ticking (Main.gd calls nova.net_landed_step), so
-## the authority still sees this ship leave space and, if this machine is the authority, the others keep flying.
+## Docked in a session: Main calls nova.net_landed_step so the shared world keeps ticking.
 func wants_landed_sim() -> bool:
 	if not is_connected_to_session() or transport == null or not transport.bridge_active or nova == null:
 		return false
@@ -114,7 +111,6 @@ func status_text() -> String:
 	return "Not in a game"
 
 
-## opts: {name, max, port, password, lan, rules (Dictionary snake_case), display_name}. Returns OK or an Error.
 func host_game(opts: Dictionary) -> int:
 	_reset_session()
 	var t: RefCounted = Transport.new()
@@ -142,7 +138,6 @@ func host_game(opts: Dictionary) -> int:
 	return OK
 
 
-## Optional router port mapping for the hosted game (Host Game > "Open the port on my router"); null when off.
 var upnp: RefCounted = null
 
 
@@ -201,7 +196,7 @@ func send_chat(text: String) -> void:
 		_toast("Slow down - you're sending messages too fast.", "warning")
 
 
-## Local mute: hide this player's chat from now on (by NAME, remembered across sessions, at most 64).
+## By name, persisted.
 func block_player(id: int) -> void:
 	var nm: String = _player_name(id)
 	if nm == "" or nm == "The player" or id == local_id():
@@ -218,7 +213,7 @@ func is_player_blocked(id: int) -> bool:
 	return NetPrefs.is_blocked(_player_name(id))
 
 
-## Report a player to the server (K_REPORT). reason: invalid | abuse | cheat | spam.
+## reason: invalid | abuse | cheat | spam.
 func report_player(id: int, reason: String, detail: String = "") -> void:
 	if transport == null:
 		return
@@ -309,7 +304,6 @@ func _on_transport_event(ev: Dictionary) -> void:
 			if not bool(ev.get("bridge", false)):
 				_system_line("Hosting without simulation sync (engine bridge has no multiplayer support yet): chat only.")
 		"refused":
-			# Host side: someone could not join. Say why, so a plug-in mismatch is not a silent failure.
 			var who: String = str(ev.get("name", "A player"))
 			if str(ev.get("code", "")) == "plugins":
 				_toast("%s can't join: their plug-ins differ from yours." % who, "warning")
@@ -383,8 +377,6 @@ func _push_chat(from_name: String, text: String, system: bool) -> void:
 		overlay.add_chat(from_name, text, system)
 
 
-## One bridge net_events() item. Types: player_joined/player_left (the transport already toasts these), chat,
-## rules_changed, trade, ncb_bits, kicked, version_mismatch, plugin_mismatch.
 func _on_bridge_event(e: Dictionary) -> void:
 	var kind: String = str(e.get("type", e.get("kind", "")))
 	match kind:
@@ -398,7 +390,6 @@ func _on_bridge_event(e: Dictionary) -> void:
 		"kicked":
 			_toast("You were kicked from the game.", "error")
 		"invalid_peer":
-			# The session refused data from this peer: report it (the server can remove abusers). Clamped, once per peer.
 			if transport != null and transport.mode == "client" and e.get("id", 0) is int:
 				transport.send_report(int(e.get("id", 0)), "invalid", Proto.clean_text(e.get("reason", ""), 100))
 		"version_mismatch":
@@ -409,14 +400,13 @@ func _on_bridge_event(e: Dictionary) -> void:
 				var pn: String = Proto.clean_player_name(e.get("name", ""), "A player")
 				_toast("%s's plug-ins don't match yours; they were removed." % pn, "warning")
 				_system_line("%s was removed: %s" % [pn, _plugin_mismatch_text(e).replace("Your plug-ins don't match. ", "to match, they must ")])
-				# The session-level kick only removes their presence; drop the ENet link too so no ghost peer lingers.
+				# The session kick leaves the ENet link; drop it too.
 				var mm_id: int = int(e.get("id", -1)) if e.get("id", -1) is int else -1
 				if mm_id > 1 and transport != null:
 					transport.kick(mm_id, "Your plug-ins don't match the host's.", false)
 			else:
 				_set_error(_plugin_mismatch_text(e), "plugins", e)
 				_toast("Plug-ins don't match the host's.", "error")
-				# We can't play here: fully disconnect (keeps last_error for the explaining dialog).
 				var keep_msg: String = last_error
 				var keep_code: String = last_error_code
 				var keep_detail: Dictionary = last_error_detail
@@ -428,7 +418,6 @@ func _on_bridge_event(e: Dictionary) -> void:
 var trade_dialog: CanvasLayer = null
 
 
-## Ask `peer` to trade. Returns "" when sent, else why not (trading off, not in the session, already trading).
 func trade_invite(peer: int) -> String:
 	if nova == null or not nova.has_method("net_trade_invite"):
 		return "This build's engine bridge has no trading support."
@@ -502,7 +491,6 @@ static func _plugin_mismatch_text(e: Dictionary) -> String:
 	return "Your plug-ins don't match. " + "; ".join(parts) if not parts.is_empty() else "Your enabled plug-ins don't match the host's."
 
 
-## A session swapped the player's plug-ins (PluginGate); put their own set back once nothing is in the way.
 func request_plugin_restore() -> void:
 	_restore_in = 0.0
 
@@ -587,7 +575,7 @@ func _poll_state() -> void:
 						var pd: Dictionary = p
 						var pid2: int = Proto.num_int(pd.get("id", -1), -1, 2147483647, -1)
 						pd["id"] = pid2
-						# the host (id 1) may legitimately be "[Server]" / carry a staff-looking name: only the rest are vetted
+						# The host (id 1) may carry a staff-looking name; vet only the rest.
 						pd["name"] = ("[Server]" if pd.get("name", "") == "[Server]" else Proto.clean_name(Proto.str_field(pd.get("name", ""), 24), "Pilot")) if pid2 == 1 else Proto.clean_player_name(pd.get("name", ""), "Pilot %d" % pid2)
 						rows.append(pd)
 			var elist: Variant = v.get("errors", [])

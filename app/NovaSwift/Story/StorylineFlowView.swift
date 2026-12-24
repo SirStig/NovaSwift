@@ -1,34 +1,19 @@
 import SwiftUI
 import NovaSwiftStory
 
-/// A request from the hero's "Show step" button (or any caller) to scroll to a
-/// step and expand it. The nonce makes repeated requests for the same step fire.
+/// The nonce makes repeat requests for the same step fire.
 struct StoryStepFocus: Equatable {
     let id: Int
     let nonce = UUID()
     init(id: Int) { self.id = id }
 }
 
-/// The heart of the redesigned Story Guide: one storyline drawn as a clean
-/// **vertical timeline** — a spine that turns green along completed steps, state
-/// nodes (check / target with a pulsing halo / sparkles / lock / checkered flag),
-/// a red octagon on steps that can end the campaign, and real branches in
-/// indented lanes with an elbow and a labeled connector pill. Tapping a step
-/// expands its full detail inline (objective, reward, and — the killer feature —
-/// for a locked step exactly what to do to unlock it).
-///
-/// Performance: the rows come from `StoryGuideModel.flow(for:)` (built once and
-/// memoized), and they render in a `LazyVStack`, so only the handful of rows on
-/// screen are ever instantiated. The only per-frame work is the single pulsing
-/// halo on the current step.
 struct StorylineFlowView: View {
     @ObservedObject var model: StoryGuideModel
     let storylineKey: String
     var focusRequest: StoryStepFocus?
     var onSwitchStoryline: (String) -> Void = { _ in }
     var onAbort: ((Int) -> Void)?
-    /// Drawn at the top of the same scroll as the steps, so a phone can move
-    /// it off screen instead of pinning it above a tiny list.
     var preamble: AnyView = AnyView(EmptyView())
 
     @State private var expandedID: Int?
@@ -82,9 +67,7 @@ struct StorylineFlowView: View {
             elbow: row.connector.label == nil ? Color.white.opacity(0.2) : row.connector.tint)
     }
 
-    /// Bring the pilot's current step into view when a storyline opens, so the
-    /// flow lands on "where you are" rather than at the top of a finished
-    /// campaign. Deferred a runloop tick so the lazy rows exist to scroll to.
+    /// Deferred a runloop tick so the lazy rows exist.
     private func scrollToCurrent(_ proxy: ScrollViewProxy) {
         guard let current = model.currentStepID(forKey: storylineKey) else { return }
         Task { @MainActor in
@@ -105,9 +88,6 @@ struct StorylineFlowView: View {
         }
     }
 
-    /// Whether this step's active mission may be aborted (from the live pilot's
-    /// mission list) — gates the inline Abort action so it never appears on a
-    /// mission the game forbids aborting.
     private func canAbort(_ row: StoryFlowRow) -> Bool {
         guard row.step.status == .active, onAbort != nil else { return false }
         return model.pilot.activeMissions.first { $0.id == row.id }?.canAbort ?? false
@@ -115,7 +95,6 @@ struct StorylineFlowView: View {
 }
 
 
-/// Everything the gutter beside a card needs to draw its spine, elbow and node.
 struct StoryRailInfo {
     let status: MissionStatus
     let depth: Int
@@ -130,8 +109,6 @@ struct StoryRailInfo {
     let elbow: Color
 }
 
-/// The gutter: lane lines, the progress-coloured spine, the branch elbow and the
-/// state node (pulsing halo on the current step).
 private struct StoryTimelineRail: View {
     let info: StoryRailInfo
 
@@ -406,8 +383,6 @@ private struct StoryFlowRowView: View {
 }
 
 
-/// The branch label ("On refuse", "50/50 chance", ...) that heads a non-linear
-/// step, so the reader sees at a glance why the flow forked here.
 private struct ConnectorPill: View {
     let connector: StoryConnector
     let text: String
@@ -417,7 +392,6 @@ private struct ConnectorPill: View {
     }
 }
 
-/// The state badge on a step card (replaces repeating "LOCKED" text).
 private struct StatusBadge: View {
     let status: MissionStatus
     var body: some View {
@@ -426,7 +400,7 @@ private struct StatusBadge: View {
 }
 
 private extension Color {
-    /// Linear blend toward `other` (Color.mix needs iOS 18 / macOS 15; we target 17 / 14).
+    /// Color.mix needs iOS 18 / macOS 15.
     func blended(with other: Color, by amount: Double) -> Color {
         #if canImport(UIKit)
         let a = UIColor(self), b = UIColor(other)
@@ -447,9 +421,6 @@ private extension Color {
     }
 }
 
-/// A minimal wrapping HStack for the chip row — wraps to the next line when it
-/// runs out of width, so a step with several jump/cross-link chips never
-/// clips or forces horizontal scrolling.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 6
 

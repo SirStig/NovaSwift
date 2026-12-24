@@ -1,8 +1,5 @@
 import SwiftUI
 
-/// Offered to a brand-new pilot right after their scenario intro: a short,
-/// skippable prompt to take flight training before the game begins. Uses the
-/// authentic dialog chrome so it sits naturally over the main menu.
 struct TutorialOfferView: View {
     var onStart: () -> Void
     var onSkip: () -> Void

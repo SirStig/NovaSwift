@@ -1,13 +1,8 @@
-# Headless layout preview: the dummy renderer draws nothing, so this walks a built Control
-# tree and composes a PNG with Image.blend_rect from the real textures (frame PICTs, button
-# art, item pictures), ColorRects and ReferenceRects at their true global rects. Text is not
-# rendered: each Label becomes grey/white bars where its lines would sit, so layout, clipping
-# and spacing can still be checked by eye.
+# Headless preview: composes a PNG from real textures and rects; text is drawn as bars.
 extends RefCounted
 
 
-## `size` is the logical viewport to preview. The headless window is tiny, so the real viewport
-## rect may be taller / wider than `size`: draw on the real rect, then crop `size` from its centre.
+## The headless window is tiny: draw on the real rect, then crop `size` from its centre.
 static func compose(root_ctrl: Node, size: Vector2i, path: String, top_left := false) -> bool:
 	var vp := Vector2i(root_ctrl.get_viewport().get_visible_rect().size)
 	vp = Vector2i(maxi(vp.x, size.x), maxi(vp.y, size.y))
@@ -126,7 +121,6 @@ static func _walk(n: Node, img: Image, _unused: float) -> void:
 		elif c is Label:
 			_bars(img, c.text, r, float(c.get_theme_font_size("font_size")) * sc, c.get_theme_color("font_color"), c.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER, c.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT)
 		if c is ScrollContainer or (c.clip_contents and c.get_child_count() > 0 and not (c is Label)):
-			# children are clipped to this control in the real thing
 			var sub := Image.create(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8)
 			for ch in n.get_children():
 				_walk(ch, sub, 1.0)
@@ -167,7 +161,6 @@ static func _bars(img: Image, text: String, r: Rect2i, fs: float, col: Color, ce
 			break
 
 
-## A StyleBoxFlat: fill, rounded corners and border, composed into a temp image and blended.
 static func _flat(img: Image, r: Rect2i, sb: StyleBox, sc: float) -> void:
 	if not (sb is StyleBoxFlat) or r.size.x <= 0 or r.size.y <= 0:
 		return
@@ -187,7 +180,6 @@ static func _flat(img: Image, r: Rect2i, sb: StyleBox, sc: float) -> void:
 	if rad > 1:
 		for cy in rad:
 			for cx in rad:
-				# distance from the arc centre for the top-left quadrant, mirrored to the others
 				var d := Vector2(rad - cx - 0.5, rad - cy - 0.5).length()
 				var a := clampf(rad - d + 0.5, 0.0, 1.0)
 				var in_border := bw > 0 and d > rad - bw

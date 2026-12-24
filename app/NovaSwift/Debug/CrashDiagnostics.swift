@@ -4,22 +4,8 @@ import os
 import AppKit
 #endif
 
-/// Captures what a crash report from the field leaves out.
-///
-/// A TestFlight crash inside AppKit's layout pass (`_NSAppKitCrashPoint`) names
-/// no app frame and no exception message, so there's nothing to act on. This
-/// does two cheap things:
-///
-/// 1. An uncaught-exception handler writes the exception's name, reason and
-///    symbolicated stack, the last `HangWatchdog` breadcrumb, and the window /
-///    screen state to a file just before the process dies. The next launch logs
-///    it and keeps it for `BugReport`.
-/// 2. On macOS, window resize / full-screen / screen-change events drop
-///    breadcrumbs, so the file (and any hang report) says what the window was
-///    doing when layout threw.
-///
-/// Whether AppKit's `_crashOnException:` path always runs the handler isn't
-/// guaranteed, so a missing file after a crash is itself a data point.
+/// Records uncaught exceptions and window events to a file, since AppKit layout crashes name no app frame.
+/// `_crashOnException:` may bypass the handler.
 enum CrashDiagnostics {
 
     static func install() {
@@ -32,7 +18,6 @@ enum CrashDiagnostics {
         #endif
     }
 
-    /// The exception report from the previous run, if it ended in one.
     static func previousReport() -> String? {
         guard let url = previousURL else { return nil }
         return try? String(contentsOf: url, encoding: .utf8)
@@ -46,7 +31,6 @@ enum CrashDiagnostics {
     private static var currentURL: URL? { directory?.appendingPathComponent("NovaSwift-exception.txt") }
     private static var previousURL: URL? { directory?.appendingPathComponent("NovaSwift-exception-previous.txt") }
 
-    /// Move last run's report aside (so this run can write its own) and log it.
     private static func archivePreviousReport() {
         guard let current = currentURL, let previous = previousURL,
               let text = try? String(contentsOf: current, encoding: .utf8) else { return }
@@ -78,8 +62,6 @@ enum CrashDiagnostics {
 }
 
 #if os(macOS)
-/// Drops a `HangWatchdog` breadcrumb for window events that trigger a layout
-/// pass: resize, full screen, display change, minimise.
 @MainActor
 final class WindowBreadcrumbs: NSObject {
     static let shared = WindowBreadcrumbs()
@@ -113,8 +95,6 @@ final class WindowBreadcrumbs: NSObject {
         HangWatchdog.note("window \(label) \(Int(size.width))x\(Int(size.height))")
     }
 
-    /// Frame, full-screen state and display for every window, for the
-    /// exception report.
     static func windowSummary() -> String {
         let windows = NSApplication.shared.windows.map { w -> String in
             let f = w.frame

@@ -1,19 +1,5 @@
-# NOVA Swift -- in-game multiplayer overlay: chat feed, chat entry, player list, toasts.
-# Drawn with the NovaSwift UI kit (translucent rounded panels, kit fonts, coloured senders, faded timestamps), the
-# Godot counterpart of the Apple ChatOverlayView.
-#
-# Owned by the NetService autoload (created when a session starts, freed when it ends). Layer 90: above
-# flight and the HUD, below the pause menu (60 is the pause menu, but its scrim must still dim the feed, so
-# the feed is mouse-transparent) and below alerts (200).
-#
-#   * chat feed  - the last 6 lines as small translucent pills, bottom-left above the status line; lines fade 10 s
-#                  after arriving; while the entry is open the last 12 stay visible
-#   * chat entry - T (modern key layout: /) opens it, Enter sends, Esc / pad B closes; gamepad: Menu > Multiplayer > Chat
-#   * player list- opens beside the chat entry: avatar, name, host / authority badges, ping pill, system
-#   * toasts     - joined / left / kicked / rules changed, top centre, 4 s, tinted pill with a glyph
-#   * trading    - the Trade button on a player row (chat open) starts a trade; the window itself is TradeDialog.gd
-#
-# Loaded with preload() (no class_name), like Controls.gd.
+# In-game chat feed, entry, player list and toasts (counterpart of ChatOverlayView), layer 90.
+# Feed: last 6 lines, fade after 10 s. T (modern layout: /) opens chat.
 extends CanvasLayer
 
 const T = preload("res://ui/novaswift/NovaTheme.gd")
@@ -51,7 +37,7 @@ var _lines: Array = []    # {node, age}
 var _toast_nodes: Array = []   # {node, age}
 var _unread: int = 0
 var _local_name: String = ""
-## True when this game is the host (the roster has no one to report to).
+## The host has no one to report to.
 var local_is_host: bool = false
 
 
@@ -83,7 +69,6 @@ func _ready() -> void:
 	_feed.add_theme_constant_override("separation", 4)
 	left.add_child(_feed)
 
-	# Chat entry: header (glyph, title, online count, close) + field + send.
 	_entry_box = PanelContainer.new()
 	_entry_box.add_theme_stylebox_override("panel", T.box(Color(0.05, 0.05, 0.07, 0.92), 14, PANEL_EDGE, 1, Vector2(12, 10)))
 	_entry_box.visible = false
@@ -284,14 +269,13 @@ func _on_entry_input(e: InputEvent) -> void:
 		close_chat()
 
 
-## Pad B (ui_cancel) closes the entry too; a key Esc is already handled by the field itself.
+## The field already handles key Esc.
 func _unhandled_input(e: InputEvent) -> void:
 	if chat_open and e.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		close_chat()
 
 
-## A small menu of report reasons under the Report button.
 func _report_menu(id: int, anchor: Control) -> void:
 	var m := PopupMenu.new()
 	m.add_item("Abuse / harassment", 0)
@@ -313,7 +297,7 @@ static func _tint(nm: String) -> Color:
 	return pal[absi(nm.hash()) % pal.size()]
 
 
-## Rows from net_state / the transport roster: [{id, name, system_id?, ship?, is_authority?, rtt?, in_my_system?}].
+## [{id, name, system_id?, ship?, is_authority?, rtt?, in_my_system?}].
 func set_players(players: Array, local_id: int) -> void:
 	for c in _players_box.get_children():
 		_players_box.remove_child(c)

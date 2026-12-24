@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Vendor the open-source reference implementations we study (as executable specs)
-# into third_party/. None are linked at runtime; NovaSwiftKit reimplements in Swift.
+# Reference implementations into third_party/; none are linked at runtime.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TP="third_party"

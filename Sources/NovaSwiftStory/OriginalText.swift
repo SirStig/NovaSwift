@@ -1,22 +1,13 @@
 import Foundation
 import NovaSwiftKit
 
-/// Player-facing text the original builds from its string resources rather
-/// than hard-coded English (Batch 7: UI-08, UI-11, UI-13). Every line is
-/// assembled from STR# 2002 ("misc strings"), 137 (dates and count words) and
-/// 138 (combat ratings), so a total conversion that re-texts those resources is
-/// honoured. `rand(n)` stands in for the original's `NovaRandom_Range(n)`.
+/// Text built from STR# 2002, 137 and 138 so total conversions can re-text it. `rand(n)` is `NovaRandom_Range(n)`.
 public struct OriginalText {
     public let game: NovaGame
 
     public init(game: NovaGame) { self.game = game }
 
-    /// A status-bar line with the original's text expansion applied: the
-    /// `{G …}`/`{b…}`/`{P…}` conditionals (0x0044a4d0) and the `<…>` wildcards
-    /// (0x004444f0) — `<PN>`, `<PSN>`, `<PST>`, ranks and so on, with
-    /// `<OSN>` naming `speaker` (the përs whose HailQuote this is, via
-    /// 0x00426d10). Mission tags with no mission behind them read `[Error]`,
-    /// as in the original; no raw `<XXX>` tag survives.
+    /// Conditionals (0x0044a4d0) and `<…>` wildcards (0x004444f0); `<OSN>` names `speaker` (0x00426d10).
     public func expandStatusText(_ text: String, speaker: String? = nil, player: PlayerState) -> String {
         guard text.contains("{") || text.contains("<") else { return text }
         var out = text
@@ -27,29 +18,20 @@ public struct OriginalText {
         return MissionText.resolve(out, fields: nil, player: player, game: game, otherShipName: speaker)
     }
 
-    /// STR# 2002 entry `n` (1-based), or "" when the data lacks it.
     public func misc(_ n: Int) -> String { game.stringList(2002)?.string(at: n) ?? "" }
 
-    /// How long a status-bar message stays up, in the original's raw sim calls.
     public enum Duration {
-        /// Jump arrival, launch, most notices.
         public static let standard = 0xf0
-        /// Landing request, clearance and denials.
         public static let landing = 0xfa
-        /// Too far / too fast on the second Land press.
         public static let approach = 0x168
-        /// The system buoy.
         public static let buoy = 0x1e0
-        /// A përs HailQuote broadcast.
         public static let hailQuote = 0x1a4
-        /// A staged mission `Q` message replacing the launch line.
         public static let missionQuote = 0x1f4
     }
 
     // MARK: Dates (0x00468450 / 0x00468600)
 
-    /// "Jan. 1st, 1177" with the chär date prefix/suffix (STR# 137 #13–24 and
-    /// the ordinals #25–28). `long` uses the full month names (#1–12).
+    /// STR# 137 #13-28; `long` uses #1-12.
     public func date(_ d: GameDate, long: Bool = false, prefix: String = "", suffix: String = "") -> String {
         let month = game.stringList(137)?.string(at: long ? d.month : d.month + 12) ?? ""
         var ordinal = 28                                  // "th"
@@ -64,8 +46,7 @@ public struct OriginalText {
         return "\(prefix)\(month) \(d.day)\(th), \(d.year)\(suffix)"
     }
 
-    /// The chär date prefix/suffix for `player`: the ones saved with the pilot,
-    /// else (older saves) the lowest-id chär's.
+    /// Saved with the pilot; older saves use the lowest-id chär.
     public func dateAffixes(for player: PlayerState) -> (prefix: String, suffix: String) {
         if let p = player.datePrefix, let s = player.dateSuffix { return (p, s) }
         let first = game.characters().min { $0.id < $1.id }
@@ -78,10 +59,7 @@ public struct OriginalText {
     }
 
 
-    /// Hyperspace arrival with no buoy (0x0044f3d0): "Entering the" /
-    /// "Jumping into the" / "Arriving in the" (#43–45, by `rand(3)`; a gate
-    /// arrival #46, a wormhole #47) + system + "system on" (#48) + long date +
-    /// ".", then " No stellar objects present." (#49) when the system has none.
+    /// 0x0044f3d0: #43-#45 by rand(3) (gate #46, wormhole #47) + system + #48 + date; #49 if no stellars.
     public func arrival(system: String, player: PlayerState, hasStellars: Bool,
                         via gate: GateKind? = nil, abandonedFighters: Int = 0, rand: (Int) -> Int) -> String {
         let lead: Int
@@ -92,7 +70,7 @@ public struct OriginalText {
         }
         var line = "\(misc(lead)) \(system) \(misc(48)) \(date(for: player, long: true))."
         if !hasStellars { line += " " + misc(49) }
-        // Bay fighters left behind: "  (Two fighters abandoned)" (#164/#165).
+        // #164/#165.
         if abandonedFighters > 0 {
             line += "  (\(capitalizedCountWord(abandonedFighters)) \(misc(abandonedFighters == 1 ? 164 : 165)))"
         }
@@ -101,15 +79,13 @@ public struct OriginalText {
 
     public enum GateKind { case hypergate, wormhole }
 
-    /// Leaving a spaceport (0x00456134): "Launching from" … "Departing"
-    /// (#55–59, by `rand(5)`) + stellar + "on" (#60) + date + ".".
+    /// 0x00456134: #55-#59 by rand(5) + stellar + #60 + date.
     public func launch(stellar: String, player: PlayerState, rand: (Int) -> Int) -> String {
         "\(misc(55 + rand(5))) \(stellar) \(misc(60)) \(date(for: player))."
     }
 
     // MARK: Landing (0x00457580 / 0x00459950)
 
-    /// What kind of body a landing line talks about.
     public enum Body {
         case planet, station, hypergate, wormhole
 
@@ -121,12 +97,7 @@ public struct OriginalText {
         }
     }
 
-    /// The first Land press on a stellar that grants access: by `rand(3)` either
-    /// "<name> traffic control reads you" (#78; stations "dockmaster" #76) or
-    /// "Landing request received" (#79; stations #77); hypergates #74/#75 by
-    /// `rand(2)`. Half the time ", <ship>" follows; always ". Begin initial
-    /// approach." (#80). `pilot` is the name the original addresses, the ship's
-    /// (`PlayerState.shipAddressName`, Q-UI-08).
+    /// #74-#80; `pilot` is the ship's name.
     public func landingRequest(body: Body, stellar: String, pilot: String, rand: (Int) -> Int) -> String {
         var line: String
         switch body {
@@ -141,11 +112,7 @@ public struct OriginalText {
         return line + ". " + misc(80)
     }
 
-    /// Clearance on reaching 250 px: by `rand(3)` "Cleared to land, <ship>."
-    /// (#97), "<ship>, you're cleared to land." (#98) or "You are cleared to
-    /// land." (#99) (stations #94–96, hypergates #91–93); then by `rand(2)`
-    /// "Commence final approach." (#100) or "Welcome to <stellar>." (#101); and
-    /// " [Landing fee is <n> credits.]" (#104 + #105, stations #103, gates #102).
+    /// #91-#105.
     public func landingClearance(body: Body, stellar: String, pilot: String, fee: Int,
                                  rand: (Int) -> Int) -> String {
         let base: Int
@@ -173,9 +140,7 @@ public struct OriginalText {
         return line
     }
 
-    /// The first press on a stellar that denies access: "Hypergate usage
-    /// denied." / "Docking request denied." / "Landing request denied."
-    /// (#81–83).
+    /// #81-#83.
     public func landingDenied(body: Body) -> String {
         switch body {
         case .hypergate, .wormhole: return misc(81)
@@ -184,7 +149,7 @@ public struct OriginalText {
         }
     }
 
-    /// Second-press refusals: too far (#65–68) and too fast (#69–72).
+    /// #65-#72.
     public func tooFar(body: Body) -> String {
         switch body {
         case .hypergate: return misc(65)
@@ -203,10 +168,7 @@ public struct OriginalText {
         }
     }
 
-    /// A stellar whose sprite is inactive (a base still hidden, a gate that is
-    /// offline): "Your ship is unable to" (#84) + the gate tail (#85/#86), or
-    /// "dock at " / "land on " (#87/#88) + name + "." + the hull/environment tail
-    /// (#89/#90).
+    /// Inactive sprite (hidden base, offline gate): #84-#90.
     public func unableToLand(body: Body, stellar: String) -> String {
         switch body {
         case .hypergate: return "\(misc(84)) \(misc(85))"
@@ -216,8 +178,7 @@ public struct OriginalText {
         }
     }
 
-    /// "You don't have enough credits to pay the landing fee." (#61 + #32/#33
-    /// + #62–64).
+    /// #61, #32/#33, #62-#64.
     public func feeUnaffordable(body: Body) -> String {
         let tail: Int
         switch body {
@@ -229,7 +190,6 @@ public struct OriginalText {
     }
 
 
-    /// The original's digit grouping for credits ("1,234,567").
     public static func grouped(_ n: Int) -> String {
         let digits = String(abs(n))
         var out = ""
@@ -240,16 +200,14 @@ public struct OriginalText {
         return n < 0 ? "-" + out : out
     }
 
-    /// A count word: "a"/"an" (STR# 2002 #393/#394) for one, "two"…"ten"
-    /// (STR# 137 #30–38) up to ten, digits beyond. `vowelNext` picks "an".
+    /// STR# 2002 #393/#394, STR# 137 #30-#38.
     public func countWord(_ n: Int, vowelNext: Bool = false) -> String {
         if n == 1 { return misc(vowelNext ? 394 : 393) }
         if (2...10).contains(n), let w = game.stringList(137)?.string(at: 28 + n) { return w }
         return "\(n)"
     }
 
-    /// `Ship_FormatLocalizedCountWord` 0x00465d90 with capitalisation on:
-    /// "One"…"Ten" (STR# 137 #29–38), grouped digits outside 1…10.
+    /// 0x00465d90.
     public func capitalizedCountWord(_ n: Int) -> String {
         guard (1...10).contains(n), let w = game.stringList(137)?.string(at: 28 + n), let first = w.first else {
             return Self.grouped(n)
@@ -257,8 +215,6 @@ public struct OriginalText {
         return first.uppercased() + w.dropFirst()
     }
 
-    /// The combat-rating title from STR# 138, by the same thresholds as
-    /// `CombatRating.title(forRating:)`.
     public func combatRating(_ rating: Int) -> String {
         let index = CombatRating.tierIndex(forRating: rating)
         return game.stringList(138)?.string(at: index + 1) ?? CombatRating.titles[index]

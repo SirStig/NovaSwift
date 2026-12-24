@@ -1,8 +1,7 @@
 import Foundation
 import NovaSwiftKit
 
-/// The behavior supervisors `Ship_UpdateShipAI` dispatches to: they choose the
-/// state; the state machine chooses the control mode.
+/// `Ship_UpdateShipAI` supervisors choose the state; the state machine chooses the mode.
 extension OriginalAI {
 
     private func busyElsewhere(_ rec: OriginalAIShipState) -> Bool {
@@ -10,12 +9,10 @@ extension OriginalAI {
             || rec.state == OriginalAIState.yield
     }
 
-    /// Whether the ship last stopped at a stellar still in this system.
     private func stillAtStellar(_ rec: OriginalAIShipState, host: OriginalAIHost) -> Bool {
         rec.jumpDestination >= 0 && host.stellars.contains { $0.id == rec.jumpDestination }
     }
 
-    /// Jump out when the hull can, else park.
     func departOrPark(_ rec: OriginalAIShipState, ship: Ship, host: OriginalAIHost) {
         if host.canJump(ship) {
             rec.enterDeparture(clock60: clock60)
@@ -24,9 +21,7 @@ extension OriginalAI {
         }
     }
 
-    /// `NovaAi_ReacquireTravelOrSettle`, the idle ladder every disposition
-    /// shares: pick a random nav stellar and travel to it; once stopped at
-    /// one, jump out (or park without fuel).
+    /// `NovaAi_ReacquireTravelOrSettle`
     func reacquireTravelOrSettle(_ rec: OriginalAIShipState, ship: Ship, host: OriginalAIHost) {
         let atStellar = stillAtStellar(rec, host: host)
         if !atStellar {
@@ -59,7 +54,7 @@ extension OriginalAI {
                 }
             }
         }
-        // Traders never look for a fight: only damage taken escalates them.
+        // Traders only escalate on damage taken.
         if rec.hostility > 0, rec.primary != nil {
             if leader(of: ship) == World.playerEntityID {
                 rec.state = OriginalAIState.escortStation
@@ -79,7 +74,7 @@ extension OriginalAI {
             reacquireTravelOrSettle(rec, ship: ship, host: host)
         }
         if rec.hostility > 0, let pid = rec.primary, let target = host.ship(pid) {
-            // Fights back only inside a 1251 px box (0x4e3), else runs.
+            // 0x4e3 box.
             let d = target.position - ship.position
             if abs(d.x) < 1251 && abs(d.y) < 1251 && rec.jumpTimer <= 0 {
                 rec.state = OriginalAIState.attack
@@ -95,15 +90,12 @@ extension OriginalAI {
             host.tryAssistanceEncounter(ship, odds: rec.odds)
         } else if rec.state == OriginalAIState.attack, let pid = rec.primary, pid != World.playerEntityID,
                   (records[pid]?.behavior ?? 0) > 2 {
-            // Fighting back against a warship: call for help too.
             distressCall(ship, host: host)
         }
     }
 
 
-    /// Inside the arrival window `(−900, 0]` of the jump timer: a government
-    /// that never attacks the player (Flags 0x0040) drops a player threat; one
-    /// that always does (0x0004) turns on an engageable player.
+    /// Jump timer in (-900, 0]: Flags 0x0040 drops the player threat; 0x0004 turns on the player.
     private func governmentArrivalWindow(_ rec: OriginalAIShipState, ship: Ship, host: OriginalAIHost) {
         guard rec.jumpTimer > -900, rec.jumpTimer <= 0, let g = host.govt(ship.government) else { return }
         if g.flags1 & 0x0004 == 0 {
@@ -118,15 +110,12 @@ extension OriginalAI {
         }
     }
 
-    /// The low-shield odds retreat (warships with govt Flags 0x0010,
-    /// interceptors with 0x0100): below half shields with odds above MaxOdds,
-    /// doubled while an allied reinforcement fleet is cooling down.
+    /// Govt Flags 0x0010 (warships) / 0x0100 (interceptors): below half shields with odds over MaxOdds.
     private func oddsRetreat(_ rec: OriginalAIShipState, ship: Ship, host: OriginalAIHost, govtFlag: UInt16) {
         guard rec.primary != nil, rec.state == OriginalAIState.attack,
               let g = host.govt(ship.government), g.flags1 & govtFlag != 0 else { return }
         guard Double(ship.shield) < ship.maxShield * 0.5, rec.odds >= 0 else { return }
-        // AI-13: the threshold doubles while an allied ReinfFleet's
-        // countdown runs.
+        // AI-13
         let threshold = host.reinforcementInbound(alliedWith: ship.government) ? g.maxOddsRatio * 2 : g.maxOddsRatio
         if threshold < rec.odds { rec.state = OriginalAIState.retreat }
     }
@@ -151,8 +140,7 @@ extension OriginalAI {
                     } else {
                         rec.state = OriginalAIState.attack
                     }
-                    // The original runs the ladder a second time when the
-                    // first pass left no target.
+                    // The original runs the ladder twice if the first pass leaves no target.
                     if rec.primary == nil { reacquireTravelOrSettle(rec, ship: ship, host: host) }
                 }
             } else if rec.jumpTimer <= 0 {
@@ -188,8 +176,6 @@ extension OriginalAI {
             }
         }
 
-        // An armed warship keeps shooting a disabled target; one with only
-        // disabling weapons gives up on it.
         if let pid = rec.primary, rec.state == OriginalAIState.attack {
             let target = host.ship(pid)
             if target == nil || !target!.isAlive || (target!.disabled && !host.hasLethalWeapon(ship)) {
@@ -212,7 +198,7 @@ extension OriginalAI {
         }
     }
 
-    /// The shield / përs-cowardice / ammo-out disengage of 0x00402e50.
+    /// Disengage of 0x00402e50.
     private func cowardiceAndAmmo(_ rec: OriginalAIShipState, ship: Ship, host: OriginalAIHost) {
         guard rec.primary != nil, rec.state != OriginalAIState.scanApproach,
               rec.state != OriginalAIState.retreat else { return }
@@ -266,8 +252,6 @@ extension OriginalAI {
             }
 
             if rec.primary == nil {
-                // A uniformly random same-system ship to scan — the player is
-                // just one candidate — excluding interceptors and the last mark.
                 let candidates = host.ships.filter { other in
                     other.entityID != ship.entityID && other.isAlive && other.entityID != rec.cachedScanTarget
                         && records[other.entityID]?.behavior != 4
@@ -311,8 +295,6 @@ extension OriginalAI {
             rec.standDown()
         }
 
-        // While closing to scan, a real contact takes over; otherwise the
-        // scan mark is kept.
         if let saved = rec.primary, ship.government >= govtResourceBase,
            rec.state == OriginalAIState.scanApproach {
             acquirePrimaryTarget(rec, ship: ship, host: host)
@@ -323,8 +305,7 @@ extension OriginalAI {
         }
     }
 
-    /// The original draws `Rand(0x40)` slots until one is eligible, which is
-    /// uniform over the eligible set. The port draws once over the list.
+    /// The original draws `Rand(0x40)` slots until eligible; this is the same distribution.
     func slotPick(count: Int, host: OriginalAIHost) -> Int {
         guard count > 1 else { return 0 }
         return host.random(count)
@@ -371,7 +352,6 @@ extension OriginalAI {
                     rec.state = OriginalAIState.board
                 } else {
                     rec.state = OriginalAIState.attack
-                    // Yield to a competitor already boarding the same victim.
                     let competitor = host.ships.contains { other in
                         guard other.entityID != ship.entityID, other.entityID != pid, !other.isPlayer,
                               other.isAlive, !other.disabled, leader(of: other) != World.playerEntityID,
@@ -392,7 +372,6 @@ extension OriginalAI {
             }
         }
 
-        // The approach finished (mode 0xf) and the pause ran out: board.
         if rec.state == OriginalAIState.attack, rec.mode == OriginalAIMode.boardHold,
            let victimID = rec.secondary.shipID, rec.maneuverTimer <= 0, let victim = host.ship(victimID) {
             rec.maneuverTimer = 100
@@ -417,14 +396,14 @@ extension OriginalAI {
         }
     }
 
-    /// The player, or a hull of trader AI (< 3) with a crew, can be captured.
+    /// The player, or a crewed hull of trader AI (< 3).
     private func capturable(_ target: Ship, host: OriginalAIHost) -> Bool {
         let hull = host.hull(of: target)
         let kind = target.isPlayer || hull.inherentAI < 3
         return kind && hull.crew > 0
     }
 
-    /// `Ship_SelectNearestDisabledShipForBoarding` (0x00412330).
+    /// 0x00412330
     func selectNearestDisabledForBoarding(_ rec: OriginalAIShipState, ship: Ship, host: OriginalAIHost) {
         let lethal = host.hasLethalWeapon(ship)
         var best: Ship?
@@ -454,7 +433,6 @@ extension OriginalAI {
         guard rec.state != OriginalAIState.yield else { return }
         var best: Ship?
         var bestD = -1.0
-        // Nearest player-side ship within 6000 px first, then anywhere.
         for pass in 0..<2 where best == nil {
             for c in host.ships where c.isAlive {
                 guard c.isPlayer || leader(of: c) == World.playerEntityID,
@@ -517,7 +495,7 @@ extension OriginalAI {
             if !ship.hasMiningScoop {
                 wander = true
             } else if ship.cargoUsed < max(1, ship.cargoCapacity) {
-                // Boxes adrift (OS-11): go and scoop them (state 0x11).
+                // OS-11, state 0x11.
                 if !host.freeflightPositions.isEmpty {
                     rec.state = OriginalAIState.debris
                 } else if destroys {
@@ -554,12 +532,7 @@ extension OriginalAI {
 
 extension OriginalAI {
 
-    /// `Ship_ShowPlayerInterceptTauntIfEligible` (0x004112c0), in truth a
-    /// distress call: a non-përs ship whose government (and hull inherent
-    /// government) lacks flags_secondary 0x08, that likes the player and is
-    /// not attacking them, uncloaked, with the player alive and no overlay
-    /// message up, flashes "<class>: <STR# 5003 line>" for 240 frames. Ships
-    /// call it every tick they retreat; the overlay gate keeps it to one.
+    /// 0x004112c0 (really a distress call): STR# 5003 line for 240 frames; the overlay gate limits it to one.
     func distressCall(_ ship: Ship, host: OriginalAIHost) {
         guard ship.personID == nil, let world = (host as? WorldAIHost)?.world,
               world.overlayTicks < 1, let game = world.galaxy?.game else { return }
@@ -569,30 +542,24 @@ extension OriginalAI {
         guard likesPlayer(ship, host: host, world: world), !isAttacking(ship, host.player, host: host),
               host.player.isAlive, ship.cloakLevel <= 0 else { return }
         let line = game.stringList(5003)?.string(at: host.random(20) + 1) ?? ""
-        // The distress call sounds snd 154 (0x004112c0).
+        // 0x004112c0
         world.postOverlayMessage(Self.broadcastName(ship, game: game) + ":  " + line, frames: 240, beep: 154)
     }
 
-    /// The interceptor's scan warning (0x00403de0): picking the player as its
-    /// scan mark while the player carries mission cargo whose ScanMask
-    /// matches the interceptor's government, with no overlay up, it flashes
-    /// "<class>:  <ship>, prepare to be scanned." (STR# 2002 #381–#383) for
-    /// 400 frames. It hails the player's ship by its name, as the original does
-    /// (play-test report, build 462: it used the pilot's name).
+    /// 0x00403de0: scan warning (STR# 2002 #381-#383, 400 frames) when mission cargo ScanMask matches. Uses the ship's name, not the pilot's.
     func scanWarning(_ ship: Ship, host: OriginalAIHost) {
         guard let world = (host as? WorldAIHost)?.world, world.overlayTicks < 0,
               let game = world.galaxy?.game, let g = host.govt(ship.government),
               Contraband.matches(world.missionCargoScanMask, g.scanMask) else { return }
         let list = game.stringList(2002)
         let line = list?.string(at: 381 + host.random(3)) ?? ""
-        // The scan warning sounds snd 154 (0x00403de0).
+        // 0x00403de0
         let addressed = world.playerShipName.isEmpty ? world.pilotName : world.playerShipName
         world.postOverlayMessage(Self.broadcastName(ship, game: game) + ":  " + addressed + ", " + line + ".",
                                  frames: 400, beep: 154)
     }
 
-    /// The class name a broadcast speaks with (shïp +0x6c), or a mission
-    /// ship's ShipName.
+    /// shïp +0x6c, or mission ShipName.
     static func broadcastName(_ ship: Ship, game: NovaGame) -> String {
         if ship.missionID != nil, let name = ship.displayName, !name.isEmpty { return name }
         return game.ship(ship.shipTypeID)?.name ?? ship.name

@@ -1,8 +1,4 @@
-# Headless check of every flight control: the key + pad tables (InputMap), then each action
-# driven through the real Main.gd hotkey pass into the bridge/engine with its effect asserted
-# (target cycle order, nearest, secondary select/clear/ammo, fire, cloak, escape pod, nav keys,
-# hyperspace link cycle, dismiss message, escort panel + orders, land, map zoom...). Run:
-#   NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/controls_selfcheck.gd
+# Drives each action through Main.gd into the engine. Run: NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/controls_selfcheck.gd
 extends SceneTree
 
 const Controls = preload("res://Controls.gd")
@@ -43,7 +39,7 @@ func _is(e: InputEvent, action: String) -> bool:
 	return InputMap.event_is_action(e, action)
 
 
-# Press `action` for exactly one frame, so Main.gd's own hotkey pass (_process) sees it just-pressed.
+# One frame, so Main's _process sees it just-pressed.
 func _tap(action: String) -> void:
 	Input.action_press(action)
 	await process_frame
@@ -126,7 +122,6 @@ func _run() -> void:
 		return
 	Controls.register()
 
-	# Equip: a rocket pod + grenade launcher (two secondaries), an escape pod, a cloak.
 	var spob := -1
 	var rows: PackedFloat32Array = nova.nav_systems()
 	var stride: int = nova.nav_stride()
@@ -166,7 +161,6 @@ func _run() -> void:
 		desc.append("%d:%s" % [id, nova.target_name()])
 	print("  ", desc)
 
-	# --- target next / prev: every targetable ship, original order, clears past the end, then restarts
 	nova.clear_player_target()
 	var seen: Array = []
 	var panel_ok := true
@@ -227,13 +221,11 @@ func _run() -> void:
 	await _tap("target_escort_next")
 	_check("Alt-` with no escorts leaves no target", nova.player_target_id() < 0)
 
-	# --- nav stellars 1-4 / clear travel selection
 	await _tap("nav_stellar_1")
 	_check("1 selects the first nav stellar", nova.selected_stellar_id() >= 0)
 	await _tap("clear_target")
 	_check("N clears the travel selection", nova.selected_stellar_id() < 0)
 
-	# --- secondaries: only owned ones, original (id) order, wrapping; name + ammo; clear
 	_check("has secondaries", nova.has_secondary_weapon())
 	await _tap("clear_secondary")
 	_check("S clears the selection", nova.secondary_weapon_name() == "")
@@ -260,11 +252,9 @@ func _run() -> void:
 	var ammo_clear: int = nova.secondary_weapon_ammo()
 	_check("after S nothing is selected", nova.secondary_weapon_name() == "")
 	print("  after clear: '", nova.secondary_weapon_name(), "' ammo ", ammo_clear)
-	# A rocket that hits a nearby asteroid splashes the player at full damage (original A7,
-	# 0x00436ff0), which can destroy a stationary test ship; rebuild the system if it did.
+	# A rocket hitting a nearby asteroid splashes the player at full damage (0x00436ff0); rebuild if it killed the ship.
 	_revive_if_dead()
 
-	# --- primaries
 	Input.action_press("fire_primary")
 	var saw_shot := false
 	for i in 30:
@@ -276,7 +266,6 @@ func _run() -> void:
 	_check("Space fires the primaries", saw_shot)
 
 	_revive_if_dead()
-	# --- flight keys
 	var v0: Vector2 = nova.player_velocity()
 	var a0: float = nova.player_angle()
 	Input.action_press("thrust")
@@ -292,7 +281,6 @@ func _run() -> void:
 		await process_frame
 	Input.action_release("reverse")
 
-	# --- cloak / eject / self-destruct hold
 	await _tap("toggle_cloak")
 	await _tap("toggle_cloak")
 	_check("U toggles the cloak without error", true)
@@ -300,7 +288,6 @@ func _run() -> void:
 	_check("Alt-X eject is wired (escape pod fitted)", nova.can_eject())
 	await _tap("recall_fighters")
 
-	# --- hyperspace: link cycle, arm, jump refusal, route mini map
 	nova.nav_clear_route()
 	await _tap("cycle_hyperspace_link")
 	var r1: PackedInt32Array = nova.nav_route()
@@ -328,13 +315,11 @@ func _run() -> void:
 	await _tap("hyperspace_arm")
 	_check("H re-arms the route head", nova.nav_route_armed())
 
-	# --- messages
 	main._push_log("test message")
 	_check("a message is up", not main._log.is_empty())
 	await _tap("dismiss_message")
 	_check("Return dismisses the message", main._log.is_empty())
 
-	# --- escorts: E shows the panel, 1-5 pick a group, F/D/V/C/Alt-C order
 	nova.debug_add_escort(nova.player_ship_type())
 	_step(30)
 	await _tap("escort_panel")
@@ -346,7 +331,6 @@ func _run() -> void:
 	await _tap("escort_return")
 	_check("F/D/V/C/Alt-C issue orders without error", true)
 
-	# --- land: first press requests, L cycles the selection to the nearest otherwise
 	nova.debug_clear_escorts()
 	var lt: PackedInt32Array = nova.debug_land_targets()
 	if lt.size() > 0:

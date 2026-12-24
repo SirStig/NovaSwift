@@ -2,7 +2,6 @@ import XCTest
 import Foundation
 @testable import NovaSwiftKit
 
-/// Renumber-with-companions, off-main export snapshots, and copying a bundle's other files.
 final class EditingGapsTests: XCTestCase {
 
     private let ship = NovaType.ship, shan = NovaType.shan, pict = NovaType.pict
@@ -71,14 +70,12 @@ final class EditingGapsTests: XCTestCase {
         XCTAssertEqual(back.name, "Job Test")
         XCTAssertNotNil(back.layerResource(shan, 130))
 
-        // Dirty tracking: markSaved(atChangeCount:) only covers edits up to the snapshot.
         XCTAssertTrue(d.isDirty)
         d.markSaved(atChangeCount: job.changeCount)
         XCTAssertFalse(d.isDirty)
         d.put(Resource(type: pict, id: 200, name: "later", data: Data([1])))
         XCTAssertTrue(d.isDirty)
 
-        // Excluding HD drops the NSgx/NSbl layers; everything else stays.
         d.put(Resource(type: GraphicsEnhancementType.descriptor, id: 5, name: "hd", data: Data([1])))
         let plain = try PluginDocument.open(data: try d.makeExportJob(format: .rez, embedMetadata: false, excludeHD: true).encode())
         XCTAssertNil(plain.layerResource(GraphicsEnhancementType.descriptor, 5))
@@ -103,7 +100,6 @@ final class EditingGapsTests: XCTestCase {
         let files = [src.appendingPathComponent("readme.txt"), src.appendingPathComponent("Music/Sub/song.mp3"),
                      src.appendingPathComponent("Music/missing.mp3")]
         try Data("hi".utf8).write(to: files[0]); try Data("mp3".utf8).write(to: files[1])
-        // Pre-existing destination file must survive.
         try Data("keep".utf8).write(to: dst.appendingPathComponent("readme.txt"))
 
         let r = PluginBundleLoader.copyBundleFiles(files, from: src, to: dst)
@@ -112,7 +108,6 @@ final class EditingGapsTests: XCTestCase {
         XCTAssertEqual(r.present.map { PluginBundleLoader.relativePath($0, from: dst) }, ["readme.txt", "Music/Sub/song.mp3"])
         XCTAssertEqual(try String(contentsOf: dst.appendingPathComponent("readme.txt")), "keep")
         XCTAssertEqual(try String(contentsOf: dst.appendingPathComponent("Music/Sub/song.mp3")), "mp3")
-        // Same folder: nothing to do, nothing copied.
         let same = PluginBundleLoader.copyBundleFiles([files[0]], from: src, to: src)
         XCTAssertEqual(same.copiedCount, 0); XCTAssertEqual(same.present.count, 1)
     }

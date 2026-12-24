@@ -5,26 +5,16 @@ import NovaSwiftStory
 import AppKit
 #endif
 
-/// The in-game menu — a single, clean, animated panel that slides in from the
-/// left and hosts every non-flight action: resume, galaxy map, mission log,
-/// preferences, pilot save/load, and returning to the main menu. Opening it
-/// pauses the simulation; Resume (or tapping outside / Esc) closes it.
-///
-/// New features get a row here rather than another floating button on the HUD.
+/// Opening pauses the sim. Add new features as rows here, not as HUD buttons.
 struct GameMenuView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.openURL) private var openURL
     @ObservedObject var hud: GameHUDModel
     var onResume: () -> Void
     var onOpenMap: () -> Void
-    /// Durably save the pilot — routed through `GameContainerView.saveGame` so
-    /// a manual save from this menu also captures the live ship's in-flight
-    /// position (not just `model.autosave`'s pilot-state snapshot), the same
-    /// as every other autosave path.
+    /// Via `GameContainerView.saveGame` so the ship's in-flight position is captured.
     var onSave: (AppModel.SaveReason) -> Void = { _ in }
-    /// Whether to show the Debug Suite row (debug mode enabled).
     var showDebug: Bool = false
-    /// Open the in-game debug suite.
     var onOpenDebug: () -> Void = {}
 
     @State private var showSettings = false
@@ -51,8 +41,6 @@ struct GameMenuView: View {
                 }
                 .transition(.move(edge: .leading).combined(with: .opacity))
 
-            // The authentic 4-tab player-info dialog (DITL #1017), stacked over
-            // the menu like the game's own dialogs.
             if showPlayerInfo, let graphics = model.uiGraphics {
                 ZStack {
                     Color.black.opacity(0.5).ignoresSafeArea()
@@ -64,13 +52,10 @@ struct GameMenuView: View {
                                    onDone: { showPlayerInfo = false })
                         .transition(.opacity)
                 }
-                // Covers the menu: only the dialog is live, Ⓑ closes it.
                 .cursorCancel { showPlayerInfo = false }
                 .cursorModal()
             }
 
-            // The authentic Mission Info dialog (DITL #1012 / PICT #8517):
-            // active missions, their destinations, and Abort Mission.
             if showMissions, let graphics = model.uiGraphics, let game = model.data.game {
                 MissionInfoView(graphics: graphics, game: game, pilot: model.pilot,
                                 onClose: { showMissions = false })
@@ -78,7 +63,6 @@ struct GameMenuView: View {
             }
         }
         .novaResponsive()
-        // The menu covers the flight HUD: only it is live, Ⓑ resumes.
         .cursorCancel(onResume)
         .cursorModal()
         .sheet(isPresented: $showSettings) {
@@ -87,10 +71,7 @@ struct GameMenuView: View {
                 .preferredColorScheme(.dark)
                 .cursorHost()
         }
-        // The Story Map / Pilot Log wants the whole screen to breathe. On iPhone
-        // a `.sheet` is only a partial card (and the 900pt macOS width floor
-        // overflows it), so present it as a true full-screen cover there; on Mac
-        // keep the comfortable centred sheet.
+        // On iPhone a `.sheet` is a partial card and the 900 pt macOS width floor overflows it.
         #if os(iOS)
         .fullScreenCover(isPresented: storyGuidePresented) { storyGuideContent.cursorHost() }
         #else
@@ -109,13 +90,10 @@ struct GameMenuView: View {
         }
     }
 
-    /// Whether the Story Map / Pilot Log is open (drives its presentation).
     private var storyGuidePresented: Binding<Bool> {
         Binding(get: { storyModel != nil }, set: { if !$0 { storyModel = nil } })
     }
 
-    /// The Pilot Log itself — fills whatever presents it (full-screen on iOS,
-    /// the sized sheet on macOS).
     @ViewBuilder private var storyGuideContent: some View {
         if let storyModel {
             StoryGuideView(model: storyModel,
@@ -151,9 +129,7 @@ struct GameMenuView: View {
                         openURL(NovaLinks.reportIssueURL(context: context))
                     }
                     #if os(macOS)
-                    // Native full screen also works from the green window button
-                    // or ⌃⌘F; this is the in-game control. Full screen is what
-                    // lets macOS Game Mode kick in (see GCSupportsGameMode).
+                    // Full screen lets macOS Game Mode engage (GCSupportsGameMode).
                     row("Full Screen", "arrow.up.left.and.arrow.down.right") {
                         NSApp.keyWindow?.toggleFullScreen(nil)
                     }
@@ -164,10 +140,6 @@ struct GameMenuView: View {
                     }
 
                     sectionGap
-                    // Multiplayer: the single entry point. The hub handles hosting
-                    // and joining lobbies (Local / Online) and the in-session roster;
-                    // there is no multiplayer chrome in single-player. A live session
-                    // shows a status subtitle here.
                     row(model.session.isActive ? "Multiplayer — \(model.session.lobbyName)" : "Multiplayer",
                         "person.2.fill",
                         tint: model.session.isActive ? amber : .white) {
@@ -176,8 +148,7 @@ struct GameMenuView: View {
 
                     sectionGap
                     row("Save Pilot", "square.and.arrow.down") {
-                        // The original saves only when you leave a spaceport;
-                        // an in-flight save is the `frequentAutosave` enhancement.
+                        // The original saves only on leaving a spaceport.
                         guard model.settings.enhancements.frequentAutosave else {
                             info = "Pilots are saved when you leave a spaceport. Quitting in flight returns you to your last launch."
                             return
@@ -188,7 +159,6 @@ struct GameMenuView: View {
                             : "This session isn't a roster pilot yet — start one from the main menu to save."
                     }
                     row("Load Pilot", "folder") {
-                        // Loading a different pilot means returning to the roster.
                         onSave(.manual)
                         model.returnToMainMenu()
                     }
@@ -224,9 +194,6 @@ struct GameMenuView: View {
         .padding(16)
     }
 
-    /// Open the Pilot Log over the live game + current pilot, on `tab`. Builds a
-    /// fresh guide model (indexing the mission graph) on demand; without loaded
-    /// game data there's nothing to show, so explain that instead.
     private func openStoryGuide() {
         guard let game = model.data.game else {
             info = "Load your EV Nova data to view your pilot log."
@@ -235,14 +202,7 @@ struct GameMenuView: View {
         storyModel = .over(game, player: model.pilot.state, plugins: model.data.plugins)
     }
 
-    /// Abort an active mission from the pilot panel and reflect it immediately:
-    /// runs the real `StoryEngine` abort (applying the mission's OnAbort bits),
-    /// writes the mutated pilot back to the live store, saves, and refreshes the
-    /// panel so the mission drops off the list.
-    /// Dump the hold (the player-info dialog's "Jettison Cargo"), with the
-    /// original's mission rules (`StoryEngine.jettisonCargo`, UI-13). This
-    /// menu has no live scene, so no pods are drawn; the live ship's hold
-    /// syncs from the pilot on the next takeoff/jump rebuild.
+    /// No live scene here, so no pods; the ship's hold syncs on the next rebuild (UI-13).
     private func jettisonCargo() {
         guard let game = model.data.game else { return }
         let engine = StoryEngine(game: game, player: model.pilot.state)

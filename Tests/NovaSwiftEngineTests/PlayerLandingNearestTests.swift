@@ -1,8 +1,7 @@
 import XCTest
 @testable import NovaSwiftEngine
 
-/// UI-06: the Land key's nearest search with nothing selected
-/// (`Stellar_FindNearestAvailableTravelStellar` 0x00462db0).
+/// UI-06 (0x00462db0).
 final class PlayerLandingNearestTests: XCTestCase {
     private func slot(_ id: Int, x: Double, gate: Bool = false, canLand: Bool = true, available: Bool = true) -> PlayerLanding.TravelSlot {
         PlayerLanding.TravelSlot(id: id, position: Vec2(x, 0), canLand: canLand, isGate: gate, available: available)
@@ -16,7 +15,7 @@ final class PlayerLandingNearestTests: XCTestCase {
     }
 
     func testGateCountsOnlyInsideTheFixedRadiusAndTiesGoToTheFirstSlot() {
-        // 500 px: dist^2 < 250000.
+        // dist² < 250000, strict.
         XCTAssertNil(PlayerLanding.nearestTravelStellar(from: Vec2(0, 0), slots: [slot(1, x: 500, gate: true)]),
                      "a hypergate at exactly 500 px does not count")
         XCTAssertEqual(PlayerLanding.nearestTravelStellar(from: Vec2(0, 0), slots: [slot(1, x: 499, gate: true)]), 1)

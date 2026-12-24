@@ -5,7 +5,6 @@ import ImageIO
 import UniformTypeIdentifiers
 import NovaSwiftKit
 
-/// A decoded sprite plus its full-surface CGImage (frames are cropped on demand).
 struct EditorDecodedSprite: @unchecked Sendable {
     let sheet: SpriteSheet
     let image: CGImage
@@ -25,7 +24,6 @@ struct EditorDecodedSprite: @unchecked Sendable {
     }
 }
 
-/// Small decode cache so reselecting a sprite is instant (decode runs off-main).
 final class EditorSpriteCache: @unchecked Sendable {
     static let shared = EditorSpriteCache()
     private struct K: Hashable { let type: UInt32; let id: Int; let hash: Int }
@@ -33,7 +31,7 @@ final class EditorSpriteCache: @unchecked Sendable {
     private var order: [K] = []
     private let lock = NSLock()
 
-    /// `mask` is the companion 1-bit icon list for colour icons (`ClassicIcon.maskType`).
+    /// Companion 1-bit mask list for colour icons (`ClassicIcon.maskType`).
     func decode(type: NovaSwiftKit.FourCharCode, id: Int, data: Data, mask: Data? = nil) -> (EditorDecodedSprite?, String?) {
         var h = Hasher(); h.combine(data); h.combine(mask)
         let k = K(type: type.rawValue, id: id, hash: h.finalize())
@@ -73,7 +71,6 @@ struct CheckerboardBackground: View {
     }
 }
 
-/// Shows a sprite either animated / scrubbed or as a grid of every frame.
 struct SpriteStage: View {
     let sprite: EditorDecodedSprite
     var zoom: CGFloat
@@ -122,7 +119,7 @@ struct SpriteStage: View {
     }
 }
 
-/// Heading dial: frame 0 is up, frames run clockwise (EV Nova rotation sprites).
+/// Frame 0 is up, clockwise.
 struct RotationDial: View {
     let frames: Int
     @Binding var frame: Int
@@ -145,7 +142,6 @@ struct RotationDial: View {
     }
 }
 
-/// rlëD / PICT / cicn viewer with import & export (classic icons: view & export only).
 struct GraphicEditor: View {
     let key: ResourceKey
     let data: Data
@@ -154,7 +150,6 @@ struct GraphicEditor: View {
 
     @State private var sprite: EditorDecodedSprite?
     @State private var failure: String?
-    /// Starts true so the very first frame is the placeholder, not a flash of "No preview".
     @State private var loading = true
     @State private var frame = 0
     @State private var playing = false
@@ -164,7 +159,6 @@ struct GraphicEditor: View {
     @State private var grid = false
     @State private var importing = false
 
-    /// Keyed by data revision (not by hashing the whole blob on every body pass).
     private struct DecodeID: Hashable { let key: ResourceKey; let rev: Int }
 
     var body: some View {
@@ -177,7 +171,6 @@ struct GraphicEditor: View {
                         .frame(minHeight: 260, maxHeight: 520)
                     info(sprite)
                 } else if loading {
-                    // Decoding off-main: a box the size of the stage with a spinner.
                     ZStack {
                         RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.05))
                         ProgressView().controlSize(.regular).tint(novaAmber)

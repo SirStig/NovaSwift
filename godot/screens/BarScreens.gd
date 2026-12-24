@@ -1,21 +1,4 @@
-# NOVA Swift — the bar's Hire Escort browser and Gambling screen (Godot).
-#
-# Every rule is shared Swift reached through NovaWorld's "Gameplay gaps" bridge
-# section: the hire list, price, availability and wing cap are `EscortHire`
-# (the code Apple's HireEscortView rules were extracted into); the racing game is
-# `RaceSession` (GamblingView's odds: standard wager min(credits, 1000), typed
-# wager up to min(credits, 10000), a win pays four times the wager, a repeat of
-# the previous winner is a guaranteed loss). Both screens are overlays on the
-# Spaceport (its overlay plumbing).
-#
-# Controller-first with Godot focus: d-pad / stick move focus, A / Enter press,
-# B / Esc closes (Spaceport's overlay back). Mouse works everywhere.
-#
-# Loaded with preload() (no class_name), like the other screens. After a bet the
-# winner's holovid clip (Race n.mov, converted by Movies.gd) plays in a 440x260 black
-# card with a Skip button (Apple's GamblingView.racingView), then the result shows. With
-# the classic "QuickTime Movies" pref off, no ffmpeg, or a clip that isn't converted
-# yet, the clip is skipped and the result appears at once.
+# Hire Escort and Gambling screens. Rules are shared Swift (`EscortHire`, `RaceSession`).
 extends RefCounted
 
 const CS = preload("res://ui/classic/ClassicScreen.gd")
@@ -50,7 +33,6 @@ func _json(t: String) -> Dictionary:
 	return v if v is Dictionary else {}
 
 
-# A fresh overlay box for a screen; the previous one (if any) is closed first.
 func _begin(width: float) -> VBoxContainer:
 	_sp._close_overlay()
 	_sp._overlay = _sp._make_overlay()
@@ -177,14 +159,13 @@ func _hire_pressed() -> void:
 
 
 func _close_overlay_beep() -> void:
-	# (silent: the bar, hiring and gambling windows have no sound sites in the original)
+	# The bar, hire and gambling windows have no sounds in the original.
 	_sp._close_overlay()
 
 
 func open_gamble() -> void:
 	_pick = -1
 	_gamble_msg = ""
-	# Convert the race clips in the background so the first bet can play one.
 	if _movies_on():
 		for i in range(1, 5):
 			Movies.convert_async(_find_clip("Race %d.mov" % i))
@@ -252,7 +233,7 @@ func _show_choose() -> void:
 	_sp._focus(first if first != null else leave)
 
 
-# The typed wager (STR# 2002 #372 "Amount to bet:"), capped at min(credits, 10000).
+# STR# 2002 #372.
 func _show_amount(d: Dictionary) -> void:
 	var cap := maxi(1, int(d.get("max", 1)))
 	if _sp._classic():
@@ -291,8 +272,7 @@ func _bet(wager: int) -> void:
 	_play_race(r)
 
 
-# Classic "QuickTime Movies" pref (Prefs [classic] play_movies; Ui_PlayMovieFileModal
-# 0x0049db00 returns at once when it is off).
+# Ui_PlayMovieFileModal (0x0049db00) returns at once when "QuickTime Movies" is off.
 func _movies_on() -> bool:
 	return bool(Prefs.get_value("classic", "play_movies"))
 
@@ -305,7 +285,6 @@ func _find_clip(name: String) -> String:
 	return ""
 
 
-# The winner's clip, if it can play right now; otherwise straight to the result.
 func _play_race(r: Dictionary) -> void:
 	var info: Dictionary = {}
 	if _movies_on():
@@ -343,7 +322,6 @@ func _show_result(r: Dictionary) -> void:
 	var labels: Dictionary = d.get("labels", {})
 	var box := _begin(640)
 	var won := int(r.payout) > 0
-	# Top row: the real outcome (the winner in its "wins" art, the rest disabled).
 	var top := HBoxContainer.new()
 	top.alignment = BoxContainer.ALIGNMENT_CENTER
 	top.add_theme_constant_override("separation", 10)
@@ -352,7 +330,6 @@ func _show_result(r: Dictionary) -> void:
 		var tex: Texture2D = _sp._pict_tex(int(colors[i].win if i == int(r.winner) else colors[i].lose))
 		var pic: Control = _sp._picture(tex, Vector2(96, 84))
 		top.add_child(pic)
-	# Bottom row echoes the player's own pick.
 	var mine := HBoxContainer.new()
 	mine.alignment = BoxContainer.ALIGNMENT_CENTER
 	mine.add_theme_constant_override("separation", 10)
@@ -393,7 +370,7 @@ func _overlay_swap(old: Control, d: Control, default_key: String) -> void:
 		CS.focus_by_key(d, default_key)
 
 
-# Hire Escort: the Shipyard's frame (PICT 8501, DITL 1004) renting instead of buying.
+# PICT 8501 / DITL 1004.
 func _hire_classic() -> void:
 	var data := _json(_nova.hire_list())
 	var ships: Array = data.get("ships", [])
@@ -470,7 +447,7 @@ func _gamble_bg(old: Control, d: Control, default_key: String) -> void:
 	_overlay_swap(old, d, default_key)
 
 
-# Choose your colour: DITL 1023 on PICT 8529.
+# DITL 1023 on PICT 8529.
 func _choose_classic() -> void:
 	var data := _json(_nova.gamble_info())
 	var labels: Dictionary = data.get("labels", {})
@@ -519,7 +496,7 @@ func _choose_classic() -> void:
 	_gamble_bg(_gamble_dlg, d, first_key)
 
 
-# Result: DITL 1015 (251x214, no frame art).
+# DITL 1015 (251x214, no frame art).
 func _result_classic(r: Dictionary) -> void:
 	var data := _json(_nova.gamble_info())
 	var colors: Array = data.get("colors", [])

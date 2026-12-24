@@ -1,22 +1,10 @@
 import SwiftUI
 
-/// A controller-drivable on-screen keyboard for platforms without one.
-///
-/// tvOS has the system fullscreen keyboard (see `TVTextEntry.swift`), but a
-/// player driving an iPhone/iPad/Mac build with a gamepad has no way to type
-/// without reaching for the screen or a real keyboard. Cursor-clicking a
-/// `NovaTextField` while a pad is connected opens this overlay instead: a
-/// key grid of cursor targets, plus suggestion chips (e.g. random pilot
-/// names) so common entries need no typing at all.
-///
-/// One request at a time, presented at the `RootView` level (over any dialog,
-/// under the cursor overlay) via `AppModel.padKeyboard`.
+/// On-screen keyboard for pad users outside tvOS.
 struct PadKeyboardRequest: Identifiable {
     let id = UUID()
     var title: String
     var text: String
-    /// Optional provider for the suggestion chips row ("predictive" entries —
-    /// tap one to accept it, reroll for a fresh set).
     var suggestions: (() -> [String])?
     var onCommit: (String) -> Void
 }
@@ -44,7 +32,6 @@ struct PadKeyboardView: View {
 
     var body: some View {
         ZStack {
-            // Scrim: also a cursor target, so Ⓐ outside the panel cancels.
             Color.black.opacity(0.6)
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
@@ -55,7 +42,6 @@ struct PadKeyboardView: View {
                     .novaFont(.heading, weight: .bold)
                     .foregroundStyle(novaAmber)
 
-                // The entry line, with a soft caret.
                 HStack(spacing: 2) {
                     Text(text.isEmpty ? " " : text)
                         .novaFont(.body, size: 20)
@@ -111,10 +97,8 @@ struct PadKeyboardView: View {
             .background(Color(red: 0.07, green: 0.07, blue: 0.1),
                         in: RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(novaAmber.opacity(0.4)))
-            // Its own scale container: keys register where they're drawn.
             .cursorScaleEffect(keyboardScale)
         }
-        // Ⓑ backs out, Menu commits; nothing behind the keyboard is live.
         .cursorCancel { cancel() }
         .cursorDefault { commit() }
         .cursorModal()
@@ -135,8 +119,6 @@ struct PadKeyboardView: View {
 
     private func type(_ s: String) {
         text += s
-        // Auto-downshift after the first letter, like a name field expects;
-        // shift back up after a space (new word).
         if s == " " { shifted = true } else if s.first?.isLetter == true { shifted = false }
     }
 
@@ -180,11 +162,6 @@ struct PadKeyboardView: View {
     }
 }
 
-/// Makes any text-entry chrome controller-typable: Ⓐ on it opens the pad
-/// keyboard (iOS/iPadOS/macOS) or the system fullscreen keyboard (tvOS),
-/// pre-filled with `text`, writing the result back. Touch, mouse and hardware
-/// keyboards keep editing the underlying field inline as before. Use on stock
-/// `TextField`s and search fields that aren't a `NovaTextField`.
 struct PadTextEntry: ViewModifier {
     let title: String
     @Binding var text: String
@@ -217,7 +194,6 @@ struct PadTextEntry: ViewModifier {
 }
 
 extension View {
-    /// See `PadTextEntry`.
     func padTextEntry(_ title: String, text: Binding<String>,
                       suggestions: (() -> [String])? = nil,
                       onCommit: @escaping () -> Void = {}) -> some View {

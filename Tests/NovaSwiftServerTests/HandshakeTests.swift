@@ -4,7 +4,6 @@ import NovaSwiftNet
 import NovaSwiftENet
 @testable import NovaSwiftServerCore
 
-/// The real server (ENet host + NetSession + gate) against the real Swift ENet client over loopback UDP.
 final class HandshakeTests: XCTestCase {
     final class Rec: TransportDelegate {
         var chats: [String] = []
@@ -51,7 +50,6 @@ final class HandshakeTests: XCTestCase {
         XCTAssertEqual(r.server.players().map(\.name), ["alpha"])
         XCTAssertEqual(r.server.playerCount, 1)
 
-        // NSQ1 status reply on port + 1
         let q = try XCTUnwrap(ServerStatusQuery.query(host: "127.0.0.1", gamePort: port, timeout: 3))
         XCTAssertEqual(q.beacon.name, "Test Server"); XCTAssertTrue(q.beacon.dedicated)
         XCTAssertEqual(q.beacon.players, 1); XCTAssertEqual(q.beacon.max, 3)
@@ -73,13 +71,12 @@ final class HandshakeTests: XCTestCase {
         guard case .rejected("full", _)? = full.2.items.first else { return XCTFail("\(full.2.items)") }
         XCTAssertGreaterThanOrEqual(r.server.snapshot().refusals, 2)
 
-        // Kick one of them from the server side.
         let target = try XCTUnwrap(r.server.findPlayer("two"))
         XCTAssertTrue(r.server.kick(target.id, reason: "bye", ban: true))
         pump([ok1.0, ok2.0], until: { ok2.0.state == .closed })
         XCTAssertEqual(ok2.0.state, .closed)
         XCTAssertEqual(r.server.players().map(\.name), ["one"])
-        // Banned by address: 127.0.0.1 is now blocked for everyone, which is what an IP ban means.
+        // An IP ban blocks everyone at 127.0.0.1.
         XCTAssertNotNil(r.store.config.bans["127.0.0.1"])
         let again = client(port, name: "two", pw: "open sesame"); try connect(again)
         guard case .rejected("banned", _)? = again.2.items.first else { return XCTFail("\(again.2.items)") }
@@ -99,26 +96,21 @@ final class HandshakeTests: XCTestCase {
         let serverManifest = r.server.manifest.all
         XCTAssertEqual(serverManifest.gameplay.map(\.id), ["gp"]); XCTAssertEqual(serverManifest.cosmetic.map(\.id), ["skin"])
 
-        // A stock player is refused, with the server's manifest in the detail so the game can show the diff.
         let stock = client(port, manifest: PluginManifest([])); try connect(stock)
         guard case .rejected("plugins", _)? = stock.2.items.first else { return XCTFail("\(stock.2.items)") }
         XCTAssertNotNil(stock.0.rejectServerManifest)
         let parsed = try XCTUnwrap(ENetTransport.parseManifest(stock.0.rejectServerManifest ?? ""))
         XCTAssertEqual(parsed.plugins.map(\.id), ["gp"], "cosmetic plug-ins aren't part of the gate")
-        // Same gameplay plug-in (hash from the same files), extra cosmetic one the server doesn't have: joins.
         let joiner = PluginManifest(serverManifest.gameplay + [PluginRequirement(id: "other-art", name: "x", contentHash: "z", cosmetic: true)])
         let good = client(port, name: "good", manifest: joiner); try connect(good)
         XCTAssertEqual(good.0.state, .connected, "\(good.2.items)")
-        // Wrong version of the plug-in is refused.
         let wrong = client(port, name: "wrong", manifest: PluginManifest([PluginRequirement(id: "gp", name: "gp", contentHash: "deadbeefdeadbeef")])); try connect(wrong)
         guard case .rejected("plugins", _)? = wrong.2.items.first else { return XCTFail("\(wrong.2.items)") }
-        // Turn the plug-in off live: a stock player may now join.
         let old = r.store.config
         try r.store.update { $0.enabledPlugins = [] }
         _ = r.server.apply(old: old, new: r.store.config)
         let stock2 = client(port, name: "stock2", manifest: PluginManifest([])); try connect(stock2)
         XCTAssertEqual(stock2.0.state, .connected, "\(stock2.2.items)")
-        // The advertised requirements follow it.
         let q = try XCTUnwrap(ServerStatusQuery.query(host: "127.0.0.1", gamePort: port, timeout: 3))
         XCTAssertEqual(q.beacon.requirements?.plugins.count ?? 0, 0)
         good.0.disconnect(); stock2.0.disconnect()
@@ -174,7 +166,6 @@ final class HandshakeTests: XCTestCase {
         XCTAssertEqual(app.store.config.rulesPreset, "full")
         XCTAssertTrue(ConsoleCommands.run("plugins", app: app).contains("stock game"))
         XCTAssertTrue(ConsoleCommands.run("frobnicate", app: app).contains("Unknown command"))
-        // second start of the same folder keeps the password hash and doesn't regenerate
         let app2 = try ServerApp(options: { var x = o; x.port = nil; x.adminPort = nil; return x }(), paths: ServerPaths(root: root))
         XCTAssertNil(app2.generatedPassword)
     }

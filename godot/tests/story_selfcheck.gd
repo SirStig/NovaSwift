@@ -1,10 +1,5 @@
-# Headless self-check for the story runtime: create a pilot, land, read the Mission
-# BBS, accept a mission whose destination is in this or a neighbouring system, jump
-# there, land, and check the payment and completion text arrive; also checks that
-# crons/day advance on launch, and that Player Info and the Mission Info list
-# marshal. Run (background it and kill after ~90 s — macOS has no `timeout`):
-#   NOVA_DATA_DIR=data/base godot --headless --path godot -s res://tests/story_selfcheck.gd
-# Prints STORY SELFCHECK: PASS / FAIL.
+# Run in the background and kill after ~90 s (macOS has no `timeout`):
+# NOVA_DATA_DIR=data/base godot --headless --path godot -s res://tests/story_selfcheck.gd
 extends SceneTree
 
 var nova
@@ -29,9 +24,7 @@ func _init() -> void:
 	var scen = JSON.parse_string(nova.pilot_scenarios())
 	var id := ""
 	var found := false
-	# The start system is random and the board small: try fresh pilots until one's
-	# board holds a mission reachable in a few jumps. About one board in five does (a Shuttle's 3 jumps of fuel,
-	# 10 t hold), so 8 tries failed ~17 % of runs (0.8^8); 30 bring that under 0.1 %.
+	# Only about 1 board in 5 has a reachable mission; 30 tries keep failures under 0.1%.
 	for attempt in 30:
 		if id != "":
 			nova.pilot_delete(dir, id)
@@ -59,7 +52,6 @@ func _drain_texts() -> Array:
 	return out
 
 
-# Systems within `hops` links of `sys` (breadth-first over the drawable links).
 func _within(sys: int, hops: int) -> Array:
 	var seen := [sys]
 	var frontier := [sys]
@@ -97,7 +89,6 @@ func _run_mission(start_sys: int) -> int:
 	_check("landed", nova.attempt_land())
 	var texts := _drain_texts()
 	print("  landing texts: ", texts.size())
-	# The landing offer (main spaceport lane), as Spaceport.open() rolls it.
 	var roll: int = nova.offer_roll("spaceport")
 	print("  spaceport lane roll -> ", roll)
 	if nova.offer_pending():
@@ -165,11 +156,9 @@ func _run_mission(start_sys: int) -> int:
 	if chosen < 0:
 		return -1
 
-	# The Mission Info list and Player Info marshal.
 	var pi = JSON.parse_string(nova.player_info())
 	_check("player info pages", pi.general.left.size() > 0 and pi.general.right.size() > 0 and str(pi.cargo) != "")
 
-	# Launch: the visit's day ticks (crons, tribute, deadlines ride along).
 	var day0: int = nova.pilot_day_number()
 	_check("launch", nova.launch())
 	_check("launch advanced the calendar", nova.pilot_day_number() > day0,
@@ -191,7 +180,6 @@ func _run_mission(start_sys: int) -> int:
 	_check("arrived", nova.nav_current_system() == dest_sys, "%d jump(s)" % legs)
 	_check("mission survives the jump", _find_mission(chosen) != null)
 
-	# Set down on the destination's pad and land: completion pays and tells.
 	var credits0: int = nova.player_credits()
 	_check("placed at destination stellar", nova.debug_place_player_at_spob(dest_spob))
 	nova.step(1.0 / 30.0)
@@ -208,7 +196,6 @@ func _run_mission(start_sys: int) -> int:
 	return 1
 
 
-# Fly the real jump, as NavScreens' selftest does.
 func _jump_once() -> bool:
 	var tries := 0
 	while tries < 3000:

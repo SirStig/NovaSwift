@@ -1,11 +1,6 @@
 #!/usr/bin/env bash
-# Check an HD pack's live 3D hulls the way the game draws them (godot/tests/hd_pack_check.gd): every
-# model loads, faces outward, and is lit to match its classic sprite; writes a report and contact
-# sheets (3D over classic). Needs a GPU and a display: Godot opens a small window while it runs.
-#
-#   scripts/hd-pack-check.sh <pack.nsx | folder holding packs or plug-ins> [out dir]
-#
-# NOVA_DATA_DIR overrides the base game data (default data/base). Run from the repo root.
+# Check an HD pack's 3D hulls; needs a GPU and display.
+# scripts/hd-pack-check.sh <pack.nsx | folder> [out dir]  (from repo root; NOVA_DATA_DIR overrides)
 set -uo pipefail
 REPO="$PWD"
 DATA="${NOVA_DATA_DIR:-$REPO/data/base}"
@@ -19,7 +14,7 @@ command -v godot >/dev/null || { echo "godot not on PATH" >&2; exit 2; }
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/hd-pack-check.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/plugins" "$WORK/home" "$WORK/pilots" "$OUT"
-# A real copy (pack discovery doesn't follow symlinks); an APFS clone where the system has one.
+# Real copy: pack discovery doesn't follow symlinks.
 cp -cR "$SRC" "$WORK/plugins/" 2>/dev/null || cp -R "$SRC" "$WORK/plugins/"
 
 NOVA_DATA_DIR="$DATA" NOVA_PLUGINS_DIR="$WORK/plugins" NOVA_PLUGIN_HOME="$WORK/home" \

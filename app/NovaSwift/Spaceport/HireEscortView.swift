@@ -3,10 +3,6 @@ import NovaSwiftKit
 import NovaSwiftEngine
 import NovaSwiftStory
 
-// The hire-escort browser reuses the Shipyard's grid metrics verbatim so it
-// looks and lays out identically (these mirror the private constants in
-// SpaceportScreens.swift; a bar's "Hire Escort" screen IS a shipyard screen in
-// the original, just renting instead of buying).
 private let hireGridTileSize = CGSize(width: 83, height: 54)
 private let hireGridCols = 4
 private let hireGridRows = 5
@@ -17,17 +13,7 @@ private func hireCreditString(_ n: Int) -> String {
     "\(n) cr"
 }
 
-/// The spaceport bar's **Hire Escort** browser — the original's hire-escort
-/// dialog, which is the Shipyard UI (same frame PICT 8501, DITL #1004 layout)
-/// applied to renting escorts instead of buying hulls. Which hulls are on offer
-/// today is gated per-ship by `shïp.HireRandom` (one galaxy-wide roll per class
-/// per day, redrawn when that class is hired), so only a random subset shows up
-/// on any given day. Hiring charges a tenth of the port's scaled shipyard price
-/// (EC-09) and then a recurring **daily fee** (`escortDailyFee`)
-/// billed by the day clock; the escort joins you on takeoff. The detail pane
-/// shows the ship's pilot description (`dësc` 14000-range, "shown in the
-/// hire-escort dialog" per the Bible), which is what distinguishes this from the
-/// shipyard's class description.
+/// Original hire-escort dialog: Shipyard UI (PICT 8501, DITL #1004) used for renting. Availability is one `shïp.HireRandom` roll per class per day; hiring costs 1/10 of shipyard price plus a daily fee (EC-09).
 struct HireEscortView: View {
     let graphics: SpaceportGraphics
     let spob: SpobRes
@@ -38,15 +24,9 @@ struct HireEscortView: View {
     @State private var selectedID: Int?
     @State private var topRow = 0
     private var game: NovaGame { graphics.game }
-    /// Today's galaxy day — the seed for the per-day availability roll.
     private var day: Int { pilot.state.date.julianDay }
 
-    /// Ships offered for hire here today: the hulls whose `HireRandom` roll
-    /// passes today, a random subset that changes day to day.
-    ///
-    /// The hire list is the shipyard list in hire mode (0x00469e90): tech and
-    /// SpecialTech, the day's HireRandom roll, the Flags3 hides, then
-    /// DispWeight order — at any stellar with a bar, shipyard or not.
+    /// Shipyard list in hire mode (0x00469e90): tech, SpecialTech, HireRandom, Flags3 hides, DispWeight order; any stellar with a bar.
     private var stock: [ShipRes] {
         let state = pilot.state
         return game.shipyardList(
@@ -56,7 +36,7 @@ struct HireEscortView: View {
             requirePasses: { ($0.require & game.contributedBits(pilot: state)) == $0.require })
     }
     private func hirePrice(_ s: ShipRes) -> Int { pilot.escortHirePrice(s, at: spob, galaxy: galaxy) }
-    /// The original's cap: six hired or captured escorts (EC-19).
+    /// The original caps hired plus captured escorts at six (EC-19).
     private var wingHasRoom: Bool { pilot.canAddEscort() }
     private var selected: ShipRes? { stock.first { $0.id == selectedID } ?? stock.first }
 
@@ -79,8 +59,6 @@ struct HireEscortView: View {
 
     @ViewBuilder private var content: some View {
         if let frame = graphics.frame(.shipyard) {
-            // DITL #1004 item positions, matched to the Shipyard exactly, and
-            // following a plug-in's replacement DITL the same way.
             let d = DITLPlacement(graphics.game, 1004, frame: frame)
             let pane = d.delta(5, stock: CGRect(x: 354, y: 10, width: 192, height: 267))
             let pict = d.delta(7, stock: CGRect(x: 557, y: 8, width: 200, height: 200))
@@ -126,8 +104,6 @@ struct HireEscortView: View {
             ForEach(Array(visibleItems.enumerated()), id: \.offset) { _, s in
                 if let s {
                     let picture = shipPicture(s)
-                    // A hull the player hasn't unlocked for purchase yet dims
-                    // as "locked" rather than vanishing.
                     ItemTile(name: s.displayName, image: picture?.image,
                              pixelated: picture?.isDedicated == false,
                              selected: (selectedID ?? stock.first?.id) == s.id,
@@ -142,17 +118,13 @@ struct HireEscortView: View {
         .gridPaging(currentPage: currentTopRow, pageCount: maxTopRow + 1) { topRow = $0 }
     }
 
-    /// Dedicated shipyard art for the hull, falling back to the small in-flight
-    /// sprite (crisply) if a plug-in ship defines none — same as the Shipyard.
     private func shipPicture(_ s: ShipRes) -> (image: CGImage, isDedicated: Bool)? {
         if let pic = graphics.shipPicture(s) { return (pic, true) }
         if let frame = graphics.shipFallbackPicture(s) { return (frame, false) }
         return nil
     }
 
-    /// The ship's pilot description (`dësc` 14000-range, "shown in the
-    /// hire-escort dialog"), falling back to the class description (`dësc`
-    /// 13000-range) the shipyard uses when a hull defines no pilot blurb.
+    /// Pilot description `dësc` 14000+, else class description 13000+.
     private func pilotDescription(_ s: ShipRes) -> String {
         let pilot = game.descText(14000 + s.id - 128)
         return pilot.isEmpty ? game.descText(13000 + s.id - 128) : pilot
@@ -198,8 +170,7 @@ struct HireEscortView: View {
 
     @ViewBuilder private func buttons(_ space: NovaSpace, _ d: DITLPlacement) -> some View {
         let s = selected
-        // Hiring checks the credits and the Availability test only; Require
-        // gates buying, not hiring (0x00498dc0).
+        // Hiring checks only credits and Availability; Require gates buying, not hiring (0x00498dc0).
         let canHire = (s.map { pilot.state.credits >= hirePrice($0) && NCBTest($0.availBits).evaluate(pilot.state) } ?? false)
             && wingHasRoom
         NovaButton(graphics: graphics,

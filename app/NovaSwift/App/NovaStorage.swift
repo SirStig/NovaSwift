@@ -1,10 +1,6 @@
 import Foundation
 
-/// The root directory NovaSwift persists into (imported game data, plug-ins,
-/// pilot saves). Application Support on macOS/iOS. tvOS's sandbox only allows
-/// writing inside Caches, so the same tree lives there instead — the system
-/// may purge it under storage pressure, which the Apple TV setup flow warns
-/// about (game data can always be re-sent over Wi-Fi).
+/// tvOS only allows writing in Caches, which the system may purge.
 enum NovaStorage {
     static var root: URL {
         #if os(tvOS)

@@ -1,9 +1,4 @@
-# NOVA Swift — Controls Editor keyboard: procedurally drawn keycaps (no bitmap art) laid out from
-# KeyboardLayouts, one focusable KeyCap per key so pad / Steam Deck focus navigation reaches every
-# key (Godot's geometric focus search walks the grid). A cap shows its legend (top-left) and the bound
-# action's short name (centre, auto-shrinking, max 2 lines), tinted by the action's category.
-#
-# Emits key_pressed(code) on click / A / Enter and key_hover(code, on) on mouse-over / focus.
+# One focusable KeyCap per key. Emits key_pressed(code), key_hover(code, on).
 extends Control
 
 const T = preload("res://ui/novaswift/NovaTheme.gd")
@@ -42,7 +37,7 @@ class KeyCap extends Control:
 	var sel := false
 	var hot := false                # the physical key is down right now
 	var hovered := false
-	# Reused StyleBoxFlats — T.box() every redraw allocated ~N caps × overlays and stuttered on Deck.
+	# Reused: allocating per redraw stuttered on Deck.
 	var _sb_base := StyleBoxFlat.new()
 	var _sb_face := StyleBoxFlat.new()
 	var _sb_overlay := StyleBoxFlat.new()
@@ -146,7 +141,6 @@ class KeyCap extends Control:
 					avail.size.x, fs, 2, Color(1, 1, 1, 0.98))
 		if dot:
 			draw_circle(Vector2(f.end.x - unit * 0.13, f.end.y - unit * 0.13), maxf(2.0, unit * 0.06), Color(1, 1, 1, 0.7))
-		# live press / row hover / selection / pulse / focus: all strokes and fills INSIDE the cap's face
 		for fc in faces:
 			var fr: Rect2 = fc
 			if hot:
@@ -235,7 +229,7 @@ func _layout() -> void:
 		cap.queue_redraw()
 
 
-## info: code -> {acts: Array, tint: Color, dot: bool}
+## code -> {acts, tint, dot}.
 func set_info(info: Dictionary) -> void:
 	_info = info
 	_apply_info()

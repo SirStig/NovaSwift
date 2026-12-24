@@ -1,28 +1,18 @@
 import Foundation
 
-/// Encoder for QuickDraw version-2 `PICT` images: a `DirectBitsRect` (0x009A)
-/// with PackBits-compressed rows, in 32-bit (lossless planar RGB) or 16-bit
-/// (1-5-5-5) form. Readable by `PICT.decode`; the layout is the standard one
-/// QuickDraw writes (v2 header 0x0C00, clip region, DirectBitsRect, EndPic).
-///
-/// A PICT has no alpha channel: pixels are written as RGB exactly as given
-/// (use `encodeSpritePair` to carry transparency in a separate mask PICT, the
-/// way `spïn`-based PICT sprite sheets do).
+/// v2 PICT with PackBits `DirectBitsRect`, 16 or 32-bit. No alpha; use `encodeSpritePair` for a mask.
 public enum PICTEncoder {
 
     public enum Depth: Sendable {
-        /// 32 bits per pixel, 3 components (R, G, B planes, PackBits bytes). Lossless.
+        /// Lossless.
         case bits32
-        /// 16 bits per pixel 1-5-5-5, PackBits words. Lossy to 5 bits/channel.
         case bits16
     }
 
-    /// Encode a decoded sheet's whole surface as one picture.
     public static func encode(_ sheet: SpriteSheet, depth: Depth = .bits32) throws -> Data {
         try encode(rgba: sheet.rgba, width: sheet.surfaceWidth, height: sheet.surfaceHeight, depth: depth)
     }
 
-    /// Encode a top-left RGBA8 buffer.
     public static func encode(rgba: [UInt8], width: Int, height: Int, depth: Depth = .bits32) throws -> Data {
         guard width > 0, height > 0, width < 8192, height < 8192 else {
             throw GraphicsEncodeError.badGeometry("PICT \(width)x\(height) (must be 1..<8192)")
@@ -30,8 +20,7 @@ public enum PICTEncoder {
         guard rgba.count == width * height * 4 else {
             throw GraphicsEncodeError.bufferSize(expected: width * height * 4, actual: rgba.count)
         }
-        // A 1-pixel-wide 32-bit row is 4 bytes, which QuickDraw stores unpacked as
-        // xRGB (not planar). Use the 16-bit form for such slivers.
+        // A 1px-wide 32-bit row is stored unpacked as xRGB, so use 16-bit.
         let depth: Depth = (depth == .bits32 && width < 2) ? .bits16 : depth
         let is32 = depth == .bits32
         let rowBytes = is32 ? width * 4 : width * 2
@@ -108,12 +97,7 @@ public enum PICTEncoder {
         return Data(out)
     }
 
-    /// The sprite PICT + mask PICT pair the original loads for sprites that have
-    /// no `rlëD` (`Sprite_CreateFromSpriteSheetResources`): the image PICT holds
-    /// the frames of `sheet` in its grid with transparent pixels black; the mask
-    /// PICT is white where the sprite is opaque (alpha >= `alphaThreshold`) and
-    /// black elsewhere. Pair it with a `spïn` of `tilesAcross`×`tilesDown` tiles
-    /// of `frameWidth`×`frameHeight` (see `SpinBuilder`).
+    /// `Sprite_CreateFromSpriteSheetResources`: sprites without `rlëD` use image (transparent = black) plus mask (white = opaque) PICTs.
     public static func encodeSpritePair(_ sheet: SpriteSheet, alphaThreshold: UInt8 = 128,
                                         depth: Depth = .bits32) throws
         -> (image: Data, mask: Data, tilesAcross: Int, tilesDown: Int) {
@@ -139,17 +123,14 @@ public enum PICTEncoder {
             }
         }
         let image = try encode(rgba: img, width: sheet.surfaceWidth, height: sheet.surfaceHeight, depth: depth)
-        // Masks are always 16-bit: white (31,31,31) is exact, and it's smaller.
         let mask = try encode(rgba: msk, width: sheet.surfaceWidth, height: sheet.surfaceHeight, depth: .bits16)
         return (image, mask, sheet.columns, sheet.rows)
     }
 }
 
-/// QuickDraw PackBits over 1- or 2-byte units (2 for 16-bit PICT rows).
+/// 1 unit, or 2 for 16-bit PICT rows.
 enum PackBits {
-    /// Compress `row` (length a multiple of `unit`). Repeats of 2...128 units
-    /// become `(257 - n)` + unit; other stretches become literals of up to 128
-    /// units. The 0x80 no-op/129-fold flag is never emitted.
+    /// Repeats of 2-128 units are `257 - n`; literals up to 128. 0x80 is never emitted.
     static func pack(_ row: [UInt8], unit: Int, into out: inout [UInt8]) {
         let n = row.count / unit
         @inline(__always) func same(_ a: Int, _ b: Int) -> Bool {
@@ -165,7 +146,6 @@ enum PackBits {
                 i += run
                 continue
             }
-            // Literal: extend until a repeat of 3+ starts or 128 units.
             var len = 1
             while i + len < n, len < 128 {
                 let k = i + len

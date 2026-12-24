@@ -2,19 +2,14 @@
 import SwiftUI
 import NovaSwiftKit
 
-/// Right column: header (identity, provenance, references), lint issues, then the
-/// editor that fits the resource type.
 struct InspectorView: View {
     @ObservedObject var model: EditorModel
     @ObservedObject var store: EditorProjectStore
     @ObservedObject var ui: EditorUIState
     @ObservedObject var lint: EditorLintModel
     @StateObject private var hover = EditorHoverState()
-    /// The resource whose heavy body (big schema forms) has been allowed to build. A click
-    /// first paints the header + skeleton, then the form lands on the next frame.
     @State private var settled: ResourceKey?
 
-    /// Forms past this many fields take noticeable time to build; smaller ones render at once.
     private static let deferThreshold = 45
 
     var body: some View {
@@ -35,7 +30,6 @@ struct InspectorView: View {
         t == NovaType.ditl || t == NovaType.dlog || t == ToolboxType.alrt
     }
 
-    /// `.raw` types that still get a read-only view above the Raw toggle.
     private static func hasRawPreview(_ t: NovaSwiftKit.FourCharCode) -> Bool {
         isDialog(t) || t == ToolboxType.menu || t == ToolboxType.cntl
     }
@@ -62,7 +56,6 @@ struct InspectorView: View {
                             if isHeavy(schema) && settled != key {
                                 SkeletonForm(groups: 4)
                                     .task(id: key) {
-                                        // One frame for the click to register, then build the big form.
                                         await Task.yield()
                                         if !Task.isCancelled { settled = key }
                                     }
@@ -179,7 +172,6 @@ struct InspectorHeader: View {
 
     @ViewBuilder private var refsButton: some View {
         if model.referencesReady {
-            // The graph is built off-main once per document and patched per edit, so this is a lookup.
             let refs = model.document.references
             let uses = refs.uses(key), usedBy = refs.usedBy(key)
             Button { showRefs = true } label: {
@@ -190,7 +182,6 @@ struct InspectorHeader: View {
             .popover(isPresented: $showRefs, arrowEdge: .bottom) { RefsPopover(env: env, uses: uses, usedBy: usedBy) { showRefs = false } }
             .onChange(of: ui.refsTick) { _, _ in showRefs = true }
         } else {
-            // Still indexing references in the background.
             HStack(spacing: 5) {
                 ProgressView().controlSize(.mini)
                 Text("links").font(.system(size: 11)).foregroundStyle(.secondary)

@@ -1,18 +1,12 @@
 import Foundation
 
-/// Arrow-key navigation of the shipyard/outfitter 4×5 item grid (the
-/// shipyard keyboard handler, CE fragment 0x008722b0): the arrows move the
-/// **selection**, and the grid scrolls a row only when the selection would
-/// leave the visible 20 slots. Space presses the screen's buy button.
+/// Shipyard/outfitter 4×5 grid (0x008722b0): arrows move the selection, scrolling only when needed. Space buys.
 public enum GridKeyboardNav {
     public enum Key { case left, right, up, down }
     public static let columns = 4
     public static let visibleSlots = 20
 
-    /// `slot` is the selected visible slot (0…19, or −1 for none), `offset`
-    /// the index of the first visible item (a multiple of 4), `count` how
-    /// many items the grid holds. Returns the new slot and offset; the slot
-    /// is pulled back onto the last real item if it lands past the end.
+    /// `slot` 0...19 or -1; `offset` multiple of 4.
     public static func step(slot: Int, offset: Int, count: Int, key: Key) -> (slot: Int, offset: Int) {
         var s = slot, off = offset
         func exists(_ i: Int) -> Bool { i >= 0 && i < count }

@@ -2,16 +2,7 @@ import SwiftUI
 import NovaSwiftKit
 import NovaSwiftStory
 
-/// EV Nova's **Mission Info** dialog — the in-flight list of every mission the
-/// player is currently on, with the selected mission's briefing and where to go
-/// on the right, an "Abort Mission" button (disabled when the mission forbids
-/// it), and Done. Rebuilt from the real dialog: backdrop PICT #8517 "Mission
-/// Info" (471×155, `Nova Files/Nova Graphics 3.rez`), item rects from DITL
-/// #1012 (`novaswift-extract ditl "data/EV Nova/Nova.rez" 1012`) — see `Item`.
-///
-/// The list, description and destination all come from `StoryEngine`'s
-/// `activeMissionSummaries()`, so the destination shown here is the exact same
-/// concrete stellar the galaxy-map arrow points at and the briefing named.
+/// In-flight Mission Info: PICT #8517, DITL #1012. Destination comes from `activeMissionSummaries()` so it matches the map arrow.
 struct MissionInfoView: View {
     let graphics: SpaceportGraphics
     let game: NovaGame
@@ -28,21 +19,13 @@ struct MissionInfoView: View {
     @State private var showStoryGuide = false
     @State private var storyGuideFocusKey: String?
 
-    /// Storyline tag per mission id, from the table prewarmed once per data
-    /// set at load time (`GameDataController.prewarm()`) — powers the
-    /// "continues the X storyline" badge next to each list row.
     private var storylineTags: [Int: MissionStorylineTag] {
         appModel.settings.showMissionStorylineTags ? appModel.data.storylineTags : [:]
     }
 
     private static let frameID = 8517
 
-    /// DITL #1012 rects (left, top, w, h), top-left anchored in the 471×155
-    /// frame. Item [5] sits below the frame (an unused off-screen control) and
-    /// isn't drawn; the two header labels ([2],[6]) are baked into the PICT art,
-    /// so only the interactive items are placed here.
-    /// The stock rects are the fallback; each resolves through the loaded
-    /// DITL #1012 so a plug-in's replacement layout takes effect.
+    /// DITL #1012 rects, top-left anchored. Item 5 is off-frame; headers are baked into the PICT. A plug-in's DITL overrides these.
     private struct Items {
         let list, desc, abort, done: DITLItemRect
         init(_ game: NovaGame?) {
@@ -57,8 +40,7 @@ struct MissionInfoView: View {
 
     private let amber = Color(red: 1.0, green: 0.7, blue: 0.28)
 
-    /// NovaUi_RunMissionComputerWindow 0x00446150: opens with snd 151, closes
-    /// with snd 152, and Abort pressed with no mission picked sounds snd 153.
+    /// 0x00446150: snd 151 open, 152 close, 153 for Abort with nothing selected.
     private func close() {
         appModel.audio.play(.beep3)
         onClose()
@@ -77,11 +59,10 @@ struct MissionInfoView: View {
             }
         }
         .novaResponsive()
-        // Covers whatever it opened over: only the dialog is live, Ⓑ closes it.
         .cursorCancel(close)
         .cursorModal()
         .onAppear(perform: rebuild)
-        // The map command (0x00446150 action 6, command slot 9).
+        // 0x00446150 action 6, command slot 9.
         .missionWindowKeys { press in
             guard nested == nil else { return false }
             let map = appModel.bindings.token(for: .galaxyMap)
@@ -117,8 +98,7 @@ struct MissionInfoView: View {
         showStoryGuide = true
     }
 
-    /// Opens the starmap over the dialog, preselecting the selected mission's
-    /// destination when that mission asks for it (flags 0x0100).
+    /// Preselects the destination only with flags 0x0100.
     private func openMap() {
         let preselect = selected.flatMap {
             StoryEngine(game: game, player: pilot.state).activeMissionMapSystem($0.id)
@@ -149,7 +129,7 @@ struct MissionInfoView: View {
                 Image(decorative: frame, scale: 1).interpolation(.high).resizable()
                     .frame(width: nw, height: nh)
 
-                // The current date beside the header (0x00446e00), in item 6.
+                // 0x00446e00, item 6.
                 NovaText(OriginalText(game: game).date(for: pilot.state), size: 10,
                          color: Color(white: 0.75), width: 122, align: .trailing)
                     .novaPlace(space, 343 - nw / 2, 4 - nh / 2)
@@ -164,7 +144,7 @@ struct MissionInfoView: View {
                     .clipped()
                     .novaPlace(space, cx(items.desc, nw), cy(items.desc, nh))
 
-                // STR# 150 #35 "Abort" and #5 "Done" (0x00446e00).
+                // STR# 150 #35 and #5 (0x00446e00).
                 NovaButton(graphics: graphics,
                            title: graphics.buttonLabel(SpaceportLabel.abort, fallback: "Abort"),
                            width: CGFloat(items.abort.w - 26),
@@ -179,8 +159,6 @@ struct MissionInfoView: View {
                     .novaPlace(space, cx(items.done, nw), cy(items.done, nh))
 
                 #if os(iOS) || os(tvOS)
-                // Touch / remote stand-in for the map key, which these
-                // platforms can't press. Sits in the gap between Abort and Done.
                 NovaButton(graphics: graphics, title: "Map", width: 73, action: openMap)
                     .accessibilityLabel("Show the selected mission on the galaxy map")
                     .novaPlace(space, 174 - nw / 2, cy(items.done, nh))
@@ -228,8 +206,7 @@ struct MissionInfoView: View {
         }
     }
 
-    /// The pane holds only the selected mission's QuickBrief, its wildcards
-    /// expanded (0x00446e00) — no objective, destination or deadline lines.
+    /// Only the QuickBrief, wildcards expanded (0x00446e00).
     @ViewBuilder
     private var description: some View {
         if let m = selected {

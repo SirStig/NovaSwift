@@ -7,7 +7,7 @@ import Foundation
 // planet's market, outfitter and shipyard without new field decoding.
 //
 // All offsets are big-endian and verified against the real game data (see
-// docs/DATA_FORMAT.md): the `spöb` `flags` word (@6) packs both the six standard
+// docs/reverse-engineering/DATA_FORMAT.md): the `spöb` `flags` word (@6) packs both the six standard
 // commodity price levels (one nibble each in the upper 24 bits, Food first) and
 // the service bits (low byte); `chär` holds the starting pilot. The standard
 // commodity base prices are scenario data: the original reads each one from a
@@ -32,15 +32,10 @@ import Foundation
 }
 
 
-/// EV Nova's six standard trade goods. Display names come from `STR# 4000` at
-/// runtime (see `NovaGame.commodityName`) and base prices from `STR# 4004` (see
-/// `NovaGame.commodityBasePrice`); the built-in values here are only the
-/// fallback for data that defines neither.
 public enum Commodity: Int, CaseIterable, Sendable {
     case food = 0, industrial, medical, luxury, metal, equipment
 
-    /// Cargo-hold key (matches EV Nova's cargo type numbering and the `STR# 4000`
-    /// index; mission cargo uses ids ≥ 6).
+    /// `STR# 4000` index; mission cargo uses ids >= 6.
     public var cargoID: Int { rawValue }
 
     public var fallbackName: String {
@@ -54,8 +49,6 @@ public enum Commodity: Int, CaseIterable, Sendable {
         }
     }
 
-    /// The stock `STR# 4004` base price, used only when the data has no base
-    /// price for this commodity.
     public var fallbackBasePrice: Int {
         switch self {
         case .food:       return 75
@@ -67,29 +60,20 @@ public enum Commodity: Int, CaseIterable, Sendable {
         }
     }
 
-    /// The trade center's Low/Medium/High prices for a base price
-    /// (`NovaUi_RunTradeCenterWindow` 0x0048c730): Low = trunc(base / scale),
-    /// Medium = base, High = trunc(base × scale), each floored at 5. The scale
-    /// is 1.25 unless the stellar's system reputation or domination changes it.
+    /// 0x0048c730: low = trunc(base / scale), high = trunc(base × scale), each at least 5.
     public static func prices(base: Int, scale: Float = 1.25) -> (low: Int, medium: Int, high: Int) {
         let low = Int((Float(base) / scale).rounded(.towardZero))
         let high = Int((Float(base) * scale).rounded(.towardZero))
         return (max(5, low), max(5, base), max(5, high))
     }
 
-    /// The commodity for a cargo-hold key, if it is one of the six standard goods.
     public static func standard(cargoID: Int) -> Commodity? { Commodity(rawValue: cargoID) }
 }
 
-/// A planet's price stance for one commodity: not traded, or Low / Medium / High.
 public enum PriceLevel: Int, Sendable, Equatable {
     case notTraded = 0, low, medium, high
 
-    /// Decode from a `spöb` price nibble. The original tests the bits in
-    /// priority order — 1 low, then 2 medium, then 4 high — so a nibble with
-    /// several bits (3, 5, 7 → low; 6 → medium) reads as its lowest one, and
-    /// 0 or 8 is not traded (`Stellar_ExtractTravelFlagConnectiveValue`
-    /// 0x00469d30).
+    /// Bits tested 1, 2, 4 in order, so 6 reads medium; 0 or 8 = not traded (0x00469d30).
     public init(nibble: Int) {
         if nibble & 1 != 0 { self = .low }
         else if nibble & 2 != 0 { self = .medium }
@@ -112,7 +96,6 @@ public enum PriceLevel: Int, Sendable, Equatable {
 // MARK: - spöb services & prices (derived from the flags word)
 
 extension SpobRes {
-    // Service bits live in the low byte of the 32-bit `flags` word.
     public var canLand: Bool               { flags & 0x01 != 0 }
     public var hasCommodityExchange: Bool  { flags & 0x02 != 0 }
     public var hasOutfitter: Bool          { flags & 0x04 != 0 }
@@ -122,48 +105,32 @@ extension SpobRes {
     public var hasBar: Bool                { flags & 0x40 != 0 }
     public var landsOnlyWhenDestroyed: Bool { flags & 0x80 != 0 }
 
-    /// `Stellar_IsStellarUsableForTravel` 0x0046e440: Flags 0x0001 set, not a
-    /// hypergate or wormhole, and `destroyed` matching what Flags 0x0080 asks
-    /// for (a "land only when destroyed" port is usable only as a wreck).
+    /// 0x0046e440: canLand, not a gate, `destroyed` matching Flags 0x0080.
     public func usableForTravel(destroyed: Bool) -> Bool {
         canLand && !isGate && destroyed == landsOnlyWhenDestroyed
     }
 
-    /// Whether the player can dock here at all. (Uninhabited rocks that carry no
-    /// "can land" bit are still fly-by scenery.)
     public var isLandable: Bool { canLand || (landingPictID > 0 && landingPictID != 0xFFFF) }
 
-    /// The Low/Med/High/not-traded level for one standard commodity. Each good is
-    /// a 4-bit nibble in the upper 24 bits of `flags`, Food (index 0) highest.
+    /// Nibbles in the upper 24 bits of `flags`, Food highest.
     public func priceLevel(_ commodity: Commodity) -> PriceLevel {
         let shift = UInt32(28 - 4 * commodity.rawValue)
         return PriceLevel(nibble: Int((flags >> shift) & 0xF))
     }
 }
 
-// The full `chär` starting-scenario decoder (`CharRes`) lives in
-// CharacterModels.swift; `startingChar()` below returns it.
-
 
 extension NovaGame {
-    /// The scenario's starting-pilot template (`chär`) — the lowest-id one, which
-    /// is EV Nova's default character.
     public func startingChar() -> CharRes? {
         resources.resources(of: NovaType.char).min { $0.id < $1.id }.map(CharRes.init)
     }
 
-    /// Display name of one of the six standard commodities (`STR# 4000`, falling
-    /// back to the built-in name if the data doesn't define it).
     public func commodityName(_ commodity: Commodity) -> String {
-        // `STR ` 9000+i wins over STR# 4000 entry i+1 (0x004c7040); the built-in
-        // name is only for data that defines neither.
+        // `STR ` 9000+i wins over STR# 4000 entry i+1 (0x004c7040).
         return commodityDisplayName(commodity.rawValue) ?? commodity.fallbackName
     }
 
-    /// A single `STR ` resource (**not** the indexed `STR#` list): one length
-    /// byte, then that many Mac Roman bytes. The original checks these as
-    /// per-id overrides of `STR#` entries — commodity prices (9300+), buoy
-    /// messages (999+), and so on.
+    /// `STR ` (not `STR#`): the original checks these as per-id overrides.
     public func singleString(_ id: Int) -> String? {
         guard let d = resources.resource(FourCharCode("STR ")!, id)?.data, !d.isEmpty else { return nil }
         let length = Int(d[d.startIndex])
@@ -172,9 +139,7 @@ extension NovaGame {
         return String(macRoman: raw)
     }
 
-    /// The base credit price for `commodity`: `STR ` 9300+index when the data
-    /// defines it, else `STR# 4004` entry index+1, parsed as a 16-bit number.
-    /// Falls back to the stock value only when neither exists.
+    /// `STR ` 9300+index, else `STR# 4004` entry index+1.
     public func commodityBasePrice(_ commodity: Commodity) -> Int {
         let raw = singleString(9300 + commodity.rawValue)
             ?? stringList(4004).flatMap { list in
@@ -184,8 +149,7 @@ extension NovaGame {
         return value
     }
 
-    /// The leading signed decimal number in `s`, truncated to 16 bits as the
-    /// original stores it; nil when there is no digit.
+    /// Truncated to 16 bits as stored.
     static func stringToNum(_ s: String) -> Int? {
         var chars = Substring(s.trimmingCharacters(in: .whitespaces))
         var negative = false
@@ -201,49 +165,23 @@ extension NovaGame {
         return negative ? -int16 : int16
     }
 
-    /// The Low/Medium/High credit price for `commodity` at the default 1.25
-    /// trade-center scale (see `Commodity.prices(base:scale:)`).
     public func commodityPrices(_ commodity: Commodity) -> (low: Int, medium: Int, high: Int) {
         Commodity.prices(base: commodityBasePrice(commodity))
     }
 
-    /// A `spöb`'s extra "special tech" levels. These unlock outfits/ships whose
-    /// tech level matches exactly, on top of the base tech gate. Read straight
-    /// from the raw resource since `SpobRes` doesn't surface them.
-    ///
-    /// The Bible says "SpecialTech (x8)", and ResForge's `spöb` TMPL #520 shows
-    /// where all eight live: the first three sit inline at @14/@16/@18, and the
-    /// remaining five were appended to the tail of the record at
-    /// @1092/@1094/@1096/@1098/@1100. Reading only the first three (as this did
-    /// originally) silently drops five slots per planet, so any outfit or hull
-    /// stocked via one of the tail techs was invisible in that shop.
+    /// Eight SpecialTech slots: @14/@16/@18 and @1092-@1100.
     public func spobSpecialTech(_ spobID: Int) -> [Int] {
         guard let d = resources.resource(NovaType.spob, spobID)?.data else { return [] }
         let offsets = [14, 16, 18, 1092, 1094, 1096, 1098, 1100]
         return offsets.filter { $0 + 2 <= d.count }.map { be16(d, $0) }.filter { $0 > 0 }
     }
 
-    /// Whether an item with `techLevel` is offered at `spob`: either the planet's
-    /// tech level covers it, or it appears in the planet's special-tech list.
-    ///
-    /// Tech levels are 1-based, so a `TechLevel` of 0 or less is the designers'
-    /// "never stocked anywhere" marker, not "available at every port" — the base
-    /// data uses it exactly once, on oütf #342 "Area Map - Vell-os", a
-    /// mission-granted map whose own dësc (#3214) is literally "Placeholder text
-    /// … This description is never seen by the player." Reading 0 as
-    /// always-eligible put it on the outfitter shelf of every world for anyone
-    /// who had been granted one (an owned item is never hidden, so it could not
-    /// be filtered out downstream) — placeholder text and all. A `SpecialTech`
-    /// slot can still stock such an item deliberately: those are matched
-    /// exactly, and `spobSpecialTech` already drops non-positive slots.
+    /// `TechLevel` <= 0 means never stocked (oütf #342 is a placeholder); only an exact SpecialTech match stocks it.
     public func sells(techLevel: Int, at spob: SpobRes) -> Bool {
         guard techLevel > 0 else { return spobSpecialTech(spob.id).contains(techLevel) }
         return techLevel <= spob.techLevel || spobSpecialTech(spob.id).contains(techLevel)
     }
 
-    /// The commodity market at `spob`: each traded good with its level and price.
-    /// Empty when the planet has no commodity exchange. Prices come from
-    /// `commodityPrices(_:)`.
     public func commodityMarket(at spob: SpobRes) -> [(commodity: Commodity, level: PriceLevel, price: Int)] {
         guard spob.hasCommodityExchange else { return [] }
         return Commodity.allCases.compactMap { c in
@@ -261,29 +199,13 @@ extension NovaGame {
         }
     }
 
-    /// The outfits for sale at `spob`, ordered as EV Nova's outfitter lists them
-    /// (higher display weight first, then id). Empty when there's no outfitter.
-    /// `day` (an absolute day count, e.g. `GameDate.julianDay`) applies
-    /// `BuyRandom` through the day's galaxy-wide roll (`dailyStockRoll`); pass
-    /// `nil` to skip it (e.g. tooling that wants the full catalog). An item in
-    /// `owned` skips the roll: the original zeroes the roll of anything the
-    /// player owns, so it stays listed (0x0046a220).
+    /// `day` nil skips `BuyRandom`. Owned items skip the roll (0x0046a220).
     public func outfitsSold(at spob: SpobRes, day: Int? = nil, owned: Set<Int> = []) -> [OutfRes] {
         outfitList(at: spob, day: day, owned: Dictionary(uniqueKeysWithValues: owned.map { ($0, 1) }),
                    availabilityPasses: { _ in true }, requirePasses: { _ in true })
     }
 
-    /// `Outfit_RebuildAvailableOutfitListForTravelStellar` 0x0046a220: the
-    /// outfitter's list at `spob`, in the original's order of tests. An outfit
-    /// is first made available by (1) spöb Flags2 0x0400 with one owned and
-    /// oütf Flags 0x0008 clear, or (2) a TechLevel in 0..<32767 that is within
-    /// the stellar's tech or one of its special techs. With none owned it must
-    /// then pass the Availability test when Flags 0x4000 is set, the Require
-    /// test when Flags 0x0100 is set, and the day's BuyRandom roll (BuyRandom
-    /// under 1 never stocks). Flags 0x0800 with one owned forces it in. Only
-    /// then does each remaining Flags 0x1000 item (id order) hide every
-    /// higher id of the same DispWeight, and the list sorts by DispWeight
-    /// descending, then id. `owned` maps outfit id to count.
+    /// 0x0046a220, original test order: (1) Flags2 0x0400 spöb with one owned and oütf 0x0008 clear, or TechLevel in stellar tech/specials; (2) if none owned, Availability (0x4000), Require (0x0100), BuyRandom (< 1 never); (3) 0x0800 owned forces in; (4) 0x1000 hides higher ids of equal DispWeight; sort DispWeight desc, id.
     public func outfitList(at spob: SpobRes, day: Int?, owned: [Int: Int],
                            availabilityPasses: (OutfRes) -> Bool,
                            requirePasses: (OutfRes) -> Bool) -> [OutfRes] {
@@ -301,32 +223,20 @@ extension NovaGame {
                 available = Self.stocked(buyRandom: o.buyRandom,
                                          roll: Self.dailyStockRoll(day: day, itemID: o.id, salt: 0))
             }
-            // Bible `Flags 0x0800`: "This item can be sold anywhere, regardless of
-            // tech level, requirements, or mission bits" — for an owned unit.
             if o.ignoresRequirements, count > 0 { available = true }
             if available { listed.append(o) }
         }
-        // Bible `Flags 0x1000`: "When this item is available for sale, it
-        // prevents all higher-numbered items with equal DispWeight from being
-        // made available for sale at the same time." Walked in id order, so a
-        // suppressed item no longer suppresses.
+        // Flags 0x1000, in id order, so a suppressed item no longer suppresses.
         var hidden = Set<Int>()
         for (i, o) in listed.enumerated() where o.suppressesHigherIDsAtSameWeight && !hidden.contains(o.id) {
             for later in listed[(i + 1)...] where later.displayWeight == o.displayWeight { hidden.insert(later.id) }
         }
-        // Bible `DispWeight`: "Items with a higher display weight are shown
-        // closer to the top of the outfit dialog" — descending weight,
-        // ascending id within a tier.
         return listed.filter { !hidden.contains($0.id) }.sorted {
             $0.displayWeight != $1.displayWeight ? $0.displayWeight > $1.displayWeight : $0.id < $1.id
         }
     }
 
-    /// The hulls for sale at `spob` in the shipyard's order (`shipyardList`,
-    /// with no Availability or Require hides). Empty when there's no
-    /// shipyard. `day` applies `BuyRandom` through the day's roll; `redraws`
-    /// says how many times a class's roll was redrawn today (buying a ship
-    /// redraws its class, 0x00492f30).
+    /// `redraws`: same-day re-rolls; buying a ship redraws its class (0x00492f30).
     public func shipsSold(at spob: SpobRes, day: Int? = nil,
                           redraws: (Int) -> Int = { _ in 0 }) -> [ShipRes] {
         guard spob.hasShipyard else { return [] }
@@ -338,15 +248,7 @@ extension NovaGame {
         }, availabilityPasses: { _ in true }, requirePasses: { _ in true })
     }
 
-    /// `NovaUi_RebuildShipyardAvailabilityList` 0x00469e90: the shipyard's (or,
-    /// with `hire`, the bar's) list at `spob`. A class is eligible when its
-    /// TechLevel is at least 0 and either within the stellar's tech level or
-    /// one of its SpecialTech values; then the day's BuyRandom (HireRandom)
-    /// roll must pass. Flags3 0x0200 hides it when Require fails, 0x0100 when
-    /// Availability fails. A class with Flags3 0x4000 hides every
-    /// later-numbered class of the same DispWeight. The list runs by
-    /// DispWeight, highest first, then id. No shipyard flag is checked: the
-    /// bar hires at any stellar.
+    /// 0x00469e90 (`hire` = bar): TechLevel >= 0 and within tech/special, then daily roll; Flags3 0x0200 hides on failed Require, 0x0100 on Availability, 0x4000 hides later ids of equal DispWeight. Sort DispWeight desc, id. No shipyard flag checked.
     public func shipyardList(at spob: SpobRes, hire: Bool, stocked: (ShipRes) -> Bool,
                              availabilityPasses: (ShipRes) -> Bool,
                              requirePasses: (ShipRes) -> Bool) -> [ShipRes] {
@@ -370,24 +272,16 @@ extension NovaGame {
         }
     }
 
-    /// Whether a ship class is on the bar's hire list today: `HireRandom` 0
-    /// never, otherwise the class's daily hire roll must not exceed it.
     public static func hireable(_ ship: ShipRes, day: Int, redraw: Int = 0) -> Bool {
         stocked(buyRandom: ship.hireRandom,
                 roll: dailyStockRoll(day: day, itemID: ship.id, salt: 2, redraw: redraw))
     }
 
-    /// An item with `BuyRandom` (or `HireRandom`) `chance` shows when the
-    /// chance is at least 1 and the day's roll does not exceed it.
     public static func stocked(buyRandom chance: Int, roll: Int) -> Bool {
         chance >= 1 && roll <= chance
     }
 
-    /// The day's stock roll, 1...100, for one outfit (salt 0), shipyard class
-    /// (1) or bar hire class (2). The original keeps one roll per item, shared
-    /// by every port and redrawn at each daily tick (0x00466cb0); deriving it
-    /// from the day gives the same behaviour without saving the table.
-    /// `redraw` counts same-day redraws (a purchase or hire).
+    /// 1...100; salt 0 outfit, 1 shipyard, 2 hire. The original redraws one roll per item daily (0x00466cb0); derived from the day so nothing is saved.
     public static func dailyStockRoll(day: Int, itemID: Int, salt: Int, redraw: Int = 0) -> Int {
         var hash: UInt64 = 14_695_981_039_346_656_037            // FNV-1a offset basis
         for value in [day, itemID, salt, redraw] {

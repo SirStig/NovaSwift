@@ -1,15 +1,5 @@
-# NOVA Swift — the original's Key Settings window (Menu_RunKeySettingsDialog 0x0048b280,
-# DLOG/DITL 4002, 594x353), drawn with the Classic UI kit. A port of the Apple app's
-# ClassicKeySettingsView; opened from the Preferences window's "Key Settings" button.
-#
-# The labelled backdrop is PICT 139 (133 on the Mac build); the 34 key cells are DITL items
-# 4...37 (81x22), in the three columns the art labels them in. A click selects a cell, the next
-# key pressed binds it and the selection steps on (0x0048b6d0). Duplicates are allowed while
-# editing; OK is refused (the clashing cell outlined red) while two cells share a key
-# (ControlState_FindBindingConflict 0x00466c10). Cancel / Esc discards. "Set Default" only
-# previews the defaults (the player still has to press OK). Cells for commands the Godot port has
-# no action for stay blank. Rebinds go through Controls.overrides (the table Settings > Controls
-# edits too) and persist via Prefs.save(); "More keys..." leads on to that Controls page.
+# Key Settings (0x0048b280, DITL 4002, 594x353). Cells are items 4-37 over PICT 139 (133 Mac).
+# Duplicates allowed while editing but block OK (0x00466c10). Set Default only previews.
 extends CanvasLayer
 
 const ClassicDialog = preload("res://ui/classic/ClassicDialog.gd")
@@ -17,15 +7,11 @@ const ClassicTheme = preload("res://ui/classic/ClassicTheme.gd")
 const Prefs = preload("res://Prefs.gd")
 const Controls = preload("res://Controls.gd")
 
-## OK or Cancel / Esc / B.
 signal closed
-## "More keys...": the host shows the NovaSwift Controls page.
 signal more_keys
-## OK applied new bindings.
 signal changed
 
-## Cell order of the art (DITL item 4 + n): Navigation, Battle, Escort, Miscellaneous.
-## "" = a cell the art draws but the port has no action for (autopilot, the two spare slots).
+## DITL item 4 + n order; "" = no action in the port.
 const CELLS: Array = [
 	"thrust", "reverse", "turn_right", "turn_left", "afterburner", "",
 	"hyperspace_arm", "cycle_hyperspace_link", "hyperjump", "clear_target", "hail_target", "land",
@@ -39,8 +25,7 @@ const ITEM_OK := 0
 const ITEM_CANCEL := 1
 const ITEM_DEFAULT := 2
 
-## Keys the dialog will not capture (NovaInput_PeekActiveCommand skips DIK 2-5, 0x3a-0x3f, 0x70-0x71):
-## the number keys 1-4 (the Escort Commands group keys), Caps Lock and F1-F5.
+## NovaInput_PeekActiveCommand skips DIK 2-5, 0x3a-0x3f, 0x70-0x71 (keys 1-4, Caps Lock, F1-F5).
 const UNCAPTURABLE: Array = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_CAPSLOCK, KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5]
 const BARE_MODIFIERS: Array = [KEY_SHIFT, KEY_ALT, KEY_CTRL, KEY_META]
 
@@ -55,7 +40,7 @@ var _cells: Array = []        # [{box: ColorRect, label: Label, outline: Referen
 var _closing: bool = false
 
 
-## Every physical input the action's keyboard binding holds, as "field:code" strings.
+## "field:code" strings.
 static func signatures(action: String) -> Array[String]:
 	var out: Array[String] = []
 	if action == "" or not Controls.BINDINGS.has(action):
@@ -67,7 +52,7 @@ static func signatures(action: String) -> Array[String]:
 	return out
 
 
-## The cell's text: the action's first key ("Alt+X", "Shift+\\"), blank when unbound.
+## e.g. "Alt+X"; blank when unbound.
 static func label_for(action: String) -> String:
 	if action == "" or not Controls.BINDINGS.has(action):
 		return ""
@@ -84,13 +69,11 @@ static func label_for(action: String) -> String:
 	return ""
 
 
-## KeyBindings.isCapturable for a physical keycode.
 static func is_capturable(code: int) -> bool:
 	return not (code in UNCAPTURABLE)
 
 
-## Bind `action` to the single keyboard input (field, code), leaving any other holder alone (0x0048b6d0):
-## its other keyboard fields are cleared, pad buttons and analog axes are untouched.
+## 0x0048b6d0: leaves other holders alone; pad and analog bindings untouched.
 static func assign(action: String, field: String, code: int) -> void:
 	if action == "" or not Controls.BINDINGS.has(action):
 		return
@@ -102,8 +85,7 @@ static func assign(action: String, field: String, code: int) -> void:
 	Controls.overrides[action] = o
 
 
-## The (field, code) a key press binds: a bare modifier binds itself, Alt+key an Alt chord,
-## Shift+key a Shift chord. {} when the event is not a capturable key press.
+## {} when not capturable.
 static func capture_of(event: InputEvent) -> Dictionary:
 	if not (event is InputEventKey):
 		return {}
@@ -122,7 +104,7 @@ static func capture_of(event: InputEvent) -> Dictionary:
 	return {"field": "keys", "code": code}
 
 
-## ControlState_FindBindingConflict: the first CELLS index whose key another cell also holds, or -1.
+## First CELLS index sharing a key, or -1.
 static func first_conflict() -> int:
 	var count: Dictionary = {}
 	for a in CELLS:
@@ -148,9 +130,7 @@ func _build() -> void:
 	var custom: Dictionary = {}
 	for c in CELLS.size():
 		custom[FIRST_CELL_ITEM + c] = func(parent: Control, rect: Rect2i): me._add_cell(parent, rect, c)
-	# Like Apple: the 594x353 DITL window with the labelled backdrop PICT as user item 3 (top-left of
-	# its rect); the PICT is smaller than the window, so it must not size the window (the OK /
-	# Cancel / Set Default buttons sit below it).
+	# The PICT is smaller than the 594x353 window, so it must not size it.
 	var frame: int = 139 if ClassicTheme.pict(139) != null else 133
 	var bg_tex: Texture2D = ClassicTheme.pict(frame)
 	if bg_tex != null:
@@ -217,7 +197,6 @@ func select_cell(n: int) -> void:
 	_refresh()
 
 
-## Paint the labels, the selected cell (inverted) and the conflict outline.
 func _refresh() -> void:
 	for n in _cells.size():
 		var c: Dictionary = _cells[n]
@@ -233,7 +212,6 @@ func _refresh() -> void:
 		ring.visible = (n == conflict)
 
 
-## Bind the captured key to the selected cell and step on (blank cells are skipped over).
 func capture(field: String, code: int) -> void:
 	var action: String = str(CELLS[selected])
 	if action == "":
@@ -272,7 +250,6 @@ func _cancel() -> void:
 	_close()
 
 
-## Set Default only previews the defaults (the original's overrides are cleared in the draft).
 func _set_default() -> void:
 	Controls.overrides = {}
 	conflict = -1

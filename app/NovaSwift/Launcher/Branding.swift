@@ -1,11 +1,7 @@
 import SwiftUI
 import NovaSwiftKit
 
-/// The app's mark: the planetary-sunrise art of the App Icon
-/// (`Assets.xcassets/AppLogo.imageset`, drawn by `scripts/branding/make_branding.py`
-/// along with the icon, the loading screen's layers and the README banner).
-/// Used wherever the app shows its own badge (launcher, About, data setup,
-/// in-game pause menu header).
+/// Art from `scripts/branding/make_branding.py`.
 struct AppLogo: View {
     var body: some View {
         Image("AppLogo")
@@ -15,11 +11,7 @@ struct AppLogo: View {
     }
 }
 
-/// The app's original vector mark — a stylized interceptor banking across a
-/// ringed planet against a starfield. Drawn from scratch (no EV Nova artwork
-/// is used). Superseded in-app by `AppLogo` (the commissioned icon
-/// illustration); kept because `scripts/make-icon.swift` still rasterises
-/// this geometry as a reference/history of the mark's earlier form.
+/// Unused in-app; kept because `scripts/make-icon.swift` rasterises it.
 struct AppMark: View {
     var body: some View {
         GeometryReader { geo in
@@ -28,12 +20,10 @@ struct AppMark: View {
         }
     }
 
-    /// Shared drawing routine (unit-scaled to `size`).
     static func draw(in ctx: inout GraphicsContext, size s: CGFloat) {
         func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * s, y: y * s) }
         func lerp(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat { a + (b - a) * t }
 
-        // Warm nebula glow.
         let glow = Path(ellipseIn: CGRect(x: 0.08 * s, y: 0.08 * s, width: 0.84 * s, height: 0.84 * s))
         ctx.fill(glow, with: .radialGradient(
             Gradient(colors: [Color(red: 0.95, green: 0.5, blue: 0.2).opacity(0.18),
@@ -151,21 +141,11 @@ struct AppMark: View {
     }
 }
 
-/// External links shown in the port's own (non-authentic) UI.
 enum NovaLinks {
     static let repo = URL(string: "https://github.com/SirStig/NovaSwift")!
-    /// andrews05's "evstuff" hub — the community's canonical index of legitimate
-    /// EV Nova tools: Decoder Ring (owner registration) and the modern-macOS
-    /// "EV Nova mod 4" build. Linked from the data-setup wizard; NovaSwift never
-    /// hosts game data or registration codes itself.
+    /// NovaSwift never hosts game data or registration codes.
     static let evstuff = URL(string: "https://andrews05.github.io/evstuff/")!
 
-    /// Builds a GitHub "New Issue" URL against the port's own repo, pre-filled
-    /// with a bug-report template plus the reporter's version/build/platform —
-    /// there's no NovaSwift-hosted server to submit reports to, so "open a
-    /// pre-filled issue in the browser" is the report pipeline. `context`, when
-    /// given, is free text about where in the game the reporter was (e.g. a
-    /// system/ship name from the in-flight menu); the About box has none.
     static func reportIssueURL(context: String = "") -> URL {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "—"
@@ -204,12 +184,7 @@ enum NovaLinks {
     }
 }
 
-/// The text for the main menu's About Nova box (`Menu_RunAboutNovaDialog`
-/// 0x00486120): a short NovaSwift credit, then the data's own dësc 32767.
-/// The original runs that text through the mission-text filler first, which
-/// turns `<REG>` into the registered name, or "EV Nova Community" when there
-/// is none (`FUN_004d45a0`); NovaSwift has no registration, so it's always
-/// the latter.
+/// 0x00486120 fills `<REG>` with the registrant, else "EV Nova Community" (`FUN_004d45a0`); we always use the latter.
 enum AboutNovaText {
     static func text(game: NovaGame) -> String {
         let info = Bundle.main.infoDictionary
@@ -226,10 +201,7 @@ enum AboutNovaText {
     }
 }
 
-/// The About box, in the game's own dialog chrome (`NovaDialog` — mission-panel
-/// art, three-slice Done button) instead of a bare system sheet.
 struct AboutView: View {
-    /// Closes this dialog (injected by the full-screen overlay presenter).
     var onClose: () -> Void = {}
     @Environment(\.openURL) private var openURL
 
@@ -261,7 +233,7 @@ struct AboutView: View {
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Created by Joshua Kac (SirStig)").novaFont(.body, weight: .semibold)
-                    // CursorButton, not Link: the controller cursor can't press a Link.
+                    // The controller cursor can't press a `Link`.
                     CursorButton { openURL(NovaLinks.repo) } label: {
                         Label("github.com/SirStig", systemImage: "chevron.left.forwardslash.chevron.right")
                             .foregroundStyle(.tint)

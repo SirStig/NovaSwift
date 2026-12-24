@@ -1,7 +1,6 @@
 import XCTest
 @testable import NovaSwiftNet
 
-/// The wire envelope must round-trip every case losslessly.
 final class MessageCodecTests: XCTestCase {
 
     private func roundTrip(_ message: NetMessage, file: StaticString = #filePath, line: UInt = #line) throws {
@@ -13,7 +12,6 @@ final class MessageCodecTests: XCTestCase {
     func testPresenceRoundTrips() throws {
         try roundTrip(.presence(PlayerPresence(playerID: "A", name: "Ari",
                                                currentSystemID: 128, shipTypeHint: 42)))
-        // nil shipTypeHint must survive too.
         try roundTrip(.presence(PlayerPresence(playerID: "B", name: "Bo", currentSystemID: 130)))
     }
 

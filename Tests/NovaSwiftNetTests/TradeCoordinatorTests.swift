@@ -2,7 +2,6 @@ import XCTest
 @testable import NovaSwiftNet
 
 final class TradeCoordinatorTests: XCTestCase {
-    /// Two coordinators wired back to back (synchronous delivery).
     private func pair() -> (TradeCoordinator, TradeCoordinator, () -> [String]) {
         let a = TradeCoordinator(), b = TradeCoordinator()
         var log: [String] = []
@@ -58,7 +57,6 @@ final class TradeCoordinatorTests: XCTestCase {
         a.offerCheck = { TradeRules.covers($0, credits: 10, cargo: [:], outfits: [:]) ? nil : "no" }
         a.invite("b"); b.respond(accept: true)
         XCTAssertNotNil(a.setOffer(TradeOffer(credits: 11)))
-        // a hostile peer's negative entries are stripped
         a.handle(.offer(TradeOffer(credits: -999, cargo: [1: -5], outfits: [2: 0])), from: "b")
         XCTAssertTrue(a.live?.theirOffer.isEmpty ?? false)
     }

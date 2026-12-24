@@ -1,14 +1,9 @@
 import Foundation
 
-/// Failure of one of the editor's graphics/sound encoders or importers.
 public enum GraphicsEncodeError: Swift.Error, CustomStringConvertible, Equatable {
-    /// Width/height/frame count that can't be encoded (zero, too large, mismatched).
     case badGeometry(String)
-    /// The RGBA buffer is not `width * height * 4` bytes.
     case bufferSize(expected: Int, actual: Int)
-    /// A feature this encoder deliberately does not cover.
     case unsupported(String)
-    /// An input file/buffer that could not be parsed.
     case badInput(String)
 
     public var description: String {
@@ -21,13 +16,10 @@ public enum GraphicsEncodeError: Swift.Error, CustomStringConvertible, Equatable
     }
 }
 
-/// Shared colour helpers for the encoders.
 enum GfxColor {
-    /// 8-bit channel -> 5 bits, rounded. Exact inverse of the decoders' 5->8
-    /// expansion `(v << 3) | (v >> 2)`.
+    /// Exact inverse of the decoders' `(v << 3) | (v >> 2)`.
     @inline(__always) static func to5(_ v: UInt8) -> UInt16 { UInt16((Int(v) * 31 + 127) / 255) }
 
-    /// 5-bit channel -> 8 bits exactly as `RLED.decode` / `PICT.decode` expand it.
     @inline(__always) static func from5(_ v: UInt16) -> UInt8 { UInt8((v << 3) | (v >> 2)) }
 
     @inline(__always) static func pack555(_ r: UInt8, _ g: UInt8, _ b: UInt8) -> UInt16 {

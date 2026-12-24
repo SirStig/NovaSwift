@@ -1,10 +1,5 @@
-# NOVA Swift — the Preferences "Brightness" arrows (STR# 139, steps 0-6).
-#
-# The original sets a display gamma of step x 10 + 70 percent (0x00416100; 100 at the default
-# step 3). The Apple app approximates it as a veil over everything (RootView.brightnessVeil):
-# below 100 a black overlay of opacity 1 - gamma, above 100 a white one added over the picture
-# at (gamma - 1) / 2. Same here: one full-screen ColorRect on a top CanvasLayer that never takes
-# input, re-read from Prefs whenever the step changes (the Preferences dialog saves it live).
+# Brightness arrows (STR# 139, steps 0-6): original gamma = step x 10 + 70 percent (0x00416100).
+# Approximated as a black veil of 1 - gamma, or additive white of (gamma - 1) / 2.
 extends CanvasLayer
 
 const Prefs = preload("res://Prefs.gd")
@@ -32,7 +27,7 @@ func _process(_delta: float) -> void:
 		_apply()
 
 
-## The veil's colour for a brightness step (also the unit-test seam): rgba, alpha 0 = no veil.
+## alpha 0 = no veil. Test seam.
 static func veil_for_step(step: int) -> Color:
 	var gamma: float = float(clampi(step, 0, MAX_STEP) * 10 + 70) / 100.0
 	if gamma < 1.0:

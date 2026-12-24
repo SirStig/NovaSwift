@@ -1,8 +1,4 @@
-# Headless check of F1 (murk: per-sprite distance fog on stellars, ships and shots; star level) and F2
-# (NPC hyperspace warp-in / warp-out and gate fade vs the Apple scene). Run:
-#   NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/murk_warp_selfcheck.gd
-# Apple reference: GameScene.updateMurkFog / applyMurk (shots, hulls, stellars), warpOutNode (a departing ship
-# just vanishes), applyEntrance(.warpIn) (nothing), applyGateFade (hidden + white wash from the AI record).
+# Run: NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/murk_warp_selfcheck.gd
 extends SceneTree
 
 const Renderer = preload("res://flight/FlightRenderer.gd")
@@ -66,7 +62,6 @@ func _run() -> void:
 				if f < 0.0 or f > 31.0:
 					in_range = false
 			_ok(in_range, "shot fog levels stay in 0...31")
-			# Far from the player the level rises with distance^2 (MurkFog.level): shoot, then teleport away.
 		elif not nova.has_method("projectile_fog"):
 			print("  note bridge without projectile_fog (rebuild the bridge); shot fog checks skipped")
 		var states: PackedFloat32Array = nova.stellar_states()
@@ -109,7 +104,6 @@ func _run() -> void:
 	var ship_text: String = FileAccess.get_file_as_string("res://flight/ShipDrawer.gd")
 	_ok(ship_text.contains("C_GATE_HIDDEN") and ship_text.contains("C_BLEND"),
 		"ShipDrawer honours the gate-hidden column and the white wash through the blend slot (applyGateFade)")
-	# A ship that jumps away is gone from the next snapshot: no ghost, nothing left drawing.
 	var gone: bool = false
 	for i in 600:
 		nova.step(1.0 / 30.0)

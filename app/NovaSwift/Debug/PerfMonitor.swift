@@ -2,20 +2,10 @@ import Foundation
 import os
 import Darwin
 
-/// Always-on runtime health log, cheap enough to leave running in every build.
-///
-/// Every five seconds of play it writes one `Perf` line: frame rate, average
-/// and worst frame, hitches, memory footprint, thread count, the HD layer's
-/// size, and the events that cause visible trouble — HD art built on demand
-/// (pop-in) and cache evictions. Watch it in Xcode's console or with
-/// `log stream --predicate 'subsystem == "com.novaswift.app" && category == "Perf"'`.
-/// HD preparation and evictions are also signposted, so they line up with
-/// frame drops in Instruments (Points of Interest / os_signpost).
 final class PerfMonitor: @unchecked Sendable {
     static let shared = PerfMonitor()
     static let signposter = OSSignposter(subsystem: Log.subsystem, category: .pointsOfInterest)
 
-    /// A frame slower than this reads as a stutter.
     static let hitchMs = 25.0
     private static let window: TimeInterval = 5
 
@@ -26,20 +16,15 @@ final class PerfMonitor: @unchecked Sendable {
     private var worstMs = 0.0
     private var hitches = 0
     private var onDemand: [Int] = []
-    /// CPU work per frame (update → didFinishUpdate), the real headroom
-    /// measure — the frame interval just sits at the display's refresh rate.
+    /// Frame interval sits at the refresh rate, so CPU work is the real headroom measure.
     private var workStart: UInt64 = 0
     private var workMs: [Double] = []
     private var evictions: [String] = []
 
-    /// Once per rendered frame, from the scene's update.
     func frame(seconds raw: TimeInterval, at now: TimeInterval) {
         guard raw > 0 else { return }   // first frame after a (re)start or resume
         guard raw < 2 else {
-            // Too long to fold into the window's averages, but not dropped: a
-            // multi-second freeze is exactly what this log is for. (Scene pauses
-            // reset the frame clock, so this is a real stall — or a return from
-            // the background, which a long value usually means.)
+            // Too long to average, but logged; scene pauses reset the clock, so this is a real stall or a return from background.
             if raw < 30 {
                 Log.perf.notice("LONG STALL \(Int(raw * 1000), privacy: .public) ms between frames")
                 Self.signposter.emitEvent("Long stall", "\(Int(raw * 1000)) ms")
@@ -56,8 +41,6 @@ final class PerfMonitor: @unchecked Sendable {
         if due { flush(now: now) }
     }
 
-    /// Bracket the scene's own per-frame work: call at the top of `update`
-    /// and from `didFinishUpdate` (after actions, physics and constraints).
     func beginWork() { workStart = DispatchTime.now().uptimeNanoseconds }
     func endWork() {
         guard workStart != 0 else { return }
@@ -66,7 +49,6 @@ final class PerfMonitor: @unchecked Sendable {
         lock.lock(); workMs.append(ms); lock.unlock()
     }
 
-    /// HD art that wasn't ready when first drawn (the classic art showed instead).
     func noteHDOnDemand(spriteID: Int) {
         lock.lock(); onDemand.append(spriteID); lock.unlock()
         Self.signposter.emitEvent("HD on demand", "sprite \(spriteID)")
@@ -107,7 +89,6 @@ final class PerfMonitor: @unchecked Sendable {
         }
     }
 
-    /// Physical memory charged to the app (what the OS judges it by).
     static func footprintMB() -> Int {
         var info = task_vm_info_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)

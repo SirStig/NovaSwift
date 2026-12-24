@@ -1,13 +1,7 @@
 import Foundation
 
-/// Registry of editable schemas, one per EV Nova resource type. The form
-/// schemas live in `ResourceSchemas+Generated.swift` (ship, spöb, mïsn, …;
-/// layouts reconciled against the typed decoders and the original loader's
-/// padding sizes) and the text/graphic/sound types are flagged with an
-/// `editorKind` so the UI opens a purpose-built editor instead.
 public enum ResourceSchemas {
 
-    /// Every type with a field-level schema, in a stable UI order.
     public static let all: [ResourceSchema] = [
         makeShipSchema(), makeOutfitSchema(), makeWeaponSchema(), makeSpobSchema(), makeSystSchema(), makeGovtSchema(),
         makeMissionSchema(), makeCronSchema(), makePersSchema(), makeDudeSchema(), makeFleetSchema(), makeCharSchema(),
@@ -20,7 +14,6 @@ public enum ResourceSchemas {
 
     public static func schema(for type: FourCharCode) -> ResourceSchema? { byType[type] }
 
-    /// Types handled by a dedicated (non-form) editor.
     private static let special: [FourCharCode: (EditorKind, String)] = [
         NovaType.strList: (.text, "String List"),
         FourCharCode("STR ")!: (.text, "String"),
@@ -56,8 +49,7 @@ public enum ResourceSchemas {
         FourCharCode("ALRT")!: (.raw, "Alert Template"),
         FourCharCode("MENU")!: (.raw, "Menu"),
         FourCharCode("CNTL")!: (.raw, "Control Template"),
-        // `dsïg` #128 (2-4 bytes, e.g. 0000 or 0352028a) is a signature that plug-in editors stamp
-        // into a file. The game never asks for it; it is kept byte-exact on save and nothing else.
+        // `dsïg` is an editor signature the game never reads; kept byte-exact.
         FourCharCode("dsïg")!: (.raw, "Editor Signature"),
     ]
 
@@ -70,16 +62,12 @@ public enum ResourceSchemas {
         byType[type]?.displayName ?? special[type]?.1 ?? type.stringValue
     }
 
-    /// Types the editor knows about (schema or special editor), form types first.
     public static var knownTypes: [FourCharCode] {
         all.map(\.type) + special.keys.sorted()
     }
 
 
-    /// `dësc`: NUL-terminated text, then a fixed 36-byte trailer (PICT id,
-    /// 32-byte movie name, flags). Text editing goes through `DescRecord`; the
-    /// schema only carries identity and the minimum record (an empty string +
-    /// trailer).
+    /// `dësc`: NUL text then a 36-byte trailer (PICT id, 32-byte movie, flags).
     static func makeDescSchema() -> ResourceSchema {
         ResourceSchema(type: NovaType.desc, displayName: "Description", editorKind: .text,
                        minimumSize: 1 + DescRecord.trailerSize, fields: [])
@@ -87,7 +75,6 @@ public enum ResourceSchemas {
 }
 
 extension ContextualValue {
-    /// What `oütf` ModVal means for each ModType (Nova Bible, oütf section).
     static func outfitModValue(selector: String) -> ContextualValue {
         func m(_ l: String, _ t: String? = nil, bits: [FlagBit] = []) -> Meaning {
             Meaning(l, refType: t.map { ty($0) }, flagBits: bits)
@@ -118,16 +105,14 @@ extension ContextualValue {
         return ContextualValue(selector: selector, meanings: table, fallback: m("Unused"))
     }
 
-    /// `spöb` CustSndID / CustPicID: on hypergates and wormholes (Flags2 0x1000 /
-    /// 0x2000) they are an exit angle / first-open frame, not a resource id.
+    /// On hypergates and wormholes (Flags2 0x1000 / 0x2000) these are exit angle / first-open frame.
     static func stellarMedia(_ type: String, minID: Int) -> ContextualValue {
         ContextualValue(selector: "flags2", selectorMask: 0x3000,
                         meanings: [0: Meaning(type == "snd " ? "Ambient sound" : "Custom landscape", refType: ty(type), minValue: minID)],
                         fallback: Meaning(type == "snd " ? "Ship exit angle (0-359, else random)" : "First open frame"))
     }
 
-    /// `wëap` AmmoType: for fighter bays (Guidance 99) it is the carried ship's
-    /// id; otherwise it indexes the weapon whose ammo is used.
+    /// Fighter bays (Guidance 99): carried ship id; else the ammo weapon.
     static let weaponAmmoType = ContextualValue(
         selector: "guidance",
         meanings: [99: Meaning("Carried ship", refType: ty("shïp"), minValue: 128)],

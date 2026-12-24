@@ -16,10 +16,9 @@ import WinSDK
 //
 // Local-network privacy: on iOS / tvOS the first LAN beacon send / receive (or a query to a private address)
 // triggers the Local Network permission prompt, which needs `NSLocalNetworkUsageDescription` in Info.plist.
-// See docs/MULTIPLAYER.md, "Cross-play with the Apple app".
+// See docs/development/MULTIPLAYER.md, "Cross-play with the Apple app".
 
 
-/// An IPv4 or IPv6 socket address of either family, family-agnostic for the query / responder paths.
 struct UDPAddr {
     var storage = sockaddr_storage()
     var length = 0
@@ -33,7 +32,6 @@ struct UDPAddr {
         withUnsafeMutableBytes(of: &storage) { $0.copyMemory(from: UnsafeRawBufferPointer(start: raw, count: n)) }
         length = n
     }
-    /// From raw address bytes (4 = IPv4, 16 = IPv6); port 0.
     init(literal b: [UInt8]) {
         if b.count == 4 {
             var s = sockaddr_in()
@@ -64,7 +62,6 @@ struct UDPAddr {
     var family: Int32 { Int32(storage.ss_family) }
     var isIPv6: Bool { family == Int32(AF_INET6) }
 
-    /// Address bytes: 4 (IPv4) or 16 (IPv6).
     var addressBytes: [UInt8] {
         withUnsafeBytes(of: storage) { raw in
             if isIPv6 {
@@ -75,7 +72,6 @@ struct UDPAddr {
             return withUnsafeBytes(of: a) { Array($0.prefix(4)) }
         }
     }
-    /// Normalized text (IPv4-mapped IPv6 shows as the dotted quad).
     var host: String { IPAddressTools.format(bytes: addressBytes) }
     var port: Int {
         withUnsafeBytes(of: storage) { raw in
@@ -99,7 +95,7 @@ struct UDPAddr {
 private let sockDgram = Int32(SOCK_DGRAM)
 
 enum UDP {
-    // Winsock is started once per process (ENet starts it too; the calls are reference counted).
+    // Winsock start calls are reference counted (ENet starts it too).
     private static let winsock: Bool = {
         var d = WSADATA()
         return WSAStartup(0x0202, &d) == 0
@@ -109,7 +105,7 @@ enum UDP {
     static func raw(_ a: in_addr) -> UInt32 { a.S_un.S_addr }
     static func closeSocket(_ fd: Int32) { _ = closesocket(SOCKET(UInt32(bitPattern: fd))) }
 
-    /// libdispatch has no socket read sources on Windows, so poll the socket on a short timer instead.
+    /// libdispatch has no socket read sources on Windows, so poll.
     static func makeReadSource(_ fd: Int32, queue: DispatchQueue, handler: @escaping () -> Void) -> DispatchSourceProtocol {
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now() + 0.02, repeating: 0.02)
@@ -151,7 +147,7 @@ enum UDP {
         let s = socket(family, sockDgram, 0)
         guard s != INVALID_SOCKET else { return nil }
         if family == AF_INET6 {
-            // IPv6-only: leaves the IPv4 socket on the same port alone (Windows defaults V6ONLY to on, but be explicit).
+            // IPv6-only, to leave the IPv4 socket on the same port alone (Windows defaults V6ONLY on).
             var on: Int32 = 1
             withUnsafePointer(to: &on) {
                 $0.withMemoryRebound(to: CChar.self, capacity: MemoryLayout<Int32>.size) {
@@ -232,7 +228,6 @@ enum UDP {
         return (Data(buf[0..<Int(n)].map { UInt8(bitPattern: $0) }), from)
     }
 
-    /// Resolve with getaddrinfo (any family). `AI_ADDRCONFIG` isn't requested on Windows.
     static func resolve(_ host: String) -> UDPAddr? {
         _ = winsock
         if let lit = IPAddressTools.bytes(host), lit.count == 16 || IPAddressTools.isLoopback(host) {
@@ -255,8 +250,7 @@ enum UDP {
         return WSAPoll(&p, 1, Int32(max(0, seconds * 1000))) > 0 && (p.revents & 0x0100) != 0
     }
 
-    /// This machine's IPv4 addresses (from its host name; loopback excluded). Per-interface subnet broadcast
-    /// addresses aren't enumerated on Windows: the limited broadcast (255.255.255.255) is always sent.
+    /// Windows can't enumerate subnet broadcasts; 255.255.255.255 is always sent.
     static func interfaces() -> (local: Set<String>, broadcast: [in_addr]) {
         _ = winsock
         var local = Set<String>()
@@ -289,7 +283,6 @@ enum UDP {
     static func addr(_ networkOrder: UInt32) -> in_addr { in_addr(s_addr: networkOrder) }
     static func raw(_ a: in_addr) -> UInt32 { a.s_addr }
     static func closeSocket(_ fd: Int32) { close(fd) }
-    /// Calls `handler` on `queue` whenever `fd` has data.
     static func makeReadSource(_ fd: Int32, queue: DispatchQueue, handler: @escaping () -> Void) -> DispatchSourceProtocol {
         let src = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
         src.setEventHandler(handler: handler)
@@ -326,14 +319,12 @@ enum UDP {
         return String(cString: buf)
     }
 
-    /// A non-blocking UDP socket. `bindPort` nil = ephemeral. `shared` allows several processes (Godot + this app)
-    /// to listen on the beacon port.
+    /// `shared` lets Godot and this app both listen on the beacon port.
     static func makeSocket(bindPort: Int?, broadcast: Bool, shared: Bool, loopbackOnly: Bool = false, family: Int32 = AF_INET) -> Int32? {
         let fd = socket(family, sockDgram, 0)
         guard fd >= 0 else { return nil }
         var one: Int32 = 1
         if family == AF_INET6 {
-            // IPv6-only: the IPv4 socket bound to the same port keeps its own traffic.
             setsockopt(fd, Int32(IPPROTO_IPV6), IPV6_V6ONLY, &one, socklen_t(MemoryLayout<Int32>.size))
         }
         if shared {
@@ -392,7 +383,6 @@ enum UDP {
         }
     }
 
-    /// One pending datagram (from an IPv4 or IPv6 sender) or nil.
     static func receive(_ fd: Int32) -> (data: Data, from: UDPAddr)? {
         var buf = [UInt8](repeating: 0, count: 2048)
         var from = UDPAddr()
@@ -407,9 +397,7 @@ enum UDP {
         return (Data(buf[0..<n]), from)
     }
 
-    /// Resolve with getaddrinfo (any family). On Apple platforms `AI_DEFAULT` makes an IPv6-only NAT64 network
-    /// synthesize a `64:ff9b::` address for an IPv4 literal or an A-only host name; the first result (the system's own
-    /// ordering) wins. Loopback / IPv6 literals skip the resolver; a routable IPv4 literal falls back to itself.
+    /// `AI_DEFAULT` makes IPv6-only NAT64 networks synthesize a `64:ff9b::` address.
     static func resolve(_ host: String) -> UDPAddr? {
         if let lit = IPAddressTools.bytes(host), lit.count == 16 || IPAddressTools.isLoopback(host) { return UDPAddr(literal: lit) }
         for pass in 0..<2 {
@@ -433,13 +421,11 @@ enum UDP {
         return nil
     }
 
-    /// Wait up to `seconds` for the socket to become readable.
     static func waitReadable(_ fd: Int32, seconds: Double) -> Bool {
         var p = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
         return poll(&p, 1, Int32(max(0, seconds * 1000))) > 0 && (p.revents & Int16(POLLIN)) != 0
     }
 
-    /// IPv4 addresses of this machine (loopback excluded) and the subnet broadcast address of each up interface.
     static func interfaces() -> (local: Set<String>, broadcast: [in_addr]) {
         var local = Set<String>(); var bcast: [in_addr] = []
         var list: UnsafeMutablePointer<ifaddrs>?
@@ -468,28 +454,24 @@ enum UDP {
 #endif
 
 
-/// Asks a server for its beacon with a one-shot UDP `NSQ1` datagram (no connection): live players / version /
-/// password / latency for the Public, Saved and Join-by-address lists.
 public enum ServerStatusQuery {
     public struct Result: Equatable, Sendable {
         public var beacon: ServerBeacon
         public var rttMilliseconds: Int
     }
 
-    /// Blocking (up to `timeout`); call off the main thread. nil = no answer (offline, firewalled, wrong port).
+    /// Blocks up to `timeout`; call off the main thread.
     public static func query(host: String, gamePort: Int, timeout: TimeInterval = 3) -> Result? {
         guard let ip = UDP.resolve(host) else { return nil }
         return query(ip: ip, queryPort: CrossPlayProtocol.queryPort(forGamePort: gamePort), timeout: timeout)
     }
 
     static func query(ip: UDPAddr, queryPort: Int, timeout: TimeInterval) -> Result? {
-        // A socket of the target's family: IPv6 targets (including NAT64-synthesized ones) need an AF_INET6 socket.
         guard let fd = UDP.makeSocket(bindPort: nil, broadcast: false, shared: false, family: ip.family) else { return nil }
         defer { UDP.closeSocket(fd) }
         let t0 = DispatchTime.now().uptimeNanoseconds
         let dest = ip.with(port: queryPort)
-        // The padded request (a server never answers it with more bytes than it received). Servers older than this
-        // build only know the bare 4-byte query, so if nothing came back after a third of the timeout we try that too.
+        // Older servers only know the bare 4-byte query, so retry with it after a third of the timeout.
         UDP.send(fd, ServerBeacon.queryPacket, to: dest)
         let deadline = Date().addingTimeInterval(timeout)
         let legacyAt = Date().addingTimeInterval(max(0.6, timeout / 3))
@@ -512,8 +494,6 @@ public enum ServerStatusQuery {
     }
 }
 
-/// Queries many servers concurrently (at most `concurrency` at a time, 60 entries per cycle like the Godot
-/// browser) and reports each answer as it lands. `onResult` runs on `callbackQueue`.
 public final class ServerStatusProber {
     public static let maxPerCycle = 60
     private let queue = OperationQueue()
@@ -524,8 +504,7 @@ public final class ServerStatusProber {
     public init(concurrency: Int = 12, callbackQueue: DispatchQueue = .main) {
         queue.maxConcurrentOperationCount = concurrency
         #if os(Linux)
-        // An elevated QoS makes libdispatch raise worker-thread priority, which unprivileged services are refused
-        // ("Failed to set thread priority ... errno=13" in the log). Default QoS needs no privilege.
+        // Higher QoS makes libdispatch raise thread priority, which unprivileged Linux services are refused.
         queue.qualityOfService = .default
         #else
         queue.qualityOfService = .userInitiated
@@ -533,7 +512,7 @@ public final class ServerStatusProber {
         self.callbackQueue = callbackQueue
     }
 
-    /// Start a cycle for `addresses` (replaces any running one; stale answers are dropped).
+    /// Replaces any running cycle; stale answers are dropped.
     public func probe(_ addresses: [CrossPlayAddress], timeout: TimeInterval = 3,
                       onResult: @escaping (CrossPlayAddress, ServerStatusQuery.Result?) -> Void) {
         lock.lock(); generation += 1; let gen = generation; lock.unlock()
@@ -556,7 +535,6 @@ public final class ServerStatusProber {
 }
 
 
-/// A game seen on the LAN: the beacon plus the sender's IP.
 public struct LANServer: Identifiable, Equatable, Sendable {
     public var ip: String
     public var beacon: ServerBeacon
@@ -564,20 +542,14 @@ public struct LANServer: Identifiable, Equatable, Sendable {
     public var address: CrossPlayAddress { CrossPlayAddress(host: ip, port: beacon.port) }
 }
 
-/// Listens for `NSB1` beacons on UDP 53736 (the LAN browser), and/or announces a hosted game: a beacon to
-/// 255.255.255.255:53736 (plus each interface's subnet broadcast) every 2 s, and answers `NSQ1` queries on
-/// game port + 1 (53736 for the default port). Best effort: a bind failure sets `lastError`, never throws.
+/// Beacons on UDP 53736 every 2 s; answers `NSQ1` on game port + 1. A bind failure sets `lastError`.
 public final class LANBeaconService {
     public static let announceEvery = 2.0
     public static let expireAfter = 7.0
 
-    /// Fired on the service's queue whenever the table of heard servers changes.
     public var onServers: (([LANServer]) -> Void)?
     public private(set) var lastError = ""
-    /// Beacons from this machine for these game ports are ignored (so a host doesn't list itself).
     public var ignoredLocalPorts: Set<Int> = []
-    /// When false an announcing service still answers `NSQ1` status queries but sends no LAN broadcast beacons
-    /// (a dedicated server whose admin switched "show on the local network" off).
     public var broadcastBeacons = true
 
     private let q: DispatchQueue
@@ -587,7 +559,6 @@ public final class LANBeaconService {
     private var txFD: Int32 = -1
     private var querySource: DispatchSourceProtocol?
     private var queryFD: Int32 = -1
-    /// IPv6-only twin of the IPv4 query responder (same port), so `NSQ1` status queries also work over IPv6.
     private var query6FD: Int32 = -1
     private var query6Source: DispatchSourceProtocol?
     private var timer: DispatchSourceTimer?
@@ -598,17 +569,14 @@ public final class LANBeaconService {
     private var broadcastTargets: [in_addr] = []
     private var localIPs = Set<String>()
     private var announceDue = Date.distantPast
-    /// Rate limits and size rules for `NSQ1` status queries (see `QueryGuard`).
     public let queryGuard = QueryGuard()
 
-    /// `listenPort` is overridable so tests can run on a private port instead of the real 53736.
     public init(listenPort: Int = CrossPlayProtocol.lanPort, queue: DispatchQueue = DispatchQueue(label: "novaswift.lan")) {
         self.listenPort = listenPort
         self.q = queue
     }
     deinit { stop() }
 
-    /// Start listening for beacons (the "Nearby" tab). Safe to call twice.
     @discardableResult
     public func startListening() -> Bool {
         q.sync {
@@ -618,7 +586,7 @@ public final class LANBeaconService {
         }
     }
 
-    /// Announce a hosted game. `provider` is called per beacon so player counts stay live.
+    /// `provider` is called per beacon so counts stay live.
     @discardableResult
     public func startAnnouncing(gamePort: Int, provider: @escaping () -> ServerBeacon, broadcastTarget: in_addr? = nil) -> Bool {
         q.sync {
@@ -628,7 +596,6 @@ public final class LANBeaconService {
             let (local, bcast) = UDP.interfaces()
             localIPs = local
             broadcastTargets = broadcastTarget.map { [$0] } ?? bcast
-            // The query responder: game port + 1, which is the shared beacon port for the default game port.
             let qport = CrossPlayProtocol.queryPort(forGamePort: gamePort)
             var ok = true
             if qport == listenPort {
@@ -716,8 +683,7 @@ public final class LANBeaconService {
     private func drain(_ fd: Int32, takeBeacons: Bool) {
         while let (data, from) = UDP.receive(fd) {
             if QueryGuard.classify(data) != .invalid {
-                // Anti-amplification: padded requests only (plus a trickle of legacy ones), a per-address budget, and a
-                // reply never larger than the request. Everything else is dropped without an answer.
+                // Anti-amplification: a reply is never larger than the request.
                 guard let provider else { continue }
                 switch queryGuard.decide(data, from: IPAddressTools.groupKey(from.host)) {   /* IPv6: one budget per /64 */
                 case .drop: continue

@@ -1,41 +1,14 @@
 import Foundation
 
-// Map outfits (`oütf` ModType 16, "map") — the set of star systems a map reveals
-// when it is ACQUIRED. This is the ground-truth reveal math, kept in the base
-// Kit layer so both the shop (app `PilotStore`) and mission grants (story
-// `StoryEngine`) resolve a map the exact same way.
-//
-// EV Nova Bible, oütf ModType 16 ("map"), ModVal semantics (verbatim):
-//   "1 and up      How many jumps away from present system to explore
-//    -1            Explore all inhabited independent systems
-//    -1000 & down  Explore all systems of this govt class
-//                  (-1000 is govt class 0, -1001 is govt class 1, etc.)"
-//
-// Crucially this is a ONE-SHOT reveal computed at purchase/grant time — a map is
-// not a persistent "see everything" toggle. A positive value floods outward from
-// the buyer's *current* system by hyperspace-link distance; the negative values
-// reveal a fixed, position-independent set. The revealed ids are then recorded
-// permanently in the pilot's charted-systems set (see `PlayerState`), so the map
-// stays revealed even after the (usually intangible) map item is consumed.
+// `oütf` ModType 16. ModVal: N >= 1 = jumps from here; -1 = inhabited independents; <= -1000 = govt class (-1000 - ModVal). A one-shot reveal stored in the pilot.
 
 extension NovaGame {
-    /// The star systems a map with `modVal` reveals when acquired while the
-    /// player is in system `originSystem`. See the ModType-16 table above:
-    /// positive = that many hyperjumps out from `originSystem` (inclusive of the
-    /// origin), `-1` = every inhabited independent system, `<= -1000` = every
-    /// system belonging to govt class `-1000 - modVal`.
-    ///
-    /// Returns an empty set for `modVal == 0` (nothing to reveal) and for
-    /// `-1000 < modVal < 0` other than `-1` (the Bible defines no meaning for
-    /// that band, so nothing is revealed rather than guessing).
     public func mapRevealedSystems(modVal: Int, from originSystem: Int,
                                    isVisible: (Int) -> Bool = { _ in true }) -> Set<Int> {
         Set(mapRevealOrder(modVal: modVal, from: originSystem, isVisible: isVisible))
     }
 
-    /// The systems a map reveals, in the order the original reaches them —
-    /// the order their nebula OnExplore scripts fire in. `isVisible` is the
-    /// systems' NCB visibility; a hidden system blocks a positive map's flood.
+    /// Order nebula OnExplore scripts fire in; a hidden system blocks the flood.
     public func mapRevealOrder(modVal: Int, from originSystem: Int,
                                isVisible: (Int) -> Bool = { _ in true }) -> [Int] {
         if modVal >= 1 {
@@ -50,12 +23,7 @@ extension NovaGame {
         return []   // modVal == 0, or the undefined (-1, -1000) band
     }
 
-    /// The original's flood (0x00467ab0): a depth-first walk over each
-    /// system's own declared links, depth ≤ `jumps`, with one visited mask
-    /// marked on entry. Because a system first reached down a long path is
-    /// not revisited from a shorter one, it can reveal less than the true
-    /// `jumps` radius — a quirk kept on purpose (UI-04). A link to a hidden
-    /// system follows to a visible twin at the same spot, or stops there.
+    /// 0x00467ab0: depth-first with one visited mask, so it can reveal less than the true radius (kept, UI-04). Hidden links follow a visible twin.
     private func systemsWithin(jumps: Int, of origin: Int, isVisible: (Int) -> Bool) -> [Int] {
         guard system(origin) != nil else { return [] }
         let all = systems()
@@ -66,8 +34,7 @@ extension NovaGame {
             twins["\(s.x),\(s.y)", default: []].append(s.id)
         }
         func visibleTwin(_ id: Int) -> Int? {
-            // The first visible member of the twin group, even when `id` itself
-            // is visible but a lower member is too (0x0046b920).
+            // First visible twin, even if `id` is visible (0x0046b920).
             guard let s = byID[id] else { return nil }
             if let group = twins["\(s.x),\(s.y)"]?.sorted(), let first = group.first(where: isVisible) { return first }
             return isVisible(id) ? id : nil
@@ -85,9 +52,7 @@ extension NovaGame {
         return order
     }
 
-    /// The independent (`government == -1`) systems with a stellar that is
-    /// neither uninhabited (`spöb.Flags` 0x20) nor a hypergate/wormhole
-    /// (0x00468af0) — the Bible's "all inhabited independent systems".
+    /// `government == -1` with a stellar not uninhabited (`spöb.Flags` 0x20) nor a gate (0x00468af0).
     private func inhabitedIndependentSystems() -> [Int] {
         var result: [Int] = []
         for sys in systems() where sys.government < 128 {
@@ -101,9 +66,6 @@ extension NovaGame {
         return result.sorted()
     }
 
-    /// Every system whose controlling government is a member of `govtClass`
-    /// (one of the up-to-four class ids a `gövt` declares) — the Bible's
-    /// "all systems of this govt class".
     private func systems(inGovtClass govtClass: Int) -> Set<Int> {
         var result: Set<Int> = []
         for sys in systems() where sys.government >= 0 {

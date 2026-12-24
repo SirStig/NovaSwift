@@ -4,8 +4,6 @@ import Foundation
 
 final class SpriteDiskCacheTests: XCTestCase {
 
-    /// A small but real decoded sheet to round-trip, built from the same minimal
-    /// rlëD the RLED tests use (2×2, four solid colours).
     private func sampleSheet() throws -> SpriteSheet {
         var bytes: [UInt8] = []
         func be16(_ v: Int) { bytes += [UInt8(v >> 8 & 0xFF), UInt8(v & 0xFF)] }
@@ -20,8 +18,7 @@ final class SpriteDiskCacheTests: XCTestCase {
         return try RLED.decode(Data(bytes))
     }
 
-    /// A cache rooted at a unique subdirectory so tests never prune each other's
-    /// entries or touch the app's real cache.
+    /// Unique subdirectory so tests don't prune each other or the app's cache.
     private func makeCache() throws -> SpriteDiskCache {
         let sub = "NovaSwiftTests/\(UUID().uuidString)"
         return try XCTUnwrap(SpriteDiskCache(fingerprint: "fp", subdirectory: sub),
@@ -44,7 +41,6 @@ final class SpriteDiskCacheTests: XCTestCase {
         XCTAssertEqual(loaded.rows, original.rows)
         XCTAssertEqual(loaded.surfaceWidth, original.surfaceWidth)
         XCTAssertEqual(loaded.surfaceHeight, original.surfaceHeight)
-        // Lossless on both record codecs — LZFSE on Apple, raw off it.
         XCTAssertEqual(loaded.rgba, original.rgba, "decoded pixels must survive the cache round-trip byte-for-byte")
     }
 
@@ -53,15 +49,11 @@ final class SpriteDiskCacheTests: XCTestCase {
         XCTAssertNil(cache.load(999))
     }
 
-    /// A different fingerprint is a different directory, so a store under one is
-    /// invisible under the other — this is what makes a stale cache simply not
-    /// get read after the data set changes.
     func testDifferentFingerprintDoesNotSeeEntries() throws {
         let sub = "NovaSwiftTests/\(UUID().uuidString)"
         let a = try XCTUnwrap(SpriteDiskCache(fingerprint: "aaa", subdirectory: sub))
         a.store(1, try sampleSheet())
-        // Same root, different fingerprint. (Creating it prunes "aaa" — that's the
-        // intended eviction of the previous data set's cache.)
+        // Creating "bbb" prunes "aaa" by design.
         let b = try XCTUnwrap(SpriteDiskCache(fingerprint: "bbb", subdirectory: sub))
         XCTAssertNil(b.load(1), "a different data-set fingerprint must not read stale entries")
     }

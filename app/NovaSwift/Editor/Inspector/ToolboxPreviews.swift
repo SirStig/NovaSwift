@@ -2,17 +2,15 @@
 import SwiftUI
 import NovaSwiftKit
 
-/// Classic Mac Toolbox resource types the game doesn't model but plug-ins (and Nova.rez) carry.
 enum ToolboxType {
     static let text = NovaSwiftKit.FourCharCode("TEXT")!
     static let alrt = NovaSwiftKit.FourCharCode("ALRT")!
     static let menu = NovaSwiftKit.FourCharCode("MENU")!
     static let cntl = NovaSwiftKit.FourCharCode("CNTL")!
-    /// Resources whose bytes are a whole image file (ImageIO decodes them as-is).
     static let imageFiles: Set<NovaSwiftKit.FourCharCode> = [NovaSwiftKit.FourCharCode("PNG ")!, NovaSwiftKit.FourCharCode("PNGf")!, NovaSwiftKit.FourCharCode("icns")!]
 }
 
-/// `TEXT`: unprefixed Mac Roman text with CR line endings.
+/// Mac Roman, CR line endings.
 struct MacTextEditor: View {
     let key: ResourceKey
     let data: Data
@@ -32,7 +30,6 @@ struct MacTextEditor: View {
     }
 }
 
-/// Big-endian reads that return nil past the end instead of trapping.
 private struct ToolboxReader {
     let b: [UInt8]
     init(_ d: Data) { b = [UInt8](d) }
@@ -45,15 +42,13 @@ private struct ToolboxReader {
         guard let hi = i16(p), let lo = i16(p + 2) else { return nil }
         return (hi & 0xFFFF) << 16 | (lo & 0xFFFF)
     }
-    /// Pascal string at `p`; returns the string and the offset just past it.
     func pstr(_ p: Int) -> (String, Int)? {
         guard let n = u8(p), p + 1 + n <= b.count else { return nil }
         return (String(bytes: b[(p + 1)..<(p + 1 + n)], encoding: .macOSRoman) ?? "", p + 1 + n)
     }
 }
 
-/// `MENU`: header, title, then items (name, icon, key equivalent, mark, style) up to a
-/// zero-length name. Read-only; edit through Raw.
+/// Items end at a zero-length name.
 struct MenuPreview: View {
     let data: Data
 
@@ -101,7 +96,7 @@ struct MenuPreview: View {
             func ch(_ v: Int) -> String {
                 v == 0 ? "" : String(bytes: [UInt8(v)], encoding: .macOSRoman) ?? ""
             }
-            // Flag bit 0 is the menu itself; item n's enable bit is n (items past 31 are always enabled).
+            // Flag bit 0 is the menu itself; item n is bit n (items past 31 are always enabled).
             let n = out.count + 1
             out.append(Item(id: n, name: name, key: ch(keyByte), mark: ch(markByte),
                             enabled: n > 31 || flags & (1 << n) != 0))
@@ -111,7 +106,6 @@ struct MenuPreview: View {
     }
 }
 
-/// `CNTL`: bounds, value, visibility, max/min, proc id (control kind), refCon, title.
 struct ControlPreview: View {
     let data: Data
 
@@ -138,7 +132,7 @@ struct ControlPreview: View {
         }
     }
 
-    /// Standard CDEF variants (proc id = CDEF id × 16 + variation).
+    /// proc id = CDEF id × 16 + variation.
     private static func kind(_ proc: Int) -> String {
         switch proc {
         case 0: return "Push button"

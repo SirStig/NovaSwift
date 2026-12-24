@@ -1,20 +1,16 @@
 import Foundation
 
-/// Download + install for one catalog entry. The download step is injectable
-/// so tests can run it without a network.
 public enum PluginInstallPipeline {
     public typealias Download = @Sendable (_ urls: [URL], _ sha256: String?,
                                            _ progress: @escaping @Sendable (Double?) -> Void) async throws -> (file: URL, name: String)
 
     public static let networkDownload: Download = { urls, sha, progress in
-        // Catalog downloads come from third-party hosts: HTTPS only, and stop at the size cap.
+        // Third-party hosts: HTTPS only, size capped.
         try await PluginDownloader.download(from: urls, sha256: sha, httpsOnly: true,
                                             maxBytes: PluginDownloader.maxCatalogDownloadBytes,
                                             onProgress: progress)
     }
 
-    /// Installs (or updates, replacing the old folder) `entry` under `root`.
-    /// Returns the folder it was installed into.
     @discardableResult
     public static func install(_ entry: PluginCatalogEntry, into root: URL,
                                download: Download = networkDownload,

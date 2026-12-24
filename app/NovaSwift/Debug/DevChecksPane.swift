@@ -3,7 +3,6 @@ import NovaSwiftKit
 import NovaSwiftEngine
 import NovaSwiftStory
 
-/// Which battery the Checks tab is showing.
 enum DevChecksMode: String, CaseIterable, Identifiable {
     case diagnostics = "Diagnostics"
     case selfTests = "Self-Tests"
@@ -27,11 +26,6 @@ enum DevChecksMode: String, CaseIterable, Identifiable {
     }
 }
 
-/// The console's **Checks** tab: the static diagnostics sweep
-/// (`DebugDiagnostics`) and the behavioural engine self-tests
-/// (`DebugLiveTests`) as one dashboard — three big PASS / WARN / FAIL tiles,
-/// then a card per section with a status icon on every row. Replaces the two
-/// separate list sheets (`DebugDiagnosticsView`, `DebugTestsView`).
 struct DevChecksPane: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var console: ConsoleController

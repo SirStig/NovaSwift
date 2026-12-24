@@ -1,4 +1,3 @@
-# NOVA Swift -- a tiny rolling sparkline for the Tools tab's metric tiles.
 extends Control
 
 var values := PackedFloat32Array()

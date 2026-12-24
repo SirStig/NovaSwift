@@ -1,9 +1,7 @@
 import XCTest
 @testable import NovaSwiftKit
 
-/// The hypergate / wormhole entry movie lookup (`Stellar_EnterHypergate` 0x00456480 /
-/// `Stellar_EnterWormhole` 0x00456ca0 -> `FUN_0049e3c0(selection + 0x80)`) and the shared
-/// political-overlay builder behind the Godot map's Show Borders.
+/// 0x00456480 / 0x00456ca0 → 0x0049e3c0(selection + 0x80).
 final class GateTravelMovieTests: XCTestCase {
     private func descResource(id: Int, movie: String?, flags: UInt16 = 0) -> Resource {
         var d = Data("Text".utf8); d.append(0)
@@ -33,7 +31,7 @@ final class GateTravelMovieTests: XCTestCase {
     }
 
     func testNoSelectionPlaysNothing() {
-        // -1 + 0x80 = 127: below the first dësc id, so the original finds no movie either.
+        // 127 is below the first dësc id.
         let g = game([descResource(id: 127, movie: "Never.mov"), descResource(id: 128, movie: "A.mov")])
         XCTAssertNil(g.gateTravelMovieDesc(selection: nil))
         XCTAssertNil(g.gateTravelMovieDesc(selection: -1))

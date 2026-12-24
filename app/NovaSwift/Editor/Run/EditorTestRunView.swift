@@ -4,27 +4,12 @@ import SpriteKit
 import NovaSwiftKit
 import NovaSwiftEngine
 
-/// A full-window test game on a `ResourceCollection` (base ⊕ the author's
-/// plugin layer): real flight controls, real HUD, landing into the REAL spaceport
-/// (trade / outfitter / shipyard / bar / mission BBS on the sandbox pilot), the story
-/// runtime (missions, crön ticks, mission ships, Mission Info), hail and board dialogs,
-/// galaxy map + hyperjump inside the edited galaxy, and a collapsible right-hand
-/// debug panel.
-///
-///     EditorTestRunView(collection: doc.effective, base: doc.base,
-///                       startSystem: 128, startShip: 128,
-///                       onExit: { editor.endTest() })
-///
-/// Sandbox guarantee: the session owns an in-memory `PilotStore(editorSandbox:)` whose
-/// `save()`/`reset()` are no-ops and that never reads the live save; the spaceport screens
-/// are handed that store only; `AppModel.autosave` / the roster are never called.
-/// Needs `AppModel` in the environment (settings, key bindings, audio).
+/// Sandbox: `PilotStore(editorSandbox:)` never reads or writes the live save; `AppModel.autosave` and the roster are never called.
 struct EditorTestRunView: View {
     let collection: ResourceCollection
     var base: ResourceCollection? = nil
     var startSystem: Int? = nil
     var startShip: Int? = nil
-    /// Called once the session is running (used by inspectors to equip / spawn a target).
     var onReady: ((EditorTestSession) -> Void)? = nil
     var onExit: () -> Void
 
@@ -33,7 +18,7 @@ struct EditorTestRunView: View {
     @State private var panelOpen = true
     @FocusState private var focused: Bool
 
-    /// Creates the session lazily so `@StateObject` doesn't rebuild it per view init.
+    /// Lazy so `@StateObject` doesn't rebuild it per view init.
     @MainActor final class SessionHolder: ObservableObject {
         var session: EditorTestSession?
     }
@@ -47,8 +32,7 @@ struct EditorTestRunView: View {
             }
         }
         .preferredColorScheme(.dark)
-        // `.task` (not `.onAppear`): the loading state paints first, then the
-        // session (PilotStore init etc.) is created and started.
+        // `.task`, not `.onAppear`, so the loading state paints first.
         .task {
             guard holder.session == nil else { return }
             await Task.yield()
@@ -62,7 +46,6 @@ struct EditorTestRunView: View {
         .onDisappear { holder.session?.shutdown() }
     }
 
-    /// Shown the instant the test run is requested, before any session exists.
     private var loadingView: some View {
         TestRunLoadingView(label: Self.loadingLabel(collection: collection, system: startSystem, ship: startShip))
     }
@@ -113,7 +96,6 @@ struct EditorTestRunView: View {
     }
 }
 
-/// Dark canvas + the shared editor loading overlay (spinner, label, system / ship name).
 private struct TestRunLoadingView: View {
     let label: String
     var body: some View {
@@ -131,7 +113,6 @@ private struct GameArea: View {
     var focused: FocusState<Bool>.Binding
     @EnvironmentObject private var model: AppModel
     @ObservedObject private var nav: NavigationModel
-    /// The story seam's queue (texts, a përs's mission offer).
     @ObservedObject private var services: AppGameServices
 
     init(session: EditorTestSession, focused: FocusState<Bool>.Binding) {
@@ -253,8 +234,6 @@ private struct GameArea: View {
     }
 
 
-    /// The real spaceport (frame PICT 8500 and its services) over the play viewport, so the
-    /// status-bar HUD stays visible exactly as in the game. It works on the sandbox pilot.
     @ViewBuilder
     private func landedLayer(_ host: GameHost, _ spobID: Int) -> some View {
         if let graphics = host.graphics, let galaxy = host.galaxy, let spob = host.game?.spob(spobID) {
@@ -273,7 +252,6 @@ private struct GameArea: View {
         }
     }
 
-    /// Hail, plunder and the Mission Info window.
     @ViewBuilder
     private func flightDialogs(_ host: GameHost) -> some View {
         if let state = session.hail {
@@ -308,8 +286,6 @@ private struct GameArea: View {
         }
     }
 
-    /// Story texts (briefings, completion / failure texts, cron news) and a përs's offered
-    /// LinkMission — above every other layer, like the game.
     @ViewBuilder
     private func storyLayers(_ host: GameHost) -> some View {
         if let offer = services.pendingOffer, session.landedSpobID == nil, let graphics = host.graphics {
@@ -382,8 +358,7 @@ private struct GameArea: View {
         }
     }
 
-    /// Claim keyboard focus for the flight scene, retrying a few times — a
-    /// single deferred set can lose the race against the view entering the tree.
+    /// A single deferred set can race the view entering the tree.
     private func grabFocus(attempt: Int = 0) {
         DispatchQueue.main.async {
             focused.wrappedValue = true
@@ -395,7 +370,6 @@ private struct GameArea: View {
 }
 
 
-/// Fallback landing card for data sets without the spaceport interface PICTs: what you landed on, and Take Off.
 private struct LandedStub: View {
     @ObservedObject var session: EditorTestSession
     let spobID: Int

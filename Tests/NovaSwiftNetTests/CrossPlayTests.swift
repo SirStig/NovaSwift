@@ -4,7 +4,6 @@ import XCTest
 final class CrossPlayTests: XCTestCase {
 
     func testAppVersionMatchesGodotProject() throws {
-        // #filePath = <repo>/Tests/NovaSwiftNetTests/CrossPlayTests.swift
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let project = try String(contentsOf: root.appendingPathComponent("godot/project.godot"), encoding: .utf8)
         let line = try XCTUnwrap(project.split(separator: "\n").first { $0.hasPrefix("config/version=") })
@@ -41,11 +40,10 @@ final class CrossPlayTests: XCTestCase {
         XCTAssertEqual(full.requirements?.plugins.first?.contentHash.count, 16, "wire hashes are truncated to 16 hex")
         XCTAssertEqual(full.requirements?.totalConversion, "tc"); XCTAssertEqual(full.requirements?.addOns, ["x"])
         XCTAssertEqual(full.proto, CrossPlayProtocol.version); XCTAssertTrue(full.isCompatible)
-        // The LAN broadcast form: signature + count + tc, no list.
         let lite = try XCTUnwrap(ServerBeacon.decode(b.encode(full: false)))
         XCTAssertEqual(lite.pluginSignature, req.manifest.signature); XCTAssertEqual(lite.pluginCount, 1)
         XCTAssertEqual(lite.requirements?.plugins.count ?? 0, 0)
-        // A packet written by Godot's NetProto.encode_beacon (no proto / plug-in fields).
+        // As written by Godot's NetProto.encode_beacon.
         let godot = Data(("NSB1" + #"{"name":"G","players":1,"max":4,"ver":"\#(CrossPlayProtocol.appVersion)","pw":false,"port":53735,"rules":"full","dedicated":false}"#).utf8)
         let g = try XCTUnwrap(ServerBeacon.decode(godot))
         XCTAssertEqual(g.rules, "full"); XCTAssertNil(g.proto); XCTAssertTrue(g.isCompatible); XCTAssertFalse(g.isDifferentAppVersion)
@@ -55,7 +53,6 @@ final class CrossPlayTests: XCTestCase {
         var other = g; other.ver = "0.6.0"
         XCTAssertTrue(ServerBeacon.decode(Data(("NSB1" + #"{"name":"G","port":9,"ver":"0.6.0"}"#).utf8))!.isDifferentAppVersion)
         _ = other
-        // Another protocol is incompatible.
         XCTAssertFalse(ServerBeacon.decode(Data(("NSB1" + #"{"name":"G","port":9,"proto":2}"#).utf8))!.isCompatible)
     }
 
@@ -117,7 +114,6 @@ final class CrossPlayTests: XCTestCase {
         XCTAssertEqual(a.signature, b.signature)
         XCTAssertTrue(a.isCompatible(with: b)); XCTAssertTrue(a.mismatch(against: b).isCompatible)
         XCTAssertEqual(b.cosmetic.map(\.id), ["art"]); XCTAssertEqual(b.gameplayOnly, a)
-        // Codable: manifests from older builds (no `cosmetic` key) still decode.
         let old = #"{"plugins":[{"id":"g","name":"G","contentHash":"h"}]}"#
         XCTAssertEqual((try? JSONDecoder().decode(PluginManifest.self, from: Data(old.utf8)))?.plugins.first?.cosmetic, false)
     }

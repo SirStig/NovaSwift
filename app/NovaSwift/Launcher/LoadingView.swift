@@ -1,32 +1,20 @@
 import SwiftUI
 import NovaSwiftKit
 
-/// The transition between the launcher and the game: loads/merges the data set
-/// while showing progress, so entering the game feels distinct and never blocks
-/// on a blank screen.
 struct LoadingView: View {
     @EnvironmentObject private var model: AppModel
 
-    /// Whether finishing the prewarm should enter the game. True on the real
-    /// launcher→game transition (`screen == .loading`); **false** when this view
-    /// is only standing in as the brief placeholder while the main-menu art
-    /// decodes (`RootView`'s `.mainMenu` branch). Without this, decoding the menu
-    /// art would silently launch straight into the saved pilot — the menu should
-    /// appear and stay put until the player chooses.
+    /// false when only standing in while menu art decodes; otherwise it would launch straight into the saved pilot.
     var entersGame = true
 
-    /// How far the bar has crept while the data set merges. `reloadIfNeeded` is
-    /// synchronous and reports nothing, so this stretch is a time-based tease;
-    /// everything from `prewarmShare` on is driven by real counts.
+    /// `reloadIfNeeded` reports nothing, so this stretch is time-based.
     @State private var openingProgress = 0.03
 
-    /// Which tip is showing. Starts random, then steps on every few seconds;
-    /// kept in state so the ~30 progress updates a second don't re-roll it.
+    /// In state so progress updates don't re-roll it.
     @State private var tipIndex = Int.random(in: 0..<LoadingView.tips.count)
     @State private var logoShown = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// The fraction of the bar the (unmeasurable) data-set merge occupies.
     private let prewarmShare = 0.12
 
     private static let tips = [
@@ -44,8 +32,6 @@ struct LoadingView: View {
         "New to the cockpit? Replay Flight Training any time from the main menu.",
     ]
 
-    /// Monotonic by construction: the opening tease is capped at `prewarmShare`,
-    /// and `prewarmFraction` is itself clamped to never decrease.
     private var progress: Double {
         guard model.data.prewarmProgress != nil else { return openingProgress }
         return prewarmShare + (1 - prewarmShare) * model.data.prewarmFraction
@@ -55,8 +41,6 @@ struct LoadingView: View {
         model.data.prewarmProgress?.phase ?? "Loading data set"
     }
 
-    /// `nil` until the first real report, so the slot stays empty rather than
-    /// flashing a meaningless "0 / 0".
     private var countLabel: String? {
         guard let p = model.data.prewarmProgress, p.total > 0 else { return nil }
         return "\(p.completed) / \(p.total)"
@@ -85,7 +69,6 @@ struct LoadingView: View {
         .novaResponsive()
         .onAppear { withAnimation(.easeOut(duration: reduceMotion ? 0.2 : 1.1)) { logoShown = true } }
         .task {
-            // Step through the tips while loading lasts.
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(7))
                 if Task.isCancelled { return }
@@ -94,26 +77,15 @@ struct LoadingView: View {
         }
         .task {
             withAnimation(.easeOut(duration: 0.5)) { openingProgress = prewarmShare }
-            // Load/merge the data set (base + enabled plug-ins) off the main
-            // thread, so the loading screen keeps animating while the ~60 MB of
-            // containers is read and parsed.
             await model.data.reloadIfNeededAsync()
-            // Fully decode the catalog + hull sprites now, off the main thread,
-            // so gameplay never pays that cost lazily mid-frame (first Shipyard/
-            // Outfitter visit, first time a hull is seen after a jump).
             await model.data.prewarm()
-            // Let the bar visibly land on full before the screen swaps out.
             try? await Task.sleep(for: .milliseconds(260))
-            // Only advance into the game on the real load; if the task was
-            // cancelled (e.g. the menu art finished decoding and this placeholder
-            // was replaced), don't yank the player out of the menu. The `try?`
-            // above swallows cancellation, so check it explicitly here.
+            // `try?` swallows cancellation, so check explicitly.
             guard entersGame, !Task.isCancelled else { return }
             model.finishLoadingIntoGame()
         }
     }
 
-    /// The ship's-computer readout: what's loading, how far along, and a tip.
     private var statusPanel: some View {
         VStack(spacing: 14) {
             VStack(spacing: 8) {
@@ -123,8 +95,6 @@ struct LoadingView: View {
                         .tracking(2.2)
                         .foregroundStyle(novaAmber.opacity(0.9))
                     Spacer(minLength: 12)
-                    // Monospaced digits + a reserved slot: the count changes
-                    // every few frames and would otherwise shimmy the label.
                     Text(countLabel ?? " ")
                         .novaFont(.caption)
                         .monospacedDigit()
@@ -159,7 +129,6 @@ struct LoadingView: View {
                     .transition(.opacity)
             }
             .frame(maxWidth: 460)
-            // Reserve two lines so a short tip doesn't jump the bar up.
             .frame(minHeight: 52, alignment: .top)
         }
         .padding(.horizontal, 26)
@@ -173,8 +142,6 @@ struct LoadingView: View {
     }
 }
 
-/// The key art, alive: the scene drifts slowly (a long, gentle push-in and
-/// sway) while three depths of stars slide past in front of it.
 private struct LoadingScene: View {
     var animated: Bool
 
@@ -192,7 +159,6 @@ private struct LoadingScene: View {
                         .clipped()
                     Canvas { ctx, size in
                         for star in StarField.stars {
-                            // Nearer stars move faster and shine brighter (parallax).
                             let x = (star.x - t * star.speed).truncatingRemainder(dividingBy: 1)
                             let px = (x < 0 ? x + 1 : x) * size.width
                             let r = star.size
@@ -200,20 +166,16 @@ private struct LoadingScene: View {
                                      with: .color(.white.opacity(star.alpha)))
                         }
                     }
-                    // Darken toward the bottom so the readout stays legible.
                     LinearGradient(colors: [.clear, .clear, .black.opacity(0.55)], startPoint: .top, endPoint: .bottom)
                 }
             }
-            // Driven by the clock alone. Without this, an animated change
-            // elsewhere on the screen (the tip swapping every 7 s) re-tweened
-            // the drift from a stale value: the backdrop jumped back, then on.
+            // Without this, other animations re-tween the drift and the backdrop jumps.
             .transaction { $0.animation = nil }
         }
         .ignoresSafeArea()
     }
 }
 
-/// A fixed, seeded field of drifting stars at three depths.
 private enum StarField {
     struct Star { let x, y, speed, size, alpha: Double }
     static let stars: [Star] = {
@@ -226,7 +188,7 @@ private enum StarField {
         }
     }()
 
-    /// SplitMix64 — deterministic, so the field is the same every launch.
+    /// Deterministic, same field every launch.
     struct SeededGenerator: RandomNumberGenerator {
         var state: UInt64
         init(seed: UInt64) { state = seed }
@@ -240,15 +202,12 @@ private enum StarField {
     }
 }
 
-/// The NOVA SWIFT wordmark with its fire alive: the flames layer (drawn
-/// behind the gunmetal letters) flickers in height and brightness.
 private struct BurningWordmark: View {
     var animated: Bool
 
     var body: some View {
         TimelineView(.animation(paused: !animated)) { context in
             let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
-            // A few unrelated sines read as irregular flicker, not a pulse.
             let lift = 1 + 0.035 * sin(t * 7.1) + 0.022 * sin(t * 12.7 + 1.3) + 0.012 * sin(t * 23.3 + 0.4)
             let glow = 0.86 + 0.08 * sin(t * 9.3 + 2.1) + 0.06 * sin(t * 15.9)
             ZStack {
@@ -269,7 +228,6 @@ private struct BurningWordmark: View {
     }
 }
 
-/// Amber targeting brackets in the corners — the cockpit framing.
 private struct HUDBrackets: View {
     var body: some View {
         Canvas { ctx, size in
@@ -285,8 +243,6 @@ private struct HUDBrackets: View {
     }
 }
 
-/// The loading bar as a row of amber cells, like a cockpit gauge: lit cells
-/// glow, the leading one brightest; unlit cells stay as dim outlines.
 private struct SegmentedProgressBar: View {
     var value: Double
     private let cells = 36
@@ -312,10 +268,7 @@ private struct SegmentedProgressBar: View {
     }
 }
 
-/// The original's flat loading bar (see `LoadingProgressBar`): ProgOutline
-/// frame, ProgBright fill inside a 1-px ProgDim frame out to
-/// `left + 1 + fraction·198`, black beyond, sized by cölr ProgressBar and
-/// opening from its middle row one pixel per 2 ticks.
+/// The original bar: fill to `left + 1 + fraction·198`, cölr ProgressBar; opens from the middle 1 px per 2 ticks.
 private struct ClassicProgressBar: View {
     var value: Double
     var rect: NovaRect?
@@ -348,7 +301,6 @@ private struct ClassicProgressBar: View {
         }
         .frame(width: CGFloat(w), height: CGFloat(h))
         .task {
-            // 2 ticks of the original's 60 Hz clock per opening step.
             while LoadingProgressBar.openingExtent(top: 0, bottom: h, step: openingStep) != nil {
                 try? await Task.sleep(for: .milliseconds(33))
                 if Task.isCancelled { return }

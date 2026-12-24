@@ -1,17 +1,5 @@
-# NOVA Swift — in-flight pause menu (Esc / pad Start).
-#
-# Resume · Player Info · Story Map · Settings · Save & Quit to menu · Quit. The flight sim is paused by
-# Main.gd while this is up. It only reports the choice; Main.gd does the saving
-# and screen changes. Esc / B / Start again resume.
-#
-# Presentation: Settings > Interface > "Sidebar pause menu" (on by default, as in the Apple app)
-# draws the port's own sidebar -- Apple's GameMenuView: a 340 px panel sliding in from the left over
-# a dimmed scrim, an app-logo header (ship / system, close button), then Resume · Galaxy Map ·
-# Pilot Info · Missions · Story Guide · Preferences · Report Issue · Full Screen · [Debug Suite] |
-# Multiplayer | Save Pilot · Load Pilot | Main Menu. With it off, the original's plain pause dialog:
-# with the data loaded and "Modern dialogs" off, the Classic UI kit (ui/classic/: the dësc dialog
-# frame PICT 8524/8525/8526 with the original three-state buttons), otherwise the plain Nova Swift
-# panel below. The sim stays paused underneath either way.
+# Pause menu; only reports the choice, Main.gd acts.
+# Default is the sidebar (Apple GameMenuView); otherwise the Classic dialog (PICT 8524-8526) or a plain panel.
 extends CanvasLayer
 
 const ShellUI = preload("res://screens/ShellUI.gd")
@@ -28,15 +16,14 @@ signal player_info
 signal story_map
 signal save_quit_to_menu
 signal quit
-## Sidebar rows the classic pause dialog does not have. Unconnected ones fall back (see _row_action).
+## Unconnected rows fall back (see _row_action).
 signal galaxy_map
 signal missions
-## "Save Pilot" with Frequent autosave on (the original saves only when you leave a spaceport).
 signal save_pilot
-## "Multiplayer" row: the shell opens the hub. Unconnected, the row only explains.
+## Unconnected, the row only explains.
 signal multiplayer_hub
 
-## The sidebar header (Apple hud.shipName / hud.systemName); the host may set them before setup().
+## May be set before setup().
 var ship_name := ""
 var system_name := ""
 var sidebar: Control            # the sidebar panel when drawn
@@ -44,7 +31,7 @@ var sidebar_rows := {}          # title -> Button
 
 var first_button: Control
 var buttons: Array[Control] = []
-## The save-and-leave entry's label ("Leave Training" during the training flight).
+## "Leave Training" in the training flight.
 var save_label := "Save & Quit to Menu"
 var classic_dialog: Control     # the ClassicDialog when drawn in Classic presentation
 
@@ -75,7 +62,6 @@ func setup(nova: Object, can_save: bool) -> void:
 	ShellUI.focus(first_button)
 
 
-## The app logo (imported if the editor has been run, else read straight off disk).
 static func _logo() -> Texture2D:
 	var path := "res://assets/branding/app-logo.png"
 	if ResourceLoader.exists(path):
@@ -89,10 +75,7 @@ static func _pv(section: String, key: String, default: Variant) -> Variant:
 	return Prefs._cfg.get_value(section, key, Prefs.DEFAULTS.get(section, {}).get(key, default))
 
 
-## Apple GameMenuView: the sidebar. `can_save` gates Save Pilot / Load Pilot / Main Menu (no pilot
-## to save without data).
-## Row density for the logical viewport height (Steam Deck 1280x800 at UI scale 2 is only 400 px tall):
-## the list always scrolls with pad focus, but compacting shows far more rows at once.
+## `can_save` gates Save / Load / Main Menu. Compacts on short viewports (Deck at UI scale 2 is 400 px).
 func _density() -> int:
 	var vh: float = get_viewport().get_visible_rect().size.y if is_inside_tree() else 800.0
 	return 2 if vh < 520.0 else (1 if vh < 700.0 else 0)
@@ -103,7 +86,6 @@ func _setup_sidebar(nova: Object, can_save: bool) -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.theme = T.theme()
 	add_child(root)
-	# Scrim: black 55 %, click = resume.
 	var scrim := ColorRect.new()
 	scrim.color = T.SCRIM
 	scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -125,7 +107,6 @@ func _setup_sidebar(nova: Object, can_save: bool) -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 0)
 	panel.add_child(v)
-	# header: logo, ship / system, close
 	var hm := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
 		hm.add_theme_constant_override("margin_" + side, [16, 10, 6][_density()])
@@ -206,8 +187,6 @@ func _gap(list: VBoxContainer) -> void:
 	list.add_child(m)
 
 
-## GameMenuView.row: an SF symbol in the tint (amber unless coloured), the title in `.button`
-## medium, a faint rounded fill.
 func _row(list: VBoxContainer, title: String, icon_name: String, tint: Color, cb: Callable, enabled := true) -> Button:
 	var b := Button.new()
 	b.text = title
@@ -238,7 +217,6 @@ func _row(list: VBoxContainer, title: String, icon_name: String, tint: Color, cb
 	return b
 
 
-## A sidebar row whose own signal nobody listens to falls back to `fallback`.
 func _row_action(sig: Signal, fallback: Callable) -> void:
 	if sig.get_connections().is_empty():
 		fallback.call()
@@ -246,7 +224,6 @@ func _row_action(sig: Signal, fallback: Callable) -> void:
 		sig.emit()
 
 
-## Close the menu and press a gameplay action once (the host handles it as the key would).
 func _press_action(action: String) -> void:
 	var tree := get_tree()
 	resume.emit()
@@ -268,8 +245,7 @@ func _toggle_fullscreen() -> void:
 	Prefs.save()
 
 
-## Apple: the original saves only when you leave a spaceport; an in-flight save is the
-## frequent-autosave enhancement.
+## In-flight save only with frequent autosave; the original saves on leaving a spaceport.
 func _save_pilot() -> void:
 	if not bool(Prefs.get_value("gameplay", "frequent_autosave")):
 		Alert.show(self, {"title": "Notice", "message": "Pilots are saved when you leave a spaceport. Quitting in flight returns you to your last launch."})
@@ -298,7 +274,6 @@ func _setup_classic(nova: Object, can_save: bool) -> void:
 	first_button = buttons[0]
 
 
-## Close the menu (play continues underneath) and open the debug suite on `tab`.
 func _devtools(tab: String) -> void:
 	var tree := get_tree()
 	resume.emit()
@@ -313,7 +288,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		resume.emit()
 
 
-## Hide while a sub-screen (Settings) is on top, show again after.
 func set_active(on: bool) -> void:
 	visible = on
 	if on:

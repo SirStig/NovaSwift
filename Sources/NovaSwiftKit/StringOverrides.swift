@@ -1,16 +1,9 @@
 import Foundation
 
-// Original string-table behaviour that plug-ins and total conversions rely on:
-// `EVNova.ini` overrides (Resource_LoadStringEntry 0x004b8ca0), the `STR `
-// single-string patches of the display-name tables
-// (NovaData_LoadDisplayNamePstringTables 0x004c7040) and the `l33t` easter egg
-// (Ui_LoadSelectionDialogResource 0x004c6d50).
+// `EVNova.ini` overrides (0x004b8ca0), `STR ` display-name patches (0x004c7040), `l33t` easter egg (0x004c6d50).
 
-/// `[<STR# id>]` / `S<n> = "text"` overrides read from the data folder's
-/// `EVNova.ini`. A non-empty value replaces entry `n` (1-based) of that STR#.
+/// `[<STR# id>]` / `S<n> = "text"` from `EVNova.ini`; non-empty values replace entry n (1-based).
 public enum IniStringOverrides {
-    /// Parse the ini (Mac Roman, CR/LF line ends, `;` comments). Keys are
-    /// `[STR# id][n]`; unknown sections and keys are ignored.
     public static func parse(_ data: Data) -> [Int: [Int: String]] {
         let text = String(macRoman: data)
         var out: [Int: [Int: String]] = [:]
@@ -36,7 +29,6 @@ public enum IniStringOverrides {
 }
 
 extension StringListRes {
-    /// A list with entries replaced (1-based) by `overrides`, growing the list if needed.
     func applying(_ overrides: [Int: String]) -> StringListRes {
         var s = strings
         for (n, v) in overrides.sorted(by: { $0.key < $1.key }) where n > 0 && n <= 4096 {
@@ -48,7 +40,7 @@ extension StringListRes {
 }
 
 extension NovaGame {
-    /// The `STR ` resource `id` as the original sees it: present even when empty.
+    /// Present even when empty, as in the original.
     func rawSingleString(_ id: Int) -> String? {
         guard let d = resources.resource(FourCharCode("STR ")!, id)?.data else { return nil }
         guard !d.isEmpty else { return "" }
@@ -57,32 +49,30 @@ extension NovaGame {
         return String(macRoman: d.subdata(in: (d.startIndex + 1)..<(d.startIndex + 1 + length)))
     }
 
-    /// `STR ` `overrideBase + index` when present (even if empty), else entry
-    /// `index + 1` of STR# `list`; nil when neither exists.
+    /// `STR ` overrideBase+index if present (even empty), else STR# entry index+1.
     public func patchedStringIfPresent(list: Int, index: Int, overrideBase: Int) -> String? {
         rawSingleString(overrideBase + index) ?? stringList(list)?.string(at: index + 1)
     }
 
-    /// As `patchedStringIfPresent`, "" when neither exists.
     public func patchedString(list: Int, index: Int, overrideBase: Int) -> String {
         patchedStringIfPresent(list: list, index: index, overrideBase: overrideBase) ?? ""
     }
 
-    /// Commodity names (`STR ` 9000+i over STR# 4000), 256 entries.
+    /// `STR ` 9000+i over STR# 4000.
     public func commodityDisplayName(_ index: Int) -> String? {
         patchedStringIfPresent(list: 4000, index: index, overrideBase: 9000)
     }
-    /// Mission cargo names, `<CT>` (`STR ` 9100+i over STR# 4001), 256 entries.
+    /// `<CT>`: `STR ` 9100+i over STR# 4001.
     public func cargoTypeName(_ index: Int) -> String? {
         guard (0..<256).contains(index) else { return nil }
         return patchedStringIfPresent(list: 4001, index: index, overrideBase: 9100)
     }
-    /// Mission cargo short names for the status panel (`STR ` 9200+i over STR# 4002), 256 entries.
+    /// `STR ` 9200+i over STR# 4002.
     public func cargoShortName(_ index: Int) -> String? {
         guard (0..<256).contains(index) else { return nil }
         return patchedStringIfPresent(list: 4002, index: index, overrideBase: 9200)
     }
-    /// Cargo abbreviations for the status panel rows (`STR ` 9400+i over STR# 4003), 6 entries.
+    /// `STR ` 9400+i over STR# 4003.
     public func cargoAbbreviation(_ index: Int) -> String? {
         guard (0..<6).contains(index) else { return nil }
         return patchedStringIfPresent(list: 4003, index: index, overrideBase: 9400)
@@ -90,11 +80,7 @@ extension NovaGame {
 }
 
 extension NovaDescFormatter {
-    /// The `l33t` transform of a `dësc` string. Per character, independent
-    /// `roll() < 2` (a `Rand(3)`): a/A to 4, e/E to 3, i/I to 1, o/O to 0.
-    /// "you" becomes "j00" unconditionally when the `y` is more than 4
-    /// characters from the end (the `o` has not been rolled yet at that point).
-    /// `<TAG>` wildcards are left alone so a later expansion still works.
+    /// Each a/e/i/o becomes 4/3/1/0 with `Rand(3) < 2`. "you" becomes "j00" when the y is more than 4 characters from the end. `<TAG>`s are left alone.
     public static func leetSpeak(_ s: String, roll: () -> Int) -> String {
         let c = Array(s)
         var out = ""

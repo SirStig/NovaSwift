@@ -2,8 +2,6 @@ import XCTest
 import NovaSwiftKit
 @testable import NovaSwiftStory
 
-/// UI-13: the Player Info stat grid reads STR# 2002 and the original's display
-/// scales.
 final class PlayerInfoPagesTests: XCTestCase {
 
     private func strList(_ id: Int, _ items: [String]) -> Resource {
@@ -30,8 +28,7 @@ final class PlayerInfoPagesTests: XCTestCase {
     }
 
     func testNonStrictMaxSpeedShowsTheHullSpeed() {
-        // shïp Speed 250 is 2.5 px/tick; a non-strict pilot flies it ×1.5, and the
-        // grid's ×100 × 2/3 brings it back to 250.
+        // 250 = 2.5 px/tick; ×1.5 then ×100 × 2/3 gives 250.
         let player = PlayerState(currentSystem: 128)
         let rows = PlayerInfoPages(game: game(), player: player).rightColumn(figures(speedPerTick: 3.75))
         XCTAssertTrue(rows.contains(.init(label: "Max Speed:", value: "250")))
@@ -56,7 +53,7 @@ final class PlayerInfoPagesTests: XCTestCase {
 
     // MARK: Extras / Honors prose (0x0049c050)
 
-    /// An `oütf` with DispWeight @0, Flags @12 and the lower-case singular @875 / plural @939.
+    /// DispWeight @0, Flags @12, names @875 / @939.
     private func proseOutfit(_ id: Int, weight: Int = 0, flags: Int = 0, lc: String, plural: String = "") -> Resource {
         var b = [UInt8](repeating: 0, count: 1012)
         for pos in [6, 18, 22, 26] { Bytes.i16(&b, pos, -1) }
@@ -103,8 +100,6 @@ final class PlayerInfoPagesTests: XCTestCase {
             proseOutfit(205, weight: 100, flags: 0x2000, lc: "medal"),  // honors only
         ]
         let p = pages(res, outfits: [200: 1, 201: 1, 202: 1, 203: 5, 204: 3, 205: 1])
-        // Heaviest representative (201 = two boosters) first and capitalised (count < 4),
-        // a/an-less singular, digits for >= 4, comma before "and" with three groups.
         XCTAssertEqual(p.extras(tradeInValue: nil),
                        "Extras:\n\nTwo shield boosters, a fuel scoop, and 5 light blasters.")
     }
@@ -114,7 +109,6 @@ final class PlayerInfoPagesTests: XCTestCase {
                    proseOutfit(201, weight: 1, lc: "bomb", plural: "bombs")]
         XCTAssertEqual(pages(res, outfits: [200: 1, 201: 3]).extras(tradeInValue: nil),
                        "Extras:\n\nAn ion cannon and three bombs.")      // two groups: no comma
-        // Four or more: digits, and the first phrase is not capitalised.
         XCTAssertEqual(pages(res, outfits: [201: 4]).extras(tradeInValue: nil), "Extras:\n\n4 bombs.")
     }
 
@@ -132,7 +126,7 @@ final class PlayerInfoPagesTests: XCTestCase {
         XCTAssertEqual(p.extras(tradeInValue: 1500),
                        "Extras:\n\nA bomb.\n\nTrade-in: \(OriginalText.grouped(1500)) credits")
         XCTAssertEqual(p.extras(tradeInValue: 0), "Extras:\n\nA bomb.")
-        // Nothing listable (not owned / empty LCName): STR# 2002 #270, and #271 for honors.
+        // STR# 2002 #270 / #271.
         let empty = pages([proseOutfit(200, lc: "")], outfits: [200: 2])
         XCTAssertEqual(empty.extras(tradeInValue: 500), "NO EXTRAS")
         XCTAssertEqual(empty.honors(), "NO HONORS")
@@ -142,14 +136,10 @@ final class PlayerInfoPagesTests: XCTestCase {
         let res = [proseRank(128, weight: 100, name: "Admiral"), proseRank(129, weight: 50, name: "Captain"),
                    proseOutfit(200, flags: 0x2000, lc: "medal", plural: "medals"),
                    proseOutfit(201, flags: 0x2000, lc: "honor badge", plural: "honor badges")]
-        // Ranks by Weight desc; "and" after the second-to-last entry, the final outfit entry
-        // gets nothing.
         XCTAssertEqual(pages(res, outfits: [200: 1], ranks: [128, 129]).honors(),
                        "Honors:\n\nAdmiral, Captain, and a medal")
-        // Two outfit entries after the ranks are joined by ", " only (no "and" between them).
         XCTAssertEqual(pages(res, outfits: [200: 1, 201: 2], ranks: [128]).honors(),
                        "Honors:\n\nAdmiral, a medal, two honor badges")
-        // Outfits only: the first phrase is capitalised.
         XCTAssertEqual(pages(res, outfits: [200: 1, 201: 5]).honors(), "Honors:\n\nA medal, 5 honor badges")
     }
 }

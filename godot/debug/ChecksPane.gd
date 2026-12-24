@@ -1,12 +1,4 @@
-# NOVA Swift — Checks tab: the Diagnostics battery and the engine Self-Tests (ports of
-# DebugDiagnosticsView.swift and DebugTestsView.swift). Both run shared Swift code
-# (Sources/NovaSwiftStory/DebugDiagnostics.swift, DebugLiveTests.swift -- the same functions the
-# Apple app runs) and report PASS / WARN / FAIL per check with a detail line:
-#   Diagnostics  Data Set · Navigation (reachability from the pilot's system, routable mission
-#                destinations) · Pilot · Live World. Read-only; safe mid-session.
-#   Self-Tests   Damage Model · Projectile Combat · Flight Physics · Regeneration, each in a
-#                throwaway World -- the live session is never touched.
-# Shown as three PASS / WARN / FAIL tiles, then one card per section with a status icon per row.
+# Checks tab: diagnostics and self-tests from shared Swift. Self-tests use a throwaway World.
 extends VBoxContainer
 
 const DevUI = preload("res://debug/DevUI.gd")
@@ -131,5 +123,4 @@ func _run() -> void:
 				DevUI.wrap_label(col, str(r.detail), 11, DevUI.DIM)
 
 
-## Last result (Dictionary) for callers that want the numbers (the self-check reads it).
 var last := {}

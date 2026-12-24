@@ -2,7 +2,7 @@ import XCTest
 import NovaSwiftKit
 @testable import NovaSwiftEngine
 
-/// Batch 2 of docs/reverse-engineering/FIDELITY_PLAN.md: weapons and damage
+/// Batch 2 of docs/reverse-engineering/ENGINE_RULES.md: weapons and damage
 /// against the original (WP-xx, AI-03, OS-07). Weapons are built from real
 /// `wëap` bytes, so the original's units (ticks, raw calls, whole degrees)
 /// go through the same decode the game data does.
@@ -10,7 +10,6 @@ final class OriginalWeaponsTests: XCTestCase {
 
     private let tick = 1.0 / 30.0
 
-    /// A `wëap` resource with the fields these tests set (Bible offsets).
     private struct Weap {
         var reload = 30, count = 30, mass = 0, energy = 0, guidance = -1, speed = 0
         var accuracy = 0, impact = 0, prox = 0, blast = 0, flags = 0, seeker = 0, decay = 0
@@ -47,8 +46,7 @@ final class OriginalWeaponsTests: XCTestCase {
     // MARK: WP-01 beams
 
     func testBeamDamagesOnEveryRawCallOfItsCount() {
-        // A Count-10 beam held on a target for one Reload deals 10 hits — one
-        // per raw call (OQ B5), not one per Reload.
+        // One hit per raw call (OQ B5), not per Reload.
         let beam = Weap(reload: 60, count: 10, energy: 1, guidance: 0, beamLength: 600).spec()
         let player = ship("P", at: Vec2())
         let world = World(player: player)
@@ -63,8 +61,7 @@ final class OriginalWeaponsTests: XCTestCase {
     }
 
     func testBeamCountAboveReloadStacks() {
-        // Reload 0 re-queues a record on every raw call: Count 4 overlaps four
-        // of them — the original's "machine-gun beam".
+        // Reload 0 re-queues every raw call: the "machine-gun beam".
         let beam = Weap(reload: 0, count: 4, energy: 1, guidance: 0, beamLength: 600).spec()
         let player = ship("P", at: Vec2())
         let world = World(player: player)
@@ -81,7 +78,7 @@ final class OriginalWeaponsTests: XCTestCase {
     // MARK: WP-04 / AI-03
 
     func testRatingFireRampMatchesTheOriginalThresholds() {
-        // Class 0 Strength 2 → 200 / 800 / 1600 / 3200 (0x00414550).
+        // 0x00414550.
         let ramp = { World.ratingFireRamp(rating: $0, classZeroStrength: 2) }
         XCTAssertEqual(ramp(0), 1.75)
         XCTAssertEqual(ramp(199), 1.75)
@@ -205,8 +202,7 @@ final class OriginalWeaponsTests: XCTestCase {
     // MARK: WP-06 / WP-07 blasts
 
     func testPlayerBlastHurtsThePlayerAndSameGovernmentBystanders() {
-        // Square, full raw damage, no government gate; the player is spared
-        // only by wëap Flags 0x0100.
+        // Square area, no government gate; player spared only by wëap Flags 0x0100.
         func run(flags: Int) -> (player: Double, ally: Double) {
             let rocket = Weap(reload: 30, count: 300, mass: 20, energy: 20, speed: 500, prox: 0,
                               blast: 100, flags: flags).spec()
@@ -251,8 +247,7 @@ final class OriginalWeaponsTests: XCTestCase {
     // MARK: WP-13 death blast
 
     func testHeavyHullDeathBlastIsNonLethalAndSquare() {
-        // 400 t: radius trunc(400 × 0.075 + 50) = 80, damage trunc(400 ×
-        // 0.0375 + 25) = 40 to shields and armor; it can't kill or disable.
+        // trunc(400 × 0.075 + 50) = 80 radius, trunc(400 × 0.0375 + 25) = 40 damage; can't kill or disable.
         let player = ship("P", at: Vec2(5000, 5000))
         let world = World(player: player)
         let dying = ship("D", at: Vec2())
@@ -389,7 +384,7 @@ final class OriginalWeaponsTests: XCTestCase {
     // MARK: WP-26 turret tracking roll
 
     func testTurretRollPassesThroughLowRatedTargetsUnlessDisabled() {
-        // Warship (100) firing at a fighter (80): rolls 81…100 pass — 20 %.
+        // Rolls 81…100 pass.
         let world = World(player: ship("P", at: Vec2(5000, 0)))
         let gunner = ship("G", at: Vec2(), govt: 140)
         let fighter = ship("F", at: Vec2(0, 50), govt: 141)

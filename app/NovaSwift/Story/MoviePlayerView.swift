@@ -1,21 +1,12 @@
 import SwiftUI
 import AVFoundation
 
-/// A bare `AVPlayerLayer` surface for the game's movies (dësc movies, mission-BBS clips,
-/// the gambling holovid).
-///
-/// Deliberately NOT SwiftUI's `VideoPlayer`: that lives in the `_AVKit_SwiftUI`
-/// cross-import overlay, and on macOS 26.x (seen on Intel, TestFlight build 466) the
-/// overlay can load without AVKit's own `AVPlayerView` class resolving, so instantiating
-/// `VideoPlayerView`'s metadata hits `getSuperclassMetadata` → `fatalError` → SIGABRT the
-/// moment a movie view enters the hierarchy. The original movies need no transport
-/// controls (the screens supply Skip), so a plain layer view is all we need, and it only
-/// depends on AVFoundation.
+/// Not SwiftUI `VideoPlayer`: on macOS 26.x (seen on Intel) `_AVKit_SwiftUI` can load without `AVPlayerView` resolving and SIGABRT.
 struct MoviePlayerView: View {
     let player: AVPlayer
 
     var body: some View {
-        // Callers start/stop playback themselves (as they did with VideoPlayer).
+        // Callers start and stop playback.
         PlayerLayerRepresentable(player: player)
     }
 }

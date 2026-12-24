@@ -2,10 +2,7 @@ import XCTest
 import NovaSwiftKit
 @testable import NovaSwiftStory
 
-/// The pilot converter, against SYNTHETIC pilots only: the writer below is the
-/// test's own encoder (the layout of `PilotFile_SaveGameCore` 0x004c7dd0), never
-/// a real player's file. Needs the stock game data under `data/base` to resolve
-/// ids; skips without it.
+/// Synthetic pilots only (layout of 0x004c7dd0); needs `data/base`.
 final class EVNovaPilotImportTests: XCTestCase {
 
     private func stockGame() throws -> NovaGame {
@@ -62,7 +59,6 @@ final class EVNovaPilotImportTests: XCTestCase {
         else { for (i, c) in t.enumerated() { b[o + i] = c } }
     }
 
-    /// Windows-layout plaintext blocks (block 1, block 2).
     private func encode(_ s: Spec, big: Bool, pascal: Bool) -> ([UInt8], [UInt8]) {
         var b1 = [UInt8](repeating: 0, count: EVNovaPilotFile.block1Size)
         var b2 = [UInt8](repeating: 0, count: EVNovaPilotFile.block2Size)
@@ -114,7 +110,7 @@ final class EVNovaPilotImportTests: XCTestCase {
         return Data(out)
     }
 
-    /// Mac block 1: insert the six padding bytes into each mission record.
+    /// Mac block 1 has six padding bytes per mission record.
     private func macPad(_ b1: [UInt8]) -> [UInt8] {
         var out = Array(b1[0..<0x295E])
         for slot in 0..<16 {
@@ -173,8 +169,7 @@ final class EVNovaPilotImportTests: XCTestCase {
 
     // MARK: Cipher
 
-    /// Known answers taken from the original executable's transform (0x0046f960)
-    /// run under the oracle emulator.
+    /// From 0x0046f960 under the oracle.
     func testCipherMatchesOriginalExecutable() {
         let a = (0..<23).map { UInt8(($0 * 7 + 3) & 0xFF) }
         XCTAssertEqual(hex(EVNovaPilotFile.crypt(a)), "b0603017539c4c25ce87d7bf5d80865d445b9d4744f5f8")

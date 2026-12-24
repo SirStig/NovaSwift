@@ -1,11 +1,5 @@
-# NOVA Swift — Bits tab (port of DevBitBrowser.swift + NCBIndex.swift).
-#
-# Every control bit referenced anywhere in the loaded data (plus any the pilot holds), searchable
-# by number or by the storyline name of the resource that touches it. Expanding a bit shows what
-# SETS / CLEARS / TOGGLES it and what TESTS it (with polarity: "needs set" vs "needs clear" -- the
-# whole point of a test), from the shared NCBIndex built off the main thread, plus Set / Clear /
-# Toggle which submit `bit set|clear|toggle <n>`. Filters: All · Held · Orphans (held but
-# referenced nowhere -- usually a plug-in bit or a stale one in the save).
+# Bits tab (DevBitBrowser.swift + NCBIndex.swift): each referenced or held bit with what sets and tests it.
+# Orphans = held but referenced nowhere.
 extends VBoxContainer
 
 const DevUI = preload("res://debug/DevUI.gd")

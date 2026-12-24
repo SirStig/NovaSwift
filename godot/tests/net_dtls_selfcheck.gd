@@ -1,7 +1,4 @@
-# DTLS selfcheck: an encrypted ENet host and Godot clients in one process.
-#   NOVA_DATA_DIR=data/base godot --headless --path godot -s res://tests/net_dtls_selfcheck.gd
-# Covers: auto-detect via the status reply, trust-on-first-use pin, the key-changed refusal (and accepting it),
-# and a plain client meeting a DTLS-only server (clean timeout with a hint, no crash).
+# Run: NOVA_DATA_DIR=data/base godot --headless --path godot -s res://tests/net_dtls_selfcheck.gd
 extends SceneTree
 
 const Transport = preload("res://net/NetTransport.gd")
@@ -84,14 +81,12 @@ func _run() -> void:
 	_check("the key was pinned on first use", str(NetPrefs.trusted_key("127.0.0.1", PORT).get("fp", "")) == str(c1["fp"]))
 	cl.close("")
 
-	# Same key again: no prompt, connects.
 	cl = _client({})
 	await _pump(6.0, [cl], func() -> bool: return _has("connected"))
 	_check("second join with the pinned key connects", _has("connected"))
 	cl.close("")
 	await _pump(0.5, [])
 
-	# The server's key changes (reinstall / interception).
 	var c2: Dictionary = NetCrypto.server_credentials("user://dtls_test_b.key", "user://dtls_test_b.crt")
 	_start_server(c2)
 	await _pump(0.5, [])
@@ -109,8 +104,7 @@ func _run() -> void:
 	cl.close("")
 	await _pump(0.5, [])
 
-	# Downgrade: the address whose key is pinned now says it is NOT encrypted (settings change, or someone in the
-	# middle stripping DTLS from the unauthenticated status reply). Refused until the player accepts it.
+	# A pinned address now claiming plaintext is refused until accepted.
 	srv.close("", false)
 	srv = Transport.new()
 	var perr: int = srv.host(null, {"port": PORT, "max_players": 4, "name": "plain-test", "display_name": "[Server]", "has_local_player": false})
@@ -134,7 +128,7 @@ func _run() -> void:
 	_start_server(c2)
 	await _pump(0.5, [])
 
-	# A plain client (skips the status probe, like the Swift ENet client) against the DTLS-only server.
+	# Like the Swift ENet client, which skips the probe.
 	NetPrefs.forget_key("127.0.0.1", PORT)
 	cl = _client({"skip_probe": true})
 	await _pump(13.0, [cl], func() -> bool: return _has("timeout") or _has("connected"))

@@ -3,31 +3,20 @@ import NovaSwiftKit
 import NovaSwiftEngine
 import NovaSwiftStory
 
-/// The app's `GameServices` conformer — the seam the story/mission engine
-/// (`StoryEngine`) reaches out through for anything beyond its own control-bit
-/// state. Combat/AI ship-spawning, hull swaps and system-retargeting aren't
-/// wired to the story engine yet (those systems don't consume mission events
-/// today), so those log instead of no-oping silently, so the gap is visible
-/// in Console rather than looking like a silent success.
+/// Spawning, hull-swap and retarget hooks not yet wired are logged rather than silently ignored.
 @MainActor
 final class AppGameServices: GameServices, ObservableObject {
-    /// The mission currently being offered, if any — a mission/spöb screen
-    /// observes this to show the briefing sheet.
     @Published var pendingOffer: MissionOffer?
-    /// Narrative texts the engine wants shown (briefings, completion and
-    /// failure texts, refusals), oldest first. The original shows each in a
-    /// modal dialog of its own (0x004982a0), so none overwrites another.
+    /// Oldest first; each text gets its own modal dialog (0x004982a0).
     @Published private(set) var storyQueue: [(title: String, text: String)] = []
     private var queuedDescIDs: [Int?] = []
     private var stagedDescID: Int?
-    /// The `dësc` the shown text came from (nil = plain text), so the dialog
-    /// can draw that `dësc`'s graphic. Set just before assigning `storyText`.
+    /// The text's `dësc` (nil = plain). Set just before assigning `storyText`.
     var storyDescID: Int? {
         get { queuedDescIDs.first ?? nil }
         set { stagedDescID = newValue }
     }
-    /// The text on screen: the head of `storyQueue`. Assigning a text queues
-    /// it behind any already waiting; assigning nil dismisses the one shown.
+    /// Queue head. Assigning appends; assigning nil dismisses the shown one.
     var storyText: (title: String, text: String)? {
         get { storyQueue.first }
         set {
@@ -38,37 +27,24 @@ final class AppGameServices: GameServices, ObservableObject {
 
     var audio: GameAudio?
 
-    // Live-world effect hooks. The engine mutates the persistent `PlayerState`
-    // itself (credits, bits, `shipType`, `currentSystem`, outfits, ranks), so
-    // those survive regardless. These callbacks are what makes the *running*
-    // game react — swap the live hull, relocate/rebuild the world, force a
-    // takeoff, drop mission ships into the current system. The container sets
-    // them on the flight-side services instance; the bar/spaceport per-view
-    // instances leave them nil (the mutation still lands and takes visible
-    // effect on the next takeoff, which rebuilds the ship/system from state).
+    // Live-world hooks, set only on the flight-side instance. The engine already mutates `PlayerState`; nil just delays the visible effect to takeoff.
     var onChangePlayerShip: ((_ shipID: Int, _ mode: ChangeShipMode) -> Void)?
     var onMovePlayer: ((_ systemID: Int, _ keepPosition: Bool) -> Void)?
     var onLeaveStellar: ((_ message: String?) -> Void)?
-    /// An overlay line for the flight view (`showOverlayMessage`).
     var onOverlayMessage: ((_ message: String) -> Void)?
-    /// A landed `Q`: the spaceport closes whichever screen is open. Each
-    /// spaceport screen's services instance sets it.
+    /// Set by each spaceport screen's services instance for a landed `Q`.
     var onCloseSpaceportScreen: (() -> Void)?
     var onSetStellarDestroyed: ((_ spobID: Int, _ destroyed: Bool) -> Void)?
     var onSpawnMissionShips: ((_ missionID: Int, _ mission: MissionRes) -> Void)?
-    /// A hired escort left the wing because its daily fee went unpaid — the
-    /// container despawns the live ship whose `escortRecordID` matches.
     var onEscortDeparted: ((_ escortID: Int, _ name: String) -> Void)?
-    /// A mission's ships are released (0x00440aa0); the container frees them
-    /// in the live world.
+    /// 0x00440aa0.
     var onReleaseMissionShips: ((_ missionID: Int) -> Void)?
 
     nonisolated func releaseMissionShips(missionID: Int) {
         MainActor.assumeIsolated { onReleaseMissionShips?(missionID) }
     }
 
-    /// The flying ship and the game data, or nil while docked. Set on the
-    /// flight-side instance only; the spaceport instances leave it nil.
+    /// Set on the flight-side instance only.
     var liveFlightShip: (() -> (ship: Ship, game: NovaGame)?)?
 
     nonisolated func syncLiveMunitions(into player: inout PlayerState) {
@@ -87,13 +63,7 @@ final class AppGameServices: GameServices, ObservableObject {
         }
     }
 
-    // `GameServices` itself isn't main-actor-isolated (the CLI's
-    // `LoggingGameServices` runs off the main actor), but every conformer in
-    // this app is only ever driven by `StoryEngine` from SwiftUI/MainActor
-    // code (see `MissionBoardView`). `nonisolated` + `MainActor.assumeIsolated`
-    // satisfies the protocol without forcing an async hop that would delay
-    // `@Published` updates a run-loop turn — safe because that MainActor-only
-    // calling contract is real, not just assumed here.
+    // `GameServices` is not main-actor isolated, but this app only calls it from the MainActor; `assumeIsolated` avoids delaying `@Published` updates.
 
     nonisolated func presentMissionOffer(_ offer: MissionOffer) {
         MainActor.assumeIsolated { pendingOffer = offer }
@@ -116,9 +86,7 @@ final class AppGameServices: GameServices, ObservableObject {
             if let onSpawnMissionShips {
                 onSpawnMissionShips(missionID, mission)
             } else {
-                // No live world attached (e.g. accepted from a bar/spaceport view):
-                // the container spawns from the active-mission list on the next
-                // system (re)build, so nothing to do here.
+                // With no live world, ships spawn on the next system rebuild.
                 Log.story.debug("spawnMissionShips: no live world (mission #\(missionID, privacy: .public)); deferred to next system build")
             }
         }
@@ -126,17 +94,12 @@ final class AppGameServices: GameServices, ObservableObject {
 
     nonisolated func changePlayerShip(to shipID: Int, mode: ChangeShipMode) {
         MainActor.assumeIsolated {
-            // The engine already set `PlayerState.shipType` (and adjusted outfits
-            // per C/E/H), so the swap persists and rebuilds on takeoff regardless;
-            // the callback makes it happen live when the player is already flying.
             onChangePlayerShip?(shipID, mode)
         }
     }
 
     nonisolated func movePlayer(toSystem systemID: Int, keepPosition: Bool) {
         MainActor.assumeIsolated {
-            // `PlayerState.currentSystem` is already updated by the engine; the
-            // callback relocates/rebuilds the live world when in flight.
             onMovePlayer?(systemID, keepPosition)
         }
     }
@@ -150,7 +113,6 @@ final class AppGameServices: GameServices, ObservableObject {
             if let onLeaveStellar {
                 onLeaveStellar(message)
             } else if let message {
-                // No takeoff hook wired here — at least surface the message.
                 storyDescID = nil
                 storyText = ("", message)
             }
@@ -182,11 +144,7 @@ final class AppGameServices: GameServices, ObservableObject {
         }
     }
 
-    // Crön news is NOT popped when the event fires — that's not how EV Nova
-    // presents it. It's read at a spaceport, where the station's government
-    // decides which local (or, failing that, independent) news applies. The
-    // container resolves that on landing via `StoryEngine.stationNews(forGovt:)`;
-    // this callback only logs, so the cron-start path stays a no-op.
+    // Crön news is not popped here; it is read at a spaceport via `stationNews(forGovt:)`.
     nonisolated func showNews(text: String, govt: Int?) {
         Log.story.debug("showNews (cron fired; read at station via stationNews): govt \(govt.map(String.init) ?? "independent", privacy: .public)")
     }

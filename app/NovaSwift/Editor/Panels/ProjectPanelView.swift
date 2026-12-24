@@ -2,7 +2,6 @@
 import SwiftUI
 import NovaSwiftKit
 
-/// Project tab: metadata, stats, save/export/install and recent files.
 struct ProjectPanelView: View {
     @ObservedObject var model: EditorModel
     @ObservedObject var store: EditorProjectStore

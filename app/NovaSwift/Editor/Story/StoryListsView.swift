@@ -2,7 +2,6 @@
 import SwiftUI
 import NovaSwiftKit
 
-/// Left region: segmented switch between the bit index and the mission/cron list.
 struct StoryLeftPane: View {
     @ObservedObject var model: EditorModel
     @ObservedObject var analysis: StoryAnalysisModel
@@ -21,7 +20,6 @@ struct StoryLeftPane: View {
                 case .missions: StoryNodeList(model: model, analysis: analysis, ui: ui)
                 }
             } else {
-                // First analysis still running off-main: placeholder rows, not a blank pane.
                 SkeletonList(rows: 18)
             }
         }

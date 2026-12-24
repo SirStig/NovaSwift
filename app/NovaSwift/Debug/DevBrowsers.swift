@@ -1,19 +1,7 @@
 import SwiftUI
 import NovaSwiftKit
 
-/// The dev console's **browsers**: searchable, illustrated lists of the loaded
-/// game data — ships, outfits and governments.
-///
-/// These exist because some developer actions are genuinely worse as typed
-/// commands. Nobody remembers that the Kestrel is `#158`; you want to search
-/// "kes", see the hull, and read its stats. But selecting a row does not poke
-/// the model directly — it **submits the console command** the row represents
-/// (`ship 158`, `spawn hostile 158`, …). So the browser is a discovery layer
-/// over the same command surface: one execution path, every action recorded in
-/// the scrollback, and the command you'd have typed shown right on the row.
-///
-/// Rows expand in place rather than pushing a detail screen — the inspector
-/// rail is only ~380pt wide, and a push would hide the log you're watching.
+/// Rows submit console commands rather than editing the model.
 
 
 struct DevShipBrowser: View {
@@ -22,8 +10,7 @@ struct DevShipBrowser: View {
 
     @State private var query = ""
     @State private var selectedID: Int?
-    /// Snapshotted once rather than re-read per keystroke — `ships()` walks
-    /// the whole resource fork.
+    /// `ships()` walks the whole resource fork.
     @State private var all: [ShipRes] = []
 
     private var graphics: SpaceportGraphics? { model.uiGraphics }
@@ -148,8 +135,7 @@ struct DevGovtBrowser: View {
         DevBrowserFrame(query: $query, placeholder: "Search governments…",
                         count: filtered.count, noun: "government", symbol: "flag.fill") {
             ForEach(filtered, id: \.id) { govt in
-                // The worst reputation the player holds in any of this
-                // government's systems (EC-02).
+                // Worst reputation across the government's systems (EC-02).
                 let record = (model.data.game?.reputationMap().ids ?? [])
                     .filter { model.data.game?.reputationMap().govt(of: $0) == govt.id }
                     .map { model.pilot.state.reputation(atSystem: $0) }
@@ -184,7 +170,6 @@ struct DevGovtBrowser: View {
 }
 
 
-/// Search field + result count + scrolling list, shared by every browser.
 struct DevBrowserFrame<Content: View>: View {
     @Binding var query: String
     let placeholder: String
@@ -216,8 +201,6 @@ struct DevBrowserFrame<Content: View>: View {
     }
 }
 
-/// One browser row: thumbnail (or colour swatch), name, id, a stat line, and —
-/// when expanded — the `dësc` blurb and the command chips for that item.
 private struct DevBrowserRow<Actions: View>: View {
     var image: CGImage?
     var swatch: Color?
@@ -270,8 +253,6 @@ private struct DevBrowserRow<Actions: View>: View {
                         .foregroundStyle(.white.opacity(0.7))
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                // Chips wrap onto a second line rather than squeezing: four
-                // actions never fit one 380pt row legibly.
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 5)], spacing: 5) {
                     actions()
                 }
@@ -307,8 +288,6 @@ private struct DevBrowserRow<Actions: View>: View {
     }
 }
 
-/// A browser action button. Shows a friendly label but submits the command,
-/// so the log records `> spawn hostile 158` exactly as if typed.
 struct DevActionChip: View {
     let title: String
     let command: String

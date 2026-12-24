@@ -1,67 +1,38 @@
 import Foundation
 
-/// Every bindable in-game action, mirroring EV Nova's control set. `continuous`
-/// actions are held (steering, thrust, fire); the rest fire once per press.
 enum GameAction: String, CaseIterable, Codable, Identifiable {
     case accelerate, decelerate, turnLeft, turnRight, afterburner
     case firePrimary, fireSecondary, selectSecondaryPrev, selectSecondaryNext, toggleCloak
-    /// Fighters launch by selecting a fighter-bay secondary and pulling
-    /// `fireSecondary` — a bay is a secondary weapon, not a separate control.
-    /// This is the one explicit fighter command left: call every deployed
-    /// fighter home regardless of what it's doing.
     case recallFighters
-    /// Abandon ship (the original's Alt+X): with an escape pod or an
-    /// ejectable fighter bay, while disabled or going down (OS-02).
+    /// OS-02.
     case eject
-    /// Standing orders for the whole escort wing (hired/captured escorts and
-    /// bay-launched fighters alike) — EV Nova's Fleet Control keys, which work
-    /// instantly without opening the Escorts window first.
     case commandEscortAggressive, commandEscortDefensive, commandEscortEvasive, commandEscortHold
-    /// Opens the Escorts roster window directly. The original only reaches it
-    /// by hailing a targeted escort/fighter (still works via `hailTarget`);
-    /// this is a NovaSwift convenience to pull it up without targeting first.
     case openEscorts
     case targetNearest, targetNext, nearestHostile, clearTarget
     case land, hyperjump, galaxyMap, autopilot, hailTarget, board
     case pauseGame, openMenu
-    /// Opens the Ship Info card for the currently targeted ship (or your own
-    /// hull when nothing is targeted) — a NovaSwift convenience with no original
-    /// key, the flight-side entry to the standalone ship-detail screen.
     case shipInfo
-    // The original's commands NovaSwift lacked (UI-06, UI-07, UI-11, UI-13,
-    // UI-15). New cases go at the end so stored bindings keep decoding.
-    /// Shift-`: step the ship target backward.
+    // New cases go at the end so stored bindings keep decoding.
     case targetPrevious
-    /// Alt-`: cycle only the player's own escorts.
     case targetEscortNext
-    /// Alt-N: clear the ship target (plain N clears the travel selection).
     case clearShipTarget
-    /// 1–4: the current system's first four nav stellars.
     case selectNav1, selectNav2, selectNav3, selectNav4
-    /// H: re-arm the plotted route's next hop as the jump target.
     case hyperspaceArm
-    /// Return: dismiss the status-bar message.
     case dismissMessage
-    /// P: the Player Info window.
     case playerInfo
-    /// I: the mission info window.
     case missionInfo
-    /// S: clear the secondary weapon selection.
     case clearSecondary
-    /// Alt-Y: hail the selected stellar even with a ship targeted.
     case hailStellar
-    /// Alt-−: self-destruct — held for five seconds, released to abort (UI-15).
+    /// Held five seconds; release aborts.
     case selfDestruct
-    /// C: escorts return to formation (order 0, slot 0x33).
+    /// Order 0, slot 0x33.
     case commandEscortFormation
-    /// Alt-C: carried fighters return to their hangar (order 3).
+    /// Order 3.
     case commandEscortReturnHangar
-    /// \: step the armed hyperspace link through the current system's links (slot 0x0d).
+    /// Slot 0x0d.
     case cycleHyperspaceLink
-    /// Route mini map zoom out / in while it is up (0x0044b120 ~3665).
+    /// 0x0044b120.
     case routeMapZoomOut, routeMapZoomIn
-    /// Flight camera: step through the views (`CameraView`) and zoom.
-    /// NovaSwift additions with no original key.
     case cycleCameraView, cameraZoomIn, cameraZoomOut
 
     var id: String { rawValue }
@@ -156,7 +127,6 @@ enum GameAction: String, CaseIterable, Codable, Identifiable {
         }
     }
 
-    /// How this continuous action drives the flight `ControlIntent`.
     enum FlightEffect { case turnLeft, turnRight, thrust, reverse, afterburner, firePrimary, fireSecondary, selfDestruct, none }
     var flightEffect: FlightEffect {
         switch self {

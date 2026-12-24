@@ -1,7 +1,5 @@
-# Headless check of the error boundary (Boot guard, ErrorScreen, CrashLogger storm detector, report URL).
-#   godot --headless --path godot -s res://tests/error_boundary_selfcheck.gd
-# Uses only the standalone ui/Error*.gd + CrashLogger.gd + Boot.gd -- no game scripts are loaded for the
-# ErrorScreen part, which is the point.
+# Run: godot --headless --path godot -s res://tests/error_boundary_selfcheck.gd
+# Deliberately loads no game scripts for ErrorScreen.
 extends SceneTree
 
 const CrashLogger = preload("res://ui/CrashLogger.gd")
@@ -48,7 +46,7 @@ func _check_boot() -> void:
 	_ok(not bool(r.get("ok", true)) and str(r.get("kind")) == "scene", "Boot: unloadable scene path is detected")
 	b.free()
 
-	# A scene that loads but whose root has no script (what a non-compiling Main.gd produces).
+	# What a non-compiling Main.gd produces.
 	var n: Node2D = Node2D.new()
 	var packed: PackedScene = PackedScene.new()
 	packed.pack(n)

@@ -2,16 +2,9 @@
 import CoreGraphics
 import simd
 
-/// The coloured backdrop of EV Nova's shipyard pictures, behind HD portraits.
-///
-/// Each original picture sits on a gradient in its government's colour
-/// (yellow, Federation blue, Auroran red, Polaris purple, Rebel green, pirate
-/// grey) — it's how players told the factions apart at a glance. The gradient
-/// is measured from the original picture's own border, which is always
-/// backdrop, so every ship keeps exactly its own colour, plug-in art included.
+/// Original shipyard pictures use a government-coloured gradient, measured from the picture's border.
 public enum PortraitBackdrop {
-    /// `portrait` (transparent) drawn over `classic`'s backdrop, at the
-    /// portrait's size. nil when the classic picture can't be read.
+    /// nil if the classic picture can't be read.
     public static func composite(_ portrait: CGImage, over classic: CGImage) -> CGImage? {
         guard let fit = Gradient(measuring: classic) else { return nil }
         let w = portrait.width, h = portrait.height
@@ -28,8 +21,7 @@ public enum PortraitBackdrop {
         return ctx.makeImage()
     }
 
-    /// A linear colour ramp across the picture, `a + b·u + c·v` per channel
-    /// (u, v in 0…1, in memory order), least-squares fitted to the border.
+    /// `a + b·u + c·v` per channel, fitted to the border.
     struct Gradient {
         let coeffs: [SIMD3<Double>]   // per channel: constant, u, v
 
@@ -48,8 +40,7 @@ public enum PortraitBackdrop {
                 }
             }
             guard var fit = Self.solve(samples) else { return nil }
-            // A ship that reaches the edge isn't backdrop: refit without the
-            // border pixels the first ramp doesn't explain.
+            // Refit without border pixels where the ship reaches the edge.
             let kept = samples.filter { simd_length($0.color - Self.eval(fit, $0.basis)) < 0.12 }
             if kept.count > samples.count / 2, let refit = Self.solve(kept) { fit = refit }
             coeffs = fit
@@ -63,7 +54,6 @@ public enum PortraitBackdrop {
             SIMD3(simd_dot(c[0], basis), simd_dot(c[1], basis), simd_dot(c[2], basis))
         }
 
-        /// Normal equations, one 3×3 system shared by the three channels.
         private static func solve(_ s: [(basis: SIMD3<Double>, color: SIMD3<Double>)]) -> [SIMD3<Double>]? {
             var ata = simd_double3x3(0)
             var atb = [SIMD3<Double>](repeating: .zero, count: 3)

@@ -1,10 +1,8 @@
 import XCTest
 @testable import NovaSwiftEngine
 
-/// UI-05: the original star map has no pathfinding.
 final class StarMapRouteTests: XCTestCase {
 
-    /// A line of systems 1 – 2 – 3 – … – 40.
     private func linked(_ a: Int, _ b: Int) -> Bool { abs(a - b) == 1 }
 
     func testPlainClickArmsOnlyALinkedSystem() {
@@ -41,7 +39,6 @@ final class StarMapRouteTests: XCTestCase {
         XCTAssertTrue(route.shiftClick(3, current: 1, linked: linked))
         XCTAssertEqual(route.hops, [2, 3])
         XCTAssertEqual(route.armedSystem, 2)
-        // Shift+click on a plotted hop truncates after it; on the current system it clears.
         route.shiftClick(4, current: 1, linked: linked)
         route.shiftClick(2, current: 1, linked: linked)
         XCTAssertEqual(route.hops, [2])
@@ -67,8 +64,7 @@ final class StarMapRouteTests: XCTestCase {
         XCTAssertNil(route.armedSystem, "its head is not linked to system 9, so nothing is armed")
     }
 
-    /// S-2: the 0x004a8080 sync arms only a head linked to the current
-    /// system, and otherwise changes nothing.
+    /// S-2 (0x004a8080).
     func testSyncArmsOnlyALinkedHead() {
         var route = StarMapRoute()
         route.shiftClick(2, current: 1, linked: linked)
@@ -83,8 +79,7 @@ final class StarMapRouteTests: XCTestCase {
         XCTAssertNil(route.armedSystem)
     }
 
-    /// S-2: a gate arrival keeps an off-route plan and re-arms its head only
-    /// when the head is linked from the arrival system.
+    /// S-2.
     func testGateArrivalKeepsTheRoute() {
         var route = StarMapRoute(hops: [5, 6], armed: true)
         route.arriveViaGate(at: 30, linked: linked)
@@ -94,8 +89,7 @@ final class StarMapRouteTests: XCTestCase {
         XCTAssertEqual(route.armedSystem, 5)
     }
 
-    /// D-1: a hop that goes hidden is swapped for its visible twin, or cuts
-    /// the route there (0x00432470).
+    /// D-1 (0x00432470).
     func testRevalidateSwapsHiddenHopsOrCutsTheRoute() {
         var route = StarMapRoute(hops: [2, 3, 4], armed: true)
         let hidden: Set<Int> = [3]

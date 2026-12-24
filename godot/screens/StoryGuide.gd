@@ -1,26 +1,3 @@
-# Story Guide / Story Map. Port of the Apple Story Guide
-# (StoryGuideView.swift, StorylineFlowView.swift, StorylineTagBadge.swift).
-# It rebuilds each campaign from the mission control-bit graph. The original
-# game has no such window, so this screen stays in the port's own style.
-# "-> Step" jumps to a step already on the map. "Leads into / From <other storyline>"
-# switches campaigns. Mission-text wildcards such as <RST> render as token chips.
-#
-# Every rule is shared Swift: NovaSwiftStory's StorylineAnalyzer.storyMap(for:) and
-# StoryGuideLogic / buildStoryFlow (the very code Apple's StoryGuideModel calls), through
-# NovaWorld's "Story Map" section; the map is built on a background queue, so opening is
-# instant and shows "Charting your story..." until it lands.
-#
-# Input (gamepad first, mouse and keyboard equal):
-#   stick / d-pad / arrows   move between steps and the storyline list (Godot focus, snapping)
-#   A / Enter / click        open or close a step's detail; pick a storyline
-#   B / Esc                  back (close)
-#   LB / RB, - / +           zoom out / in (text and card scale)
-#   right stick / wheel      scroll the flow
-#   X / PageUp, Y / PageDown previous / next storyline
-#
-# Opened with open(parent, nova, storyline_key); the storyline badge on a mission
-# row (BBS, offers, Mission Info) uses make_badge(). Loaded with preload()
-# (no class_name), like the other screens.
 extends CanvasLayer
 
 const T = preload("res://ui/novaswift/NovaTheme.gd")
@@ -50,7 +27,7 @@ const ZOOM_MAX := 1.6
 const ZOOM_STEP := 0.1
 const PAD_SCROLL := 900.0
 
-## Mission-text wildcards -> a readable name (MissionTextResolver's tag list).
+## Story Guide (port of StoryGuideView). Not in the original. Logic is shared `StorylineAnalyzer` / `StoryGuideLogic`, built in the background.
 const TOKENS := {
 	"DST": "destination", "DSY": "destination system", "RST": "return planet",
 	"RSY": "return system", "CT": "cargo", "CQ": "cargo amount", "SN": "ship name",
@@ -90,7 +67,7 @@ var _query := ""
 var _side_w := 300.0
 
 
-## Open the guide over `parent`, optionally focused on a storyline. Returns the screen.
+## MissionTextResolver's tags.
 static func open(parent: Node, world, storyline_key := "") -> Node:
 	var g := new()
 	parent.add_child(g)
@@ -98,9 +75,6 @@ static func open(parent: Node, world, storyline_key := "") -> Node:
 	return g
 
 
-## `{key, title}` for a mission that continues a storyline, `{}` otherwise (untagged, the
-## "Show mission storyline tags" setting off, or the tag table still prewarming -- the first
-## call starts that; ask again later or just call it every time the row is built).
 static func badge_for_mission(world, mission_id: int) -> Dictionary:
 	if world == null or not bool(Prefs.get_value("story", "show_mission_storyline_tags")):
 		return {}
@@ -111,8 +85,7 @@ static func badge_for_mission(world, mission_id: int) -> Dictionary:
 	return d if d is Dictionary else {}
 
 
-## The small amber book badge for a mission row, wired to open the guide on that lane
-## (`host` = any node in the tree to put the guide under). null when the mission has none.
+## {} when untagged, disabled or still prewarming.
 static func make_badge(world, mission_id: int, host: Node) -> Control:
 	var tag := badge_for_mission(world, mission_id)
 	if tag.is_empty():
@@ -150,7 +123,7 @@ static func status_icon(status: String) -> String:
 	return "lock.fill"
 
 
-## Storyline-level state for the sidebar badge: complete / active / available / locked.
+## null when untagged; `host` is any node in the tree.
 static func lane_status(l: Dictionary) -> String:
 	if bool(l.get("complete", false)):
 		return "complete"
@@ -178,7 +151,6 @@ static func lane_status_text(s: String) -> String:
 	return "Locked"
 
 
-## Plug-in display names by id, filled from the lanes read-out (bridge `pluginLabels`).
 static var plugin_names := {}
 
 
@@ -204,12 +176,11 @@ static func connector_icon(label: String) -> String:
 	return "arrow.triangle.branch"
 
 
-## An icon texture crisp at the display's pixel density.
+## Filled from `pluginLabels`.
 static func tex(icon_name: String, px: int, color: Color) -> Texture2D:
 	return SVG.texture(icon_name, int(round(px * dpr)), color)
 
 
-## A mission-text string as BBCode: `[` escaped, `<RST>`-style wildcards as small token chips.
 static func tokens_bbcode(text: String) -> String:
 	var out := text.replace("[", "[lb]")
 	var re := RegEx.new()
@@ -227,7 +198,6 @@ static func tokens_bbcode(text: String) -> String:
 	return out
 
 
-## Plain-text version for tooltips / sorting: wildcards as "(return planet)".
 static func tokens_plain(text: String) -> String:
 	var re := RegEx.new()
 	re.compile("<([A-Za-z]{2,4})([0-9]{0,4})>")
@@ -242,7 +212,7 @@ static func tokens_plain(text: String) -> String:
 	return out
 
 
-## A focusable thing that draws itself and emits `activated` on A / Enter / click.
+## e.g. "(return planet)".
 class FocusBox extends Control:
 	signal activated
 	var draw_fn: Callable
@@ -282,8 +252,6 @@ class FocusBox extends Control:
 			draw_style_box(sb, Rect2(Vector2.ZERO, size))
 
 
-## The timeline gutter beside a card: lane lines, the progress-coloured spine, the branch
-## elbow and the SVG status node (pulsing halo on the current step).
 class Rail extends Control:
 	var tint := Color.WHITE
 	var first := false
@@ -367,7 +335,6 @@ class Rail extends Control:
 				Rect2(o - Vector2(6, 6), Vector2(12, 12)), false)
 
 
-## One step of the flow: a focusable panel; A / click toggles its detail.
 class Card extends PanelContainer:
 	signal activated
 	var tint := Color.WHITE
@@ -410,7 +377,6 @@ class Card extends PanelContainer:
 			activated.emit()
 
 
-## A circular progress ring with the percentage (or a check) in the middle.
 class Ring extends Control:
 	var frac := 0.0
 	var col := Color.WHITE
@@ -437,7 +403,6 @@ class Ring extends Control:
 			draw_string(f, Vector2(c.x - w * 0.5, c.y + fs * 0.35), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, COL_TEXT)
 
 
-## The amber "continues a storyline" book icon (StorylineTagBadge).
 class BadgeButton extends Button:
 	func _init() -> void:
 		flat = true
@@ -486,7 +451,6 @@ func _fs(n: int) -> int:
 	return int(round(n * _zoom))
 
 
-## A scaled text label.
 func _label(text: String, size: int, color: Color, parent: Node, weight := "regular") -> Label:
 	var l := Label.new()
 	l.text = text
@@ -501,7 +465,6 @@ func _label(text: String, size: int, color: Color, parent: Node, weight := "regu
 	return l
 
 
-## Wrapped rich text with wildcard chips.
 func _rich(text: String, size: int, color: Color, parent: Node, weight := "regular") -> RichTextLabel:
 	var r := RichTextLabel.new()
 	r.bbcode_enabled = true
@@ -523,7 +486,6 @@ func _rich(text: String, size: int, color: Color, parent: Node, weight := "regul
 	return r
 
 
-## A static capsule: optional icon + text, tinted.
 func _pill(parent: Node, text: String, color: Color, icon_name := "", size := 11) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", T.box(Color(color.r, color.g, color.b, 0.16), 20, Color(color.r, color.g, color.b, 0.0), 0, Vector2(8, 3)))
@@ -543,7 +505,6 @@ func _pill(parent: Node, text: String, color: Color, icon_name := "", size := 11
 	return p
 
 
-## A tappable capsule (jump / cross-storyline chip).
 func _pill_button(text: String, color: Color, icon_name: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_ALL
@@ -582,7 +543,6 @@ func _pill_button(text: String, color: Color, icon_name: String, cb: Callable) -
 	return b
 
 
-## A key / pad button cap.
 func _keycap(parent: Node, text: String) -> void:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", T.box(Color(1, 1, 1, 0.1), 5, Color(1, 1, 1, 0.12), 1, Vector2(6, 2)))
@@ -749,7 +709,6 @@ func _process(delta: float) -> void:
 			_loading_label.visible = false
 			_map_loaded()
 		return
-	# Right stick scrolls the flow (Godot focus already follows the left stick / d-pad).
 	if _scroll != null and is_instance_valid(_scroll):
 		var ry := Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)
 		if absf(ry) > 0.25:
@@ -785,7 +744,6 @@ func _input(event: InputEvent) -> void:
 		cycle_lane(-1)
 
 
-## True while a text field has focus (so "-" / "=" type instead of zooming).
 func _typing() -> bool:
 	var f: Control = get_viewport().gui_get_focus_owner()
 	return f is LineEdit
@@ -814,8 +772,7 @@ func _map_loaded() -> void:
 	select_lane(key, true)
 
 
-## Re-pull the map after the pilot changed (mission completed / bit set): rebuild in the
-## background and redraw the current lane when it lands.
+## So "-" / "=" type instead of zooming.
 func refresh() -> void:
 	nova.story_map_begin()
 	_wait_for_map = true
@@ -1309,8 +1266,7 @@ func _make_row(i: int) -> Control:
 	return h
 
 
-## Where to begin on a locked step: the deepest link of its unlock path that can be done now (the
-## deepest link overall when nothing can), as "Accept “X” — Spaceport Bar at Y". "" with no path.
+## After a pilot change; rebuilds in the background.
 static func start_hint(row: Dictionary) -> String:
 	var path: Array = row.get("path", [])
 	var pick: Dictionary = {}
@@ -1328,7 +1284,7 @@ static func start_hint(row: Dictionary) -> String:
 	return str(pick.action) + ("" if where == "" else " -- " + where)
 
 
-## The first requirement this pilot definitely fails, or "".
+## Deepest unlock-path link doable now (else deepest overall); "" with no path.
 static func first_unmet(row: Dictionary) -> String:
 	for q in row.get("requirements", []):
 		if int(q.met) == 0:
@@ -1399,7 +1355,7 @@ func _fill_card(card: Card, row: Dictionary) -> void:
 	_ignore_mouse_except_buttons(v)
 
 
-## One "icon  LABEL  value" row in the detail view.
+## Or "".
 func _field(icon_name: String, label: String, value: String, parent: Node) -> void:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)
@@ -1470,7 +1426,6 @@ func _fill_detail(v: VBoxContainer, row: Dictionary) -> void:
 		v.add_child(ab)
 
 
-## An "icon  HEADING" line opening a detail section.
 func _section_head(icon_name: String, title: String, v: Node) -> void:
 	var uh := HBoxContainer.new()
 	uh.add_theme_constant_override("separation", 6)
@@ -1480,7 +1435,6 @@ func _section_head(icon_name: String, title: String, v: Node) -> void:
 	_label(title, 11, COL_ACCENT, uh, "bold")
 
 
-## A row with a coloured marker (✓ ✗ • ↳) before wrapped text, indented `indent` levels.
 func _mark_row(mark: String, mark_color: Color, text: String, text_color: Color, parent: Node, indent: int) -> VBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)
@@ -1502,7 +1456,6 @@ func _mark_row(mark: String, mark_color: Color, text: String, text_color: Color,
 	return col
 
 
-## One link of the unlock chain: what to do, its status, where, its own unmet requirements.
 func _path_row(p: Dictionary, v: Node) -> void:
 	var st := str(p.status)
 	var doable: bool = st in ["available", "active"]
@@ -1558,7 +1511,6 @@ func _ignore_mouse_except_buttons(n: Node) -> void:
 		_ignore_mouse_except_buttons(c)
 
 
-## Open / close a step's detail (one at a time, like StorylineFlowView).
 func toggle_row(id: int) -> void:
 	var old := _expanded
 	_expanded = -1 if old == id else id
@@ -1570,7 +1522,7 @@ func toggle_row(id: int) -> void:
 		_cards[_expanded].grab_focus.call_deferred()
 
 
-## Follow a "-> Step" chip: expand the target and bring it to the middle.
+## One open at a time.
 func jump_to(id: int) -> void:
 	if not _cards.has(id):
 		return

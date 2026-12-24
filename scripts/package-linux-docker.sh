@@ -1,26 +1,6 @@
 #!/usr/bin/env bash
-# Build the Linux x86_64 / Steam Deck package from a Mac (or any host) with a
-# container runtime. Output: godot/export/NovaSwift-linux-x86_64.tar.gz
-#
-#   scripts/package-linux-docker.sh [--no-export-on-host]
-#
-# Three stages:
-#   1. IN CONTAINER (swift:6.3-jammy, linux/amd64, glibc 2.35): build the Swift
-#      bridge + bundle the Swift runtime libs into godot/bin   (package-linux.sh --libs-only)
-#   2. ON THE HOST: `godot --export-release Linux` produces the .pck + Linux
-#      template binary (Godot exports Linux from macOS; only the .so needs Linux).
-#      With --no-export-on-host this happens in the container instead, which then
-#      needs Godot + templates installed there (not set up by this script).
-#   3. IN CONTAINER: assemble, ldd/glibc(<=2.38) verification, tar.gz
-#      (package-linux.sh --skip-build --skip-export)
-#
-# Speed: on Apple Silicon the amd64 image runs under emulation. Colima with
-# `--vm-type vz --vz-rosetta` (Rosetta) is ~2-4x faster than qemu; first build
-# still takes several minutes (SwiftGodot is large). SwiftPM caches persist in
-# .swiftpm-cache/ and the Linux build dir in godot/bridge/.build-linux/ (both git-ignored).
-#
-# Needs: docker or podman; host Godot 4.7.2 with Linux export templates
-# (~/Library/Application Support/Godot/export_templates/4.7.2.stable/linux_release.x86_64).
+# Build the Linux / Steam Deck package from a Mac: scripts/package-linux-docker.sh [--no-export-on-host]
+# Needs docker or podman and host Godot 4.7.2 with Linux templates.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export COPYFILE_DISABLE=1   # no ._* AppleDouble files in archives
@@ -61,11 +41,9 @@ run() {
 }
 PREP='command -v patchelf >/dev/null && command -v objdump >/dev/null || (apt-get update -qq && apt-get install -y -qq binutils patchelf >/dev/null)'
 
-# Stale macOS libs must not leak into the Linux export (gdextension picks by platform,
-# but keep godot/bin tidy): only .so files are produced here.
 echo "→ [1/3] build bridge + collect runtime libs (container)"
 run "$PREP && scripts/package-linux.sh --libs-only"
-# Bundled movie decoder (cached in godot/bin/ffmpeg/linux; delete it to rebuild).
+# Delete godot/bin/ffmpeg/linux/ffmpeg to rebuild.
 [ -x godot/bin/ffmpeg/linux/ffmpeg ] || run "scripts/build-mini-ffmpeg.sh linux"
 
 if [ "$HOST_EXPORT" -eq 1 ]; then
@@ -84,4 +62,4 @@ else
   run "$PREP && scripts/package-linux.sh --skip-build"
 fi
 ls -lh godot/export/NovaSwift-linux-x86_64.tar.gz
-echo "Next (release): scripts/release-sign.sh --version X.Y.Z --asset linux-x86_64=godot/export/NovaSwift-linux-x86_64.tar.gz [--asset windows-x86_64=...]   (docs/UPDATER.md)"
+echo "Next (release): scripts/release-sign.sh --version X.Y.Z --asset linux-x86_64=godot/export/NovaSwift-linux-x86_64.tar.gz [--asset windows-x86_64=...]   (docs/development/RELEASING.md)"

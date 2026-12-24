@@ -1,21 +1,6 @@
-# NOVA Swift -- Godot action wheels: input state machine + radial overlay (mirrors the Apple app's
-# GameControllerInput wheel block and UI/ActionWheelOverlay.swift). Data lives in ActionWheels.gd.
-#
-# HOLD a wheel's trigger (default LB / RB / Back): after HOLD_DELAY, or as soon as the right stick is pushed past 0.5
-# AFTER the press (a stick already aiming at press time doesn't count, so tapping LB mid-aim stays a tap), the wheel
-# opens. The right stick then picks a slot (slot 0 on top, clockwise; the pick is sticky); releasing the trigger uses
-# it; never picking one cancels; pad B cancels and that press never reaches fire_secondary (Main suppresses it via
-# `cancelled`). The left stick and triggers keep flying. While open the right-stick aim is suspended (Main) and, by
-# default, the sim is paused (Prefs [wheels] pause) -- Main asks `pausing()`.
-#
-# A quick tap (release before HOLD_DELAY, no stick) fires the button's normal action(s) on release: Controls.register
-# strips the trigger buttons off the Flight actions (Controls.wheel_taps) precisely so this node owns the press.
-# Actions are fired with Input.action_press and released on the NEXT frame; the node runs at priority -100 so Main's
-# is_action_just_pressed sees the press the same frame. `pause_menu` is only signalled (it is an event action).
-# self_destruct latches (the original holds it five seconds) until ANY pad button press aborts it.
-#
-# Only live in plain flight: Main sets `live` each frame (the same gate that stands the PadCursor down). Losing it
-# closes the wheel without firing.
+# Action wheels: input state machine and radial overlay.
+# Hold opens (after HOLD_DELAY, or right stick past 0.5 after the press); release uses; B cancels. A quick tap fires the button's normal action.
+# Runs at priority -100 so Main sees the press the same frame. Actions release next frame. self_destruct latches until any pad button.
 extends CanvasLayer
 
 const Controls = preload("res://Controls.gd")
@@ -25,18 +10,16 @@ const T = preload("res://ui/novaswift/NovaTheme.gd")
 const Model = preload("res://screens/controls_editor/EditorModel.gd")
 const Art = preload("res://screens/controls_editor/ControllerArt.gd")
 
-## An action was chosen (tap or slot). Main acts on "pause_menu"; everything else is already pressed in InputMap.
+## Only "pause_menu" needs Main; the rest are already pressed in InputMap.
 signal fired(action: String)
-## The open wheel was cancelled with pad B (Main keeps fire_secondary suppressed until B is released).
+## Main suppresses fire_secondary until B is released.
 signal cancelled
 
 const FADE_TIME := 0.12
 const STICK_OPEN := 0.5
 
-## Set by Main every frame it is in plain flight with the HUD.
 var live := false
-## Callables Main provides: () -> bool escort panel up; () -> float pixels the HUD reserves on the right;
-## (Vector2 viewport) -> Rect2 a HUD rect to stay clear of.
+## Callables from Main: escort panel up; HUD reserve on the right (px); (viewport) -> HUD rect to avoid.
 var escort_panel_open: Callable = Callable()
 var right_inset: Callable = Callable()
 var avoid_rect: Callable = Callable()
@@ -66,13 +49,10 @@ func _ready() -> void:
 	add_child(_view)
 
 
-# MARK: State -------------------------------------------------------------------------------------------------
-
 func is_open() -> bool:
 	return not _hold.is_empty() and bool(_hold["open"]) and not bool(_hold["cancelled"])
 
 
-## Main skips the sim step while this is true.
 func pausing() -> bool:
 	return is_open() and ActionWheels.pause_while_open
 
@@ -175,7 +155,7 @@ func _process(delta: float) -> void:
 func _open_now() -> void:
 	_hold["open"] = true
 	var w: Dictionary = _hold["wheel"]
-	# While the Escort Commands panel is up, the wheel that holds it becomes the group picker.
+	# With the Escort Commands panel up, its wheel becomes the group picker.
 	if "escort_panel" in (w["slots"] as Array) and escort_panel_open.is_valid() and bool(escort_panel_open.call()):
 		_hold["wheel"] = ActionWheels.ESCORT_WHEEL
 	_hold["selected"] = -1
@@ -188,8 +168,6 @@ func _rumble() -> void:
 	if not pads.is_empty():
 		Input.start_joy_vibration(int(pads[0]), 0.0, 0.25, 0.03)
 
-
-# MARK: Overlay -----------------------------------------------------------------------------------------------
 
 func _pad_style() -> String:
 	var s: String = str(Prefs.get_value("input", "ctl_pad_style"))
@@ -208,8 +186,6 @@ func _pad_style() -> String:
 	return "xbox"
 
 
-## Where the wheel sits and how big: low on the side of its trigger, ~32 px (scaled) from the edges, left of the
-## HUD's right-hand bar and nudged up off any HUD rect.
 func layout_for(wheel: Dictionary, vp: Vector2) -> Dictionary:
 	var us: float = clampf(float(Prefs.get_value("interface", "ui_scale")), 0.8, 1.4)
 	var radius: float = minf(190.0 * us, minf(vp.x, vp.y) * 0.30)
@@ -277,11 +253,9 @@ func _draw_wheel() -> void:
 		closed.append(poly[0])
 		cv.draw_polyline(closed, edge, 1.5 * us, true)
 		var action: String = str(slots[i])
-		# Category stripe along the rim
 		var cat: Color = Model.cat_color(action)
 		cv.draw_arc(c + off, radius - 3.0 * us, mid - step * 0.5 + gap * 2.0, mid + step * 0.5 - gap * 2.0, 12,
 			Color(cat.r, cat.g, cat.b, (1.0 if hot else 0.75) * alpha), 3.0 * us, true)
-		# Glyph / short label at mid-radius
 		var label: String = Model.short_label(action)
 		var fs: int = int(round((13.0 if n <= 8 else 11.0) * us))
 		var sz: Vector2 = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)

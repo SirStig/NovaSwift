@@ -1,7 +1,7 @@
 import XCTest
 @testable import NovaSwiftKit
 
-/// Batch 0 of FIDELITY_PLAN.md: the loader's normalisations (LD-01, LD-02),
+/// Batch 0 of ENGINE_RULES.md: the loader's normalisations (LD-01, LD-02),
 /// load order (UI-16), commodity base prices (EC-01) and the buoy string (UI-12).
 final class LoaderFidelityTests: XCTestCase {
 
@@ -39,7 +39,6 @@ final class LoaderFidelityTests: XCTestCase {
         XCTAssertEqual([medical.low, medical.medium, medical.high], [600, 750, 937])
         let food = game.commodityPrices(.food)
         XCTAssertEqual([food.low, food.medium, food.high], [60, 75, 93])
-        // Floor of 5 on every level.
         let tiny = Commodity.prices(base: 4)
         XCTAssertEqual([tiny.low, tiny.medium, tiny.high], [5, 5, 5])
     }
@@ -148,7 +147,7 @@ final class LoaderFidelityTests: XCTestCase {
         XCTAssertEqual(Commodity.allCases.map(game.commodityBasePrice), [75, 350, 750, 900, 200, 550])
         let list = try XCTUnwrap(game.stringList(1000))
         XCTAssertEqual(game.systemMessageText(1), list.strings[0])
-        // Every in-range buoy resolves (Nil'kol's 20003 has no string and shows nothing).
+        // Nil'kol's 20003 has no string.
         let buoyed = game.systems().filter { $0.message > 0 && $0.message <= list.strings.count }
         XCTAssertFalse(buoyed.isEmpty)
         for sys in buoyed { XCTAssertEqual(game.systemMessageText(sys.message), list.strings[sys.message - 1], sys.name) }

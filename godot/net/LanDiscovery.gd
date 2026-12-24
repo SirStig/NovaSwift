@@ -1,18 +1,5 @@
-# NOVA Swift -- LAN discovery and server pinging over plain UDP.
-#
-# Hosts / dedicated servers announce themselves: a small beacon (NetProto.encode_beacon: name, players/max,
-# version, password?, port) is broadcast to 255.255.255.255:53736 every 2 s. The multiplayer browser listens
-# on 53736 and keeps a table of what it hears (entries expire after 7 s without a beacon).
-#
-# The same socket answers unicast queries ("NSQ1" -> a beacon), which is how the Saved Servers list measures
-# ping and shows live player counts for servers that are not on the LAN. A server on the default game port
-# answers on 53736; one on port P answers on P + 1 (open that UDP port too if you want it pingable from the
-# internet; joining only needs the game port).
-#
-# Everything is best effort: a bind failure (port taken, no network) is reported through `last_error` and
-# never stops the game. poll() must be called every frame (NetService does).
-#
-# Loaded with preload() (no class_name), like Controls.gd.
+# LAN discovery and ping over UDP: beacons to port 53736 every 2 s, entries expire after 7 s.
+# "NSQ1" queries go to 53736 for the default game port, else P + 1. Call poll() every frame.
 extends RefCounted
 
 const Proto = preload("res://net/NetProto.gd")
@@ -21,9 +8,8 @@ const ANNOUNCE_EVERY := 2.0
 const EXPIRE_AFTER := 7.0
 const QUERY_TIMEOUT := 3.0
 
-## "ip:port" (game port) -> {name, players, max, ver, pw, port, rules, dedicated, ip, seen}
 var servers: Dictionary = {}
-## "host:port" (as asked) -> {rtt_ms, info, t} for completed queries; rtt_ms -1 = no answer yet / timed out.
+## rtt_ms -1 = no answer yet or timed out.
 var pings: Dictionary = {}
 var last_error: String = ""
 
@@ -39,7 +25,6 @@ const MAX_PENDING := 512
 const MAX_PKTS_PER_FRAME := 64
 
 
-## Start listening for beacons (the LAN browser). Safe to call twice.
 func start_listening() -> bool:
 	if _listen != null:
 		return true
@@ -53,7 +38,6 @@ func start_listening() -> bool:
 	return true
 
 
-## Start announcing. `provider` returns the beacon info Dictionary (called per beacon, so counts stay live).
 func start_announcing(provider: Callable, game_port: int) -> bool:
 	_provider = provider
 	_ensure_tx()
@@ -100,7 +84,6 @@ func _ensure_tx() -> void:
 	_tx.set_broadcast_enabled(true)
 
 
-## Ask host:game_port for its beacon; poll() fills `pings[key]`. Returns the key.
 func query(host: String, game_port: int) -> String:
 	var key: String = "%s:%d" % [host, game_port]
 	_ensure_tx()
@@ -117,7 +100,7 @@ func query(host: String, game_port: int) -> String:
 	return key
 
 
-## Hostname -> IP, remembered (IP.resolve_hostname blocks; the Public list queries many names every few seconds).
+## IP.resolve_hostname blocks, so cache.
 var _dns: Dictionary = {}   # host -> {ip, t}
 
 
@@ -136,7 +119,6 @@ func ping_ms(host: String, game_port: int) -> int:
 	return int((pings.get("%s:%d" % [host, game_port], {}) as Dictionary).get("rtt_ms", -1))
 
 
-## Table rows sorted by name: [{key, name, players, max, ver, pw, port, ip, ...}].
 func lan_list() -> Array:
 	var out: Array = []
 	for k in servers:
@@ -169,7 +151,7 @@ func poll(delta: float) -> void:
 		if age > QUERY_TIMEOUT:
 			_pending.erase(pk)
 		elif not bool(pd["legacy_sent"]) and age > maxf(0.6, QUERY_TIMEOUT / 3.0) and _tx != null:
-			# No answer to the v2 request: an older server only knows the bare 4-byte "NSQ1". Once.
+			# Older servers only know the bare 4-byte "NSQ1". Try once.
 			pd["legacy_sent"] = true
 			_tx.set_dest_address(str(pd["ip"]), int(pd["qport"]))
 			_tx.put_packet(Proto.QUERY_MAGIC.to_utf8_buffer())
@@ -188,7 +170,7 @@ func _broadcast() -> void:
 	_tx.put_packet(pkt)
 
 
-## Beacons -> table; queries -> unicast reply (only while announcing), rate limited and size capped.
+## Replies are rate limited and size capped.
 func _drain(sock: PacketPeerUDP, take_beacons: bool) -> void:
 	var n: int = 0
 	while sock.get_available_packet_count() > 0:

@@ -1,13 +1,7 @@
 import Foundation
 import NovaSwiftKit
 
-/// The galaxy tables the original mission rules read — stellars with their
-/// systems and flags, system links, and the three government relations —
-/// decoded once per data set (`NovaGame.memo`), since the app builds a fresh
-/// `StoryEngine` for nearly every story event.
-///
-/// Government ids here are resource ids (128…); anything below 128 is
-/// independent (-1).
+/// Galaxy tables for the mission rules, memoized since a fresh `StoryEngine` is built per event. Govt ids below 128 are independent (-1).
 struct MissionGeography {
     struct Stellar {
         let id: Int
@@ -29,15 +23,11 @@ struct MissionGeography {
     }
 
     let stellars: [Int: Stellar]
-    /// Stellar ids in resource order — the original's 0x800-slot table order.
     let stellarIDs: [Int]
     let systems: [Int: System]
     let govts: [Int: GovtRes]
-    /// System id → the lowest-id system at the same map position. Story
-    /// variants of a system are stacked on one spot ("twins"); the original
-    /// treats a twin group as one place for adjacency and same-system tests.
+    /// Lowest-id system at the same map position; the original treats twins as one place.
     let twinRoot: [Int: Int]
-    /// Twin-group root → every system in the group.
     let twinGroups: [Int: [Int]]
 
     static func of(_ game: NovaGame) -> MissionGeography {
@@ -86,23 +76,15 @@ struct MissionGeography {
 
     // MARK: Government relations (0x0046bc90, 0x0046bdf0, 0x0046bff0)
 
-    /// Either side's class appears in the other's ally list; a government is
-    /// allied with itself. Derelict (Flags 0x0800) governments ally with no one.
+    /// Derelicts (Flags 0x0800) ally with no one.
     func allied(_ a: Int, _ b: Int) -> Bool { GovtRelations.allied(a, b, govts: govts) }
 
-    /// An enemy-class relation either way, or — failing that — one side
-    /// xenophobic and the two not allied. A derelict is hostile to no one.
     func hostileOrXenophobic(_ a: Int, _ b: Int) -> Bool { GovtRelations.hostileOrXenophobic(a, b, govts: govts) }
 
-    /// The original compares the raw class slots **positionally** (class 1
-    /// with class 1, …), not as sets, and an empty slot never matches; equal
-    /// ids always share. (The compacted `classes` list would shift a class
-    /// that follows an empty slot into the wrong position.)
     func shareClass(_ a: Int, _ b: Int) -> Bool { GovtRelations.shareClass(a, b, govts: govts) }
 
 
-    /// Twins: the same id, or two stellars at the same spot with the same
-    /// name (0x0046efd0).
+    /// 0x0046efd0: same id, or same spot and name.
     func equivalent(_ a: Int?, _ b: Int?) -> Bool {
         guard let a, let b else { return false }
         if a == b { return true }
@@ -110,17 +92,12 @@ struct MissionGeography {
         return sa.x == sb.x && sa.y == sb.y && sa.name == sb.name
     }
 
-    /// A landable, non-gate stellar (0x0046e440): Flags 0x0001 set, not a
-    /// hypergate or wormhole, and — for a destroyable body — in the state its
-    /// 0x0080 bit asks for.
     func usableForTravel(_ s: Stellar, destroyed: Bool) -> Bool {
         guard s.flags & 0x0001 != 0, s.flags2 & 0x3000 == 0 else { return false }
         return destroyed == (s.flags & 0x0080 != 0)
     }
 
-    /// 0x00468b50: a random destination must not be in the reference stellar's
-    /// system or twin group, nor one jump from it, and must be present in
-    /// every twin of its own system.
+    /// 0x00468b50: not in or adjacent to the reference's system or twins, and present in every twin of its own.
     func validRandomDestination(_ candidate: Int, reference: Int?) -> Bool {
         guard let c = stellars[candidate], let cSys = c.system else { return false }
         func persistent() -> Bool {

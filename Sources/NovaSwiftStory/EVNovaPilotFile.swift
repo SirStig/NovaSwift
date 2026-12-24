@@ -1,35 +1,20 @@
 import Foundation
 import NovaSwiftKit
 
-/// Container decoding for original EV Nova pilot files (the "Pilot converter").
-///
-/// Two families are understood, both normalised to the Windows block layout
-/// (`docs/reverse-engineering/PILOT_IMPORT.md`):
-///
-/// * **Windows / EV Nova CE `.plt`** — `[u32 size][block 1][u32 size][block 2]
-///   [ship name C string]`, little-endian, each block XOR-obfuscated with a
-///   running key (`PilotSave_DecodeBlock` 0x008725b0, transform 0x0046f960).
-/// * **Classic Mac pilots** — the two blocks are the `Np•L` resources 128 and
-///   129 of the file's resource fork; the ship name is resource 129's *name*.
-///   Scalars are big-endian and every mission record carries 6 padding bytes.
-///   Accepted as a plain resource-fork file, AppleDouble (`._name`), MacBinary,
-///   or (macOS) the live `..namedfork/rsrc` of a file.
-///
-/// The source bytes are never written to.
+/// Original pilot files (docs/reverse-engineering/PILOT_IMPORT.md). Windows `.plt`: [u32 size][block 1][u32 size][block 2][ship name], LE, XOR-obfuscated (0x008725b0, 0x0046f960).
+/// Classic Mac: `Np•L` 128/129 (ship name is 129's name), BE, 6 pad bytes per mission; plain fork, AppleDouble, MacBinary or rsrc. Sources are never written.
 public enum EVNovaPilotFile {
 
-    /// Windows block 1 / block 2 sizes (`PilotFile_SaveGameCore` 0x004c7dd0).
+    /// 0x004c7dd0.
     public static let block1Size = 0xE952
     public static let block2Size = 0x66FE
-    /// Classic Mac block 1: six padding bytes in each of the 16 mission records.
+    /// Six padding bytes in each of 16 mission records.
     public static let macBlock1Size = 0xE9B2
-    /// Mac mission record stride (Windows 0x8E6 + 6 padding bytes).
+    /// Windows 0x8E6 + 6 padding.
     static let macMissionStride = 0x8EC
     static let winMissionStride = 0x8E6
     static let missionTableOffset = 0x295E
-    /// The cipher's initial key (the loader passes it to the block decoder).
     public static let cipherKey: UInt32 = 0xB36A210F
-    /// The `Np•L` pilot resource type (Mac Roman bullet 0x95).
     static let pilotType = FourCharCode(bytes: [0x4E, 0x70, 0x95, 0x4C])
 
     public enum Format: String, Sendable {
@@ -54,21 +39,17 @@ public enum EVNovaPilotFile {
         }
     }
 
-    /// Both blocks decrypted, byte-order tagged, in the Windows layout.
     public struct Blocks: Sendable {
         public var format: Format
         public var bigEndian: Bool
         public var block1: [UInt8]
         public var block2: [UInt8]
         public var shipName: String
-        /// The pilot's name when the container carries one (MacBinary header).
         public var containerName: String?
     }
 
 
-    /// The block transform (symmetric). The key advances per 32-bit word as
-    /// `key = (key + 0xDEADBEEF) ^ 0xDEADBEEF`; words are big-endian regardless
-    /// of platform; the 0–3 trailing bytes use the key's high bytes in turn.
+    /// Symmetric. Per 32-bit big-endian word `key = (key + 0xDEADBEEF) ^ 0xDEADBEEF`; trailing 0-3 bytes use the key's high bytes.
     public static func crypt(_ bytes: [UInt8], key initial: UInt32 = cipherKey) -> [UInt8] {
         var out = bytes
         var key = initial
@@ -92,7 +73,6 @@ public enum EVNovaPilotFile {
     }
 
 
-    /// Read a pilot file from disk (never modifies it).
     public static func load(url: URL) throws -> Blocks {
         let data = try Data(contentsOf: url)
         var name = url.deletingPathExtension().lastPathComponent
@@ -103,7 +83,7 @@ public enum EVNovaPilotFile {
             return blocks
         } catch FileError.unrecognized {
             #if os(macOS)
-            // A native Mac pilot keeps everything in its resource fork.
+            // A native Mac pilot lives in its resource fork.
             let fork = url.appendingPathComponent("..namedfork/rsrc")
             if let forkData = try? Data(contentsOf: fork), !forkData.isEmpty {
                 var blocks = try decode(forkData)
@@ -115,7 +95,6 @@ public enum EVNovaPilotFile {
         }
     }
 
-    /// Decode in-memory file bytes of any supported container.
     public static func decode(_ data: Data) throws -> Blocks {
         let bytes = [UInt8](data)
         if bytes.count >= 26, bytes[0] == 0x00, bytes[1] == 0x05, bytes[2] == 0x16, bytes[3] == 0x07,
@@ -154,9 +133,7 @@ public enum EVNovaPilotFile {
                       shipName: ship, containerName: nil)
     }
 
-    /// `PilotSave_DecodeBlock`: a block whose first little-endian word is below
-    /// 0x800 is plaintext, otherwise it is transformed. A classic-Mac payload
-    /// (big-endian) is recognised by its version word and handled explicitly.
+    /// First LE word below 0x800 means plaintext; classic Mac (BE) is detected by its version word.
     static func decodeBlock2(_ raw: [UInt8]) throws -> (block: [UInt8], bigEndian: Bool) {
         let candidates: [[UInt8]] = le16(raw, 0) < 0x800 ? [raw, crypt(raw)] : [crypt(raw), raw]
         for c in candidates {
@@ -169,8 +146,7 @@ public enum EVNovaPilotFile {
 
     static func decodeBlock1(_ raw: [UInt8], bigEndian: Bool) -> [UInt8] {
         if bigEndian {
-            // Mac payloads are always transformed; keep the plaintext only if the
-            // transformed jump-destination is nonsense and the raw one is not.
+            // Mac payloads are always transformed; keep raw only if the transformed jump destination is nonsense.
             let t = crypt(raw)
             if plausibleJump(be16(t, 0)) || !plausibleJump(be16(raw, 0)) { return t }
             return raw
@@ -199,8 +175,7 @@ public enum EVNovaPilotFile {
                       shipName: r2.name, containerName: containerName)
     }
 
-    /// Remove the six platform padding bytes of each mission record: two at
-    /// +0x20, one at +0x35 and three trailing (Mac stride 0x8EC → 0x8E6).
+    /// Two at +0x20, one at +0x35, three trailing (0x8EC to 0x8E6).
     static func stripMacMissionPadding(_ mac: [UInt8]) -> [UInt8] {
         var out = Array(mac[0..<missionTableOffset])
         for slot in 0..<16 {

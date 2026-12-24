@@ -1,25 +1,5 @@
-# NOVA Swift — NovaSwift UI kit: dialog chrome, mirroring the Apple app's NovaDialog.swift
-# (NovaDialog, DialogChrome, NovaPanelBackground, ModernDialogPanel).
-#
-# Three looks, exactly as NovaPanelBackground picks them:
-#   "modern"   Settings > "Modern dialog chrome" on: a steel-bordered space-blue "screen" with a top
-#              glow and a faint wave sheen (ModernDialogPanel)
-#   "classic"  the default with game data: the original dësc dialog frame, PICT 8524 (9 px top cap)
-#              / 8525 (stretching middle) / 8526 (40 px grey control strip), with the original
-#              three-state button art in the strip (ui/classic/ClassicButton)
-#   "plain"    no data imported: a dark rounded card, capsule buttons
-#
-#   var d := Chrome.dialog(host, {"title": "Select a Pilot", "width": 480,
-#       "buttons": [{"text": "New Pilot", "default": true, "cb": ...}, {"text": "Close", "cancel": true, "cb": ...}]})
-#   NC.label(d.body, "...")           # d.body is the content VBox; d.root the scrim Control to free
-#
-#   var c := Chrome.card_frame(host, "Settings", 660, 620, func(): close())   # DialogChrome
-#   c.body is the content slot (fill it), c.done the Done button
-#
-# Both add a scrim (Color(0,0,0,0.55)) that swallows clicks, centre the panel, route Esc / pad B to
-# the cancel (or Done) action and Return / Enter to the default button.
-#
-# Loaded with preload() (no class_name), like Controls.gd.
+# Dialog chrome (NovaDialog.swift): "modern", "classic" (PICT 8524/8525/8526, default with data), "plain" (no data).
+# Esc / pad B = cancel, Return = default.
 extends RefCounted
 
 const T = preload("res://ui/novaswift/NovaTheme.gd")
@@ -29,7 +9,6 @@ const ClassicButton = preload("res://ui/classic/ClassicButton.gd")
 const Prefs = preload("res://Prefs.gd")
 
 
-## "modern" | "classic" | "plain" (NovaPanelBackground's choice).
 static func mode() -> String:
 	if bool(Prefs.get_value("presentation", "modern_dialogs")):
 		return "modern"
@@ -38,8 +17,7 @@ static func mode() -> String:
 	return "plain"
 
 
-## Fill `panel` (a Control with a size) with the dialog frame as its first children. Returns the
-## strip height reserved at the bottom for the footer (40 for the classic art).
+## Returns the footer strip height (40 for classic art).
 static func add_frame(panel: Control, m: String = "") -> void:
 	if m == "":
 		m = mode()
@@ -83,7 +61,6 @@ static func add_frame(panel: Control, m: String = "") -> void:
 			p.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 			panel.add_child(p)
 			panel.move_child(p, 0)
-			# vertical blue gradient + the top glow, clipped to the rounded shape
 			var g := Gradient.new()
 			g.set_color(0, Color(0.03, 0.06, 0.15))
 			g.set_color(1, Color(0.05, 0.11, 0.24))
@@ -127,7 +104,6 @@ static func add_frame(panel: Control, m: String = "") -> void:
 			panel.move_child(p2, 0)
 
 
-## A footer button for the chrome mode: the original button art in "classic", capsules otherwise.
 ## spec: {text, default, cancel, destructive, enabled, cb}
 static func footer_button(spec: Dictionary, m: String) -> Control:
 	var text: String = spec.get("text", "")
@@ -151,8 +127,7 @@ static func footer_button(spec: Dictionary, m: String) -> Control:
 	return b
 
 
-## A scrim + centred panel with a title, a content body and a footer strip of buttons.
-## Returns {root, panel, body, buttons: {text: Control}, mode}. `host` is any CanvasLayer / Control.
+## Returns {root, panel, body, buttons, mode}.
 static func dialog(host: Node, opts: Dictionary) -> Dictionary:
 	var m := mode()
 	var width: float = opts.get("width", 460.0)
@@ -215,7 +190,6 @@ static func dialog(host: Node, opts: Dictionary) -> Dictionary:
 			cancel_cb = spec.get("cb", Callable())
 	var out := {"root": root, "panel": panel, "body": body, "buttons": buttons, "mode": m,
 		"default": default_btn, "strip": strip}
-	# Esc / pad B -> cancel, Return -> default (NovaDialog.novaDialogKeys)
 	var keys := DialogKeys.new()
 	keys.default_btn = default_btn
 	keys.cancel_cb = cancel_cb
@@ -227,7 +201,6 @@ static func dialog(host: Node, opts: Dictionary) -> Dictionary:
 	return out
 
 
-## Return / Esc routing for a dialog (kept as a node so it dies with the dialog).
 class DialogKeys extends Node:
 	var default_btn: Control
 	var cancel_cb := Callable()
@@ -249,9 +222,7 @@ static func T_focus(c: Control) -> void:
 	(func(): if is_instance_valid(c) and c.is_inside_tree(): c.grab_focus()).call_deferred()
 
 
-## DialogChrome: a fixed-size (design_w x design_h) centred card — amber title, a content slot that
-## fills the card, and a Done strip — scaled down uniformly to fit the viewport (never up). Returns
-## {root, card, body, done, scale, mode}; `body` is the slot to fill, `done` the Done button.
+## Scaled down to fit, never up. Returns {root, card, body, done, scale, mode}.
 static func card_frame(host: Node, title: String, design_w: float, design_h: float, on_close: Callable) -> Dictionary:
 	var m := mode()
 	var root := Control.new()

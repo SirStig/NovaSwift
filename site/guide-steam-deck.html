@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&amp;family=Saira+Semi+Condensed:wght@500;600;700&amp;display=swap" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&amp;family=Saira+Semi+Condensed:wght@500;600;700&amp;display=swap" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=22" />
+  <link rel="stylesheet" href="styles.css?v=23" />
 </head>
 <body data-page="guides">
   <div class="space-bg" aria-hidden="true"></div>
@@ -55,7 +55,7 @@
       <div class="wrap">
         <div class="crumbs"><a href="guides.html">Guides</a> / Steam Deck &amp; Linux</div>
         <h1>Steam Deck &amp; Linux</h1>
-        <p class="lead">The Godot build of NOVA Swift runs on Linux x86_64 and the Steam Deck. It is a beta: it has been played on real Linux hardware and a Steam Deck, but it is new, so this page is upfront about what is still rough.</p>
+        <p class="lead">Beta build for Linux x86_64 and Steam Deck.</p>
       </div>
     </header>
 
@@ -82,10 +82,10 @@
         <div class="toc"><b>On this page</b><ol>
           <li><a href="#status">Beta status</a></li>
           <li><a href="#install">Install</a></li>
-          <li><a href="#game-mode">Add it to Game Mode</a></li>
+          <li><a href="#game-mode">Add to Game Mode</a></li>
           <li><a href="#controller">Controller layout</a></li>
-          <li><a href="#data">Import your EV Nova data</a></li>
-          <li><a href="#movies">Original movies (optional ffmpeg)</a></li>
+          <li><a href="#data">Import your data</a></li>
+          <li><a href="#movies">Movies</a></li>
           <li><a href="#updates">Updates</a></li>
           <li><a href="#files">File locations</a></li>
           <li><a href="#limits">Known limits</a></li>
@@ -93,36 +93,33 @@
         </ol></div>
 
         <h2 id="status">Beta status</h2>
-        <div class="callout warn"><p><b>It's a beta.</b> The Linux package has been played on real Linux hardware and on a Steam Deck. It is still new, so expect rough edges, and please report anything odd.</p></div>
-        <p>Players supply their own EV Nova data. Nothing ships in the download.</p>
+        <div class="callout warn"><p><b>Beta.</b> Played on real Linux hardware and Steam Deck. Expect rough edges. You supply your own copy of EV Nova.</p></div>
 
         <h2 id="install">Install</h2>
-        <p>The current build is <code data-latest-version>v1.0.0-beta.4</code>. On a Steam Deck, do these steps in Desktop Mode.</p>
+        <p>Current build: <code data-latest-version>v1.0.0-beta.4</code>. On Deck, use Desktop Mode.</p>
         <ol class="steps">
-          <li><h3>Download</h3><p>Open the <a href="https://github.com/SirStig/NovaSwift/releases" target="_blank" rel="noopener">GitHub Releases page</a> and download <code>NovaSwift-linux-x86_64.tar.gz</code>. Use the Releases page rather than "latest", which skips pre-releases.</p></li>
-          <li><h3>Extract</h3><p>Extract it somewhere writable, for example <code>~/Games/NovaSwift</code>. Keep the install folder writable if you want in-game updates to work.</p>
+          <li><h3>Download</h3><p>Get <code>NovaSwift-linux-x86_64.tar.gz</code> from <a href="https://github.com/SirStig/NovaSwift/releases" target="_blank" rel="noopener">GitHub Releases</a>. Don't use the "latest" link; it skips pre-releases.</p></li>
+          <li><h3>Extract</h3><p>Pick a writable folder, so updates work.</p>
 <pre class="code"><code><span class="c"># example</span>
 <span class="k">mkdir</span> -p ~/Games
 <span class="k">tar</span> -xzf ~/Downloads/NovaSwift-linux-x86_64.tar.gz -C ~/Games</code></pre></li>
-          <li><h3>Run</h3><p>Open the extracted <code>NovaSwift</code> folder and run <code>NovaSwift.sh</code>. The first screen is the Data Setup wizard. See <a href="#data">Import your EV Nova data</a>.</p></li>
+          <li><h3>Run</h3><p>Run <code>NovaSwift.sh</code> in the <code>NovaSwift</code> folder.</p></li>
         </ol>
-        <p>The package includes the game, its libraries and the Swift runtime. It was built on Ubuntu 22.04 and needs no newer than glibc 2.35, which SteamOS 3 and current distributions exceed. There is a menu-entry file, <code>novaswift.desktop</code>, in the package sources. Copying it to <code>~/.local/share/applications/</code> (after pointing its <code>Exec</code> and <code>Icon</code> lines at absolute paths) is optional.</p>
+        <p>Needs glibc 2.35 or newer (SteamOS 3 is fine). Optional menu entry: copy <code>novaswift.desktop</code> from the package sources to <code>~/.local/share/applications/</code> with absolute <code>Exec</code> and <code>Icon</code> paths.</p>
 
-        <h2 id="game-mode">Add it to Game Mode</h2>
+        <h2 id="game-mode">Add to Game Mode</h2>
         <ol class="steps">
-          <li><h3>Add a non-Steam game</h3><p>In Desktop Mode, open Steam, choose Games, then <em>Add a Non-Steam Game to My Library</em>, then <em>Browse</em>, and select <code>NovaSwift.sh</code> (or <code>NovaSwift.x86_64</code>). No Steam API or <code>steam_appid.txt</code> is needed. NOVA Swift also runs fine outside Steam.</p></li>
-          <li><h3>Pick the Gamepad template</h3><p>Open the shortcut's Controller settings and choose the <strong>Gamepad</strong> template, so Steam Input presents a plain Xbox-style pad. Avoid the Keyboard + Mouse templates. You do not need to map the trackpads.</p></li>
-          <li><h3>Switch to Game Mode</h3><p>Return to Game Mode and launch NOVA Swift from your library. Run it fullscreen in Settings, Graphics.</p></li>
+          <li><h3>Add to Steam</h3><p>Desktop Mode: Games, <em>Add a Non-Steam Game to My Library</em>, <em>Browse</em>, select <code>NovaSwift.sh</code> (or <code>NovaSwift.x86_64</code>).</p></li>
+          <li><h3>Set the controller template</h3><p>Choose <strong>Gamepad</strong>, not Keyboard + Mouse.</p></li>
+          <li><h3>Play</h3><p>Return to Game Mode. Set fullscreen in Settings, Graphics.</p></li>
         </ol>
-        <p>The Deck's 1280x800 screen is used fully, not letterboxed. The game's base size is 1280x720 and it stretches to fill the extra height.</p>
 
         <h2 id="controller">Controller layout</h2>
-        <p>NOVA Swift reads the Deck as a standard gamepad through Steam Input. Defaults:</p>
         <div class="table-wrap"><table class="data">
           <thead><tr><th>Action</th><th>Deck control</th></tr></thead>
           <tbody>
             <tr><td>Turn and thrust</td><td>Left stick</td></tr>
-            <tr><td>Aim (ship faces the stick)</td><td>Right stick</td></tr>
+            <tr><td>Aim</td><td>Right stick</td></tr>
             <tr><td>Thrust / reverse</td><td>RT / LT</td></tr>
             <tr><td>Fire primary / secondary</td><td>A / B</td></tr>
             <tr><td>Afterburner</td><td>L3 (press left stick)</td></tr>
@@ -135,70 +132,63 @@
             <tr><td>Action wheels</td><td>Hold LB, RB or View, flick the right stick, release</td></tr>
           </tbody>
         </table></div>
-        <p>The Deck's own button names for View and Menu map to Back and Start in the game. Menus use the controller cursor, and text entry opens an on-screen pad keyboard. Everything is rebindable in Settings, Controls. The <a href="guide-controls.html">Controls &amp; controllers</a> guide has the full tables, action wheels and the cursor.</p>
+        <p>Rebind in Settings, Controls. More in <a href="guide-controls.html">Controls &amp; controllers</a>.</p>
 
-        <h2 id="data">Import your EV Nova data</h2>
-        <p>The game has no demo mode. Until your data is imported, the Data Setup wizard is the only thing it shows, apart from Settings and Quit. See <a href="guide-getting-started.html#data">Getting started</a> for where to find the data and what the wizard accepts. On a Deck:</p>
+        <h2 id="data">Import your data</h2>
+        <p>There's no demo mode. See <a href="guide-getting-started.html#data">where to get the data</a>.</p>
         <ol class="steps">
-          <li><h3>Get the files onto the Deck</h3><p>In Desktop Mode, put the Windows <code>.zip</code> or the game folder on the Deck. A USB stick or SD card appears under <code>/run/media/...</code>, and a browser download lands in <code>~/Downloads</code>. The zip does not need unzipping.</p></li>
-          <li><h3>Browse to it</h3><p>Back in NOVA Swift (Game Mode is fine), choose <em>Browse…</em> in the wizard. The built-in file browser has shortcuts for Home, Downloads and the SD card, and it is fully controller driven: <kbd>A</kbd> opens, <kbd>B</kbd> goes up, <kbd>Y</kbd> uses the current folder and <kbd>X</kbd> cancels. Installs the game spots by itself are listed on the page.</p></li>
-          <li><h3>Let it copy</h3><p>The wizard validates the data and copies it into NOVA Swift's own folder. Your originals are never changed, and it keeps your previous data until the new copy passes.</p></li>
+          <li><h3>Copy files to the Deck</h3><p>Desktop Mode: copy the Windows <code>.zip</code> or game folder. No need to unzip.</p></li>
+          <li><h3>Browse to it</h3><p>Choose <em>Browse…</em> in the wizard. SD cards and USB are under <code>/run/media/...</code>. <kbd>A</kbd> opens, <kbd>B</kbd> goes up, <kbd>Y</kbd> uses the folder, <kbd>X</kbd> cancels.</p></li>
+          <li><h3>Wait</h3><p>The data is checked and copied. Originals aren't changed.</p></li>
         </ol>
-        <p>To change the data later: Settings, Data &amp; Advanced, <em>Re-import / Change Game Data…</em>.</p>
+        <p>Change it later: Settings, Data &amp; Advanced, <em>Re-import / Change Game Data…</em>.</p>
 
-        <h2 id="movies">Original movies (optional ffmpeg)</h2>
-        <p>EV Nova's movies, such as the race clips, are QuickTime files, which the game engine cannot play directly. NOVA Swift converts them once, using <code>ffmpeg</code>. If ffmpeg is not found, movies are simply skipped and everything else still works, as with the original's QuickTime Movies preference turned off.</p>
-        <p>If your movies do not play, install ffmpeg:</p>
+        <h2 id="movies">Movies (optional)</h2>
+        <p>The original movies need <code>ffmpeg</code>. Without it they're skipped.</p>
 <pre class="code"><code><span class="c"># SteamOS: unlock the read-only system first (updates may remove ffmpeg again)</span>
 <span class="k">sudo</span> steamos-readonly disable
 <span class="k">sudo</span> pacman -S ffmpeg</code></pre>
-        <p>A static ffmpeg binary placed on your <code>PATH</code> also works, for example <code>~/.local/bin/ffmpeg</code>. The game also looks in <code>/usr/local/bin</code> and <code>/usr/bin</code>. On other distributions, use your package manager. Any ffmpeg is fine.</p>
+        <p>A static binary on your <code>PATH</code> (such as <code>~/.local/bin/ffmpeg</code>) also works. Other distributions: use your package manager.</p>
 
         <h2 id="updates">Updates</h2>
-        <p>The game checks GitHub for a newer release when the main menu opens, at most once a day, and never downloads anything until you choose <em>Update Now</em>. The other choices are <em>Skip This Version</em> and <em>Later</em>. Updates are cryptographically signed, and anything that does not verify is refused.</p>
         <ul>
-          <li>Settings, Data &amp; Advanced, <em>Updates</em> has <em>Check for updates</em> (on by default) and <em>Experimental updates</em> (off by default). Experimental builds can be unstable or break saves.</li>
-          <li>If the install folder is read-only, or the game was installed through a system that manages itself (Flatpak, AppImage, Snap), the prompt offers <em>Open Download Page</em> instead.</li>
-          <li>If an update fails, the previous version is restored automatically and the next start tells you why.</li>
-          <li>Your pilots, settings and game data live outside the install folder, so updates never touch them.</li>
+          <li>The main menu offers new releases: <em>Update Now</em>, <em>Later</em> or <em>Skip This Version</em>.</li>
+          <li>Options: Settings, Data &amp; Advanced, <em>Updates</em>. <em>Experimental updates</em> may break saves.</li>
+          <li>Read-only and Flatpak, AppImage or Snap installs get <em>Open Download Page</em>.</li>
+          <li>Failed updates roll back. Pilots, settings and data are kept.</li>
         </ul>
-        <div class="callout warn"><p>The updater has not yet been verified end to end on an installed build. If it misbehaves, download the new tarball from Releases and extract it over the old folder.</p></div>
+        <div class="callout warn"><p>The updater isn't fully verified. If it fails, extract the new tarball over the old folder.</p></div>
 
         <h2 id="files">File locations</h2>
         <div class="table-wrap"><table class="data">
           <thead><tr><th>What</th><th>Where</th></tr></thead>
           <tbody>
-            <tr><td>Imported EV Nova data</td><td><code>~/.local/share/NovaSwift/data</code></td></tr>
-            <tr><td>Pilots (<code>.evpilot</code> and backups)</td><td><code>~/Documents/NovaSwift/Pilots</code> by default. Changeable in Settings, Data &amp; Advanced, Saved Games.</td></tr>
-            <tr><td>Settings and other app data</td><td><code>~/.local/share/godot/app_userdata/NOVA Swift (Godot)/</code></td></tr>
-            <tr><td>Install folder</td><td>Wherever you extracted it, for example <code>~/Games/NovaSwift</code></td></tr>
+            <tr><td>EV Nova data</td><td><code>~/.local/share/NovaSwift/data</code></td></tr>
+            <tr><td>Pilots and backups</td><td><code>~/Documents/NovaSwift/Pilots</code> (changeable in Settings)</td></tr>
+            <tr><td>Settings</td><td><code>~/.local/share/godot/app_userdata/NOVA Swift (Godot)/</code></td></tr>
+            <tr><td>Install folder</td><td>Where you extracted it</td></tr>
           </tbody>
         </table></div>
 
         <h2 id="limits">Known limits</h2>
         <ul>
-          <li>It is a beta. Report anything odd.</li>
-          <li>The in-game updater has not been verified end to end on an installed build yet.</li>
-          <li>Windows has its own beta build: see <a href="guide-getting-started.html#windows">Windows setup</a>.</li>
-          <li>HD art packs and live 3D ship models are Apple-only. Plug-ins still work.</li>
-          <li>The Godot build is still catching up with the Apple app in places. See the status page for details.</li>
-          <li>Multiplayer is available over LAN, by IP address and on dedicated servers. See the <a href="guide-multiplayer.html">Multiplayer guide</a>.</li>
-          <li>There is also a <code>NovaSwift-macos-arm64.zip</code> from the same Releases page. It is a test build and is not notarised, so right-click the app and choose Open the first time. On a Mac, use the native TestFlight app instead.</li>
+          <li>HD art and 3D ships are Apple-only. Other plug-ins work.</li>
+          <li>Some features still lag the Apple app. See <a href="progress.html#godot">progress</a>.</li>
+          <li>The macOS zip on Releases is an un-notarised test build. Use TestFlight on a Mac.</li>
         </ul>
+        <p>Windows has its own <a href="guide-getting-started.html#windows">setup</a>.</p>
 
         <h2 id="troubleshooting">Troubleshooting</h2>
-        <h3>The game does not start</h3>
-        <p>Make sure you extracted the whole archive and are running <code>NovaSwift.sh</code> from inside the extracted folder, and that the file is allowed to run. Run it from a terminal to see any error message.</p>
-        <h3>I only see the Data Setup screen</h3>
-        <p>That is expected until your data is imported. Run through the wizard. If it reports a problem, check that you picked the game folder, <code>Nova Files</code> folder, <code>.rez</code>/<code>.ndat</code> files or the Windows zip, and that the disk has free space.</p>
-        <h3>I cannot find my files in the browser</h3>
-        <p>Use the shortcuts at the top of the browser for Home, Downloads and the SD card. Removable media shows up under <code>/run/media/...</code>.</p>
+        <h3>The game doesn't start</h3>
+        <p>Extract the whole archive. Check <code>NovaSwift.sh</code> is executable. Run it in a terminal to see errors.</p>
+        <h3>Only the Data Setup screen shows</h3>
+        <p>Import your data. If it fails, check the folder or zip and free disk space.</p>
         <h3>The controller does nothing in Game Mode</h3>
-        <p>Check that the shortcut's controller layout is the <strong>Gamepad</strong> template and not a keyboard-and-mouse one.</p>
+        <p>Use the <strong>Gamepad</strong> template.</p>
         <h3>No movies</h3>
-        <p>Install ffmpeg as described <a href="#movies">above</a>. Movies are optional.</p>
-        <h3>Something looks wrong or crashes</h3>
-        <p>In the game, go to Settings, Data &amp; Advanced, <em>Report a Bug…</em> to build a diagnostics bundle, then open a <a href="https://github.com/SirStig/NovaSwift/issues" target="_blank" rel="noopener">GitHub issue</a> and attach it. Include your Deck model, SteamOS version and whether you were in Desktop Mode or Game Mode.</p>
+        <p><a href="#movies">Install ffmpeg</a>.</p>
+        <h3>Crashes or bugs</h3>
+        <p>Settings, Data &amp; Advanced, <em>Report a Bug…</em>. Attach it to a <a href="https://github.com/SirStig/NovaSwift/issues" target="_blank" rel="noopener">GitHub issue</a> with your Deck model, SteamOS version and mode.</p>
 
         <nav class="next-prev" aria-label="More guides">
           <a href="guide-controls.html"><small>Previous</small><b>Controls &amp; controllers</b></a>
@@ -246,7 +236,7 @@
           <a href="https://github.com/SirStig/NovaSwift" target="_blank" rel="noopener">GitHub</a>
           <a href="https://github.com/SirStig/NovaSwift/issues" target="_blank" rel="noopener">Report a bug</a>
           <a href="https://github.com/SirStig/NovaSwift/releases" target="_blank" rel="noopener">Releases</a>
-          <a href="https://github.com/SirStig/NovaSwift/blob/main/docs/CHARTER.md" target="_blank" rel="noopener">Charter</a>
+          <a href="https://github.com/SirStig/NovaSwift/blob/main/docs/development/CONTRIBUTING.md" target="_blank" rel="noopener">Contributing</a>
         </div>
       </div>
       <p class="legal">

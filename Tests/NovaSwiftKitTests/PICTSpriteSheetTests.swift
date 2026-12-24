@@ -1,11 +1,9 @@
 import XCTest
 @testable import NovaSwiftKit
 
-/// The PICT + mask sprite fallback (0x00474ab0) and the spïn indirection the
-/// original uses for every stellar (Graphic + 1000, 0x004b0a30).
+/// PICT + mask fallback (0x00474ab0); stellars use spïn Graphic + 1000 (0x004b0a30).
 final class PICTSpriteSheetTests: XCTestCase {
 
-    /// A w×h RGBA sheet where pixel (x, y) is (x, y, 7) — easy to locate.
     private func coordImage(_ w: Int, _ h: Int) -> SpriteSheet {
         var px = [UInt8](repeating: 255, count: w * h * 4)
         for y in 0..<h { for x in 0..<w { let i = (y * w + x) * 4; px[i] = UInt8(x); px[i + 1] = UInt8(y); px[i + 2] = 7 } }
@@ -30,7 +28,6 @@ final class PICTSpriteSheetTests: XCTestCase {
         let sheet = try PICTSpriteSheet.slice(image: coordImage(30, 16), mask: solid(30, 16, 255),
                                               frameWidth: 10, frameHeight: 8, frameCount: 0)
         XCTAssertEqual(sheet.frameCount, 6)
-        // Frame 4 starts at (10, 8) in the PICT.
         XCTAssertEqual(pixel(sheet, frame: 4, 0, 0), [10, 8, 7, 255])
         XCTAssertEqual(pixel(sheet, frame: 2, 3, 1), [23, 1, 7, 255])
     }
@@ -46,7 +43,7 @@ final class PICTSpriteSheetTests: XCTestCase {
                                               frameWidth: 2, frameHeight: 1, frameCount: 1)
         XCTAssertEqual(pixel(sheet, frame: 0, 0, 0)[3], 255)
         XCTAssertEqual(pixel(sheet, frame: 0, 1, 0)[3], 0)
-        // 248 quantises to 31 at 5 bits, so it still counts as white.
+        // 248 is 31 at 5 bits, so white.
         XCTAssertTrue(PICTSpriteSheet.maskIsOpaque(248, 248, 248))
         XCTAssertFalse(PICTSpriteSheet.maskIsOpaque(247, 255, 255))
     }
@@ -81,10 +78,7 @@ final class PICTSpriteSheetTests: XCTestCase {
         return NovaGame(try GameLibrary.merge(baseFiles: files))
     }
 
-    /// Every stock stellar goes through spïn Graphic + 1000 to an existing
-    /// rlëD. The port's old stock-only shortcut (rlëD 2000 + g, −1 above 2058)
-    /// drew the wrong art for 25 of them: Graphic 59 is spïn 1059 → rlëD 2300,
-    /// not 2058, and spöb 472's spïn points at rlëD 2000.
+    /// Graphic 59 is spïn 1059 → rlëD 2300, not 2058.
     func testStockStellarsResolveThroughSpinPlusThousand() throws {
         let game = try stockGame()
         var checked = 0

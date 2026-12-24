@@ -1,7 +1,4 @@
-# NOVA Swift — plays one converted movie (see Movies.gd) in a fixed-size black area.
-# Skippable with the confirm/cancel actions (Enter/Space/Esc, pad A/B) or a click;
-# `finished` fires exactly once, on end, skip, or a decode failure/timeout, so callers
-# never hang on a clip. Loaded with preload() (no class_name).
+# `finished` fires once on end, skip or decode failure/timeout, so callers never hang.
 extends Control
 
 signal finished
@@ -15,7 +12,7 @@ var _audio: AudioStreamPlayer
 var _last_frame: int = -1
 
 
-## info = Movies.ready()/transcode() result; area = on-screen size.
+## `area` = on-screen size.
 func setup(info: Dictionary, area: Vector2) -> void:
 	_info = info
 	custom_minimum_size = area

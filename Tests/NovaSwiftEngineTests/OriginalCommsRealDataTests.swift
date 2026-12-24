@@ -2,8 +2,7 @@ import XCTest
 @testable import NovaSwiftEngine
 @testable import NovaSwiftKit
 
-/// The ship comm window's greeting (AI-43, 0x004819d0) against the stock
-/// data: the düde's InfoTypes choose the text.
+/// AI-43 (0x004819d0): düde InfoTypes choose the text.
 final class OriginalCommsRealDataTests: XCTestCase {
 
     private func stockGame() throws -> NovaGame {
@@ -63,8 +62,7 @@ final class OriginalCommsRealDataTests: XCTestCase {
         XCTAssertEqual(quoted.greeting, "Hello, captain.", "a përs CommQuote overrides the greeting")
     }
 
-    /// AI-32: a retreating trader that likes the player calls for help once
-    /// per overlay, "<class>:  <STR# 5003 line>".
+    /// AI-32: once per overlay, STR# 5003.
     func testRetreatingTraderBroadcastsADistressCallOncePerOverlay() throws {
         let game = try stockGame()
         guard let dude = game.dudes().first(where: { $0.aiTypeRaw == 1 && !$0.ships.isEmpty }) else {

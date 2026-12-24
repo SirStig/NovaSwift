@@ -1,30 +1,11 @@
 import Foundation
 
-// Prose spec (no decompiled code is reproduced here). Ground truth: the original executable,
-// Ghidra addresses in ~/Projects/evnova-re.
-//
-// Fire cadence of one weapon type mounted `N` times (Weapon_FirePlayerWeaponBank 0x00455150 and
-// Weapon_FireShipWeapons 0x00414550 share the rules). Each trigger pull is one "volley":
-//  - Simultaneous weapons (wëap Flags 0x0040): a volley fires N shots and the bank cooldown is
-//    `Reload`. Others: a volley fires ONE shot and the cooldown is `Reload / N`, so the mounts
-//    stagger.
-//  - Burst weapons (BurstCount > 0, wëap @90): every volley bumps a per-bank counter. The counter
-//    wraps when it reaches Weapon_GetWeaponFireIntervalTicks (0x0046f270): BurstCount for
-//    simultaneous weapons, N x BurstCount for the others. On the wrap the cooldown is set to
-//    BurstReload (wëap @92, read at 0x00455150 after the counter test) INSTEAD of the normal
-//    cooldown. (The Bible agrees: "BurstCount x number of mounts" for non-simultaneous weapons.)
-//  - Weapon_InitShipWeaponBursts (0x00413810) preloads BurstReload as the first cooldown; that
-//    start-up delay is not part of the steady-state rate computed here.
-//  - A cooldown of 0 still waits for the next 30 Hz tick, so every interval is at least one tick.
-//
-// The editor previously assumed the burst length did not scale with the mount count for
-// staggered weapons and used (BurstCount-1) x Reload; both differ from the above when N > 1.
+// 0x00455150, 0x00414550. Simultaneous (Flags 0x0040): N shots, cooldown `Reload`; else 1 shot, `Reload / N`. Burst counter wraps at BurstCount (×N if staggered, 0x0046f270), then BurstReload replaces the cooldown. Min one 30 Hz tick.
 
-/// Steady-state shots per second for a mounted weapon type.
 public struct WeaponCadence: Sendable, Equatable {
-    /// Shots fired in one full cycle (a burst plus its burst reload, or one volley).
+    /// A burst plus its reload, or one volley.
     public var shotsPerCycle: Double
-    /// Length of that cycle in seconds.
+    /// Seconds.
     public var cycleSeconds: Double
     public var shotsPerSecond: Double { cycleSeconds > 0 ? shotsPerCycle / cycleSeconds : 0 }
 
@@ -44,16 +25,13 @@ public struct WeaponCadence: Sendable, Equatable {
     }
 }
 
-/// One weapon as the submunition walker sees it.
 public struct SubmunitionNode: Sendable, Equatable {
     public var shieldDamage: Double
     public var armorDamage: Double
-    /// wëap SubType / SubCount / SubLimit.
     public var subID: Int
     public var subCount: Int
     public var subLimit: Int
-    /// Beams and fighter bays are not handled as submunitions (Bible: "anything except beams and
-    /// fighters"), so they add nothing when used as a SubType.
+    /// Beams and bays add nothing as SubType.
     public var cannotBeSubmunition: Bool
 
     public init(shieldDamage: Double, armorDamage: Double, subID: Int = -1, subCount: Int = 0,
@@ -64,25 +42,16 @@ public struct SubmunitionNode: Sendable, Equatable {
     }
 }
 
-/// Damage a shot adds through its submunitions, assuming every submunition lands.
-///
-/// Rules (Shot_SpawnLinkedShotsOnImpact 0x00420d30; Bible SubCount/SubType/SubTheta/SubLimit):
-/// a shot that expires or detonates spawns SubCount shots of SubType (SubTheta only changes their
-/// aim). Each child carries a generation one higher than its parent (a fired shot is generation
-/// 0). A shot does NOT spawn children when its SubLimit is positive and no greater than its own
-/// generation - that is the recursion cap for a weapon that splits into copies of itself.
-/// SubLimit 0 on a self-splitting weapon would never stop, so the walk is also capped at
-/// `depthCap` generations and reports `truncated`.
+/// 0x00420d30. Assumes every child lands. No spawn when SubLimit > 0 and <= generation; SubLimit 0 self-splitters are capped at `depthCap`.
 public enum SubmunitionDamage {
     public struct Total: Sendable, Equatable {
         public var shield = 0.0
         public var armor = 0.0
-        /// The walk hit `depthCap` while submunitions were still being spawned.
         public var truncated = false
         public var isEmpty: Bool { shield == 0 && armor == 0 }
     }
 
-    /// Damage added by the submunitions of weapon `root` (not `root`'s own hit).
+    /// Excludes `root`'s own hit.
     public static func total(of root: Int, depthCap: Int = 5,
                              node: (Int) -> SubmunitionNode?) -> Total {
         var out = Total()

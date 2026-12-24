@@ -1,14 +1,5 @@
-# NOVA Swift — controller-friendly in-app file browser (the Data Setup wizard's "Browse…").
-#
-# Godot's FileDialog is poor on a Steam Deck in Game Mode (tiny hit targets, no pad focus order), so this
-# is plain focusable rows inside a NovaDialog. Pad: D-pad / stick moves focus, A opens a folder (or picks
-# a file), B goes up one folder (and cancels at the top), Y uses the folder being shown. Mouse and keyboard
-# work too (Enter opens, Backspace goes up). Shortcut chips along the top jump to Home, Downloads, an SD
-# card, the scanner's finds and recently used sources.
-#
-#   var b = Browser.new(); parent.add_child(b); b.open(start_dir, shortcuts, "Choose your EV Nova folder")
-#   b.chosen.connect(func(path): ...)    # a folder (Y / "Use This Folder") or a .zip/.rez/.ndat file (A)
-#   b.cancelled.connect(...)
+# Pad-friendly file browser (FileDialog is poor in Deck Game Mode). B up, Y uses folder.
+# Emits chosen(path) for a folder or .zip/.rez/.ndat.
 extends CanvasLayer
 
 const T = preload("res://ui/novaswift/NovaTheme.gd")
@@ -18,7 +9,6 @@ const Chrome = preload("res://ui/novaswift/NovaChrome.gd")
 signal chosen(path: String)
 signal cancelled
 
-## Files shown as pickable (everything else is hidden so the list stays short).
 const FILE_EXTS := ["zip", "rez", "ndat"]
 const MAX_ROWS := 500
 
@@ -67,7 +57,7 @@ func open(start_dir: String, shortcut_list: Array, window_title := "Choose a fol
 	navigate(start_dir)
 
 
-## Show `dir` (falls back to Home, then "/"). Rebuilds the row list and focuses its first row.
+## Falls back to Home, then "/".
 func navigate(dir: String) -> void:
 	dir = dir.simplify_path() if dir != "" else dir
 	if dir == "" or not DirAccess.dir_exists_absolute(dir):
@@ -128,7 +118,7 @@ func _row(text: String, icon_name: String, cb: Callable) -> void:
 		_first_row = b
 
 
-## Parent folder of `dir` ("/" and drive roots return themselves).
+## "/" and drive roots return themselves.
 static func parent_of(dir: String) -> String:
 	var d := dir.simplify_path()
 	if d.length() > 1 and d.ends_with("/"):
@@ -154,7 +144,6 @@ func go_up() -> void:
 		navigate(p)
 
 
-## B / Esc: up a folder, and cancel from the top.
 func _on_back() -> void:
 	if parent_of(current) != current:
 		go_up()

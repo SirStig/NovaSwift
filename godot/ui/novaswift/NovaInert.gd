@@ -1,22 +1,7 @@
-# NOVA Swift — NovaSwift UI kit: making a screen inert while another is stacked over it.
-#
-# The Apple app presents Settings, Plug-ins, the pilot list, the Story Map, About, Data Setup ...
-# as overlays: the screen underneath stays drawn but cannot be operated, and closing the overlay
-# hands focus back to exactly the control that opened it. Godot's focus navigation reaches controls
-# in any CanvasLayer, so a scrim alone is not enough. `hold()` takes the underneath screen's
-# controls out of focus navigation (focus_mode NONE) and its nodes out of the keyboard / pad input
-# path (_input / _unhandled_input off), but leaves processing alone — animations, title music and
-# the paused sim's own bookkeeping keep running. `release()` puts everything back.
-#
-#   var token := Inert.hold(menu)      # remembers the focused control too
-#   ...                                # overlay up
-#   Inert.release(token)               # restores focus on the opener (grab_focus), else `fallback`
-#
-# Loaded with preload() (no class_name), like Controls.gd.
+# Make a screen under an overlay inert: Godot focus reaches any CanvasLayer, so a scrim isn't enough. Processing keeps running.
 extends RefCounted
 
 
-## Take `under` (a Node tree) out of input / focus navigation. Returns a token for release().
 static func hold(under: Node) -> Dictionary:
 	var tok := {"under": under, "focus": null, "controls": [], "inputs": []}
 	if under == null or not under.is_inside_tree():
@@ -52,8 +37,7 @@ static func _walk(n: Node, tok: Dictionary) -> void:
 		_walk(ch, tok)
 
 
-## Undo hold(). Focus goes back to the control that had it (the opener); if that is gone,
-## `fallback` is called (e.g. the screen's own refocus).
+## `fallback` runs if the opener is gone.
 static func release(tok: Dictionary, fallback := Callable()) -> void:
 	for pair in tok.get("controls", []):
 		if is_instance_valid(pair[0]):
@@ -76,7 +60,6 @@ static func release(tok: Dictionary, fallback := Callable()) -> void:
 		fallback.call_deferred()
 
 
-## True while `under` is held (its controls cannot take focus).
 static func is_held(tok: Dictionary) -> bool:
 	for pair in tok.get("controls", []):
 		if is_instance_valid(pair[0]) and pair[0].focus_mode == Control.FOCUS_NONE:

@@ -1,5 +1,4 @@
-# Headless self-check for the 2026-10-13 closing pass (docs/reverse-engineering/FIDELITY_PLAN.md, "2026-10-13 closing
-# pass (text, hints, Player Info, quotes, Apple fixes)"):
+# Headless self-check for the 2026-10-13 closing pass (text, hints, Player Info, quotes, Apple fixes):
 #   A. the new-pilot travel hint chain (STR# 2002 #22-31) through the bridge's debug_travel_hint_* seams, with the
 #      original's texts read back from the data, not copied;
 #   B. Controls.first_key_name (what the hints embed; "" when unbound);
@@ -55,8 +54,6 @@ func _run() -> void:
 	quit(0 if ok else 1)
 
 
-# B. ---------------------------------------------------------------------------------------------
-
 func _hint_keys() -> void:
 	print("== key names the hints embed ==")
 	_check("Land is bound to L", Controls.first_key_name("land") == OS.get_keycode_string(KEY_L),
@@ -65,7 +62,7 @@ func _hint_keys() -> void:
 		Controls.first_key_name("recall_fighters") == "")
 
 
-# A. ---------------------------------------------------------------------------------------------
+# STR# 2002 #22-31, 0x00451f8f.
 
 func _hints() -> void:
 	print("== new-pilot travel hints (STR# 2002 #22-31; 0x00451f8f) ==")
@@ -76,12 +73,11 @@ func _hints() -> void:
 	nova.set_hint_key_names("L", "M", "J")
 	nova.debug_travel_hint_begin()
 	_check("a created pilot starts at -3", int(nova.debug_travel_hint_state()) == -3)
-	# Near a landing planet: #23 + stellar + #24 + the Land key + #25.
 	var welcome: String = str(nova.debug_travel_hint_eval(0.0, false))
 	var expect_welcome: String = strs[22] + " Earth " + strs[23] + "L" + strs[24]
 	_check("the welcome hint is #23 + stellar + #24 + key + #25", welcome == expect_welcome, welcome)
 	_check("... and moves the state to -2", int(nova.debug_travel_hint_state()) == -2)
-	# A launch below state 3 is silent and re-arms the hyperspace hint (the original's quirk).
+	# The original's quirk: a launch below state 3 is silent and re-arms the hyperspace hint.
 	_check("launch below state 3 shows no launch line", not bool(nova.debug_travel_hint_launch()))
 	_check("... and resets the state to -1", int(nova.debug_travel_hint_state()) == -1)
 	var hyper: String = str(nova.debug_travel_hint_eval(0.0, false))
@@ -101,8 +97,6 @@ func _hints() -> void:
 	nova.debug_travel_hint_latch()
 	_check("a latched state shows the launch line again", bool(nova.debug_travel_hint_launch()))
 
-
-# C. ---------------------------------------------------------------------------------------------
 
 func _tab_event(shift: bool) -> InputEventKey:
 	var ev: InputEventKey = InputEventKey.new()
@@ -144,8 +138,6 @@ func _player_info_tabs() -> void:
 	await process_frame
 	_check("Enter closes the window", story._info == null)
 
-
-# D. ---------------------------------------------------------------------------------------------
 
 func _ambient_gate() -> void:
 	print("== spaceport ambient: CustSndID >= 128 only ==")

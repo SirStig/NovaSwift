@@ -1,21 +1,8 @@
 #!/usr/bin/env bash
-# NovaSwift Dedicated Server: one-line installer for Linux (x86_64 and arm64).
-#
-#   curl -fsSL https://raw.githubusercontent.com/SirStig/NovaSwift/main/packaging/server/install-server.sh | sudo bash
-#
-# What it does: downloads the right release for this CPU (refusing it unless its signature checks out), installs it
-# to /opt/novaswift-server, creates a no-login `novaswiftd` system user, installs a sandboxed systemd service that starts
-# at boot and always restarts, opens the game ports in ufw when ufw is active, and prints the admin password.
-# The admin panel listens on 127.0.0.1 only (reach it through an SSH tunnel). Re-running the installer upgrades the
-# program and keeps your settings, plug-ins and admin password.
-#
-# Options (after `bash -s --`):  --version X.Y.Z   --dir PATH   --admin-public   --no-firewall   --uninstall
-#   --admin-public    listen for the admin panel on all addresses (plain HTTP!). Not recommended on the internet.
-#   --allow-unsigned  install an archive whose signature can't be checked (an old release, a local file). Root runs it.
-#   --allow-downgrade install a release older than the one already installed (older releases may have known problems).
-#   --auto            used by the novaswift-server-update service: upgrade to the newest signed release only when the
-#                     server asked for it (data/update-request) or auto_update is on; does nothing when already current.
-# Env: NOVASWIFT_SERVER_URL=<url or file path of a .tar.gz>  to install a specific archive (testing, offline).
+# Dedicated Server installer (Linux x86_64 / arm64):
+# curl -fsSL https://raw.githubusercontent.com/SirStig/NovaSwift/main/packaging/server/install-server.sh | sudo bash
+# Options: --version X.Y.Z  --dir PATH  --admin-public (plain HTTP)  --no-firewall  --uninstall
+# --allow-unsigned  --allow-downgrade  --auto (update service). Env: NOVASWIFT_SERVER_URL.
 set -euo pipefail
 
 REPO="SirStig/NovaSwift"
@@ -65,7 +52,7 @@ if [ "$UNINSTALL" = 1 ]; then
   exit 0
 fi
 
-# ver_lt A B: is version A older than B? Numbers compare as numbers; 1.0.0-beta.1 is older than 1.0.0.
+# Numeric compare; a pre-release is older than its release.
 ver_lt() {
   local a_core="${1%%-*}" b_core="${2%%-*}" a_pre="" b_pre=""
   [ "$1" != "$a_core" ] && a_pre="${1#*-}"
@@ -79,10 +66,7 @@ ver_lt() {
   [ "$(printf '%s\n%s\n' "$a_pre" "$b_pre" | sort -V | head -1)" = "$a_pre" ]
 }
 
-# --auto (run by root from novaswift-server-update.service). The sandboxed server can't replace its own program file, so
-# it asks by creating data/update-request; the daily timer also runs this when auto_update is on. The request file's
-# contents are never read (the service account can write it): it only triggers an upgrade to the newest SIGNED release,
-# with the same signature, checksum and no-downgrade checks as a manual install.
+# The request file is never read (the service account can write it); it only triggers an upgrade to the newest signed release.
 if [ "$AUTO" = 1 ]; then
   [ -z "$VERSION" ] && [ -z "${NOVASWIFT_SERVER_URL:-}" ] || die "--auto always installs the newest signed release."
   REQUEST="$DIR/data/update-request"
@@ -106,7 +90,6 @@ ASSET="NovaSwiftServer-linux-$ARCH.tar.gz"
 command -v systemctl >/dev/null || die "systemd is required. Without it, unpack the archive by hand and run ./NovaSwiftServer (see the guide)."
 command -v curl >/dev/null || die "curl is required (apt install curl)."
 
-# Runtime libraries the server links against (HTTPS for the plug-in catalog).
 need_pkgs=""
 if ! ldconfig -p 2>/dev/null | grep -q 'libcurl\.so\.4'; then need_pkgs="$need_pkgs libcurl4"; fi
 if ! ldconfig -p 2>/dev/null | grep -q 'libxml2\.so\.2'; then need_pkgs="$need_pkgs libxml2"; fi
@@ -145,9 +128,7 @@ case "$SRC" in
   http*) curl -fL --progress-bar -o "$TMP/server.tar.gz" "$SRC" || die "download failed." ;;
   *) cp "$SRC" "$TMP/server.tar.gz" ;;
 esac
-# Verify the release: server-update.json (+ .sig) is signed with the NovaSwift release key; it names the archive's
-# SHA-256. This script runs as root, so anything that can't be verified (no openssl, no signature file, an archive that
-# isn't a GitHub release) stops the install unless --allow-unsigned (or NOVASWIFT_ALLOW_UNSIGNED=1) says otherwise.
+# Runs as root, so anything unverifiable stops the install unless --allow-unsigned.
 verify_release() {
   if [ "$ALLOW_UNSIGNED" = 1 ]; then
     say "WARNING: --allow-unsigned: installing $SRC without checking its signature."
@@ -184,7 +165,7 @@ PEM
   want="$(awk -v k="\"linux-$ARCH\":" '$1==k {f=1} f && /"sha256"/ {gsub(/[",]/, "", $2); print $2; exit}' "$TMP/server-update.json")"
   have="$(openssl dgst -sha256 "$TMP/server.tar.gz" | awk '{print $NF}')"
   [ -n "$want" ] && [ "$want" = "$have" ] || die "the download doesn't match the signed checksum. Refusing to install."
-  # The signed manifest names its version: it must be the release that was asked for.
+  # The signed version must be the one requested.
   SIGNED_VERSION="$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$TMP/server-update.json" | tail -1)"
   [ -n "$SIGNED_VERSION" ] || die "the signed release file has no version. Refusing to install."
   if [ -n "$VERSION" ] && [ "$SIGNED_VERSION" != "${VERSION#v}" ]; then
@@ -195,7 +176,6 @@ PEM
 
 SIGNED_VERSION=""
 verify_release
-# Don't silently roll an existing install back to an older (possibly vulnerable) release.
 if [ -n "$SIGNED_VERSION" ] && [ -x "$DIR/NovaSwiftServer" ]; then
   INSTALLED="$("$DIR/NovaSwiftServer" --version 2>/dev/null | sed -n 's/^NovaSwift Dedicated Server \([^ ]*\).*/\1/p' | head -1)" || INSTALLED=""
   if [ -n "$INSTALLED" ] && ver_lt "$SIGNED_VERSION" "$INSTALLED"; then
@@ -214,12 +194,11 @@ fi
 UPGRADE=0; [ -f "$DIR/data/server.cfg" ] && UPGRADE=1
 mkdir -p "$DIR/data"
 systemctl stop "$SERVICE" 2>/dev/null || true
-# The program and scripts belong to root (a compromised service can't rewrite them); only data/ is the service's.
+# Program files are root-owned so a compromised service can't rewrite them.
 install -o root -g root -m 0755 "$BIN" "$DIR/NovaSwiftServer"
 for f in uninstall.sh README.txt docker-compose.yml Dockerfile install-server.sh; do
   src="$(find "$TMP" -type f -name "$f" | head -1)"; [ -n "$src" ] && install -o root -g root -m 0755 "$src" "$DIR/$f" || true
 done
-# Sidecar Swift runtime libs (present only if a release ships a dynamic-stdlib build).
 PAYLOAD_DIR="$(dirname "$BIN")"
 shopt -s nullglob
 for so in "$PAYLOAD_DIR"/*.so "$PAYLOAD_DIR"/*.so.*; do
@@ -236,8 +215,7 @@ if [ "$UPGRADE" = 0 ]; then
   as_user() { if command -v runuser >/dev/null 2>&1; then runuser -u "$USER_NAME" -- "$@"; else sudo -u "$USER_NAME" "$@"; fi; }
   PASSWORD="$(as_user "$DIR/NovaSwiftServer" --data "$DIR/data" --reset-admin-password 2>&1 | sed -n 's/^New admin password: //p')"
 fi
-# The admin panel is for the owner only: 127.0.0.1 (SSH tunnel) unless --admin-public. Applied on upgrades too, so an old
-# install that listened on every address is closed.
+# Also applied on upgrades, closing old installs that listened everywhere.
 if [ -f "$DIR/data/server.cfg" ] && [ "$AUTO" = 0 ]; then
   if [ "$ADMIN_PUBLIC" = 1 ]; then
     say "WARNING: the admin panel will listen on all addresses over plain HTTP (--admin-public)."
@@ -252,7 +230,7 @@ fi
 cat > "/etc/systemd/system/$SERVICE.service" <<UNIT
 [Unit]
 Description=NovaSwift Dedicated Server
-Documentation=https://github.com/$REPO/blob/main/docs/SECURITY.md
+Documentation=https://github.com/$REPO/blob/main/docs/development/SECURITY.md
 After=network-online.target
 Wants=network-online.target
 StartLimitIntervalSec=300
@@ -267,16 +245,13 @@ ExecStart=$DIR/NovaSwiftServer --data $DIR/data --no-browser --no-stdin
 Restart=always
 RestartSec=5
 Environment=NOVASWIFT_SUPERVISED=1
-# Updates: the server creates this file to ask $SERVICE-update.service (root) to install the newest signed release.
 Environment=NOVASWIFT_UPDATE_REQUEST=$DIR/data/update-request
 LimitNOFILE=4096
 LimitCORE=0
-# libdispatch asks for a thread priority per QoS class; without this allowance the unprivileged service logs
-# "Failed to set thread priority for worker thread ... errno=13" (EACCES). RLIMIT_NICE lets it set them without CAP_SYS_NICE.
+# libdispatch sets thread priorities; without this the service logs EACCES.
 LimitNICE=40
 TasksMax=256
 UMask=0077
-# Sandbox: no new privileges or capabilities, a read-only system, a private /tmp and no devices, only IP + local sockets.
 NoNewPrivileges=true
 CapabilityBoundingSet=
 AmbientCapabilities=
@@ -307,9 +282,7 @@ SystemCallErrorNumber=EPERM
 [Install]
 WantedBy=multi-user.target
 UNIT
-# The updater: root, outside the sandbox, so the program file can stay root-owned and read-only to the server. It runs a
-# copy of the installer that came out of the last verified release (bash reads scripts as it goes, and the upgrade
-# replaces this file). Triggered by data/update-request (the panel's "Install update") or daily when auto_update is on.
+# The updater runs as root outside the sandbox, from a copy of the installer (bash reads scripts as it goes and the upgrade replaces it).
 cat > "/etc/systemd/system/$SERVICE-update.service" <<UNIT
 [Unit]
 Description=NovaSwift Dedicated Server updater

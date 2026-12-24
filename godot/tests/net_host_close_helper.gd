@@ -1,6 +1,4 @@
-# Helper for net_host_close_selfcheck.gd (not a self-check of its own): a separate host process that waits for one
-# player, then closes the game the way a host does, so the goodbye has to cross a real process boundary.
-#   godot --headless --path godot -s res://tests/net_host_close_helper.gd -- <port>
+# Separate host process for net_host_close_selfcheck.gd. Args: -- <port>
 extends SceneTree
 
 const Transport = preload("res://net/NetTransport.gd")

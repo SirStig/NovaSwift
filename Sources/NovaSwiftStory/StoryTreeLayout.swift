@@ -1,12 +1,5 @@
 import Foundation
 
-// Lays out a single storyline as a branching tree instead of the flat lane/row
-// grid `StoryMapNode` uses when every storyline shares one canvas. Pure logic,
-// no game state — trivially unit-testable, same spirit as NCBExpression.swift.
-
-/// One mission positioned in a single storyline's branch tree: `column` = how
-/// many `.starts`/`.unlocks` hops from a root (a step nothing else in this
-/// storyline points at), `row` = its vertical slot within that column.
 public struct StoryTreeNode: Identifiable, Sendable {
     public let step: StorylineStep
     public let column: Int
@@ -18,19 +11,7 @@ public struct StoryTreeNode: Identifiable, Sendable {
     }
 }
 
-/// Lays out one storyline's steps as a branching tree from `edges` (`.starts`
-/// and `.unlocks`, restricted to pairs where both ends are in `steps` — a
-/// cross-storyline link is the caller's concern, not this layout's).
-///
-/// - `column` is the longest-path depth from a root (a step nothing else in
-///   this storyline points at, or the lowest `stepNumber` if the subgraph has
-///   no internal edges at all). A step unreachable from every root — cut off
-///   from the rest of the graph — chains after the deepest column found, in
-///   step-number order, so it still renders somewhere instead of vanishing.
-/// - `row` is assigned column by column: a child prefers its first parent's
-///   row when that slot is free in its own column, otherwise the next free
-///   row — a plain chain lays out as a straight line, and only genuine
-///   siblings (a mission with more than one follow-up) fan out vertically.
+/// `column` is longest-path depth from a root; unreachable steps chain after the deepest column.
 public func layoutTree(steps: [StorylineStep], edges: [StoryMapEdge]) -> [StoryTreeNode] {
     guard !steps.isEmpty else { return [] }
     let ids = Set(steps.map(\.missionID))
@@ -46,7 +27,6 @@ public func layoutTree(steps: [StorylineStep], edges: [StoryMapEdge]) -> [StoryT
     var roots = ordered.filter { (indegree[$0.missionID] ?? 0) == 0 }
     if roots.isEmpty, let first = ordered.first { roots = [first] }
 
-    // BFS layering: column = longest path from any root.
     var column: [Int: Int] = [:]
     var queue: [Int] = []
     for r in roots { column[r.missionID] = 0; queue.append(r.missionID) }
@@ -67,8 +47,6 @@ public func layoutTree(steps: [StorylineStep], edges: [StoryMapEdge]) -> [StoryT
         nextFallbackColumn += 1
     }
 
-    // A child's row prefers its first-seen parent's row, so a simple chain
-    // stays a straight horizontal line.
     var parentOf: [Int: Int] = [:]
     for (from, children) in childrenOf {
         for child in children where parentOf[child] == nil { parentOf[child] = from }

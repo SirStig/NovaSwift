@@ -4,9 +4,6 @@ import CoreGraphics
 import ImageIO
 #endif
 
-/// Why a `PICT` failed to decode. Callers log it (never swallow it): a blank
-/// landing picture or button in a plug-in is far easier to chase with the
-/// reason in the log.
 public enum PICTError: Swift.Error, CustomStringConvertible {
     case truncated(at: Int)
     case badHeader(String)
@@ -31,33 +28,11 @@ public enum PICTError: Swift.Error, CustomStringConvertible {
     }
 }
 
-/// Decoder for QuickDraw `PICT` images — landing pictures, interface
-/// backgrounds, button and menu art, mission pictures and the PICT sprite
-/// sheets plug-ins use instead of `rlëD`.
-///
-/// This follows the Windows build's own reader (`Pict_ParseDirectBitsRect`
-/// 0x004fd0a0, `Pict_DecodePixmapRows` 0x004fcc00, the bit unpacker 0x004fcac0),
-/// quirks included:
-/// - the output size is the picture frame, replaced by a 10-byte clip region
-///   whose top and left are not negative; the v2 extended-header srcRect is
-///   ignored;
-/// - v1 (byte opcodes) and v2 (word opcodes, word aligned) are both read;
-/// - every opcode it doesn't draw is skipped by the exe's length table
-///   (0x570344) and range rules; pattern opcodes 0x12-0x14 are skipped so a
-///   bitmap after a pen pattern still decodes;
-/// - the FIRST of 0x90/0x91/0x98/0x99/0x9A/0x9B is decoded, then reading stops;
-///   indexed PixMaps use their clut over a default palette of white at 0 and
-///   black everywhere else; a plain BitMap is 1 bit, 0 = white, 1 = black;
-/// - a row is packed exactly when rowBytes >= 8 (packType is never read);
-///   PackBits uses 2-byte units at 16 bits, and 0x80 is a 129-fold repeat;
-/// - a 32-bit PixMap with cmpCount 4 skips the alpha plane, and with any other
-///   cmpCount is read as 24-bit planar RGB; every pixel comes out opaque;
-/// - opcode 0x8200 (QuickTime-compressed) hands the ImageDescription's data to
-///   the system decoder (JPEG and the other formats ImageIO reads).
+/// QuickDraw PICT decoder matching the Windows build (0x004fd0a0, 0x004fcc00, 0x004fcac0), quirks included. Only the first bitmap opcode is decoded, rows are packed when rowBytes >= 8,
+/// alpha is ignored, and size is the frame unless a 10-byte clip with non-negative top/left replaces it.
 public enum PICT {
 
-    /// Byte lengths the exe skips for opcodes 0x00-0xA1 when it doesn't use
-    /// them (0x570344). −1 means "skip 2 bytes".
+    /// Skip lengths for opcodes 0x00-0xA1 (0x570344). -1 means skip 2 bytes.
     static let opcodeLengths: [Int] = [
         0, 0, 8, 2, 2, 2, 4, 4, 2, 8, 8, 4, 4, 2, 4, 4,             // 0x00
         8, 1, 0, 0, 0, 2, 2, 0, 0, 0, 6, 6, 0, 6, 0, 6,             // 0x10
@@ -72,14 +47,11 @@ public enum PICT {
         2, 0,                                                       // 0xA0
     ]
 
-    /// Decode a PICT into a single-frame RGBA sheet the size of its frame.
     public static func decode(_ data: Data) throws -> SpriteSheet {
         var reader = Reader(bytes: [UInt8](data))
         return try reader.decode()
     }
 
-    /// `decode`, but a failure is logged with its reason and the PICT id
-    /// instead of being thrown — for callers that fall back to nothing.
     public static func decodeLogged(_ data: Data, id: Int) -> SpriteSheet? {
         do { return try decode(data) } catch {
             Log.graphics.error("PICT \(id, privacy: .public) (\(data.count, privacy: .public) bytes) failed to decode: \(String(describing: error), privacy: .public)")
@@ -106,8 +78,7 @@ public enum PICT {
             return Int(b[p]) << 24 | Int(b[p + 1]) << 16 | Int(b[p + 2]) << 8 | Int(b[p + 3])
         }
 
-        /// Skip a PnPat / BkPat / TxPat. Version 1 is 8 pattern bytes. Version 2 is a
-        /// PixPat: type 1 is those 8 bytes, type 2 is a PixMap, a colour table, and pixels.
+        /// v1: 8 pattern bytes. v2 PixPat: type 1 is those 8 bytes, type 2 adds a PixMap, colour table and pixels.
         func skipPattern(version: Int, at p: inout Int, opcode: Int) throws {
             if version == 1 {
                 guard p + 8 <= b.count else { throw PICTError.truncated(at: p) }
@@ -138,11 +109,10 @@ public enum PICT {
         }
 
         mutating func decode() throws -> SpriteSheet {
-            // Picture frame (top,left,bottom,right) after the 2-byte size word.
+            // Frame (top,left,bottom,right) follows the 2-byte size word.
             var width = try u16(8) - u16(4)
             var height = try u16(6) - u16(2)
 
-            // Skip zero bytes to the 0x11 version opcode, then the version.
             var p = 10
             while try u8(p) == 0 { p += 1 }
             guard try u8(p) == 0x11 else {
@@ -178,8 +148,7 @@ public enum PICT {
                         }
                         p += size
                     case 0x12, 0x13, 0x14:
-                        // Pen, background, or text pattern. The Windows reader stops
-                        // here; a bitmap often follows, so skip the pattern and continue.
+                        // The Windows reader stops at a pattern; skip it instead, since a bitmap often follows.
                         try skipPattern(version: version, at: &p, opcode: op)
                     case 0x1B:
                         p += 6
@@ -210,8 +179,7 @@ public enum PICT {
                     } else if op == 0xFF || op == 0xFFFF {
                         throw PICTError.noImage
                     } else if (0xD0...0xFE).contains(op) || op >= 0x8100 {
-                        // The exe skips the value of the first length word
-                        // without consuming the word itself.
+                        // The exe skips by the length word's value without consuming the word itself.
                         p += try u16(p)
                     } else if op > 0xFF, op < 0x8000 {
                         p += (op >> 7) & 0xFF
@@ -244,7 +212,7 @@ public enum PICT {
                 if depth == 32, cmpCount != 4 { depth = 24 }
             }
 
-            // Default palette (0x5705cc): white at 0, black everywhere else.
+            // Default palette (0x5705cc): white at 0, black elsewhere.
             var palette = [UInt8](repeating: 0, count: 256 * 3)
             palette[0] = 0xFF; palette[1] = 0xFF; palette[2] = 0xFF
             if !direct, isPixMap {
@@ -291,8 +259,7 @@ public enum PICT {
             return PICT.sheet(width, height, rgba)
         }
 
-        /// One decoded row per frame row, `width` pixels each: a byte per pixel
-        /// for indexed depths, big-endian words at 16, RGB triplets at 24/32.
+        /// One byte per indexed pixel, big-endian words at 16 bit, RGB triplets at 24/32.
         func decodeRows(at start: Int, rowBytes rawRowBytes: Int, width: Int, height: Int,
                         depth: Int) throws -> [UInt8] {
             let rowLength: Int        // working row bytes (local_54)
@@ -358,8 +325,7 @@ public enum PICT {
             return out
         }
 
-        /// Bytes `[p, p+n)`, clipped to the data (the exe reads past a short
-        /// literal from its scratch buffer; zeros stand in for that).
+        /// Clipped to the data; zeros stand in for the exe's scratch-buffer overread.
         func slice(_ p: Int, _ n: Int) -> [UInt8] {
             guard n > 0 else { return [] }
             var s = [UInt8](repeating: 0, count: n)
@@ -370,8 +336,7 @@ public enum PICT {
 
         // MARK: 0x8200 — QuickTime-compressed
 
-        /// nil when the opcode's ImageDescription isn't the 0x56-byte kind (the
-        /// exe then skips it); throws when the data can't be decompressed.
+        /// nil unless the ImageDescription is the 0x56-byte kind (the exe skips others).
         func decodeQuickTime(at p: Int, width: Int, height: Int) throws -> SpriteSheet? {
             let matteSize = try u32(p + 0x2A)
             let maskSize = try u32(p + 0x44)
@@ -391,7 +356,6 @@ public enum PICT {
                   let image = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
                 throw PICTError.quickTime("codec '\(codec)'")
             }
-            // Drawn at its own size at the top-left of a frame-sized, opaque canvas.
             var rgba = [UInt8](repeating: 0, count: width * height * 4)
             let drawn: Bool = rgba.withUnsafeMutableBytes { raw in
                 guard let ctx = CGContext(data: raw.baseAddress, width: width, height: height,
@@ -417,8 +381,7 @@ public enum PICT {
     }
 
 
-    /// Expand 1/2/4-bit pixels MSB-first to a byte each (0x004fcac0); other
-    /// depths pass through.
+    /// MSB-first (0x004fcac0).
     static func unpack(_ bytes: [UInt8], depth: Int) -> [UInt8] {
         let per: Int
         switch depth {

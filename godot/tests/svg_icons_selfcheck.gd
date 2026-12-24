@@ -1,4 +1,3 @@
-# Headless check: every NovaSVG glyph parses and draws something; NovaIcons routes to it.
 extends SceneTree
 
 const SVG = preload("res://ui/novaswift/NovaSVG.gd")

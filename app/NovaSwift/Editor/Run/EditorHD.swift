@@ -2,39 +2,19 @@
 import Foundation
 import NovaSwiftKit
 
-/// HD / 3D art for editor games (live preview, test run, stellar thumbnails).
-///
-/// The game's HD layer (`HDGraphics.shared`) is one process-wide singleton installed from
-/// the *loaded* data set. An editor game runs on a different data set (base ⊕ the author's
-/// plug-in layer), so before it builds sprites this installs a catalog for that data:
-///
-///  1. the user's installed enhancements — the loaded game's in-file `NSgx`/`NSbl` and every
-///     `.nsx` sidecar pack the game found at load (`HDGraphics.lastSearch`), exactly as the
-///     game layers them (skipped when the document is a total conversion);
-///  2. then the document's effective collection on top — its own `NSgx`/`NSbl`, including
-///     entries loaded from an `.nsx` pack (tagged `pack:` in the layer), so an edit to an HD
-///     attachment overrides the installed art of the same sprite.
-///
-/// The user's HD settings are honoured by `HDGraphics` itself (`hdGraphics` off = nothing
-/// is drawn HD, whatever is installed).
-///
-/// Installing is skipped when nothing relevant changed (`fingerprint`), so a rebuild after
-/// an unrelated edit costs nothing. The editor changes the singleton, so the game's own HD
-/// state is restored a few seconds after the last editor game goes away (`release`).
+/// Editor games use a different data set, so this installs installed packs then the document's art into the shared `HDGraphics`.
+/// Total conversions skip installed packs; the game's HD state is restored after the last editor game.
 final class EditorHD: @unchecked Sendable {
     static let shared = EditorHD()
 
-    /// Everything `ensure` needs from the main actor, captured as plain values.
     struct Inputs: Sendable {
         var plugins: [PluginBundle]
-        /// The loaded game's merged resources (base + enabled plug-ins), nil for a total conversion.
         var installed: ResourceCollection?
         var settings: GameSettings
     }
 
     private let lock = NSLock()
     private var installedKey: Int?
-    // Main-actor only (see `acquire` / `release`).
     private var owners = Set<ObjectIdentifier>()
     private var restoreTask: Task<Void, Never>?
 
@@ -46,8 +26,7 @@ final class EditorHD: @unchecked Sendable {
                       settings: app.settings)
     }
 
-    /// Install the catalog for `collection` and prepare its art (blocking; call off the
-    /// main actor). Returns whether anything was (re)installed.
+    /// Blocking; call off the main actor.
     @discardableResult
     func ensure(collection: ResourceCollection, game: NovaGame, inputs: Inputs) -> Bool {
         lock.lock(); defer { lock.unlock() }
@@ -72,21 +51,18 @@ final class EditorHD: @unchecked Sendable {
         return true
     }
 
-    /// Whether HD art is currently drawn at all (setting on and something installed).
     var isActive: Bool { HDGraphics.shared.isActive }
 
-    /// A cheap digest of what decides the catalog and the layouts HD sprites are fitted to.
     private static func fingerprint(collection: ResourceCollection, inputs: Inputs, packs: [URL]) -> Int {
         var h = Hasher()
         for r in collection.resources(of: GraphicsEnhancementType.descriptor).sorted(by: { $0.id < $1.id }) {
             h.combine(r.id); h.combine(r.data)
         }
         for r in collection.resources(of: GraphicsEnhancementType.blob).sorted(by: { $0.id < $1.id }) {
-            // Blobs are large PNG/USDZ files: size + both ends identify an edit without hashing megabytes.
+            // Size plus both ends, to avoid hashing megabytes.
             h.combine(r.id); h.combine(r.data.count)
             h.combine(r.data.prefix(256)); h.combine(r.data.suffix(256))
         }
-        // The classic sprite layouts the HD art is fitted to.
         for t in [NovaType.shan, NovaType.spin] {
             for r in collection.resources(of: t).sorted(by: { $0.id < $1.id }) { h.combine(r.id); h.combine(r.data) }
         }
@@ -96,7 +72,6 @@ final class EditorHD: @unchecked Sendable {
         return h.finalize()
     }
 
-    /// Forget the installed key; true if an editor catalog was installed.
     private func takeInstalled() -> Bool {
         lock.lock(); defer { lock.unlock() }
         let dirty = installedKey != nil
@@ -105,15 +80,13 @@ final class EditorHD: @unchecked Sendable {
     }
 
 
-    /// An editor game (preview or test run) is using the HD layer.
     @MainActor
     func acquire(_ owner: AnyObject) {
         owners.insert(ObjectIdentifier(owner))
         restoreTask?.cancel(); restoreTask = nil
     }
 
-    /// The owner is gone; once no editor game is left the game's installed HD layer is rebuilt
-    /// (debounced, so switching between editor tools doesn't thrash it).
+    /// Debounced so switching tools doesn't thrash.
     @MainActor
     func release(_ owner: AnyObject, app: AppModel?) {
         owners.remove(ObjectIdentifier(owner))

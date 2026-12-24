@@ -1,8 +1,4 @@
-# Headless check for the flight visual fidelity pass (godot/flight/): per-ship shän layer state from the
-# bridge (thrust -> engine glow, turning -> bank, fire -> weapon glow), NPC hyperspace arrival kinematics
-# (no interpolation jump, over-speed braking to zero), stellar states, the death sequence (9 staggered bursts +
-# the final blast), camera views, and a composed PNG of a hull with its layers. Run:
-#   NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/flight_visuals_selfcheck.gd
+# Run: NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/flight_visuals_selfcheck.gd
 extends SceneTree
 
 const Renderer = preload("res://flight/FlightRenderer.gd")
@@ -56,7 +52,7 @@ func _run() -> void:
 	_check("layer rows cover every ship", nova.ship_layers().size() == nova.ship_count() * 26)
 	_check("idle player: no engine glow", _col(0, 7) == 0.0)
 
-	# Thrust -> engine glow (low-pass flicker settles inside 0.6-1.0).
+	# Low-pass flicker settles inside 0.6-1.0.
 	var peak := 0.0
 	for i in 40:
 		nova.set_intent(false, false, true, false, false, false, false)
@@ -65,7 +61,6 @@ func _run() -> void:
 	_check("thrust lights the engine glow (%.2f)" % peak, peak > 0.3)
 	_check("thrust level reported", _col(0, 22) >= 1.0)
 
-	# Turning -> bank sign (and the hull's set when its shän banks).
 	var bank := 0.0
 	for i in 20:
 		nova.set_intent(true, false, false, false, false, false, false)
@@ -74,14 +69,12 @@ func _run() -> void:
 	_check("turning reports a bank direction", bank == 1.0)
 	nova.set_intent(false, false, false, false, false, false, false)
 
-	# Running lights evolve with the blink clock for the player's hull (steady on or blinking).
 	var lights_seen := false
 	for i in 90:
 		nova.step(1.0 / 30.0)
 		lights_seen = lights_seen or _col(0, 4) > 0.0
 	print("  info running lights seen on this hull: ", lights_seen)
 
-	# Fire -> weapon glow, when the hull's weapon uses the ship sprite.
 	var glow_seen := false
 	var any_ship_sprite := false
 	for id in range(128, 400):
@@ -105,9 +98,7 @@ func _run() -> void:
 	quit(0 if ok else 1)
 
 
-# A hyperspace jump-in: the engine's own arrival kinematics. The ship appears AT its spawn point on the first
-# drawn frame (no interpolation from elsewhere), brakes from jump-in speed to nothing over the over-speed
-# column, and never teleports between frames.
+# The ship must appear at its spawn point on the first frame and never teleport.
 func _test_arrival() -> void:
 	var pp: Vector2 = nova.player_position()
 	var before: int = nova.ship_count()
@@ -146,7 +137,6 @@ func _test_stellars() -> void:
 	var bodies: PackedFloat32Array = nova.body_transforms()
 	var st: PackedFloat32Array = nova.stellar_states()
 	_check("stellar states: [frame, destroyed, fog] per body", st.size() == (bodies.size() / 4) * 3)
-	# A destroyed stellar reports its flag.
 	var ids: PackedInt32Array = nova.body_spob_ids()
 	if ids.size() > 0:
 		var e = rend.sprites.entry(Sprites.SPOB_DESTROYED, ids[0])
@@ -186,7 +176,6 @@ func _test_camera() -> void:
 	var e = Camera.new()
 	e.add_shake(Vector2(10, 0), Vector2.ZERO, 60.0)
 	_check("shake decays", e.shake_offset(0.01).length() > 0.0 and e.shake_offset(1.0) == Vector2.ZERO)
-	# The renderer's transform follows the Settings choice.
 	var saved = Prefs.get_value("graphics", "camera_view")
 	Prefs.set_value("graphics", "camera_view", 2)
 	rend.refresh_settings()
@@ -202,7 +191,6 @@ func _test_camera() -> void:
 	rend.refresh_settings()
 
 
-# Compose the player's hull with its engine glow / lights / weapon glow into a PNG.
 func _test_compose() -> void:
 	var t: int = nova.player_ship_type()
 	var canvas := Image.create(300, 150, false, Image.FORMAT_RGBA8)

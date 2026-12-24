@@ -3,10 +3,6 @@ import SwiftUI
 import NovaSwiftKit
 import NovaSwiftPluginStore
 
-/// State behind the Plugins screen: the catalog (remote, cached or bundled),
-/// which entries are installed and at what version, and the download/install
-/// pipeline. Installed files land under `GameDataController.importedPluginsDir`,
-/// which the discovery/merge pipeline already scans.
 @MainActor
 final class PluginsModel: ObservableObject {
     enum Transfer: Equatable {
@@ -18,19 +14,15 @@ final class PluginsModel: ObservableObject {
     @Published private(set) var source: PluginCatalogSource = .bundled
     @Published private(set) var remoteError: String?
     @Published private(set) var isRefreshing = false
-    /// The online list couldn't be reached. Browsing the saved catalog still works; downloads don't.
     var isOffline: Bool { remoteError != nil }
     @Published private(set) var transfers: [String: Transfer] = [:]
     @Published private(set) var installedVersions: [String: String] = [:]
 
     private var tasks: [String: Task<Void, Never>] = [:]
-    /// Called when an install brings HD graphics (a `.nsx` pack, or a catalog
-    /// entry tagged "HD Graphics"), before the game data reloads, so the app
-    /// can switch HD on: installing such a plug-in is the player's opt-in.
+    /// Fires before the reload so HD can be switched on; installing an HD plug-in is the opt-in.
     var onHDContentInstalled: (([URL]) -> Void)?
     private let provider = PluginCatalogProvider()
     private var didLoad = false
-    /// When the online catalog last arrived. The screen re-asks on open once this is stale.
     private var lastRemoteLoad: Date?
     private static let staleAfter: TimeInterval = 120
 
@@ -38,8 +30,6 @@ final class PluginsModel: ObservableObject {
 
     func entry(id: String) -> PluginCatalogEntry? { entries.first { $0.id == id } }
 
-    /// Shows the last good catalog straight away, then asks the network. Opening the
-    /// screen again re-asks when the last online copy is old or the last try failed.
     func loadCatalog(force: Bool = false) async {
         if !didLoad {
             didLoad = true
@@ -66,7 +56,6 @@ final class PluginsModel: ObservableObject {
     private var scanGeneration = 0
     private var pluginsRoot: URL?
 
-    /// Re-reads what is installed from disk (the folders are the state), off the main thread.
     func refresh(data: GameDataController) {
         pluginsRoot = data.importedPluginsDir
         rescanInstalled()
@@ -90,7 +79,6 @@ final class PluginsModel: ObservableObject {
         }
     }
 
-    /// Download progress arrives per network chunk; only a visible change is published.
     private func report(_ id: String, _ progress: Double?) {
         if case .working(let old)? = transfers[id], old.map({ Int($0 * 100) }) == progress.map({ Int($0 * 100) }) { return }
         transfers[id] = .working(progress)
@@ -99,7 +87,6 @@ final class PluginsModel: ObservableObject {
     func status(for entry: PluginCatalogEntry) -> PluginInstallStatus { browser.status(for: entry) }
     func transfer(for entry: PluginCatalogEntry) -> Transfer? { transfers[entry.id] }
 
-    /// Installs or updates `entry`, fetching any missing dependencies first.
     func install(_ entry: PluginCatalogEntry, data: GameDataController) {
         guard tasks[entry.id] == nil, !entry.downloadURLs.isEmpty, !isOffline else { return }
         transfers[entry.id] = .working(nil)

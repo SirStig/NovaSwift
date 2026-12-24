@@ -3,23 +3,9 @@ import Foundation
 import SceneKit
 import simd
 
-/// Fewer triangles for a model, for the lower "Model detail" settings.
-///
-/// Vertex clustering: the model's space is cut into a grid of cubes, every
-/// vertex in a cube that faces roughly the same way and sits in the same
-/// patch of its texture merges into one, and triangles that collapse are
-/// dropped. Coarse, but fast, predictable and safe on any mesh: big shapes
-/// and silhouettes survive, small detail goes first. Texture coordinates
-/// take part in the grid, so vertices from different islands of a texture
-/// atlas never merge (generated models cut their atlases into many small
-/// islands; merging across them scrambles the texture).
-///
-/// Geometry it can't read safely (non-float attributes, skinned or morphed
-/// meshes, non-triangle primitives) is left as it is.
+/// Vertex clustering. UVs are part of the key so atlas islands never merge. Unsupported geometry is left as is.
 public enum MeshSimplifier {
-    /// Simplify every geometry under `root` in place. `cells` is how many
-    /// grid cubes span the model's widest side: smaller = fewer triangles.
-    /// Each simplified node gets new geometry; materials are kept.
+    /// `cells` spans the widest side; smaller = fewer triangles.
     @discardableResult
     public static func simplify(_ root: SCNNode, cells: Int) -> (before: Int, after: Int) {
         let uvCells = Float(cells * 2)
@@ -32,7 +18,7 @@ public enum MeshSimplifier {
             guard let g = node.geometry else { return }
             let count = triangleCount(g)
             before += count
-            // Key vertices in the root's space, so one grid covers every part.
+            // Root space, so one grid covers all parts.
             let toRoot = simd_float4x4(node.convertTransform(SCNMatrix4Identity, to: root))
             if node.skinner == nil, node.morpher == nil,
                let s = simplified(g, toRoot: toRoot, cell: cell, uvCells: uvCells) {
@@ -58,8 +44,7 @@ public enum MeshSimplifier {
         guard let pk = sources.firstIndex(where: { $0.semantic == .vertex }),
               sources[pk].componentsPerVector >= 3, !g.elements.isEmpty else { return nil }
         for s in sources where !(s.usesFloatComponents && s.bytesPerComponent == 4) { return nil }
-        // One index per corner shared by every source, or (USD face-varying
-        // data) one index channel per source, in source order.
+        // USD face-varying data has one index channel per source.
         let channels = g.elements[0].indicesChannelCount
         guard channels == 1 || channels == sources.count else { return nil }
         for e in g.elements where !(e.primitiveType == .triangles && (e.bytesPerIndex == 2 || e.bytesPerIndex == 4)
@@ -76,11 +61,8 @@ public enum MeshSimplifier {
         let nk = sources.firstIndex(where: { $0.semantic == .normal && $0.componentsPerVector >= 3 })
         let tk = sources.firstIndex(where: { $0.semantic == .texcoord && $0.componentsPerVector >= 2 })
 
-        // Cluster each triangle corner: grid cube of its position + which way
-        // it faces (octant), so hard edges and thin two-sided parts don't fold
-        // into each other.
+        // Facing octant in the key keeps hard edges and thin parts.
         var index: [Key: Int32] = [:]
-        // Per cluster: every source's components summed (averaged at the end), and the member count.
         var acc: [[Float]] = sources.map { _ in [] }
         var members: [Float] = []
         var elements: [SCNGeometryElement] = []
@@ -137,12 +119,11 @@ public enum MeshSimplifier {
                     }
                     tri[v] = id
                 }
-                // Triangles that collapsed to a line or a point go.
                 if tri[0] != tri[1], tri[1] != tri[2], tri[0] != tri[2] {
                     out.append(UInt32(tri[0])); out.append(UInt32(tri[1])); out.append(UInt32(tri[2]))
                 }
             }
-            // Keep every element, even an emptied one, so materials stay matched by index.
+            // Keep empty elements so materials stay matched by index.
             if out.isEmpty { out = [0, 0, 0] } else { kept += out.count / 3 }
             elements.append(SCNGeometryElement(data: out.withUnsafeBufferPointer { Data(buffer: $0) },
                                                primitiveType: .triangles, primitiveCount: out.count / 3,
@@ -150,7 +131,6 @@ public enum MeshSimplifier {
         }
         guard kept > 0, Double(kept) < Double(before) * 0.9 else { return nil }   // not worth a new mesh
 
-        // One vertex per cluster, every attribute averaged (normals renormalised).
         let m = members.count
         var newSources: [SCNGeometrySource] = []
         for (k, s) in sources.enumerated() {

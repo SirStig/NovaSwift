@@ -1,10 +1,5 @@
-# Headless check of the Story Map / Story Guide: the bridge's lanes + flow (real data), the
-# progress states changing after a mission completes / an NCB bit is set, the tag badge, the
-# screen's layout, focus navigation between steps, open/close detail, zoom, lane cycling, and
-# the pause-menu entry (Classic and Nova Swift presentation). Also composes a layout preview PNG.
-#   NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/story_map_selfcheck.gd
-#   NOVA_UI=modern for the Nova Swift presentation; NOVA_PREVIEW=<png> to write the preview.
-# Prints STORY MAP CHECK: PASS / FAIL.
+# Run: NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/story_map_selfcheck.gd
+# NOVA_UI=modern; NOVA_PREVIEW=<png> writes a preview.
 extends SceneTree
 
 const Prefs = preload("res://Prefs.gd")
@@ -112,7 +107,6 @@ func _run() -> void:
 	_check("exactly one YOU ARE HERE", current == 1, str(current))
 	_check("a locked step explains how to unlock", locked_with_blockers > 0)
 
-	# Branch structure somewhere in the campaigns (indented arms + labelled connectors).
 	var branchy := false
 	for l in lanes:
 		for r in _flow(str(l.key)):
@@ -147,7 +141,6 @@ func _run() -> void:
 	_check("completed step now reads Completed", st_after == "completed", st_after)
 	_check("lane progress went up", int(after_lane.done) > before_done, "%d -> %d" % [before_done, int(after_lane.done)])
 
-	# NCB bit: find a locked step with a bit blocker and set it.
 	var flipped := false
 	for l in _lanes():
 		for r in _flow(str(l.key)):
@@ -206,7 +199,6 @@ func _run() -> void:
 			cur_idx = i
 	_check("focus lands on the YOU ARE HERE card", cur_idx < 0 or fo == g.card_at(cur_idx), str(fo))
 
-	# focus navigation between steps (d-pad / stick down walks the flow, including chips)
 	var c0: Control = g.card_at(0)
 	c0.grab_focus()
 	await _frames(2)
@@ -245,8 +237,6 @@ func _run() -> void:
 		await _frames(2)
 		var found_unlock := false
 		for lab in g.card_at(locked_i).find_children("*", "Label", true, false):
-			# A locked step with a known route shows WHAT TO DO FIRST (the path, ebcd76c4); without one,
-			# HOW TO UNLOCK and its blockers.
 			if lab.text == "HOW TO UNLOCK" or lab.text == "WHAT TO DO FIRST":
 				found_unlock = true
 		_check("a locked step's detail shows how to unlock it (HOW TO UNLOCK / WHAT TO DO FIRST)", found_unlock)
@@ -271,7 +261,6 @@ func _run() -> void:
 	if preview != "":
 		g.set_zoom(1.0)
 		await _frames(3)
-		# open the current step so the preview shows a detail view
 		if cur_idx >= 0:
 			g.card_at(cur_idx).activated.emit()
 			await _frames(3)
@@ -298,7 +287,6 @@ func _run() -> void:
 	print("  pause items: ", labels)
 	var has_item := false
 	for b in pm.buttons:
-		# Apple GameMenuView calls the entry "Story Guide"; older builds said "Story Map".
 		if "text" in b and b.text in ["Story Guide", "Story Map"]:
 			has_item = true
 		elif b.has_method("get") and str(b.get("label")) in ["Story Guide", "Story Map"]:
@@ -306,7 +294,6 @@ func _run() -> void:
 	_check("pause menu lists the Story Guide", has_item, str(labels))
 	pm.story_map.emit()
 	await _frames(3)
-	# Overlays stack: the pause menu stays visible underneath (inert) while the guide is up.
 	_check("Story Map opens over the pause menu", shell.story_map != null)
 	var sg = shell.story_map
 	n = 0
@@ -321,8 +308,7 @@ func _run() -> void:
 	await _frames(2)
 
 
-# Layout preview: UiCompose draws images / ColorRects / label bars, but not stylebox panels
-# or custom _draw controls, so those are painted here first.
+# UiCompose skips styleboxes and custom _draw, so paint those first.
 func _compose(g: Node, path: String) -> void:
 	var size := Vector2i(1280, 720)
 	var vp := Vector2i(root.get_visible_rect().size)

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Authoring helpers for NovaSwift's HD sprite / 3D model layer, in its
-/// in-plug-in form (docs/HD_PIPELINE.md "Inside the plug-in file"):
+/// in-plug-in form (docs/development/HD_PACKS.md "Inside the plug-in file"):
 ///
 /// - `NSgx` #<sprite id>: UTF-8 JSON `GraphicsEnhancement` with `"blob": <id>`
 ///   (no `sprite`/`file` keys — the resource id is the sprite id);
@@ -28,7 +28,6 @@ public enum HDPackAuthoring {
         }
     }
 
-    /// One attachment found in a collection.
     public struct Attachment: Sendable, Hashable {
         public let spriteID: Int
         public let descriptor: GraphicsEnhancement
@@ -38,9 +37,7 @@ public enum HDPackAuthoring {
     }
 
 
-    /// The sprite id an enhancement for `(type, id)` should be keyed to:
-    /// `rlëD`/`PICT` -> itself; `spïn` -> its sprite; `shän` -> its base image;
-    /// `spöb` -> its graphic's `spïn` sprite. nil for anything else.
+    /// `shän` maps to its base image, `spöb` to its `spïn` sprite; nil otherwise.
     public static func spriteID(forType type: FourCharCode, id: Int, in c: ResourceCollection) -> Int? {
         func spinSprite(_ spinID: Int) -> Int? { c.resource(NovaType.spin, spinID).map { SpinRes($0).spriteID } }
         switch type {
@@ -56,8 +53,7 @@ public enum HDPackAuthoring {
     }
 
 
-    /// Attach an HD sprite atlas (PNG bytes, the classic sheet's layout at
-    /// `scale`× size) to `spriteID`.
+    /// The classic sheet's layout at `scale`×.
     @discardableResult
     public static func attachSprite(png: Data, spriteID: Int, scale: Double = 2, columns: Int? = nil,
                                     frameCount: Int? = nil, overlays: GraphicsEnhancement.Overlays? = nil,
@@ -70,7 +66,6 @@ public enum HDPackAuthoring {
         return try attach(d, asset: png, spriteID: spriteID, name: name, to: &c)
     }
 
-    /// Attach a 3D model (USDZ bytes) to `spriteID`.
     @discardableResult
     public static func attachModel(usdz: Data, spriteID: Int, bake: GraphicsEnhancement.BakeSettings? = nil,
                                    overlays: GraphicsEnhancement.Overlays? = nil,
@@ -87,8 +82,6 @@ public enum HDPackAuthoring {
         return try attach(d, asset: usdz, spriteID: spriteID, name: name, to: &c)
     }
 
-    /// Same as `attachSprite`/`attachModel`, addressed by the resource being
-    /// upgraded (e.g. a `shän` or `spöb`): resolves the sprite id first.
     @discardableResult
     public static func attachSprite(png: Data, toResource type: FourCharCode, id: Int, scale: Double = 2,
                                     columns: Int? = nil, frameCount: Int? = nil,
@@ -116,7 +109,6 @@ public enum HDPackAuthoring {
         guard (0...32767).contains(spriteID) else { throw AuthoringError.badSpriteID(spriteID) }
         remove(spriteID: spriteID, from: &c)
 
-        // Reuse an identical blob, else the first free id from 128.
         let blobs = c.resources(of: GraphicsEnhancementType.blob)
         let blobID: Int
         if let same = blobs.first(where: { $0.data == asset }) {
@@ -138,7 +130,6 @@ public enum HDPackAuthoring {
     }
 
 
-    /// Every readable `NSgx` descriptor in the collection, by sprite id.
     public static func attachments(in c: ResourceCollection) -> [Attachment] {
         c.resources(of: GraphicsEnhancementType.descriptor).compactMap { r in
             guard var d = try? JSONDecoder().decode(GraphicsEnhancement.self, from: r.data) else { return nil }
@@ -148,8 +139,6 @@ public enum HDPackAuthoring {
         }
     }
 
-    /// Remove the attachment for `spriteID` and its blob if no other
-    /// descriptor uses it. Returns whether a descriptor existed.
     @discardableResult
     public static func remove(spriteID: Int, from c: inout ResourceCollection) -> Bool {
         guard let old = c.resource(GraphicsEnhancementType.descriptor, spriteID) else { return false }
@@ -163,13 +152,11 @@ public enum HDPackAuthoring {
         return true
     }
 
-    /// Remove every attachment (descriptors and blobs).
     public static func removeAll(from c: inout ResourceCollection) {
         for r in c.resources(of: GraphicsEnhancementType.descriptor) { c.remove(GraphicsEnhancementType.descriptor, r.id) }
         for r in c.resources(of: GraphicsEnhancementType.blob) { c.remove(GraphicsEnhancementType.blob, r.id) }
     }
 
-    /// Export all in-file attachments as an `.nsx` sidecar folder.
     @discardableResult
     public static func exportPack(from c: ResourceCollection, to url: URL, name: String? = nil) throws -> Int {
         try GraphicsPackEmbedding.extract(from: c, to: url, name: name)

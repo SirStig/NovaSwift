@@ -3,8 +3,7 @@ import NovaSwiftNet
 import NovaSwiftENet
 import NovaSwiftPluginStore
 
-/// The admin panel's HTTP API and its embedded pages. Every `/api/*` route except login needs a session cookie, and
-/// every state-changing request must carry the `X-NS-Admin` header (browsers will not add it to a cross-site form).
+/// `/api/*` except login needs a session cookie; state changes need `X-NS-Admin` (CSRF).
 public final class AdminService {
     public let server: GameServer
     public let store: ConfigStore
@@ -16,7 +15,7 @@ public final class AdminService {
     private var sessions: [String: Date] = [:]
     private var failures: [String: (count: Int, until: Date, level: Int)] = [:]
     private var globalFailures: [Date] = []
-    /// One-time link that signs you in from this computer until the first-run wizard is done.
+    /// One-time local sign-in link until the first-run wizard is done.
     public private(set) var setupCode: String?
     private var cachedPublicIP: (ip: String?, at: Date)?
     private var upnpResult: NetworkTools.UPnPResult?
@@ -24,7 +23,7 @@ public final class AdminService {
     public var onShutdown: (() -> Void)?
 
     public var audit: AuditLog { server.audit }
-    /// Extra host names the panel answers to (a reverse proxy's domain), besides localhost / IP literals / this machine.
+    /// Extra accepted host names (reverse proxy domains).
     public var extraHosts: Set<String> = Set((ProcessInfo.processInfo.environment["NOVASWIFT_ADMIN_HOSTS"] ?? "")
         .lowercased().split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) })
 
@@ -33,7 +32,6 @@ public final class AdminService {
         if !store.config.setupDone { setupCode = (0..<12).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined() }
     }
 
-    /// The public address (when the lookup finished or one is set in Settings) and this computer's LAN address.
     public func joinAddresses() -> (public: String?, lan: String?) {
         let cfg = store.config
         lock.lock(); let cached = cachedPublicIP; lock.unlock()
@@ -50,8 +48,7 @@ public final class AdminService {
         return Self.secured(route(req))
     }
 
-    /// The checks a large upload must pass before the HTTP server reads its body: the same host/origin guard, the
-    /// `X-NS-Admin` header and a signed-in session that `handle` would apply once the body had arrived.
+    /// Run before reading a large upload body: host/origin, header and session checks.
     public func preflightUpload(_ req: HTTPRequest) -> HTTPResponse? {
         if let refused = guardRequest(req) { return Self.secured(refused) }
         if req.headers["x-ns-admin"] == nil { return Self.secured(.error("Missing X-NS-Admin header.", status: 403)) }
@@ -59,8 +56,6 @@ public final class AdminService {
         return nil
     }
 
-    /// Security headers on every response. The panel loads one script and one stylesheet from itself and talks only
-    /// to itself, so the policy can be strict.
     static func secured(_ r: HTTPResponse) -> HTTPResponse {
         var r = r
         r.headers["Content-Security-Policy"] = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
@@ -74,8 +69,7 @@ public final class AdminService {
         return r
     }
 
-    /// DNS-rebinding and cross-site defence: the Host header must be one the panel knows (an IP literal, localhost, this
-    /// machine, the configured public address), and a state-changing request carrying an Origin must be same-origin.
+    /// DNS-rebinding and CSRF defence: Host must be known, state-changing Origin must be same-origin.
     func guardRequest(_ req: HTTPRequest) -> HTTPResponse? {
         if let host = req.headers["host"], !Self.hostAllowed(host, store: store, extra: extraHosts) {
             return .error("Unknown host name. Open the panel by its IP address, localhost, or an SSH tunnel.", status: 421)
@@ -138,12 +132,11 @@ public final class AdminService {
 
     static let sessionSeconds: TimeInterval = 12 * 3600
 
-    /// `HttpOnly; SameSite=Strict`, plus `Secure` when the request came over HTTPS (directly or via a local reverse proxy).
     static func cookie(_ token: String, maxAge: Int, secure: Bool) -> String {
         "nsadmin=\(token); Path=/; HttpOnly; SameSite=Strict; Max-Age=\(maxAge)" + (secure ? "; Secure" : "")
     }
 
-    /// The server speaks plain HTTP; HTTPS means a TLS-terminating proxy on this machine set X-Forwarded-Proto.
+    /// HTTPS only via a local TLS proxy setting X-Forwarded-Proto.
     static func isHTTPS(_ req: HTTPRequest) -> Bool {
         req.isLoopback && (req.headers["x-forwarded-proto"] ?? "").lowercased() == "https"
     }
@@ -151,13 +144,13 @@ public final class AdminService {
     private func throttled(_ ip: String) -> Int? {
         lock.lock(); defer { lock.unlock() }
         if let f = failures[ip], f.count >= 5, f.until > Date() { return Int(f.until.timeIntervalSinceNow.rounded(.up)) }
-        // Many wrong passwords from many addresses (a distributed guess): everyone but this computer waits.
+        // Distributed guessing: everyone but this computer waits.
         globalFailures = globalFailures.filter { Date().timeIntervalSince($0) < 60 }
         if globalFailures.count >= 60, ip != "127.0.0.1", ip != "::1" { return 30 }
         return nil
     }
 
-    /// Five wrong passwords lock an address out; each repeat lock-out doubles the wait (1 min, 2, 4 ... up to an hour).
+    /// 5 failures lock an address; repeats double the wait, up to an hour.
     private func noteFailure(_ ip: String) {
         lock.lock(); defer { lock.unlock() }
         var f = failures[ip] ?? (0, Date(), 0)
@@ -179,13 +172,12 @@ public final class AdminService {
 
     static func sameSecret(_ a: String, _ b: String) -> Bool { AdminPassword.constantTimeEqual(Array(a.utf8), Array(b.utf8)) }
 
-    /// Routes whose request bodies never go in the audit log (secrets).
+    /// Bodies never audit-logged.
     private static let secretRoutes: Set<String> = ["login", "setup-login", "admin-password"]
 
     private func api(_ req: HTTPRequest) -> HTTPResponse {
         let resp = apiRoute(req)
         let route = String(req.path.dropFirst(5))
-        // Every state-changing action by a signed-in admin is recorded (who, what, from where), never secrets.
         if req.method != "GET", resp.status < 400, !Self.secretRoutes.contains(route), route != "logout" {
             var detail = ""
             if !req.body.isEmpty {
@@ -596,7 +588,7 @@ public final class AdminService {
     }
 }
 
-/// The entry to paste into `servers/servers.json` of SirStig/NovaSwift-Plugins.
+/// Entry for `servers/servers.json` in SirStig/NovaSwift-Plugins.
 public enum PublicListing {
     public static func slug(_ name: String) -> String {
         let s = name.lowercased().map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" }

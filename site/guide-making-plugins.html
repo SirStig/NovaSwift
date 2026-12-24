@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Saira+Semi+Condensed:wght@500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Saira+Semi+Condensed:wght@500;600;700&display=swap" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=22" />
+  <link rel="stylesheet" href="styles.css?v=23" />
 </head>
 <body data-page="guides">
   <div class="space-bg" aria-hidden="true"></div>
@@ -55,7 +55,7 @@
       <div class="wrap">
         <div class="crumbs"><a href="guides.html">Guides</a> / Plug-ins</div>
         <h1>Making a plug-in</h1>
-        <p class="lead">Make ships, systems, missions and whole new games. This guide walks through the built-in editor, from a new plug-in to a catalog listing.</p>
+        <p class="lead">From a new plug-in to a catalog listing.</p>
       </div>
     </header>
 
@@ -79,84 +79,95 @@
       <!-- guidenav:end -->
 
       <article class="prose">
-        <div class="toc"><b>On this page</b><ol><li><a href="#what">What a plug-in is</a></li><li><a href="#editor">The Plug-in Editor</a></li><li><a href="#new">Creating a plug-in</a></li><li><a href="#forms">Editing resources</a></li><li><a href="#maps">Galaxy and system editors</a></li><li><a href="#art">Graphics, sound, HD</a></li><li><a href="#story">Missions and NCB</a></li><li><a href="#test">Test Run</a></li><li><a href="#save">Saving</a></li><li><a href="#testgame">Testing in the game</a></li><li><a href="#share">Sharing and the catalog</a></li></ol></div>
+        <div class="toc"><b>On this page</b><ol><li><a href="#what">What a plug-in is</a></li><li><a href="#editor">The editor</a></li><li><a href="#new">Create a plug-in</a></li><li><a href="#forms">Edit resources</a></li><li><a href="#maps">Galaxy and systems</a></li><li><a href="#art">Graphics, sound, HD</a></li><li><a href="#story">Missions and NCB</a></li><li><a href="#test">Test Run</a></li><li><a href="#save">Save</a></li><li><a href="#testgame">Test in the game</a></li><li><a href="#share">Share</a></li></ol></div>
 
         <h2 id="what">What a plug-in is</h2>
-        <p>An EV Nova plug-in is a file of <b>resources</b>: small typed records that define the game's content. A plug-in adds new records or overrides existing ones by id. Some of the types you will meet:</p>
+        <p>A file of <b>resources</b> that adds to or overrides the game by id. A <b>total conversion</b> replaces the whole scenario. The <b>EV Nova Bible</b> documents every type and field.</p>
         <div class="table-wrap"><table class="data">
           <thead><tr><th>Type</th><th>Defines</th></tr></thead>
           <tbody>
-            <tr><td><code>shïp</code></td><td>A ship hull: speed, armor, shields, cargo, slots.</td></tr>
-            <tr><td><code>oütf</code></td><td>An outfit you can buy and install.</td></tr>
-            <tr><td><code>wëap</code></td><td>A weapon: shots, beams, missiles.</td></tr>
-            <tr><td><code>spöb</code></td><td>A planet or station.</td></tr>
-            <tr><td><code>sÿst</code></td><td>A star system.</td></tr>
-            <tr><td><code>mïsn</code>, <code>crön</code></td><td>Missions, and timed events that run in the background.</td></tr>
-            <tr><td><code>gövt</code>, <code>përs</code>, <code>flët</code></td><td>Governments, named pilots and fleets.</td></tr>
-            <tr><td><code>shän</code>, <code>spïn</code></td><td>How a ship is drawn, and how a planet's or shot's sprite is picked.</td></tr>
-            <tr><td><code>dësc</code>, <code>STR#</code></td><td>Descriptions and text.</td></tr>
+            <tr><td><code>shïp</code></td><td>Ship hulls</td></tr>
+            <tr><td><code>oütf</code></td><td>Outfits</td></tr>
+            <tr><td><code>wëap</code></td><td>Weapons</td></tr>
+            <tr><td><code>spöb</code></td><td>Planets and stations</td></tr>
+            <tr><td><code>sÿst</code></td><td>Star systems</td></tr>
+            <tr><td><code>mïsn</code>, <code>crön</code></td><td>Missions and timed events</td></tr>
+            <tr><td><code>gövt</code>, <code>përs</code>, <code>flët</code></td><td>Governments, named pilots, fleets</td></tr>
+            <tr><td><code>shän</code>, <code>spïn</code></td><td>Ship drawing; planet and shot sprites</td></tr>
+            <tr><td><code>dësc</code>, <code>STR#</code></td><td>Descriptions and text</td></tr>
           </tbody>
         </table></div>
-        <p>A plug-in only needs to contain what it adds or changes. It loads on top of the base game's data, and later plug-ins override earlier ones. A <b>total conversion</b> replaces the base scenario entirely. The community reference for all of this is the <b>EV Nova Bible</b>, the original developer documentation of every resource type and field. It is the source for the field names and the control-bit rules used below, so keep a copy open while you work.</p>
 
-        <h2 id="editor">The Plug-in Editor</h2>
-        <p>NOVA Swift has a built-in editor so you do not need a separate resource tool. On <b>Mac</b> it is a full-window editor opened from the <b>Plugin Editor</b> button next to <b>Plugins</b> on the main menu. The Linux and Steam Deck app also has a <b>Plugin Editor</b> on its main menu with the same layout and tools. The editor is not on iPhone, iPad or Apple TV. See also <a href="editor.html">the editor page</a>.</p>
+        <h2 id="editor">The editor</h2>
+        <p>Choose <b>Plugin Editor</b> on the main menu (Mac, Linux, Windows; not iPhone, iPad or Apple TV). See the <a href="editor.html">editor tour</a>.</p>
         <figure><img src="assets/screenshots/editor-ship.webp" width="1800" height="1131" loading="lazy" alt="The Plug-in Editor showing a ship's fields and sprite preview." /></figure>
-        <p>The editor works in a <b>diff layer</b>: your plug-in holds only what you added or overrode, and the base data is context. Saving never writes out base resources unless you force a full export, which shows a warning. Everything you export as a plain plug-in must load in the original EV Nova too. HD art is an extra layer that the original ignores.</p>
-        <p>The Godot editor's tools are: Overview, Resources, Galaxy Map, Star System, Story &amp; Bits, Validation, Project &amp; Export and Bundle Files. It shares its document, undo and checks with the Mac editor, but it is newer and has seen less use.</p>
+        <p>Your plug-in holds only what you add or change. Base resources are written only if you force a full export.</p>
+        <p>Godot tools: Overview, Resources, Galaxy Map, Star System, Story &amp; Bits, Validation, Project &amp; Export, Bundle Files. It is newer than the Mac editor.</p>
 
-        <h2 id="new">Creating a plug-in</h2>
+        <h2 id="new">Create a plug-in</h2>
         <ol class="steps">
-          <li><h3>Open the editor and start a new plug-in</h3><p>From the main menu choose Plugin Editor. Create a new document, or open an existing plug-in to change it. The Overview tool shows what your plug-in adds or changes, and recent plug-ins.</p></li>
-          <li><h3>Set the project details</h3><p>In Project &amp; Export, give it a name and author.</p></li>
-          <li><h3>Add or override resources</h3><p>Duplicate a base ship or planet and change it, or add a new resource with a free id. You can rename, change the id, duplicate, delete or revert any resource. Changed resources show how they differ from the base game.</p></li>
+          <li><h3>Start</h3><p>Open the Plugin Editor. Create a document or open a plug-in.</p></li>
+          <li><h3>Name it</h3><p>Set name and author in Project &amp; Export.</p></li>
+          <li><h3>Add resources</h3><p>Duplicate a ship or planet and change it, or add one with a free id.</p></li>
         </ol>
 
-        <h2 id="forms">Editing resources</h2>
-        <p>The Resources tool lists every type with a search box. Selecting a resource opens a form built from the real field layouts of the game, grouped into cards. Fields that point at other resources (a ship's weapons, a planet's graphic) open a searchable picker, and flags appear as a checkbox grid. Editors cover 23 resource types, and any other type can be edited as raw hex so nothing is locked. Ship, weapon and outfit overviews show stats computed by the game engine's own math, and a hardpoint editor lets you place weapon and engine exit points on the ship's sprite.</p>
-        <p>Every change is one undo step. A validation pass flags problems the game would trip over, such as references to missing resources, ids out of range, field limits and bad control-bit syntax, and explains each in plain language.</p>
+        <h2 id="forms">Edit resources</h2>
+        <ul>
+          <li>The Resources tool lists every type, with search.</li>
+          <li>23 types have forms. Others edit as hex.</li>
+          <li>Ship, weapon and outfit stats use the game's own math.</li>
+          <li>A hardpoint editor places weapon and engine exits.</li>
+          <li>Each change is one undo step.</li>
+          <li>Validation flags missing references, bad ids, field limits and bad control-bit syntax.</li>
+        </ul>
         <figure><img src="assets/screenshots/editor-galaxy.webp" width="1800" height="1131" loading="lazy" alt="The galaxy map editor with systems and hyperlinks." /></figure>
 
-        <h2 id="maps">Galaxy and system editors</h2>
+        <h2 id="maps">Galaxy and systems</h2>
         <ul>
-          <li><b>Galaxy Map:</b> drag systems, and add or remove hyperlinks between them. The Mac editor also shows government colours and nebulae.</li>
-          <li><b>Star System:</b> place planets and stations (stellars) and manage the system's links. On Mac, it uses the real sprites and an embedded live game preview that reloads as you edit.</li>
+          <li><b>Galaxy Map:</b> drag systems, add or remove hyperlinks. Mac also shows government colours and nebulae.</li>
+          <li><b>Star System:</b> place planets and stations. Mac adds a live preview.</li>
         </ul>
         <figure><img src="assets/screenshots/editor-system.webp" width="1800" height="1131" loading="lazy" alt="The star system editor with stellars placed around a sun." /></figure>
 
         <h2 id="art">Graphics, sound and HD art</h2>
-        <p>Graphics and sound editors let you import <b>PNG</b> images and <b>WAV</b> sounds, previewing them as the game will use them. Sprite sheets can be imported as a grid or per-frame with a chosen rotation count. The sprite viewer has a frame scrubber and playback, and sounds show a waveform.</p>
-        <p>For HD art and 3D models, the Mac editor can attach an HD sprite or model to any resource, show it side by side with the classic art, and save it into a <code>.nsx</code> folder or embed it in the plug-in file. See <a href="guide-plugins.html#hd">HD art packs</a> for how players use it. Gameplay and hit boxes stay classic whichever art you use.</p>
+        <ul>
+          <li>Import <b>PNG</b> images (sheets or frames) and <b>WAV</b> sounds.</li>
+          <li>Mac: attach <a href="guide-plugins.html#hd">HD art or 3D models</a> to a resource.</li>
+        </ul>
 
-        <h2 id="story">Missions and the control-bit (NCB) tools</h2>
-        <p>Missions and crons are wired together by <b>control bits</b> and small scripts called NCB. Availability tests look like <code>!(b511 | b515) &amp; !b350</code>, and set expressions look like <code>b350 b6666</code>. The tokens are the Bible's: <code>bN</code> a control bit, <code>oN</code> an outfit, <code>eN</code> an explored system, and so on, with set operations to start, abort or fail a mission, grant outfits, move the player and more.</p>
-        <p>One catch from the original: flat chains such as <code>b1 | b2 | b3</code> are not evaluated like ordinary boolean logic. The Bible advises using parentheses to group each operation, and so does the editor's checker.</p>
-        <p>The <b>Story &amp; Bits</b> tool gives you a control-bit index (which missions set and test each bit), a mission flow graph with search and an "only my changes" view, and mission and cron cards. It reports dead ends and missions that can never be offered. The same data powers the in-game Story Guide.</p>
+        <h2 id="story">Missions and control bits (NCB)</h2>
+        <p>Missions and crons link through control bits. A test looks like <code>!(b511 | b515) &amp; !b350</code>; a set looks like <code>b350 b6666</code>. <code>bN</code> is a bit, <code>oN</code> an outfit, <code>eN</code> an explored system.</p>
+        <p>Always group with parentheses. Flat chains like <code>b1 | b2 | b3</code> don't evaluate as ordinary boolean logic.</p>
+        <p><b>Story &amp; Bits</b> shows which missions set and test each bit, a mission flow graph, dead ends and unreachable missions.</p>
 
-        <h2 id="test">Test Run and debug panel</h2>
-        <p>The <b>Test Run</b> button starts a real game on your plug-in layered over the base game, using a throwaway pilot, so you do not need to save or install first. You can land at the real spaceport (trade, outfitter, shipyard, bar, mission board), and missions and crons run. A debug panel lets you spawn ships and fleets, give outfits, set control bits, start missions, jump anywhere, change the time scale, turn on god mode and use the console.</p>
+        <h2 id="test">Test Run</h2>
+        <p><b>Test Run</b> plays your plug-in with a throwaway pilot. The debug panel spawns ships, gives outfits, sets bits, starts missions, jumps, changes time scale and has god mode.</p>
         <figure><img src="assets/screenshots/editor-testrun.webp" width="1800" height="1131" loading="lazy" alt="A test run with the debug panel open." /></figure>
-        <div class="callout"><p><b>Not simulated in a test run.</b> Landing clearance, bribes and tribute, escort commands in the comm windows, capturing from the plunder dialog (use the panel's Capture instead), hypergates, wormholes and domination. Check those in the real game.</p></div>
+        <div class="callout"><p><b>Not simulated:</b> landing clearance, bribes and tribute, comm-window escort commands, plunder-dialog capture (use the panel), hypergates, wormholes, domination.</p></div>
 
-        <h2 id="save">Saving and exporting</h2>
-        <p>Save as a Windows-style <code>.rez</code> (loads in EV Nova CE) or as a classic Mac resource-fork file. A multi-file plug-in is saved back to its own files and only changed ones are rewritten. A total conversion folder opens and saves as a unit. The editor autosaves a recovery copy every 60 seconds while there are unsaved changes, and offers to restore after a crash. The Mac editor can also Install your plug-in straight into the game.</p>
-        <p>On Mac the app is sandboxed, so saving asks you to choose a location.</p>
+        <h2 id="save">Save</h2>
+        <ul>
+          <li>Save as Windows <code>.rez</code> (loads in EV Nova CE) or classic Mac resource file.</li>
+          <li>Multi-file plug-ins and total conversion folders keep their layout.</li>
+          <li>A recovery copy autosaves every 60 seconds.</li>
+          <li>Mac can Install straight into the game.</li>
+        </ul>
 
-        <h2 id="testgame">Testing in the real game</h2>
+        <h2 id="testgame">Test in the game</h2>
         <ol class="steps">
-          <li><h3>Install it</h3><p>Use the editor's Install, or the Plug-ins screen's <b>Import</b>. See <a href="guide-plugins.html">Installing plug-ins</a>.</p></li>
-          <li><h3>Check the load order</h3><p>If another plug-in overrides the same resources, yours may be hidden. The editor shows conflicts with other enabled plug-ins.</p></li>
-          <li><h3>Play it</h3><p>Start a new pilot if you made a total conversion. Use the Debug suite console to jump and set things up quickly.</p></li>
-          <li><h3>Test with the original, if you can</h3><p>A plain <code>.rez</code> export should also work in EV Nova CE. That is the best check that you stayed compatible.</p></li>
+          <li><h3>Install</h3><p>Use Install, or <a href="guide-plugins.html">Import</a>.</p></li>
+          <li><h3>Check load order</h3><p>Other plug-ins may override yours. The editor shows conflicts.</p></li>
+          <li><h3>Play</h3><p>New pilot for total conversions.</p></li>
+          <li><h3>Check the original</h3><p>A <code>.rez</code> export should also work in EV Nova CE.</p></li>
         </ol>
 
-        <h2 id="share">Sharing and listing in the catalog</h2>
-        <p>Zip your plug-in folder as usual and host it at a public, direct HTTPS download. Players can then import it, or you can list it in the catalog so it appears in everyone's Plug-ins screen and on <a href="plugins.html">the website</a>.</p>
+        <h2 id="share">Share and list in the catalog</h2>
+        <p>Zip the folder and host it at a direct HTTPS link. To list it on <a href="plugins.html">the catalog</a>:</p>
         <ol class="steps">
-          <li><h3>Fork the repo</h3><p><a href="https://github.com/SirStig/NovaSwift-Plugins">SirStig/NovaSwift-Plugins</a>.</p></li>
-          <li><h3>Add an entry to <code>catalog.json</code></h3><p>Copy an existing one. Required fields are <code>id</code>, <code>name</code>, <code>author</code>, <code>version</code>, <code>summary</code>, <code>isTotalConversion</code> and <code>downloadURLs</code>.</p></li>
-          <li><h3>Run the checks</h3><p>Install <code>jsonschema</code>, then run the validator, optionally with <code>--urls</code> to fetch every link.</p></li>
-          <li><h3>Open a pull request</h3><p>A GitHub Action runs the same checks.</p></li>
+          <li><h3>Fork</h3><p><a href="https://github.com/SirStig/NovaSwift-Plugins">SirStig/NovaSwift-Plugins</a>.</p></li>
+          <li><h3>Add an entry to <code>catalog.json</code></h3><p>Required: <code>id</code>, <code>name</code>, <code>author</code>, <code>version</code>, <code>summary</code>, <code>isTotalConversion</code>, <code>downloadURLs</code>.</p></li>
+          <li><h3>Validate</h3><p>Run the commands below.</p></li>
+          <li><h3>Open a pull request</h3><p>Follow <a href="guide-plugins.html#suggest">the rules</a>.</p></li>
         </ol>
         <pre class="code"><code>pip install jsonschema
 python3 scripts/validate.py
@@ -164,22 +175,21 @@ python3 scripts/validate.py --urls</code></pre>
         <div class="table-wrap"><table class="data">
           <thead><tr><th>Field</th><th>Notes</th></tr></thead>
           <tbody>
-            <tr><td><code>id</code></td><td>Lowercase with dashes, such as <code>evo-facelift</code>. It becomes the folder name on players' devices, so never change it.</td></tr>
-            <tr><td><code>name</code>, <code>author</code></td><td>Display text.</td></tr>
-            <tr><td><code>version</code></td><td>Free text compared number by number (1.10 is newer than 1.9). Bump it for each release so players see Update.</td></tr>
-            <tr><td><code>summary</code></td><td>One or two sentences for the card (240 characters max).</td></tr>
-            <tr><td><code>description</code></td><td>Longer text; Markdown is allowed.</td></tr>
-            <tr><td><code>tags</code></td><td>The app's filters use <code>story</code>, <code>graphics</code>, <code>gameplay</code>, <code>ships</code> and <code>patch</code>.</td></tr>
-            <tr><td><code>isTotalConversion</code></td><td>True for total conversions (they are not a tag).</td></tr>
-            <tr><td><code>downloadURLs</code></td><td>Direct HTTPS links to the file itself, tried in order. Not a web page, and nothing behind a login or captcha.</td></tr>
-            <tr><td><code>sizeBytes</code>, <code>sha256</code></td><td>Download size and SHA-256 of the first link. A checksum is welcome.</td></tr>
-            <tr><td><code>homepageURL</code>, <code>sourceURL</code>, <code>license</code></td><td>Where to learn more, and the license or redistribution note.</td></tr>
-            <tr><td><code>iconURL</code>, <code>screenshotURLs</code></td><td>HTTPS links. Skip them if you cannot use the art; the app shows a placeholder.</td></tr>
-            <tr><td><code>dependencies</code></td><td>Ids of other catalog plug-ins that are installed first.</td></tr>
+            <tr><td><code>id</code></td><td>Lowercase with dashes, such as <code>evo-facelift</code>. Never change it.</td></tr>
+            <tr><td><code>name</code>, <code>author</code></td><td>Display text</td></tr>
+            <tr><td><code>version</code></td><td>Compared number by number (1.10 &gt; 1.9). Bump each release.</td></tr>
+            <tr><td><code>summary</code></td><td>Card text, 240 characters max</td></tr>
+            <tr><td><code>description</code></td><td>Longer text, Markdown allowed</td></tr>
+            <tr><td><code>tags</code></td><td><code>story</code>, <code>graphics</code>, <code>gameplay</code>, <code>ships</code>, <code>patch</code></td></tr>
+            <tr><td><code>isTotalConversion</code></td><td>True for total conversions (not a tag)</td></tr>
+            <tr><td><code>downloadURLs</code></td><td>Direct HTTPS links, tried in order</td></tr>
+            <tr><td><code>sizeBytes</code>, <code>sha256</code></td><td>Of the first link</td></tr>
+            <tr><td><code>homepageURL</code>, <code>sourceURL</code>, <code>license</code></td><td>Links and license</td></tr>
+            <tr><td><code>iconURL</code>, <code>screenshotURLs</code></td><td>Optional HTTPS links</td></tr>
+            <tr><td><code>dependencies</code></td><td>Catalog ids installed first</td></tr>
           </tbody>
         </table></div>
-        <p>The schema also allows optional fields such as <code>minNovaSwiftVersion</code>, <code>addedDate</code>, <code>updatedDate</code> and <code>popularity</code>; see <code>schema/catalog.schema.json</code> in the repo. The catalog does not accept EV Nova base data, and only rehosts a plug-in when the author's readme says that is allowed (see <a href="guide-plugins.html#suggest">the rules</a>).</p>
-        <div class="callout tip"><p><b>Multiplayer.</b> Servers and players are matched on gameplay content. If your plug-in is mostly art and sound, players can keep playing together without having the same version. A plug-in that changes ships, systems or missions must match exactly.</p></div>
+        <p>Other optional fields are in <code>schema/catalog.schema.json</code>.</p>
 
         <nav class="next-prev" aria-label="More guides">
           <a href="guide-plugins.html"><small>Previous</small><b>Installing plug-ins</b></a>
@@ -227,7 +237,7 @@ python3 scripts/validate.py --urls</code></pre>
           <a href="https://github.com/SirStig/NovaSwift" target="_blank" rel="noopener">GitHub</a>
           <a href="https://github.com/SirStig/NovaSwift/issues" target="_blank" rel="noopener">Report a bug</a>
           <a href="https://github.com/SirStig/NovaSwift/releases" target="_blank" rel="noopener">Releases</a>
-          <a href="https://github.com/SirStig/NovaSwift/blob/main/docs/CHARTER.md" target="_blank" rel="noopener">Charter</a>
+          <a href="https://github.com/SirStig/NovaSwift/blob/main/docs/development/CONTRIBUTING.md" target="_blank" rel="noopener">Contributing</a>
         </div>
       </div>
       <p class="legal">

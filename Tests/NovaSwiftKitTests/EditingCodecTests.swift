@@ -1,7 +1,6 @@
 import XCTest
 @testable import NovaSwiftKit
 
-/// Container writers, text codecs and the NCB syntax checker.
 final class EditingCodecTests: XCTestCase {
 
     private func sample() -> ResourceCollection {
@@ -33,7 +32,6 @@ final class EditingCodecTests: XCTestCase {
         let bytes = try ClassicForkWriter.write(c)
         XCTAssertEqual(ResourceFile.detectFormat(bytes), .classic)
         assertEqual(try ClassicResourceFork.parse(bytes), c)
-        // Writing what was parsed gives the same bytes (deterministic layout).
         XCTAssertEqual(try ClassicForkWriter.write(try ClassicResourceFork.parse(bytes)), bytes)
     }
 
@@ -69,7 +67,6 @@ final class EditingCodecTests: XCTestCase {
         let data = TextResourceCodec.encodeStringList(items)
         XCTAssertEqual(TextResourceCodec.decodeStringList(data), items)
         XCTAssertEqual(TextResourceCodec.decodeStringList(Data()), [])
-        // Over-long entries are clipped to a Pascal string.
         let clipped = TextResourceCodec.decodeStringList(TextResourceCodec.encodeStringList([String(repeating: "y", count: 400)]))
         XCTAssertEqual(clipped.first?.count, 255)
     }
@@ -90,10 +87,8 @@ final class EditingCodecTests: XCTestCase {
         d.movieFile = ""
         d.flags = 0
         XCTAssertEqual(DescRecord(d.encode()).pictureID, 6094)
-        // A text-only legacy record (no trailer) keeps its shape.
         let legacy = Data([0x41, 0x42, 0x00])
         XCTAssertEqual(DescRecord(legacy).encode(), legacy)
-        // A blank new record carries the full trailer.
         XCTAssertEqual(DescRecord().encode().count, 1 + DescRecord.trailerSize)
     }
 

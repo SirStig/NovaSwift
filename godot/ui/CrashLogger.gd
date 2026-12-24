@@ -1,4 +1,4 @@
-# NOVA Swift -- the crash/error capture Logger (docs/GODOT_LAYER.md "Errors and crash reporting").
+# NOVA Swift -- the crash/error capture Logger (godot/README.md "Errors and crash reporting").
 #
 # Registered by Boot.gd (OS.add_logger, Godot 4.5+) before anything else loads, so even a script that fails to
 # compile is recorded. Godot calls a Logger from ANY thread, so everything here is behind one mutex and this
@@ -20,14 +20,12 @@ const LOG_ROTATE_BYTES := 2 * 1024 * 1024
 const LOG_SESSION_CAP_BYTES := 4 * 1024 * 1024
 const EVENTS_MAX := 32
 
-## The same error this many times within STORM_WINDOW_MS is a flood.
 static var STORM_COUNT: int = 8
-## A script error raised from a per-frame callback repeats at frame rate: it is a storm much sooner.
 static var FRAME_STORM_COUNT: int = 3
 static var STORM_WINDOW_MS: int = 1000
 const FRAME_FUNCS: Array = ["_process", "_physics_process", "_draw", "_input", "_unhandled_input", "_notification"]
 
-## Tests set this (>= 0) to drive the clock; -1 = real time.
+## Test clock; -1 = real time.
 static var clock_override: int = -1
 
 static var _mutex: Mutex = Mutex.new()
@@ -44,7 +42,7 @@ static var _started_msec: int = 0
 static var installed: Logger = null
 
 
-## Create and register the Logger (idempotent). Returns the instance.
+## Idempotent.
 static func install() -> Logger:
 	if installed != null:
 		return installed
@@ -69,7 +67,7 @@ static func _open_file() -> void:
 			old.close()
 			if big:
 				DirAccess.rename_absolute(ProjectSettings.globalize_path(LOG_PATH), ProjectSettings.globalize_path(PREV_LOG_PATH))
-	# READ_WRITE keeps the previous session's tail; append by seeking to the end.
+	# READ_WRITE keeps the previous session's tail.
 	var f: FileAccess = FileAccess.open(LOG_PATH, FileAccess.READ_WRITE if FileAccess.file_exists(LOG_PATH) else FileAccess.WRITE)
 	if f == null:
 		return
@@ -106,7 +104,6 @@ static func add_line(level: String, text: String) -> void:
 	_mutex.unlock()
 
 
-## Last `n` lines as printable strings (oldest first).
 static func recent_lines(n: int = 30) -> PackedStringArray:
 	_mutex.lock()
 	var out: PackedStringArray = PackedStringArray()
@@ -118,7 +115,6 @@ static func recent_lines(n: int = 30) -> PackedStringArray:
 	return out
 
 
-## The last `n` error-level lines (oldest first) -- the "why" for a failed boot.
 static func recent_errors(n: int = 12) -> PackedStringArray:
 	_mutex.lock()
 	var out: PackedStringArray = PackedStringArray()
@@ -141,13 +137,11 @@ static func logs_dir_global() -> String:
 	return ProjectSettings.globalize_path("user://logs")
 
 
-## The dedupe key of an error: where it came from plus what it said.
 static func error_key(file: String, line: int, function: String, text: String) -> String:
 	return "%s:%d:%s:%s" % [file.get_file(), line, function, text.left(120)]
 
 
-## Feed one error occurrence (called from _log_error; public so the self-check can drive it).
-## Returns true when this occurrence tripped the storm detector.
+## True when this trips the storm detector.
 static func note_error(file: String, line: int, function: String, text: String, is_script: bool, is_warning: bool, backtrace: String = "") -> bool:
 	var level: String = "W" if is_warning else "E"
 	add_line(level, "%s  (%s:%d @ %s)" % [text, file.get_file(), line, function])
@@ -185,7 +179,7 @@ static func note_error(file: String, line: int, function: String, text: String, 
 	return tripped
 
 
-## The pending storm ({} if none); clears it.
+## {} if none; clears it.
 static func take_storm() -> Dictionary:
 	_mutex.lock()
 	var s: Dictionary = _storm
@@ -201,7 +195,7 @@ static func peek_storm() -> bool:
 	return has
 
 
-## Non-storm errors since the last call (for the toast).
+## Since the last call, for the toast.
 static func take_events() -> Array:
 	_mutex.lock()
 	var e: Array = _events
@@ -210,14 +204,12 @@ static func take_events() -> Array:
 	return e
 
 
-## "Continue anyway": stop reporting this error for the rest of the session.
 static func ignore_key(key: String) -> void:
 	_mutex.lock()
 	ignored[key] = true
 	_mutex.unlock()
 
 
-## Forget all counters and parked events (tests; Retry).
 static func clear_all_state() -> void:
 	_mutex.lock()
 	_counts.clear()

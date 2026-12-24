@@ -2,18 +2,8 @@ import SwiftUI
 import NovaSwiftKit
 import NovaSwiftStory
 
-// A small "this mission continues a storyline" indicator — an aftermarket
-// hint EV Nova never had, added across every mission surface (Mission Info,
-// Missions BBS/bar offers, in-flight pêrs offers) so a player deciding
-// whether to accept a job can see it leads somewhere (e.g. "continues the
-// Vellos storyline") before committing. Gated by
-// `GameSettings.showMissionStorylineTags` (on by default) at each call site;
-// this view itself renders unconditionally once given a tag, so callers
-// decide visibility.
+// Not in the original; gated by `GameSettings.showMissionStorylineTags` at each call site.
 
-/// A tappable badge for one mission's storyline tag. Purely presentational —
-/// callers resolve the tag (via `StorylineAnalyzer.storylineTag(forMissionID:)`)
-/// and supply the open action.
 struct StorylineTagBadge: View {
     let title: String
     let action: () -> Void
@@ -31,10 +21,6 @@ struct StorylineTagBadge: View {
 }
 
 extension View {
-    /// Presents the Story Guide focused on `storylineKey` when `isPresented`
-    /// flips true, building its `StoryGuideModel` lazily (once) from `game`/
-    /// `player` rather than rebuilding on every render. Shared by every
-    /// mission-surface call site that offers a storyline badge.
     func storylineGuideSheet(isPresented: Binding<Bool>, game: NovaGame,
                              player: @escaping () -> PlayerState, storylineKey: String?) -> some View {
         modifier(StorylineGuideSheetModifier(isPresented: isPresented, game: game,

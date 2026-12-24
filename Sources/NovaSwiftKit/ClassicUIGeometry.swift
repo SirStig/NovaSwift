@@ -1,28 +1,12 @@
 import Foundation
 
-/// Framework-free geometry for the authentic ("Classic") EV Nova UI, pulled out
-/// of the SwiftUI-only code (`ClassicDITLDialog`, `ThreeStateButtonArt`,
-/// `AuthenticHUDView`, `novaFrameScale`) so a second frontend (the Godot layer)
-/// shares the same rules. The Apple app still carries its own copies; they can
-/// be rewired to these later.
-///
-/// Everything here is pure arithmetic on ints / byte arrays — no CoreGraphics,
-/// SwiftUI or Godot types — so it also builds on Linux / Windows.
+/// Framework-free so Godot and Linux/Windows can share it; the Apple app still has its own copies.
 public enum ClassicUIGeometry {
 
 
-    /// The screen the original's dialogs were laid out against — the Apple
-    /// app's `novaReferenceScreen`.
     public static let referenceScreen = (width: 1024.0, height: 768.0)
 
-    /// The scale a 1:1 pixel layout of `frame` should be drawn at inside
-    /// `viewport` (both in points). The Apple `novaFrameScale` rule — a dialog
-    /// grows only as far as the *viewport* outgrows the original 1024×768
-    /// screen (never below 1×, capped at `maxScale`), and never past fitting
-    /// the frame — so a small dialog stays its true relative size instead of
-    /// being blown up to fill the window. Snapped **down** to `step` (0.5) so
-    /// nearest-neighbour art keeps even pixel sizes; a frame larger than the
-    /// viewport shrinks to fit, unsnapped.
+    /// Grows only as the viewport outgrows 1024×768 (min 1×, max `maxScale`), snapped down to 0.5 for even pixels; oversized frames shrink unsnapped.
     public static func crispScale(frameWidth: Int, frameHeight: Int,
                                   viewportWidth: Double, viewportHeight: Double,
                                   maxScale: Double = 2.6, step: Double = 0.5) -> Double {
@@ -34,8 +18,7 @@ public enum ClassicUIGeometry {
         return max(1, (scale / step).rounded(.down) * step)
     }
 
-    /// Top-left of a `w`×`h` frame centred in a `screen`, integer halves (the
-    /// original's `UiWindow_CreateFromDialogResource` centring).
+    /// Integer halves, as `UiWindow_CreateFromDialogResource`.
     public static func centredOrigin(width w: Int, height h: Int,
                                      screenWidth: Int, screenHeight: Int) -> (x: Int, y: Int) {
         ((screenWidth - w) / 2, (screenHeight - h) / 2)
@@ -43,17 +26,12 @@ public enum ClassicUIGeometry {
 
     // MARK: Status bars (ïntf)
 
-    /// A pixel rectangle (left, top, width, height) in the status bar's
-    /// coordinate space.
     public struct PixelRect: Equatable {
         public var x: Int, y: Int, w: Int, h: Int
         public init(x: Int, y: Int, w: Int, h: Int) { self.x = x; self.y = y; self.w = w; self.h = h }
     }
 
-    /// The part of a bar rect between fractions `a` and `b` (0…1) of its
-    /// length. The original fills a wide rect from the left and a tall one
-    /// (height ≥ width) from the bottom, in whole pixels (0x0045ea66 /
-    /// 0x0045ebe8). `rect` is `(left, top, width, height)`.
+    /// Wide bars fill from the left, tall ones (h >= w) from the bottom, in whole pixels (0x0045ea66 / 0x0045ebe8).
     public static func barSegment(left: Int, top: Int, width: Int, height: Int,
                                   from a: Double, to b: Double) -> PixelRect {
         let tall = height >= width
@@ -65,9 +43,7 @@ public enum ClassicUIGeometry {
             : PixelRect(x: left + Int(start), y: top, w: size, h: height)
     }
 
-    /// The fuel gauge's two fills: whole-jump fraction (`fuelFull` colour) and
-    /// the sub-jump remainder (`fuelPartial`), both as 0…1 fractions of the
-    /// bar (`full` is `0…full`, `partial` is `full…full+partial`).
+    /// `partial` spans `full...full+partial`.
     public static func fuelSplit(fuelFraction: Double, jumps: Int, maxFuelUnits: Double)
         -> (full: Double, partial: Double) {
         let frac = min(1, max(0, fuelFraction))
@@ -76,7 +52,7 @@ public enum ClassicUIGeometry {
     }
 
 
-    /// One focusable rect (DITL pixel coordinates).
+    /// DITL pixel coordinates.
     public struct FocusRect: Equatable {
         public var left: Int, top: Int, right: Int, bottom: Int
         public init(left: Int, top: Int, right: Int, bottom: Int) {
@@ -86,11 +62,7 @@ public enum ClassicUIGeometry {
         var cy: Double { Double(top + bottom) / 2 }
     }
 
-    /// Per-item neighbour indices `[up, down, left, right]`, -1 when there is
-    /// none, derived from geometry: in each direction the nearest rect whose
-    /// centre lies in that half-plane, scored by primary-axis distance plus
-    /// twice the off-axis distance (so a button straight below beats one far
-    /// to the side). Used so gamepad / keyboard focus follows what is drawn.
+    /// `[up, down, left, right]`, -1 = none; score is primary distance plus 2× off-axis.
     public static func focusNeighbours(_ rects: [FocusRect]) -> [[Int]] {
         rects.indices.map { i in
             let r = rects[i]
@@ -99,7 +71,6 @@ public enum ClassicUIGeometry {
             for j in rects.indices where j != i {
                 let o = rects[j]
                 let dx = o.cx - r.cx, dy = o.cy - r.cy
-                // up, down, left, right: (primary distance, off-axis distance)
                 let cands: [(Double, Double)] = [(-dy, abs(dx)), (dy, abs(dx)), (-dx, abs(dy)), (dx, abs(dy))]
                 for d in 0..<4 {
                     let (primary, off) = cands[d]
@@ -113,19 +84,15 @@ public enum ClassicUIGeometry {
     }
 }
 
-/// The composed three-state push button as RGBA bytes — the same compositing
-/// `SpaceportGraphics.buttonSlices` + `ThreeStateButtonArt` do with CGImages,
-/// done on plain byte arrays so the Godot bridge can hand back a finished
-/// button for a given width / state.
 public enum ThreeStateButtonRaster {
-    /// A tightly packed RGBA8 image, row-major, top-left origin.
+    /// RGBA8, row-major, top-left origin.
     public struct Image: Equatable {
         public var width: Int, height: Int
         public var rgba: [UInt8]
         public init(width: Int, height: Int, rgba: [UInt8]) {
             self.width = width; self.height = height; self.rgba = rgba
         }
-        /// The opaque black slot the original leaves for a missing button PICT.
+        /// The original leaves a black slot for a missing button PICT.
         public static var missingSlot: Image {
             let w = ThreeStateButton.missingSlotWidth, h = ThreeStateButton.missingSlotHeight
             var px = [UInt8](repeating: 0, count: w * h * 4)
@@ -134,8 +101,7 @@ public enum ThreeStateButtonRaster {
         }
     }
 
-    /// Clears `art`'s pixels wherever `mask` (nearest-sampled into the art's
-    /// size, as `nv_DrawPict` scales it) is not opaque (`maskOpaque`).
+    /// Mask is nearest-sampled to the art size, as `nv_DrawPict` scales it.
     public static func applyMask(_ mask: Image, to art: Image) -> Image {
         var out = art
         guard art.width > 0, art.height > 0, mask.width > 0, mask.height > 0 else { return out }
@@ -153,10 +119,7 @@ public enum ThreeStateButtonRaster {
         return out
     }
 
-    /// Composes a `width`×`height` button: middle stretched (unmasked) between
-    /// the caps, caps at their own widths stretched to the button height,
-    /// right cap flush right (`NovaUi_DrawThreeStateButton`). Nearest sampling.
-    /// `left`/`right` should already be masked (`applyMask`).
+    /// `NovaUi_DrawThreeStateButton`: middle stretched between the caps. Caps must already be masked.
     public static func compose(width: Int, height: Int,
                                left: Image?, middle: Image?, right: Image?) -> Image {
         let w = max(1, width), h = max(1, height)
@@ -169,9 +132,6 @@ public enum ThreeStateButtonRaster {
         return out
     }
 
-    /// Stretches `src` into `dst` at column `x`, `width` wide, full height.
-    /// `overwrite` copies every pixel; otherwise fully transparent source
-    /// pixels leave the destination alone (a masked cap).
     private static func blit(_ src: Image, into dst: inout Image, x: Int, width: Int, overwrite: Bool) {
         guard width > 0, src.width > 0, src.height > 0 else { return }
         for dy in 0..<dst.height {

@@ -1,5 +1,3 @@
-# Star-system canvas: the system's stellars around its centre, distance rings, drag to move,
-# double-click opens the stellar's record.
 extends "res://editor/EditorCanvas.gd"
 
 signal selected(id: int)

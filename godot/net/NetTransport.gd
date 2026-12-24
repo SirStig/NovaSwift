@@ -1,26 +1,5 @@
-# NOVA Swift -- ENet transport for multiplayer (LAN, direct IP:port, dedicated servers).
-#
-# A star topology: one server (a player's game "Host Game", or a headless dedicated server) and N clients.
-# Clients only ever talk to the server; the server relays client-to-client game bytes, so the engine's
-# per-system authority (which can be any co-located player) works unchanged. ENet peer ids ARE the bridge
-# peer ids (the server is always 1), which keeps net_receive(src) / net_outgoing(to) one-to-one with the wire.
-#
-# Every frame (poll):
-#   * the ENet peer is serviced; control packets drive the handshake, game packets are handed to
-#     bridge.net_receive(src, bytes);
-#   * bridge.net_outgoing() is drained and sent (channel 0 reliable / channel 1 unreliable).
-# All bridge calls are guarded with has_method(): on a bridge built before the net_* API, the transport
-# still connects, chats and relays (K_CHAT), it just carries no simulation.
-#
-# Handshake: client connects -> HELLO {proto, version, name, pw, manifest} -> server checks protocol, game
-# version, password, capacity and the plug-in manifest (bridge.net_ready_manifest) -> WELCOME {your_id,
-# peers...} or REJECT {code, message}. Timeouts: 10 s to connect, 8 s to finish the handshake, 20 s of
-# silence once connected (the client pings every 2 s).
-#
-# Events (signal `event(ev)`): {type: "hosting"|"connecting"|"connected"|"rejected"|"timeout"|"disconnected"|
-# "kicked"|"peer_joined"|"peer_left"|"chat"|"error", ...}. The UI (NetService) listens to these.
-#
-# Loaded with preload() (no class_name), like Controls.gd.
+# ENet star topology: clients talk only to the server, which relays. ENet peer ids are bridge peer ids (server = 1).
+# HELLO -> WELCOME or REJECT. Timeouts: 10 s connect, 8 s handshake, 20 s silence (ping every 2 s).
 extends RefCounted
 
 const Proto = preload("res://net/NetProto.gd")
@@ -35,14 +14,12 @@ const HANDSHAKE_TIMEOUT := 8.0
 const IDLE_TIMEOUT := 20.0
 const PING_EVERY := 2.0
 const SERVER_ID := 1
-## How long a joining client waits for the server's plain UDP status reply (is it encrypted? which key?) before
-## connecting in plain mode.
+## Wait for the plain UDP status reply (encrypted? which key?) before connecting plain.
 const PROBE_TIMEOUT := 1.2
-## Same schedule as Apple MultiplayerSession.beginReconnect: wait this long before
-## attempt 1, 2, 3, 4, 5, and give up once the attempts or the 60 s budget run out.
+## Same schedule as Apple MultiplayerSession.beginReconnect.
 const RECONNECT_DELAYS: Array = [0.0, 2.0, 5.0, 10.0, 15.0]
 const RECONNECT_BUDGET := 60.0
-## Server-side abuse limits (docs/MULTIPLAYER.md "Hardening"): per-peer token buckets, per-IP caps, temp bans.
+## Server-side abuse limits (docs/development/MULTIPLAYER.md "Hardening"): per-peer token buckets, per-IP caps, temp bans.
 const PKT_RATE := 300.0          # packets / s sustained
 const PKT_BURST := 600.0
 const BYTE_RATE := 524288.0      # bytes / s sustained
@@ -59,25 +36,21 @@ const CHAT_VIOLATION_WINDOW := 30.0
 const REPORT_WINDOW := 60.0
 const REPORT_DISTINCT_KICK := 3  # cap on distinct reporters (from distinct IPs) needed; fewer players -> fewer needed (min 2)
 const REPORT_INVALID_KICK := 4   # same, for auto-detected "invalid data" reports
-## Reliable control traffic (presence, rules, kick, trade, NCB) has its own generous budget so unreliable sync
-## traffic can never starve it. Exceeding it is a counted violation, not a silent drop.
+## Own budget so unreliable sync can't starve control traffic; overflow is a violation.
 const RPKT_RATE := 60.0
 const RPKT_BURST := 200.0
 const RBYTE_RATE := 131072.0
 const RBYTE_BURST := 524288.0
-## Connections that never finish the handshake hold a slot for HANDSHAKE_TIMEOUT: 5 within 60 s from one address
-## and that address is refused for 60 s (not a ban; never feeds the temp-ban).
+## 5 unfinished handshakes in 60 s refuses that address for 60 s; never feeds the temp-ban.
 const UNAUTH_LIMIT := 5
 const UNAUTH_WINDOW := 60.0
 const UNAUTH_BLOCK_SECS := 60.0
 
 var peer: ENetMultiplayerPeer = null
 var mode: String = "none"
-## "idle" | "connecting" | "handshaking" | "connected" | "closed"
 var state: String = "idle"
-## The NovaWorld (or a stand-in with the same net_* methods); may be null.
+## May be null.
 var bridge: Object = null
-## True once bridge.net_begin returned true (the simulation is networked).
 var bridge_active: bool = false
 var local_id: int = 0
 var display_name: String = "Pilot"
@@ -87,29 +60,23 @@ var max_players: int = 8
 var port: int = Proto.DEFAULT_PORT
 var rules_json: String = ""
 var address: String = ""
-## Client: smoothed round trip to the server, ms (-1 = unknown).
+## -1 = unknown.
 var rtt_ms: int = -1
-## id -> {name, ready, t0, last_rx, rtt, ip}. Server: every connection. Client: the other players (ready).
+## Server: every connection. Client: other ready players.
 var peers: Dictionary = {}
-## True when this process has a local player in the session (a Host Game); false for a dedicated server.
+## False for a dedicated server.
 var has_local_player: bool = true
 var banned: Dictionary = {}
-## ip -> clock time the temporary ban ends (abuse kicks, report kicks).
+## ip -> ban end time.
 var temp_bans: Dictionary = {}
-## ip -> number of abuse kicks.
 var abuse_kicks: Dictionary = {}
-## ip -> Array of clock times of connections that never completed the handshake / ip -> clock time the block ends.
 var _unauth: Dictionary = {}
 var _connect_blocked: Dictionary = {}
-## target id -> {by: {reporter id -> time}, invalid: {reporter id -> true}}
 var _reports: Dictionary = {}
-## Client side: the chat token bucket and the host's display label.
 var _chat_tokens: float = CHAT_BURST
 var _chat_at: float = 0.0
 var _host_label: String = ""
-## True when the ENet link is DTLS-encrypted (host: started with encryption; client: connected with a pinned key).
 var encrypted: bool = false
-## Host side: {key, cert, pem, fp} while hosting encrypted (the beacon / status reply advertises pem + fp).
 var dtls_creds: Dictionary = {}
 var _probe: PacketPeerUDP = null
 var _probe_t0: float = 0.0
@@ -118,7 +85,7 @@ var _probe_small_sent: bool = false   # the smaller certificate query went out (
 var _probe_stage: int = 0
 var _probe_info: Dictionary = {}
 var _join_opts: Dictionary = {}
-## id -> clock time to really disconnect: lets a REJECT / KICK packet flush before the link goes down.
+## Delayed so a REJECT / KICK packet flushes first.
 var _closing: Dictionary = {}
 
 var _clock: float = 0.0
@@ -132,8 +99,7 @@ var _reconnect_started: float = 0.0
 var _reconnect_next: float = 0.0
 
 
-## Start listening. opts: {port, max_players, name (server), display_name (host player), password, rules_json,
-## has_local_player}. Returns OK or an Error code.
+## Returns OK or an Error.
 func host(nova: Object, opts: Dictionary) -> int:
 	close("restart", false)
 	bridge = nova
@@ -145,7 +111,7 @@ func host(nova: Object, opts: Dictionary) -> int:
 	rules_json = str(opts.get("rules_json", JSON.stringify(Proto.rules_for_preset("safe"))))
 	has_local_player = bool(opts.get("has_local_player", true))
 	var p: ENetMultiplayerPeer = ENetMultiplayerPeer.new()
-	# +2 slack so a refused (full / wrong version) joiner can still be told why before it is dropped.
+	# +2 slack so a refused joiner can be told why.
 	var err: int = p.create_server(port, max_players + 2)
 	if err != OK:
 		_emit({"type": "error", "message": _bind_error(err)})
@@ -172,9 +138,7 @@ func host(nova: Object, opts: Dictionary) -> int:
 	return OK
 
 
-## Connect to host:port. Returns OK or an Error code (the connection itself completes asynchronously).
-## First a short plain UDP status query (game port + 1) learns whether the server is encrypted and which key it
-## uses; no answer = plain. opts: {accept_new_key: bool} to re-pin a server whose key changed.
+## Probes game port + 1 for encryption and key; no answer = plain. accept_new_key re-pins.
 func join(nova: Object, host_name: String, host_port: int, name: String, pw: String = "", opts: Dictionary = {}) -> int:
 	close("restart", false)
 	bridge = nova
@@ -212,7 +176,7 @@ func _poll_probe() -> void:
 		if got.is_empty():
 			continue
 		if _probe_stage == 1:
-			# the certificate reply: only the key material is taken from it
+			# Only the key material is taken from this reply.
 			if str(got.get("cert", "")) != "" and bool(got.get("dtls", false)):
 				_probe_info["cert"] = got["cert"]
 				_probe_info["fp"] = got.get("fp", _probe_info.get("fp", ""))
@@ -222,7 +186,7 @@ func _poll_probe() -> void:
 			info = got
 			break
 	if _probe_stage == 0 and not info.is_empty() and bool(info.get("dtls", false)) and str(info.get("cert", "")) == "":
-		# An encrypted server's certificate doesn't fit the status reply: ask for it separately.
+		# The cert doesn't fit the status reply; ask separately.
 		_probe_info = info
 		_probe_stage = 1
 		_probe_t0 = _clock
@@ -246,14 +210,12 @@ func _poll_probe() -> void:
 		_fail_client("error", "Couldn't start connecting to %s (%s)." % [address, error_string(err)])
 
 
-## Decide plain / DTLS from the status reply `info` (may be empty), then open the ENet client.
 func _start_client(host_name: String, host_port: int, info: Dictionary) -> int:
 	var tls: TLSOptions = null
 	var pinned: Dictionary = NetPrefs.trusted_key(host_name, host_port)
 	var server_dtls: bool = bool(info.get("dtls", false)) or (info.is_empty() and not pinned.is_empty())
 	if not pinned.is_empty() and not server_dtls:
-		# This address was encrypted when the player first joined and now claims not to be. The plain status reply is
-		# unauthenticated, so a man in the middle could say this to strip DTLS: refuse unless the player accepts it.
+		# The status reply is unauthenticated, so refuse a downgrade from DTLS unless the player accepts it.
 		if not bool(_join_opts.get("accept_new_key", false)):
 			_fail_client("encryption_off", "%s used an encrypted connection when you joined before, but now says it is NOT encrypted. This can mean the server's settings changed - or that someone is intercepting the connection. Only continue if you expected it." % address,
 				{"host": host_name, "port": host_port, "old_fp": str(pinned.get("fp", "")), "new_fp": "", "pem": ""})
@@ -305,7 +267,6 @@ func is_connected_to_session() -> bool:
 	return is_active() and state == "connected"
 
 
-## Leave / stop hosting. `announce` = emit the "disconnected" event.
 func close(reason: String = "", announce: bool = true) -> void:
 	var was_reconnecting: bool = _reconnecting
 	_reconnecting = false
@@ -324,9 +285,7 @@ func close(reason: String = "", announce: bool = true) -> void:
 			if bool((peers[id] as Dictionary).get("ready", false)):
 				_send_control(int(id), Proto.K_KICK, {"reason": "The host closed the game."})
 				told += 1
-		# Deliver the goodbyes before the host goes away. A client that only sees the connection vanish takes it for a
-		# crash (the Apple client then tries to reconnect), and ENet throws away a client's unread packets when the disconnect
-		# arrives in the same batch. So keep the host serviced for 250 ms first (only when players are connected).
+		# Flush goodbyes for 250 ms: a vanished host looks like a crash, and ENet drops unread packets if the disconnect is in the same batch.
 		if told > 0:
 			for i in 25:
 				peer.poll()
@@ -350,7 +309,7 @@ func close(reason: String = "", announce: bool = true) -> void:
 		_emit({"type": "disconnected", "reason": reason if reason != "" else ("Hosting stopped." if was == "server" else "Left the game.")})
 
 
-## net_end(), then drain once more: the final packet (a kick, a goodbye) stays drainable after it.
+## The final packet stays drainable after net_end().
 func _end_bridge() -> void:
 	if bridge_active and bridge != null and bridge.has_method("net_end"):
 		bridge.net_end()
@@ -466,7 +425,6 @@ func _server_timers() -> void:
 			_drop(int(id), "handshake timeout")
 
 
-## Drop from a live session: keep the flight bridge and retry on Apple's schedule.
 var _reconnect_why: String = ""
 
 func _begin_reconnect(why: String) -> void:
@@ -532,7 +490,7 @@ func _reconnect_give_up(message: String) -> void:
 	_fail_client("disconnected", message)
 
 
-## Client-side failure: report once, tear down. A live client session retries first.
+## A live client session retries first.
 func _fail_client(kind: String, message: String, detail: Dictionary = {}) -> void:
 	if _reconnecting and (kind == "timeout" or kind == "disconnected" or kind == "error"):
 		_reconnect_attempt_failed(kind, message)
@@ -604,7 +562,7 @@ func _handle_packet(from: int, ch: int, pkt: PackedByteArray) -> void:
 					bridge.net_receive(int(d["id"]), d["data"] as PackedByteArray)
 
 
-## Per-peer token buckets (packets and bytes). False = drop this packet (and count a violation).
+## False = drop and count a violation.
 func _rate_ok(id: int, info: Dictionary, size: int, reliable: bool = false) -> bool:
 	var dt: float = maxf(0.0, _clock - float(info.get("rl_at", _clock)))
 	info["rl_at"] = _clock
@@ -631,7 +589,7 @@ func _rate_ok(id: int, info: Dictionary, size: int, reliable: bool = false) -> b
 	return true
 
 
-## One strike against a peer; MAX_VIOLATIONS inside VIOLATION_WINDOW kicks it (and counts toward an IP temp ban).
+## MAX_VIOLATIONS within VIOLATION_WINDOW kicks and counts toward an IP temp ban.
 func _violation(id: int, why: String) -> void:
 	if not peers.has(id):
 		return
@@ -644,7 +602,6 @@ func _violation(id: int, why: String) -> void:
 		_abuse_kick(id, "Too many invalid or too-fast packets (%s)." % why)
 
 
-## Count a connection that never completed the handshake (slot-exhaustion guard).
 func _note_unauth(ip: String) -> void:
 	if ip == "" or _is_loopback(ip):
 		return
@@ -708,7 +665,7 @@ func _on_peer_connected(id: int) -> void:
 			_reject(id, Proto.REJECT_BANNED, "You are banned from this server.", {})
 			return
 		if _is_connect_blocked(ip):
-			# Too many half-open connections from this address: drop at once (no REJECT, no slot held).
+			# Drop at once: no REJECT, no slot held.
 			peers.erase(id)
 			_closing[id] = _clock + 0.3
 			if peer != null:
@@ -797,7 +754,7 @@ func _server_hello(id: int, hello: Dictionary) -> void:
 		_reject(id, Proto.REJECT_BAD, "Bad handshake.", {})
 		return
 	if theirs == "" and _manifest_requires_plugins(mine):
-		# No manifest at all can't prove the plug-ins match (real clients always send one, even an empty list).
+		# Real clients always send a manifest, even empty.
 		var li0: Dictionary = NetPlugins.local_info(bridge, true)
 		_reject(id, Proto.REJECT_PLUGINS, "This server needs specific plug-ins and your client didn't report yours. Update NovaSwift, then rejoin.",
 			{"server_manifest": mine, "client_manifest": "", "server_tc": str(li0.get("tc", "")), "server_addons": li0.get("addons", [])})
@@ -827,7 +784,7 @@ func _server_hello(id: int, hello: Dictionary) -> void:
 	_emit({"type": "peer_joined", "id": id, "name": nm})
 
 
-## True when the manifest JSON lists at least one gameplay (non-cosmetic) plug-in.
+## Gameplay (non-cosmetic) only.
 static func _manifest_requires_plugins(manifest: String) -> bool:
 	if manifest == "":
 		return false
@@ -877,7 +834,7 @@ func _server_chat(id: int, body: Dictionary) -> void:
 	var text: String = Proto.clean_chat(body.get("text", ""))
 	if text == "":
 		return
-	# Token bucket (burst 4, 2/s) + duplicate suppression; 10 dropped lines in 30 s = kick.
+	# Burst 4, 2/s, duplicates suppressed; 10 drops in 30 s = kick.
 	var dt: float = maxf(0.0, _clock - float(info.get("chat_at", _clock)))
 	info["chat_at"] = _clock
 	var tok: float = minf(CHAT_BURST, float(info.get("chat_tok", CHAT_BURST)) + dt * CHAT_REFILL)
@@ -909,8 +866,7 @@ func _chat_violation(id: int, info: Dictionary) -> void:
 		_abuse_kick(id, "Kicked for spamming chat.")
 
 
-## "/report <name|id> [why]" is honoured (as an "abuse" report); /votekick, /votes, /help and anything else are
-## logged and ignored by this server (votekick lives in the Apple-hosted server only).
+## /votekick exists only in the Apple-hosted server.
 func _server_command(id: int, info: Dictionary, text: String) -> void:
 	var parts: PackedStringArray = text.substr(1).split(" ", false, 2)
 	var cmd: String = parts[0].to_lower() if parts.size() > 0 else ""
@@ -921,8 +877,7 @@ func _server_command(id: int, info: Dictionary, text: String) -> void:
 			_apply_report(id, target, "abuse", parts[2] if parts.size() > 2 else "")
 
 
-## K_REPORT {id, reason, detail}: counted per target; 3 distinct reporters inside 60 s, or 5 "invalid" reports, kicks
-## the target and temp-bans its address for 10 minutes.
+## 3 distinct reporters in 60 s, or 5 "invalid", kicks and temp-bans 10 min.
 func _server_report(id: int, body: Dictionary) -> void:
 	var info: Dictionary = peers[id]
 	if not bool(info.get("ready", false)) or body.is_empty():
@@ -957,11 +912,10 @@ func _apply_report(from: int, target: int, reason: String, detail: String) -> vo
 	var by: Dictionary = rec["by"]
 	var inv: Dictionary = rec["invalid"]
 	var ips: Dictionary = rec["ips"]
-	# A report only counts when it comes from another address than the target's (an alt can't vouch against a friend).
+	# Reports from the target's own address don't count (alts).
 	if from_ip == "" or from_ip != target_ip or _is_loopback(from_ip):
 		by[from] = _clock
-		# Loopback clients all share 127.0.0.1 / ::1 and can only be on the server's own machine (a local
-		# test or LAN-party host): count each as its own reporter, or reports could never kick there.
+		# Loopback clients are on the server's machine; count each separately or reports never kick.
 		ips[from] = "loopback#%d" % from if _is_loopback(from_ip) else from_ip
 		if reason == "invalid":
 			inv[from] = _clock   # one "invalid" vote per reporter per target
@@ -987,7 +941,7 @@ func _apply_report(from: int, target: int, reason: String, detail: String) -> vo
 		"message": "%d distinct reporter address(es), %d invalid" % [distinct_ips.size(), distinct_inv_ips.size()]})
 	if distinct_ips.size() >= need or distinct_inv_ips.size() >= need_inv:
 		_reports.erase(target)
-		# A kick from reports never feeds the temp-ban (abuse_kicks / temp_bans): they can be gamed by a few clients.
+		# Report kicks never feed the temp-ban: a few clients can game them.
 		kick(target, "Removed after player reports.")
 
 
@@ -1002,8 +956,7 @@ func _server_data(from: int, ch: int, pkt: PackedByteArray) -> void:
 	var payload: PackedByteArray = d["data"] as PackedByteArray
 	var reliable: bool = ch != Proto.CH_UNRELIABLE
 	if target == -1 or target == SERVER_ID:
-		# A dedicated server's own session only needs presence / chat / rules (reliable); skip the unreliable
-		# snapshot/input stream it would otherwise decode for nothing (it is still relayed on below).
+		# A dedicated server skips the unreliable stream (still relayed below).
 		if bridge_active and (reliable or has_local_player):
 			bridge.net_receive(from, payload)
 	if target == -1:
@@ -1015,7 +968,6 @@ func _server_data(from: int, ch: int, pkt: PackedByteArray) -> void:
 		_send_raw(target, Proto.pack_data(from, payload), reliable)
 
 
-## Disconnect a peer (kick). `reason` is shown to them.
 func kick(id: int, reason: String = "Kicked by the host.", ban: bool = false) -> bool:
 	if mode != "server" or not peers.has(id):
 		return false
@@ -1139,7 +1091,7 @@ func _client_peer_join(b: Dictionary) -> void:
 	if state != "connected":
 		return
 	var raw_id: Variant = b.get("id", 0)
-	# Out-of-range ids are refused, not clamped: two clamped peers would collide on 2147483647.
+	# Refuse, don't clamp: two clamped ids would collide.
 	if not (raw_id is int or raw_id is float) or float(raw_id) < 1.0 or float(raw_id) > 2147483647.0:
 		return
 	var id: int = int(raw_id)
@@ -1230,8 +1182,7 @@ func _pump_outgoing(final: bool = false) -> void:
 			_send_raw(SERVER_ID, Proto.pack_data(to, data), reliable)
 
 
-## Chat through the bridge when it has net_chat (the engine's chat log + moderation), else the transport's own.
-## Returns false when the line was empty, we're not in a session, or the local rate limit (burst 4, 2/s) dropped it.
+## False when empty, not in a session or rate limited (burst 4, 2/s).
 func send_chat(text: String) -> bool:
 	var t: String = Proto.clean_chat(text)
 	if t == "" or not is_connected_to_session():
@@ -1252,7 +1203,7 @@ func send_chat(text: String) -> bool:
 	return true
 
 
-## Tell the server about a player (K_REPORT). target 0 = auto-detected invalid data. reason: invalid|abuse|cheat|spam.
+## target 0 = auto-detected invalid data.
 func send_report(target: int, reason: String, detail: String = "") -> void:
 	if mode != "client" or not is_connected_to_session():
 		return
@@ -1269,7 +1220,7 @@ func _server_say(t: String) -> void:
 	_emit({"type": "chat", "id": SERVER_ID, "name": nm, "text": t})
 
 
-## Players as the transport knows them (used when net_state is unavailable): [{id, name, rtt}].
+## [{id, name, rtt}], when net_state is unavailable.
 func roster() -> Array:
 	var out: Array = []
 	if not is_active():

@@ -81,7 +81,6 @@ struct SoundEditor: View {
                 EditorEmptyState(icon: "waveform", title: failure, subtitle: "Use Raw to inspect the bytes.")
                     .frame(minHeight: 140)
             } else {
-                // Still decoding: waveform-shaped placeholder.
                 VStack(alignment: .leading, spacing: 8) {
                     RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.05)).frame(height: 110)
                         .overlay { ProgressView().controlSize(.small).tint(novaAmber) }
@@ -95,7 +94,6 @@ struct SoundEditor: View {
         .onChange(of: key) { _, _ in player.stop() }
     }
 
-    /// Keyed by data revision (not by hashing the whole blob on every body pass).
     private struct DecodeID: Hashable { let key: ResourceKey; let rev: Int }
 
     private func decode() async {

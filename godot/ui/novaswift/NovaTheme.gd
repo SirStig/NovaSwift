@@ -1,18 +1,4 @@
-# NOVA Swift — NovaSwift UI kit: theme tokens (the Godot mirror of the Apple app's
-# UI/NovaUITheme.swift, NovaFont.swift, NovaFormControls.swift and the SwiftUI system colours the
-# port's own screens use). Every NovaSwift-styled screen (Settings, Plug-ins, pause sidebar,
-# pilot roster, alerts, tutorial cards) takes its colours, sizes and fonts from here.
-#
-#   const AMBER      novaAmber (1.0, 0.7, 0.28): headings, selected rows, primary actions
-#   fonts            role(): title / heading (Rubik = Charcoal stand-in), body / caption / button /
-#                    hud (Arimo = Geneva stand-in) at NovaFontRole's base sizes; `system()` is the
-#                    SwiftUI system-font stand-in the Plug-ins hub uses (Arimo)
-#   box()            a StyleBoxFlat from a few arguments (the Godot form of SwiftUI's
-#                    RoundedRectangle().fill().overlay(strokeBorder))
-#   theme()          the shared Theme: label colours, form-control styles (check box, slider, option
-#                    picker, line edit, scroll bar, popup menu) in Apple's look
-#
-# Loaded with preload() (no class_name), like Controls.gd. State is static.
+# Theme tokens mirroring NovaUITheme.swift / NovaFont.swift.
 extends RefCounted
 
 const ClassicTheme = preload("res://ui/classic/ClassicTheme.gd")
@@ -53,8 +39,7 @@ static var _theme: Theme
 static var _icon_cache := {}
 
 
-## The font for a role at a weight ("regular" / "medium" / "semibold" / "bold").
-## title + heading are Charcoal's stand-in (Rubik); everything else Geneva's (Arimo).
+## Title and heading use Rubik, the rest Arimo.
 static func font(role: String = "body", weight: String = "regular") -> Font:
 	var key := role + "/" + weight
 	if _fonts.has(key):
@@ -67,7 +52,6 @@ static func font(role: String = "body", weight: String = "regular") -> Font:
 	return v
 
 
-## The SwiftUI system font the Plug-ins hub draws in (no novaFont there): Arimo, a Helvetica redraw.
 static func system(weight: String = "regular") -> Font:
 	return font("body", weight)
 
@@ -76,7 +60,6 @@ static func size_of(role: String) -> int:
 	return int(SIZE.get(role, 15))
 
 
-## Apply a role to a Label / Button / LineEdit-like control: font, size, colour.
 static func style_text(c: Control, role: String = "body", weight := "regular", color: Variant = null,
 		size := -1) -> void:
 	c.add_theme_font_override("font", font(role, weight))
@@ -85,8 +68,7 @@ static func style_text(c: Control, role: String = "body", weight := "regular", c
 		c.add_theme_color_override("font_color", color)
 
 
-## SwiftUI's RoundedRectangle().fill(bg).overlay(strokeBorder(border, bw)): `pad` is the content
-## padding (h, v).
+## `pad` is (h, v) content padding.
 static func box(bg: Color, radius := 5, border := Color(0, 0, 0, 0), bw := 0, pad := Vector2(0, 0)) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
@@ -106,7 +88,6 @@ static func empty() -> StyleBoxEmpty:
 	return StyleBoxEmpty.new()
 
 
-## An icon texture from the kit's vector glyph set (see NovaIcons.gd), cached.
 static func icon(name: String, px := 16, color := Color(1, 1, 1)) -> Texture2D:
 	var key := "%s/%d/%s" % [name, px, color.to_html()]
 	if not _icon_cache.has(key):
@@ -136,14 +117,12 @@ static func theme() -> Theme:
 		t.set_color("icon_pressed_color", cls, WHITE)
 		t.set_color("icon_focus_color", cls, WHITE)
 		t.set_color("icon_disabled_color", cls, Color(1, 1, 1, 0.4))
-		# No stock focus box: the kit draws its own (nav-only) ring, see NovaControls.attach_focus.
+		# The kit draws its own nav-only focus ring.
 		t.set_stylebox("focus", cls, empty())
-	# Bare Buttons default to the stock bordered look; the kit's builders override per kind.
 	t.set_stylebox("normal", "Button", box(BORDERED_BG, 7, Color(0, 0, 0, 0), 0, Vector2(12, 6)))
 	t.set_stylebox("hover", "Button", box(Color(1, 1, 1, 0.2), 7, Color(0, 0, 0, 0), 0, Vector2(12, 6)))
 	t.set_stylebox("pressed", "Button", box(Color(1, 1, 1, 0.28), 7, Color(0, 0, 0, 0), 0, Vector2(12, 6)))
 	t.set_stylebox("disabled", "Button", box(Color(1, 1, 1, 0.06), 7, Color(0, 0, 0, 0), 0, Vector2(12, 6)))
-	# Check box (NovaToggleStyle): amber 16 px box.
 	for cls in ["CheckBox", "CheckButton"]:
 		t.set_icon("checked", cls, box_icon(true, false))
 		t.set_icon("unchecked", cls, box_icon(false, false))
@@ -152,7 +131,6 @@ static func theme() -> Theme:
 		t.set_constant("h_separation", cls, 10)
 		for st in ["normal", "hover", "pressed", "disabled", "hover_pressed"]:
 			t.set_stylebox(st, cls, empty())
-	# Slider (NovaSlider): 4 px capsule track, amber fill, 16 px amber thumb with a white rim.
 	var track := StyleBoxFlat.new()
 	track.bg_color = Color(0.22, 0.22, 0.22)
 	track.set_corner_radius_all(2)
@@ -171,7 +149,6 @@ static func theme() -> Theme:
 	t.set_icon("grabber_highlight", "HSlider", knob)
 	t.set_icon("grabber_disabled", "HSlider", knob)
 	t.set_constant("center_grabber", "HSlider", 1)
-	# Menu picker chip (NovaMenuPicker): dark pill with a hairline, value + up/down chevron.
 	t.set_stylebox("normal", "OptionButton", box(MENU_CHIP_BG, 5, MENU_CHIP_BORDER, 1, Vector2(10, 5)))
 	t.set_stylebox("hover", "OptionButton", box(Color(0.14, 0.14, 0.14), 5, MENU_CHIP_BORDER, 1, Vector2(10, 5)))
 	t.set_stylebox("pressed", "OptionButton", box(Color(0.14, 0.14, 0.14), 5, AMBER, 1, Vector2(10, 5)))
@@ -179,7 +156,6 @@ static func theme() -> Theme:
 	t.set_icon("arrow", "OptionButton", icon("chevron.up.chevron.down", 12, AMBER))
 	t.set_constant("arrow_margin", "OptionButton", 6)
 	t.set_constant("h_separation", "OptionButton", 6)
-	# Text field (NovaTextField).
 	t.set_stylebox("normal", "LineEdit", box(FIELD_BG, 5, FIELD_BORDER, 1, Vector2(10, 8)))
 	t.set_stylebox("read_only", "LineEdit", box(FIELD_BG, 5, FIELD_BORDER, 1, Vector2(10, 8)))
 	t.set_stylebox("focus", "LineEdit", box(FIELD_BG, 5, AMBER, 1, Vector2(10, 8)))
@@ -189,7 +165,6 @@ static func theme() -> Theme:
 	t.set_color("selection_color", "LineEdit", Color(AMBER.r, AMBER.g, AMBER.b, 0.4))
 	t.set_font("font", "LineEdit", font("body"))
 	t.set_font_size("font_size", "LineEdit", 15)
-	# Popup menus (the menu picker's list, FileDialog).
 	var pm := box(Color(0.11, 0.11, 0.11), 8, Color(1, 1, 1, 0.16), 1, Vector2(4, 4))
 	t.set_stylebox("panel", "PopupMenu", pm)
 	t.set_stylebox("hover", "PopupMenu", box(AMBER, 5))
@@ -198,7 +173,6 @@ static func theme() -> Theme:
 	t.set_font("font", "PopupMenu", font("body"))
 	t.set_font_size("font_size", "PopupMenu", 15)
 	t.set_constant("v_separation", "PopupMenu", 8)
-	# Scroll bars: thin, translucent, rounded.
 	var sb := box(Color(1, 1, 1, 0.07), 4)
 	var grab := box(Color(1, 1, 1, 0.35), 4)
 	var grab_hi := box(Color(1, 1, 1, 0.5), 4)
@@ -216,8 +190,6 @@ static func theme() -> Theme:
 	return t
 
 
-## Keyboard / pad focus ring (the controller cursor's affordance): an amber 2 px outline drawn only
-## while the last input was keyboard or pad, never after mouse input.
 static func _apply_nav(on: bool) -> void:
 	if _theme == null:
 		return
@@ -228,8 +200,6 @@ static func _apply_nav(on: bool) -> void:
 	_theme.set_stylebox("focus", "HSlider", box(Color(0, 0, 0, 0), 6, AMBER, 2) if on else empty())
 
 
-## The 16 px check box (NovaToggleStyle): amber fill + black check when on, near-black with a grey
-## rim when off.
 static func box_icon(checked: bool, disabled: bool) -> Texture2D:
 	var key := "box/%s/%s" % [checked, disabled]
 	if _icon_cache.has(key):
@@ -250,7 +220,6 @@ static func box_icon(checked: bool, disabled: bool) -> Texture2D:
 	img.resize(n, n, Image.INTERPOLATE_LANCZOS)
 	var tex := ImageTexture.create_from_image(img)
 	if checked:
-		# the black check, composited from the vector set
 		var chk := Icons.image("checkmark.bold", n, Color(0, 0, 0, a))
 		img.blend_rect(chk, Rect2i(0, 0, n, n), Vector2i.ZERO)
 		tex = ImageTexture.create_from_image(img)

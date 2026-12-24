@@ -1,23 +1,5 @@
-# NOVA Swift — pilots as real files: where the Pilots folder is, one-time migration from the old
-# user://pilots store, the recent-pilots list, and the Open Pilot file picker.
-#
-# Like the original, a pilot is an ordinary file the player can see, copy, back up and open from
-# anywhere: `<Pilots folder>/<uuid>.evpilot` (the Apple app's PilotArchive format, with its
-# rotating `Backups/` beside it). The folder is, in order:
-#   1. $NOVA_PILOTS_DIR (tests, portable installs)
-#   2. Settings > Data & Advanced > Pilots folder  (Prefs [pilots] dir)
-#   3. <Documents>/NovaSwift/Pilots         Windows %USERPROFILE%\Documents, macOS ~/Documents,
-#                                           Linux / Steam Deck ~/Documents (XDG documents dir)
-#   4. ~/.local/share/NovaSwift/Pilots      when Documents can't be written (or does not exist)
-#   5. user://pilots                        last resort (the Godot user dir)
-# Documents (not the EV Nova data folder) is the default on purpose: the data folder is often a
-# read-only or repo-internal copy, and a visible, findable folder is what the original offered.
-#
-# Open Pilot uses the OS file picker (FileDialog.use_native_dialog) starting in that folder. The
-# native picker is not gamepad-drivable, so `want_native()` is false when a pad is the active
-# input (or on Steam Deck game mode) and Godot's own focus-navigable FileDialog is used instead.
-#
-# Loaded with preload() (no class_name), like Controls.gd. All state is static.
+# Pilots as visible files: `<folder>/<uuid>.evpilot` plus `Backups/`. Folder: $NOVA_PILOTS_DIR, Prefs [pilots] dir, Documents/NovaSwift/Pilots, ~/.local/share/NovaSwift/Pilots, user://pilots.
+# The native file picker isn't pad-drivable.
 extends RefCounted
 
 const Prefs = preload("res://Prefs.gd")
@@ -26,7 +8,7 @@ const ClassicTheme = preload("res://ui/classic/ClassicTheme.gd")
 
 const FOLDER_NAME := "Pilots"
 const MAX_RECENT := 8
-## Where pilots lived before they were real files; tests point it at a scratch dir.
+## Tests point it elsewhere.
 static var legacy_dir := "user://pilots"
 
 
@@ -52,7 +34,6 @@ static func _home() -> String:
 	return home
 
 
-## The default folder for this OS (ignoring env / the Settings override).
 static func default_dir() -> String:
 	var docs := OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
 	if docs != "" and DirAccess.dir_exists_absolute(docs):
@@ -67,7 +48,7 @@ static func default_dir() -> String:
 	return ProjectSettings.globalize_path("user://pilots")
 
 
-## The Pilots folder in use (absolute, created on demand).
+## Created on demand.
 static func dir() -> String:
 	var env := OS.get_environment("NOVA_PILOTS_DIR")
 	if env != "":
@@ -83,8 +64,7 @@ static func is_custom() -> bool:
 	return OS.get_environment("NOVA_PILOTS_DIR") != "" or str(Prefs.get_value("pilots", "dir")) != ""
 
 
-## Settings > Pilots folder > Change…: point at `new_dir`, copying the pilots already in the old
-## folder across (the originals stay). "" restores the default. Returns the folder now in use.
+## Copies existing pilots across (originals stay). "" = default.
 static func set_dir(new_dir: String) -> String:
 	var old := dir()
 	Prefs.set_value("pilots", "dir", new_dir)
@@ -106,8 +86,7 @@ static func _copy_file(src: String, dst: String) -> bool:
 	return true
 
 
-## Copy every `.evpilot` (and its `Backups/<id>/` history) from `from` into `to`; files that
-## already exist in `to` are skipped, the source is never touched. Returns pilots copied.
+## Existing files are skipped; source untouched.
 static func copy_pilots(from: String, to: String) -> int:
 	from = from.simplify_path()
 	to = to.simplify_path()
@@ -134,8 +113,7 @@ static func copy_pilots(from: String, to: String) -> int:
 	return copied
 
 
-## Once per install: bring the pilots saved in the old `user://pilots` store into the Pilots
-## folder (copy; the originals stay). Returns how many were copied (0 when already done).
+## Once per install; copies.
 static func migrate_legacy() -> int:
 	if bool(Prefs.get_value("pilots", "migrated")):
 		return 0
@@ -166,8 +144,7 @@ static func note_recent(path: String) -> void:
 	Prefs.save()
 
 
-## The compact list the Open Pilot screen shows: recently opened files first, topped up with the
-## newest pilots in the Pilots folder. Rows are `pilot_inspect_file` dictionaries plus `path`.
+## Rows are `pilot_inspect_file` dictionaries plus `path`.
 static func recent_rows(nova: Object, folder: String, limit := 5) -> Array:
 	var rows := []
 	var seen := {}
@@ -189,17 +166,12 @@ static func recent_rows(nova: Object, folder: String, limit := 5) -> Array:
 	return rows.slice(0, limit)
 
 
-## Steam Deck game mode (gamescope / the Steam UI): the OS file picker can't be driven by the pad.
 static func steam_deck_game_mode() -> bool:
 	return OS.get_environment("SteamDeck") == "1" or OS.get_environment("SteamGamepadUI") != "" \
 			or OS.get_environment("XDG_CURRENT_DESKTOP").to_lower() == "gamescope"
 
 
-## Use the OS picker? Not when a pad is the active input (it can't drive it) or on Deck game
-## mode, and not when the platform has no native dialogs (then Godot's own is used). Keyboard /
-## mouse players get the native picker; with a pad plugged in but the keyboard in use that is
-## still the case, since ClassicTheme.nav_active also tracks key navigation this errs toward the
-## pad-safe Godot dialog only while navigation input is live.
+## False while a pad is navigating, on Deck game mode, or without native dialogs.
 static func want_native() -> bool:
 	if not DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
 		return false
@@ -211,8 +183,7 @@ static func want_native() -> bool:
 const FILTERS := ["*.evpilot, *.plt ; EV Nova pilots (NovaSwift and original)", "* ; All files"]
 
 
-## Open the file picker over `host` starting in `start` (the Pilots folder); `on_file(path)` gets the
-## chosen file. Returns the FileDialog (it frees itself when done). `native` null = auto.
+## The dialog frees itself. `native` null = auto.
 static func pick_file(host: Node, start: String, on_file: Callable, on_cancel := Callable(), native: Variant = null) -> FileDialog:
 	var fd := FileDialog.new()
 	fd.file_mode = FileDialog.FILE_MODE_OPEN_FILE
@@ -237,7 +208,6 @@ static func pick_file(host: Node, start: String, on_file: Callable, on_cancel :=
 	return fd
 
 
-## A folder picker (Settings > Pilots folder > Change…). Same native / pad rule.
 static func pick_folder(host: Node, start: String, on_dir: Callable, native: Variant = null) -> FileDialog:
 	var fd := FileDialog.new()
 	fd.file_mode = FileDialog.FILE_MODE_OPEN_DIR

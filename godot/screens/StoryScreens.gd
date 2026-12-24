@@ -1,36 +1,17 @@
-# NOVA Swift — story dialogs (Godot): the modal story-text dialog, the mission
-# offer dialog (landing / shop / bar / in-flight offers), and the Player Info /
-# Mission Info window.
-#
-# Every rule and every string is shared Swift (StoryEngine, MissionOffers,
-# PlayerInfoPages, reached through NovaWorld's "Story & missions" bridge
-# section — the code the Apple app's StoryTextOverlay / MissionSingleDialog /
-# PlayerInfoView / MissionInfoView sit on).
-#
-# Texts and offers are polled every frame, so they appear wherever they are raised
-# — over the spaceport after a landing completes a mission, or in flight after a
-# jump fails one. Each text is a modal dialog of its own, in order (the original's
-# 0x004982a0); an offer follows once the texts are read. While anything here is up
-# the flight sim is paused (Main checks blocks_flight()).
-#
-# Controller-first with Godot focus: A / Enter presses, B / Esc refuses an offer
-# (or closes a text / the window). Loaded with preload() (no class_name).
 extends CanvasLayer
 
 signal log_message(text: String)
 signal screen_closed
-## A `Q` fired while landed: close whichever spaceport screen is open.
+## Story dialogs: text, mission offer, Player/Mission Info. Strings and rules are shared Swift.
+## Texts and offers are polled every frame, one modal each, texts first (0x004982a0).
 signal close_spaceport_screen
-## A `Q` fired while landed bounced the pilot into space.
 signal forced_launch
-## The map command while an offer dialog is up (0x00442510 action 4).
 signal command_window(kind: String)
 
 const StoryGuide = preload("res://screens/StoryGuide.gd")
 const ClassicTheme = preload("res://ui/classic/ClassicTheme.gd")
 const CD = preload("res://ui/classic/ClassicDialog.gd")
-## Shared with GalaxyMap.gd / Spaceport.gd: a window drawn over the docked screens (Player Info, the docked map)
-## that owns the keyboard while it is up.
+## 0x00442510 action 4.
 const DOCKED_GROUP := "docked_overlay"
 const CS = preload("res://ui/classic/ClassicScreen.gd")
 const Prefs = preload("res://Prefs.gd")
@@ -160,12 +141,10 @@ func _dialog_root(width: float) -> VBoxContainer:
 	box.add_theme_constant_override("separation", 10)
 	panel.add_child(box)
 	add_child(root)
-	# remember which root this is (modal vs info) by the caller assigning it
+	# Windows over docked screens that own the keyboard; shared with GalaxyMap and Spaceport.
 	box.set_meta("root", root)
 	return box
 
-
-# MARK: Per-frame pump -------------------------------------------------------
 
 func _process(_delta: float) -> void:
 	if nova == null or not nova.has_game():
@@ -177,7 +156,6 @@ func _process(_delta: float) -> void:
 	if nova.take_forced_launch():
 		forced_launch.emit()
 	if _modal != null:
-		# A dialog whose engine text/offer is gone (dismissed elsewhere, or consumed under it) closes itself.
 		if not _modal_from_engine:
 			return   # opened directly by a caller, not from engine state
 		if _modal_kind == "text" and not nova.story_text_pending():
@@ -198,16 +176,10 @@ func _process(_delta: float) -> void:
 		_modal_from_engine = false
 
 
-# While a modal is up it owns navigation: up/down never wander to whatever is
-# under it, left/right step between its buttons, cancel is its own.
+# Closes itself if the engine's text/offer is gone.
 func _input(event: InputEvent) -> void:
-	# The docked starmap is up over this offer (0x00442510 action 4): it owns the keyboard, so Return / Esc / the
-	# map key never accept, refuse or reopen underneath it. (Player Info joins the same group, hence `_info == null`.)
 	if _info == null and get_tree().get_first_node_in_group(DOCKED_GROUP) != null:
 		return
-	# Player Info (0x00499c10, dispatch callback 0x0049a3a0): Tab steps to the next page, Shift-Tab the
-	# previous (wrapping through the four), Enter closes. The window owns the keyboard while it is up -- flight
-	# is paused behind it (`blocks_flight`) -- and this runs before GUI focus navigation would eat the Tab.
 	if _info != null and _info_tab != "missions" and event is InputEventKey:
 		var ke: InputEventKey = event as InputEventKey
 		if ke.pressed and not ke.echo:
@@ -252,7 +224,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## 0x00442510 actions 4/5/7, then the briefing scroll (0x00447170): 10 px, 250 px, or an end.
+## The docked starmap owns the keyboard (0x00442510 action 4), so nothing is accepted or refused underneath.
 func _offer_command(event: InputEvent) -> bool:
 	if event.is_action_pressed("galaxy_map"):
 		command_window.emit("map")
@@ -307,8 +279,7 @@ func _scroll_offer(delta: int) -> void:
 	_offer_scroll.scroll_vertical = clampi(at + delta, 0, limit)
 
 
-## Never two dialogs: whatever modal host is still parented here (a tracked one being replaced, or an orphan whose
-## reference was overwritten) is torn down before a new one goes up.
+## 0x00499c10: Tab / Shift-Tab page, Enter closes. Must run before GUI focus eats Tab.
 func _free_modal_hosts() -> void:
 	for c in get_children():
 		if c.is_in_group("story_modal_host"):
@@ -325,7 +296,7 @@ func _open_modal(box: VBoxContainer, kind: String, buttons: Array, cancel: Calla
 	_modal_kind = kind
 	_modal_buttons = buttons
 	_modal_cancel = cancel
-	# (silent: story text, offers and movies have no sound site in the original)
+	# 0x00442510 actions 4/5/7; scroll 0x00447170: 10 px, 250 px, or an end.
 
 
 func _close_modal() -> void:
@@ -351,15 +322,14 @@ func _scroll(text: String, height: float) -> ScrollContainer:
 	return sc
 
 
-# MARK: Story text -----------------------------------------------------------
+# Also frees orphaned hosts, so there are never two dialogs.
 
 func _open_text() -> void:
 	var t = _json(nova.story_text_info())
 	if not (t is Dictionary) or t.is_empty():
 		nova.story_text_dismiss()
 		return
-	# The text's dësc movie (completion / failure / refusal / briefing texts: Ui_RunTravelSelectionDialog
-	# 0x004982a0) plays before the text unless its Flags put it after.
+	# Story text, offers and movies are silent in the original.
 	if not _text_movie_done:
 		var clip: Dictionary = DescMovie.lookup(int(t.get("desc", -1)))
 		if not clip.is_empty() and not bool(clip.get("after", false)):
@@ -396,16 +366,13 @@ func _finish_text() -> void:
 	nova.story_text_dismiss()
 
 
-# MARK: Mission offer --------------------------------------------------------
-
 func _open_offer() -> void:
 	var o = _json(nova.offer_state())
 	if not (o is Dictionary) or o.is_empty():
 		return
 	if _movie_playing:
 		return
-	# The offer's dësc movie (mission board / Frozen Heart / ARPIA2 briefings) plays before the text
-	# unless its Flags put it after (0x00442510); same rules as the Apple MissionBoardView.
+	# 0x004982a0: the movie plays before the text unless the Flags put it after.
 	var mv: Dictionary = _offer_movie(int(o.get("id", -1)))
 	if not mv.is_empty() and not bool(mv.after) and _movie_shown_id != int(o.get("id", -1)):
 		_movie_shown_id = int(o.get("id", -1))
@@ -418,7 +385,6 @@ func _open_offer() -> void:
 	var title_row := HBoxContainer.new()
 	box.add_child(title_row)
 	var title_l := _lbl(str(o.get("title", "")), 22, COL_AMBER, title_row)
-	# A wrapping Label reports ~0 minimum width: without expand the row gave it 1 px (one letter per line).
 	title_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var _bo = StoryGuide.make_badge(nova, int(o.get("id", -1)), self)
 	if _bo != null:
@@ -456,7 +422,7 @@ func _offer_decline() -> void:
 	_finish_offer(func(): nova.offer_decline())
 
 
-## Close the offer dialog and run `action`, after the movie when the dësc says so (Flags 0x0001).
+## Before the text unless the Flags put it after (0x00442510).
 func _finish_offer(action: Callable) -> void:
 	var o = _json(nova.offer_state())
 	var id: int = int(o.get("id", -1)) if o is Dictionary else -1
@@ -469,8 +435,7 @@ func _finish_offer(action: Callable) -> void:
 		action.call()
 
 
-## {info, after} for the pending offer's dësc movie when it can play right now, else {}. A clip that is
-## found but not converted yet starts converting in the background (it plays next time), as the race clips do.
+## A wrapping Label reports ~0 min width; without expand it gets 1 px.
 func _offer_movie(mission_id: int) -> Dictionary:
 	if mission_id < 0 or not bool(Prefs.get_value("classic", "play_movies")) or not ClassDB.class_exists("NovaPlugins"):
 		return {}
@@ -490,7 +455,7 @@ func _offer_movie(mission_id: int) -> Dictionary:
 	return {"info": info, "after": bool(dm.get("after", false))}
 
 
-## A skippable full-dialog movie; `then` runs when it ends, is skipped or fails.
+## Flags 0x0001 plays the movie after.
 func _play_movie(info: Dictionary, then: Callable) -> void:
 	_movie_playing = true
 	var box := _dialog_root(520)
@@ -511,9 +476,9 @@ func _play_movie(info: Dictionary, then: Callable) -> void:
 		then.call())
 
 
-# MARK: Player Info / Mission Info -------------------------------------------
+# An unconverted clip starts converting and plays next time.
 
-## Flight-time hotkeys: P / pad Start opens Player Info, I opens Mission Info.
+## `then` runs on end, skip or failure.
 func process_hotkeys() -> void:
 	if Input.is_action_just_pressed("player_info"):
 		open_info("general")
@@ -524,7 +489,6 @@ func process_hotkeys() -> void:
 func open_info(tab: String) -> void:
 	if _info != null:
 		return
-	# An offer stays up underneath (0x00442510 actions 5 and 7).
 	_info_tab = tab
 	_info_msg = ""
 	_labels = _json(nova.story_labels())
@@ -615,7 +579,6 @@ func _tab_label(t: String) -> String:
 const _INFO_PAGES := ["general", "cargo", "extras", "honors"]
 
 
-## Tab / Shift-Tab: step `step` pages through General, Cargo, Extras, Honors, wrapping.
 func _cycle_info_tab(step: int) -> void:
 	var i: int = _INFO_PAGES.find(_info_tab)
 	if i < 0:
@@ -648,8 +611,7 @@ func _jettison() -> void:
 	_build_info()
 
 
-# The Missions tab: the active missions in slot order, the selected one's brief
-# and objective on the right, Abort (disabled when the mission forbids it).
+# An offer stays up underneath (0x00442510 actions 5, 7).
 func _build_missions(box: VBoxContainer, tab_btn: Button) -> Control:
 	var missions = _json(nova.mission_list())
 	if not (missions is Array):
@@ -714,11 +676,6 @@ func _abort_selected() -> void:
 	_build_info()
 
 
-# MARK: Classic (original DLOG/DITL) dialogs ---------------------------------------------
-# Story text: the generic dësc reader (DITL 3003 text-only on PICT 8524/8525/8526 sized to the
-# text, 3004 with the dësc picture on 8527). Mission offer: DITL 1016 "Single Mission" on
-# 8521/8522/8523. Player Info: DITL 1017 on 8518/8519/8520. Mission Info: DITL 1012 on 8517.
-
 func _info_rect(did: int, idx: int, stock: Rect2i) -> Rect2i:
 	return CS.rect(nova, did, idx, stock)
 
@@ -731,10 +688,8 @@ func _modal_host(d: Control, kind: String, buttons: Array, cancel: Callable) -> 
 	_modal_kind = kind
 	_modal_buttons = buttons
 	_modal_cancel = cancel
-	# (silent: story text, offers and movies have no sound site in the original)
 
 
-## Three stacked PICTs as one frame (top / stretched middle / bottom) at `size`.
 func _three_slice(d: Control, top: int, mid: int, bot: int, top_h: int, bot_h: int) -> void:
 	var h: int = d.window_size.y
 	var w: int = d.window_size.x

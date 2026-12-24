@@ -3,52 +3,30 @@ import NovaSwiftEngine
 import NovaSwiftKit
 import NovaSwiftNet
 
-/// The frontend-agnostic Layer-2 role logic: given a `NetSession`, decide whether
-/// this node is the authority for its current system, and each frame (a) before
-/// `world.step` inject/drive the co-op ships (authority) or adopt the authority's
-/// snapshot (client), and (b) after the step broadcast a snapshot (authority) or
-/// send input (client). Authority handoff, system-change resets and stakes
-/// (`SessionRules`) application live here.
-///
-/// Extracted verbatim from the Apple app's `MultiplayerSession` so the Apple app
-/// and the Godot bridge run the **same** logic; both call `syncPreStep` /
-/// `syncPostStep` around their `world.step`. App-only concerns (published UI
-/// state, NCB story propagation) hook in through the closures below.
+/// Co-op per-system sync: elects the authority and runs both sides of `world.step`, shared by Apple and Godot.
 public final class SystemSyncDriver {
     public let session: NetSession
     public let coordinator: SystemSyncCoordinator
     public var localPlayerID: String { session.localPlayerID }
 
-    /// The local player's current system id, for co-location / authority queries.
     public private(set) var localSystemID: Int
-    /// Client side: freshest snapshot from the current authority (latest-wins).
     private var latestSnapshot: (snapshot: WorldSnapshot, from: String)?
     private var netTick: UInt32 = 0
     private var inputSeq: UInt32 = 0
-    /// Set when the system or authority role changed; next `syncPreStep` tears
-    /// down stale mirrors and resets the coordinator before syncing afresh.
     private var needsResync = true
     private var lastAuthorityID: String?
     private var wasAuthority = false
-    /// The `World` the previous pre-step saw. A different instance means the host rebuilt its world (launch, jump,
-    /// relocate, respawn): every entity id the coordinator tracks is stale, so resync without being told.
+    /// A new `World` means every tracked entity id is stale.
     private weak var lastWorld: World?
     private var wasLanded = false
-    /// Hull at the moment this player became a visitor in a shared system. Put back
-    /// on a system change when `carryEncounter` is false, so the fight doesn't stick.
+    /// Restored on system change when `carryEncounter` is false.
     private var sharedBaseline: (shield: Double, armor: Double)?
     private var sharedBaselineSystem: Int?
 
-    /// Set by the app/bridge while the local player is landed on a stellar. The client then tells the authority (which
-    /// removes its ship from the shared world instead of leaving a ghost) and ignores snapshot health until the first
-    /// authority confirmation after it launches. The post-step hook must keep running while landed so the flag is sent.
+    /// The post-step hook must keep running while landed so the flag is sent.
     public var isLocalPlayerLanded = false
 
-    /// Called every pre-step frame in which this node is NOT the authority (solo
-    /// or client). The Apple app uses it to re-seed its NCB baseline.
     public var onNotAuthority: (() -> Void)?
-    /// Called after the authority broadcast its snapshot, with the co-located
-    /// player ids (Apple: NCB story-bit propagation).
     public var onAuthorityPostStep: ((NetSession, [String]) -> Void)?
 
     public init(session: NetSession, localSystemID: Int) {
@@ -58,12 +36,9 @@ public final class SystemSyncDriver {
     }
 
 
-    /// Fired when a peer sends something the driver refuses (a snapshot from a non-authority, input from a player who
-    /// isn't in our system, malformed values). The app/bridge forwards it to the host/server as a report.
     public var onInvalidMessage: ((String, String) -> Void)?
 
     public func receiveInput(_ frame: InputFrame, from peer: String) {
-        // Only the authority consumes input, and only from players actually in this system.
         guard currentAuthorityID == localPlayerID, coLocatedIDs().contains(peer) else {
             onInvalidMessage?(peer, "input from a player not in this system"); return
         }
@@ -72,16 +47,13 @@ public final class SystemSyncDriver {
     }
 
     public func receiveSnapshot(_ snapshot: WorldSnapshot, from peer: String) {
-        // A snapshot is only meaningful from this system's authority. Accepting any peer's would let a griefer
-        // overwrite the real one every frame (latest-wins) and blank the shared world.
+        // Only the authority's snapshot counts, or a griefer could overwrite it every frame.
         guard let authority = currentAuthorityID, authority != localPlayerID, peer == authority else {
             onInvalidMessage?(peer, "snapshot from a peer that is not this system's authority"); return
         }
         latestSnapshot = (snapshot, peer)
     }
 
-    /// The local player moved to `systemID` (a fresh world): drop mirrors on the
-    /// next pre-step. No-op if unchanged.
     public func setLocalSystem(_ systemID: Int) {
         if systemID != localSystemID {
             localSystemID = systemID
@@ -90,7 +62,6 @@ public final class SystemSyncDriver {
     }
 
 
-    /// Other players sharing the local player's current system.
     public func coLocatedIDs() -> [String] {
         guard localSystemID >= 0 else { return [] }
         return session.presence.values
@@ -98,15 +69,13 @@ public final class SystemSyncDriver {
             .map(\.playerID)
     }
 
-    /// Authority for the local player's current system: smallest id among the
-    /// co-located players. Nil when alone (single-player sim).
+    /// Smallest co-located player id; nil when alone.
     public var currentAuthorityID: String? {
         let others = coLocatedIDs()
         guard !others.isEmpty else { return nil }
         return ([localPlayerID] + others).min()
     }
 
-    /// Whether Layer-2 sync is engaged right now (>=2 players co-located).
     public var isSyncingSystem: Bool { currentAuthorityID != nil }
 
     private func fullClearMirrors(_ world: World) {
@@ -139,10 +108,7 @@ public final class SystemSyncDriver {
         ship.brain = brain
     }
 
-    /// `carryEncounter` is the persist-across-systems half of `deathReal`: a visitor
-    /// remembers the hull they entered the shared system with, and gets it back on
-    /// the next system unless the rules say the encounter carries. The authority
-    /// and a solo player always keep what happened.
+    /// Persistence half of `deathReal`; the authority and solo players always keep what happened.
     private func applySharedEncounter(authority: String?, world: World) {
         let rules = session.sessionRules
         let visitor = authority != nil && authority != localPlayerID
@@ -175,16 +141,14 @@ public final class SystemSyncDriver {
         if authority == nil {
             fullClearMirrors(world)                              // dropped back to solo
         } else if iAmAuthority && !wasAuthority {
-            // Client -> new host: adopt the mirrored world instead of rebuilding it.
             let toPromote = coordinator.promoteToAuthority(world: world)
             for npc in toPromote { promoteNPC(npc, in: world) }
             world.clearVisualProjectiles(); world.clearVisualBeams()
             world.spawningPaused = false
         } else if !iAmAuthority && wasAuthority {
-            // Host -> client (a smaller id joined): tear down our own world.
+            // A smaller id joined.
             fullClearMirrors(world)
         } else {
-            // Client -> a different host: keep player mirrors, drop NPC mirrors.
             let npcIDs = world.npcs.filter { $0.networkMirror }.map { $0.entityID }
             for id in npcIDs { world.removeShip(entityID: id) }
             world.clearVisualProjectiles(); world.clearVisualBeams()
@@ -192,7 +156,6 @@ public final class SystemSyncDriver {
         }
     }
 
-    /// Call each frame **before** `world.step`.
     public func syncPreStep(world: World) {
         let rules = session.sessionRules
         world.pvpAllowed = rules.allowPvP
@@ -220,7 +183,6 @@ public final class SystemSyncDriver {
             wasAuthority = iAmAuthority
             lastAuthorityID = authority
         }
-        // Landing/launching (client side): snapshots must not undo the repair, and the launch re-sends our loadout.
         coordinator.suspendHealthAdoption = isLocalPlayerLanded
         if wasLanded && !isLocalPlayerLanded { coordinator.beginLaunchHold() }
         wasLanded = isLocalPlayerLanded
@@ -231,7 +193,7 @@ public final class SystemSyncDriver {
             let presence = session.presence
             let clients = coLocatedIDs().map { (id: $0, name: presence[$0]?.name ?? $0) }
             coordinator.syncClients(clients, into: world, makeShip: { [weak self] id, name in
-                // The hull the client reported in its loadout wins over the (older) presence hint.
+                // The loadout hull beats the older presence hint.
                 self?.buildMirror(shipTypeID: self?.coordinator.desiredShipType(for: id) ?? presence[id]?.shipTypeHint ?? -1,
                                   government: world.player.government, name: name,
                                   world: world, at: world.player.position + Vec2(220, 0))
@@ -264,13 +226,10 @@ public final class SystemSyncDriver {
         }
     }
 
-    /// Call each frame **after** `world.step`.
     public func syncPostStep(world: World) {
         guard let authority = currentAuthorityID else { return }
         netTick &+= 1
         if authority == localPlayerID {
-            // Only to the players actually in this system (not every peer on the server), each with its own kill
-            // credits / loadout ack.
             let base = coordinator.snapshot(of: world, tick: netTick)
             let others = coLocatedIDs()
             for id in others {
@@ -285,11 +244,8 @@ public final class SystemSyncDriver {
         }
     }
 
-    /// Force a full mirror teardown on the next pre-step - the host rebuilt its
-    /// `World` (launch / jump) so every entity id the coordinator knows is stale.
     public func forceResync() { needsResync = true }
 
-    /// Stop-time reset (mirrors what leaving the session cleared in the app).
     public func reset() {
         latestSnapshot = nil
         lastAuthorityID = nil

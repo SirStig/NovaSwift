@@ -1,15 +1,4 @@
-# NOVA Swift — the Classic (original EV Nova) look of the docked spaceport.
-#
-# Mirrors the Apple app's SpaceportView / SpaceportScreens / ShipInfoView /
-# TradeQuantityPrompt: every window is its frame PICT (8500 spaceport, 8510 trade,
-# 8502 outfitter, 8501 shipyard, 8503 bar, 8505 mission BBS, 8507/8506 ship info)
-# with items placed at the DITL rects (1000, 1001, 1002, 1004, 1013, 1006, 1019,
-# 1005), three-state art buttons and the cölr list colours. Rules and state stay in
-# Spaceport.gd (this class only draws and routes focus); the plain "Nova Swift"
-# screens remain in Spaceport.gd behind Prefs presentation.modern_dialogs.
-#
-# Window stack: hub dialog (always) < one service window (scrim) < overlay (quantity
-# prompt, ship info, holovid, hire escort, gamble). Only the top one is focusable.
+# A failed accept keeps the board open.
 extends RefCounted
 
 const StoryGuide = preload("res://screens/StoryGuide.gd")
@@ -31,7 +20,8 @@ var _want_key := ""
 var grid                          # CS.ItemGrid of the open shop window
 var _top_row := 0
 
-# DITL #1000 slot items (left column, right column).
+# Classic docked spaceport: frame PICTs with items at DITL rects. State stays in Spaceport.gd.
+# Stack: hub < one service window < overlay; only the top is focusable.
 const SLOT := {"bar": 10, "missionBBS": 9, "tradeCenter": 6, "shipyard": 8, "outfitter": 7, "recharge": 3, "leave": 11}
 const SLOT_STOCK := {10: Rect2i(3, 333, 145, 25), 9: Rect2i(3, 374, 145, 25), 6: Rect2i(3, 414, 145, 25),
 	8: Rect2i(471, 333, 145, 25), 7: Rect2i(471, 375, 145, 25), 3: Rect2i(471, 416, 145, 25), 11: Rect2i(471, 456, 145, 25)}
@@ -118,7 +108,7 @@ func show_overlay(d: Control, dim := 0.6) -> void:
 	sp._overlay = CD.modal(sp._root, d, dim)
 
 
-## Called by Spaceport._close_overlay once an overlay is gone.
+## DITL 1000 slot items.
 func overlay_closed() -> void:
 	var top := top_dialog()
 	if top == null or not is_instance_valid(top):
@@ -134,8 +124,6 @@ func overlay_closed() -> void:
 
 
 func set_message(t: String) -> void:
-	# The original shows no transaction feedback ("Bought 3 t of ...", "Refuelled ...");
-	# it only updates counts, credits and button states. Kept as a no-op so callers need no branch.
 	pass
 
 
@@ -143,7 +131,7 @@ func _msg_label(d: Control, r: Rect2i, size := CS.BODY, align := HORIZONTAL_ALIG
 	msg_label = CS.text(d, "", r, size, CS.AMBER, align)
 
 
-# --- landing screen (DLOG/DITL 1000, PICT 8500) ------------------------------------------------
+# No-op: the original shows no transaction feedback.
 
 func hub() -> void:
 	close_window(false)
@@ -193,8 +181,6 @@ func hub() -> void:
 	if not CS.focus_by_key(d, want):
 		CS.focus_by_key(d, first)
 
-
-# --- Trade Center (DLOG/DITL 1001, PICT 8510) -------------------------------------------------------
 
 func trade() -> void:
 	var data: Dictionary = sp._trade_data
@@ -254,8 +240,6 @@ func trade() -> void:
 		sp._show_hub, true, "trade_done")
 	for k in ["buy", "sell"]:
 		var bb: TextureButton = buttons[k]
-		# (The trade centre makes no sound of its own in the original.)
-		# Right-click / Alt-click = the type-an-amount prompt (the original's Alt-click).
 		bb.gui_input.connect(func(e: InputEvent):
 			if e is InputEventMouseButton and e.pressed and (e.button_index == MOUSE_BUTTON_RIGHT or e.alt_pressed) \
 					and not bb.disabled:
@@ -290,7 +274,7 @@ func _trade_sync(row_nodes: Array, b: Dictionary) -> void:
 	sc.label.add_theme_color_override("font_color", Color(0.6, 0.6, 0.6))
 
 
-# --- Outfitter / Shipyard (DITL 1002 on 8502, DITL 1004 on 8501) ----------------------------------
+# Right-click / Alt-click opens the amount prompt; the trade center makes no sound in the original.
 
 func shop_window(kind: String, fresh: bool) -> void:
 	var outfit := kind == "outfit"
@@ -341,7 +325,6 @@ func shop_window(kind: String, fresh: bool) -> void:
 		n.done = CS.button(d, label("done", "Done"), CS.rect(nova, did, 6, Rect2i(480, 289, 109, 25)), 6, sp._show_hub, true, "shop_done")
 		n.up = CS.button(d, "^", CS.rect(nova, did, 11, Rect2i(141, 288, 25, 25)), 11, func(): grid.scroll(-1), true, "shop_up")
 		n.down = CS.button(d, "&", CS.rect(nova, did, 12, Rect2i(171, 288, 25, 25)), 12, func(): grid.scroll(1), true, "shop_down")
-	# transaction message: the gap between the scroll arrows and the first button
 	_msg_label(d, Rect2i(210, 289, 74 if outfit else 38, 25), 9)
 	msg_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	shop = n
@@ -467,8 +450,6 @@ func prompt(title: String, maxv: int, initial: int, on_ok: Callable, on_cancel :
 	edit.grab_focus.call_deferred()
 
 
-# --- Ship Info (DLOG/DITL 1019 on 8507 with photo, 1005 on 8506 text only) ------------------------
-
 func ship_info(info: Dictionary, ship_id: int) -> void:
 	var pid: int = nova.spaceport_picture_id(3, ship_id)
 	var photo: Texture2D = T.pict(pid) if pid >= 0 else null
@@ -518,8 +499,6 @@ func _stat_cols(d: Control, r: Rect2i, left: Array, right: Array, size: int) -> 
 		CS.text(d, str(right[i][1]), Rect2i(r.position.x + 178, y, 78, 14), size, Color.WHITE)
 
 
-# --- Bar (DLOG/DITL 1013, PICT 8503) -------------------------------------------------------------------
-
 func bar(b: Dictionary) -> void:
 	var d := CS.frame(nova, 1013, 8503)
 	CS.scroll_text(d, str(b.get("text", "")), CS.rect(nova, 1013, 6, Rect2i(16, 10, 230, 106)), CS.BODY, Color.WHITE)
@@ -547,8 +526,6 @@ func holovid(h: Dictionary) -> void:
 	sp._overlay_back = sp._close_holovid
 	CS.focus_by_key(d, "holo_leave")
 
-
-# --- Mission BBS (DLOG/DITL 1006, PICT 8505) -------------------------------------------------------------------
 
 func bbs(date: String) -> void:
 	var d := CS.frame(nova, 1006, 8505)
@@ -587,7 +564,6 @@ func bbs(date: String) -> void:
 		b.position = Vector2(0, i * 13)
 		b.name = "bbs_row%d" % i
 		b.set_meta("fkey", "bbs_row%d" % i)
-		# Apple MissionBoardView: the storyline badge sits at the row's right end.
 		var _b = StoryGuide.make_badge(nova, id, sp._root)
 		if _b != null:
 			_b.custom_minimum_size = Vector2(16, 13)
@@ -631,7 +607,6 @@ func bbs_present(o: Dictionary) -> void:
 	n.accept.visible = true
 
 
-## The dialog inside the open overlay host (tests / focus code).
 func ov_top() -> Control:
 	if sp._overlay == null:
 		return null

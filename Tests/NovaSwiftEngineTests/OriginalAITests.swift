@@ -2,8 +2,6 @@ import XCTest
 @testable import NovaSwiftEngine
 @testable import NovaSwiftKit
 
-/// The original NPC AI (`OriginalAI`, Batch 6): its state transitions over
-/// scripted encounters, and the constants and tables it is built from.
 final class OriginalAITests: XCTestCase {
 
     // MARK: Fixtures
@@ -57,7 +55,6 @@ final class OriginalAITests: XCTestCase {
         return s
     }
 
-    /// Traders (128) and pirates (129) at war; a planet at (300, 300).
     private func world(govts: [GovtRes]? = nil, bodies: [StellarBody]? = nil) -> World {
         let player = Ship(name: "Player", stats: ShipStats(speed: 300, acceleration: 300, turnRate: 30),
                           position: Vec2(9000, 9000))
@@ -129,8 +126,7 @@ final class OriginalAITests: XCTestCase {
     // MARK: Retreat thresholds (AI-20)
 
     func testRecordReadsTheSpawnTimeCadenceSeed() {
-        // The Spawner seeds the cadence (`Rand(3) XOR 2` for a dude, 2 for a
-        // class escort, përs Aggress clamped); the AI reads it, it doesn't draw.
+        // The Spawner seeds cadence; the AI only reads it.
         let w = world()
         let ai = OriginalAI()
         let host = WorldAIHost(world: w, ai: ai)
@@ -194,14 +190,12 @@ final class OriginalAITests: XCTestCase {
     // MARK: Arrival and departure (AI-22)
 
     func testJumpInRadiusUsesTheExeBrakeConstant() {
-        // AI-12: 1000 + Σ(50 − 1.165k) with the exe's double 1.165, not 1.16.
+        // AI-12: the exe's 1.165, not 1.16.
         XCTAssertEqual(OriginalSpawnRules.jumpInRadius, 2098.004, accuracy: 0.05)
     }
 
     func testJumpInSlidesAt50PixelsPerTickAndHandsBackAtTopSpeed() {
         let w = world()
-        // Placed as the Spawner places a jump-in (AI-12 owns the pose; the AI
-        // keeps it).
         let start0 = Vec2(OriginalSpawnRules.jumpInRadius, 0)
         let ship = npc("Arrival", govt: 128, at: start0, ai: .wimpyTrader)
         ship.angle = (Vec2() - start0).angle
@@ -218,10 +212,7 @@ final class OriginalAITests: XCTestCase {
             return r.state != OriginalAIState.arrival
         }
         let topSpeedTick = ship.effectiveMaxSpeed / 30
-        // The override runs once per raw call: the ship moves |desired| × 0.63
-        // and desired eases by 1.165 with no frame scale, so the slide is
-        // 0.63 × Σ (50 − 1.165k), about 700 px, not the 1098 px the
-        // spawner's own sum assumes.
+        // Slide is 0.63 × Σ(50 − 1.165k) ≈ 700 px, not the 1098 the spawner assumes.
         var expected = 0.0
         var v = 50.0
         while v > topSpeedTick { expected += v * OriginalClock.rawCallTickScale; v -= 1.165 }
@@ -231,11 +222,7 @@ final class OriginalAITests: XCTestCase {
                           "it keeps the last raw call's speed, at most one step above top speed")
     }
 
-    /// Regression: a heavy freighter (Leviathan: speed 100, accel 50, turn 10)
-    /// jumping into a system with no stellars sat 40 s in departure, because
-    /// the arrival slide eased per tick instead of per raw call, ended at the
-    /// 1000 px core and drifted inside it. It now brakes outside the core and
-    /// spins up in place.
+    /// Regression: the arrival slide eased per tick, not per raw call, so heavy ships drifted 40 s in departure.
     func testHeavyFreighterArrivingInAnEmptySystemBrakesThenSpinsUpOutsideTheCore() {
         let w = world(bodies: [])
         let start0 = Vec2(0, -OriginalSpawnRules.jumpInRadius)
@@ -290,7 +277,6 @@ final class OriginalAITests: XCTestCase {
         XCTAssertTrue(sawSpinUp, "then spins up pointing away from the centre")
         let at = try? XCTUnwrap(departedAt)
         XCTAssertNotNil(at)
-        // The cue (350 ticks at 60 Hz) over the 1.3 multiplier ≈ 4.5 s, plus braking.
         XCTAssertGreaterThan(at ?? 0, 120)
         XCTAssertFalse(w.npcs.contains { $0 === ship }, "it vanishes in place, nowhere near the old edge")
     }
@@ -325,8 +311,6 @@ final class OriginalAITests: XCTestCase {
         w.addNPC(trader)
         let host = WorldAIHost(world: w, ai: w.originalAI)
         for _ in 0..<20 {
-            // 400 uninhabited, 401 hostile, 402 at x ≥ 1000; 403 passes the
-            // literal x < 1000 && y < 1000 test (map y is −5000).
             XCTAssertEqual(w.originalAI.selectTravelStellar(trader, host: host, strict: false, plainOnly: false), 403)
         }
     }
@@ -362,7 +346,7 @@ final class OriginalAITests: XCTestCase {
         run(w, 1)
         let r = rec(w, ship)
         XCTAssertEqual(r.state, OriginalAIState.attack)
-        // Range 600 × 0.85 = 510: at 480 px it brakes and holds.
+        // Range 600 × 0.85 = 510.
         enemy.position = Vec2(0, 480); ship.position = Vec2()
         run(w, 1)
         XCTAssertEqual(r.mode, OriginalAIMode.combatBrake)
@@ -478,7 +462,6 @@ final class OriginalAITests: XCTestCase {
     }
 
     func testDisengagedStateReturnsToIdleAboutOnceInAHundredTicks() {
-        // No stellars and no fuel: the trader parks instead of leaving.
         let w = world(bodies: [])
         let ship = npc("Ship", govt: 128, at: Vec2(-500, -500), ai: .wimpyTrader)
         ship.fuel = 0
@@ -534,9 +517,7 @@ final class OriginalAITests: XCTestCase {
         XCTAssertFalse(w.player.disabled, "the helper closes in and repairs the player above the line")
     }
 
-    /// Regression: a plunder-government warship that disabled the player
-    /// closed in and held at 3 px forever — the player has no AI record, so
-    /// the victim's boarded latch never set. It now boards (AI-29).
+    /// AI-29. Regression: the player has no AI record, so the boarded latch never set.
     func testPlundererBoardsADisabledPlayer() {
         let w = world(govts: [govt(128, classes: [1], enemies: [2]),
                               govt(129, classes: [2], enemies: [1], flags1: 0x1000)])
@@ -584,8 +565,7 @@ final class OriginalAITests: XCTestCase {
     }
 
     func testHailBeepFollowsTheCloakVisibilityThreshold() {
-        // AI-44: 0x00454910 beeps on `Ship_IsShipCloakVisibilityThresholdActive` 0x0046c7a0,
-        // not on any non-zero cloak level.
+        // AI-44: 0x00454910 beeps on 0x0046c7a0, not any non-zero cloak.
         let w = world(govts: [govt(128, classes: [1])])
         let trader = npc("T", govt: 128, at: Vec2(300, 0), ai: .wimpyTrader)
         w.addNPC(trader)
@@ -649,8 +629,7 @@ final class OriginalAITests: XCTestCase {
         XCTAssertEqual(OriginalComms.promptEntry(0x13, variant: 0).index, 96)
     }
 
-    /// 0x00405590: the fuel transfer ends with "<class>:  Fuel transfer
-    /// complete, <ship>." when the customer is the player.
+    /// 0x00405590.
     func testFuelTransferToThePlayerReportsCompletion() {
         let w = world()
         w.player.position = Vec2(0, 0)
@@ -741,10 +720,6 @@ final class OriginalAITests: XCTestCase {
 
     // MARK: NPC-vs-NPC combat (regression guard for quiet headless runs)
 
-    /// Two warships of governments at war, 500 px apart with the player far
-    /// off, must find each other and trade fire within five seconds: the
-    /// acquisition → attack → control-mode fire request → AI-02 bank →
-    /// `World.fireWeapons` (`npcMounts`) chain with no player involvement.
     func testEnemyWarshipsTradeFireWithinFiveSeconds() {
         for ai in [AIType.warship, .interceptor] {
             let w = world()

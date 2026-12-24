@@ -1,11 +1,5 @@
-# End-to-end multiplayer client for a real dedicated server (headless). Two of these run against
-# `godot --headless --path godot -- --server --port 53999`; each owns a real NovaWorld + pilot in the SAME system and drives
-# the real NetTransport (ENet). Asserts: handshake, presence, co-located sync (each sees the other's ship), chat,
-# a trade round-trip (credits both ways, applied to each pilot's own save), authority handoff when one leaves.
-#
-#   NOVA_DATA_DIR=data/base godot --headless --path godot -s res://tests/net_e2e_client.gd -- NAME PORT [host]
-#
-# Prints "E2E NAME PASS|FAIL" and exits 0/1. Coordination between the two clients is by chat lines ("@ready", "@traded").
+# Two of these against a dedicated server, chatting "@ready" / "@traded" to coordinate.
+# Run: NOVA_DATA_DIR=data/base godot --headless --path godot -s res://tests/net_e2e_client.gd -- NAME PORT [host]
 extends SceneTree
 
 const Transport = preload("res://net/NetTransport.gd")
@@ -264,8 +258,7 @@ func _drive_handoff(st: Dictionary) -> void:
 			_finish()
 	else:
 		var players: Array = st.get("players", [])
-		# Alone in the system again: no co-located partner, so no sync traffic at all; this pilot's own world is the
-		# authority (authority_id is only reported while 2+ pilots share a system).
+		# authority_id is only reported while 2+ pilots share a system.
 		if players.size() == 1 and not bool(st.get("syncing", true)) and (auth == me or auth == -1):
 			_check("handoff: the remaining pilot is back on its own world (no longer syncing)", true)
 			for i in 30:

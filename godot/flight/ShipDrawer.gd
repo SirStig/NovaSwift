@@ -1,17 +1,6 @@
-# Ships -- GameScene.buildShip / makeNPCNode / syncNPCs / updateThruster / updateSelectionBrackets.
-#
-# Every hull is its shän layers, with the frame math and intensities the bridge computes per ship per display
-# frame (NovaWorld.ship_layers; HullAnimConfig is the Apple HullAnim port):
-#
-#   base hull    set*framesPerSet + heading frame (set = bank direction / animation clock / key-carried),
-#                wrapped by the sheet's frame count; multiplied by the përs / paint tint, shän BaseTransp and
-#                the cloak fade; mixed toward the murk / ionize / gate-wash colour (fog layer);
-#   alt layer    normal blend over the hull, its own set cycling on the animation clock;
-#   engine glow  additive, while thrusting (low-pass flicker 0.6-0.85, 0.85-1.0 on the afterburner);
-#   lights       additive, shän blink mode 1/2/3 intensity, hidden on a disabled hull when the shän says so;
-#   weapon glow  additive, set to 1 on firing a ship-sprite weapon and decaying at WeapDecay;
-#   shield       additive bubble (plug-in art), flared by a shield hit and decaying over 0.45 s.
-# Draw bands (z): disabled hulks, then ships, then escorts, then the player.
+# Ships as shän layers with per-frame math from NovaWorld.ship_layers (HullAnim port).
+# Hull frame = set*framesPerSet + heading. Alt is normal blend; engine, lights, weapon, shield are additive.
+# Bands: disabled, ships, escorts, player.
 extends RefCounted
 
 const Sprites = preload("res://flight/FlightSprites.gd")
@@ -22,7 +11,6 @@ const COLOR_PLAYER := Color(0.55, 0.85, 1.0)
 const COLOR_NPC := Color(0.95, 0.75, 0.35)
 const COLOR_DISABLED := Color(0.5, 0.5, 0.55)
 const STRIDE := 26
-# column indices in a ship_layers row
 const C_SET := 0
 const C_HEADING := 1
 const C_FPS := 2
@@ -67,7 +55,6 @@ func advance(dt: float) -> void:
 	ghosts = keep
 
 
-## (scale, alpha) of a launching ship's whole container (GameScene.applyEntrance(.launch)).
 func _launch(n: int) -> Vector2:
 	var id: int = r.ship_ids[n] if n < r.ship_ids.size() else -1
 	if not launches.has(id):
@@ -76,7 +63,7 @@ func _launch(n: int) -> Vector2:
 	return Vector2(lerpf(0.08, 1.0, minf(1.0, t / LAUNCH_GROW)), minf(1.0, t / LAUNCH_FADE))
 
 
-## Draw `frame` of `e` at `pos`; when `scale` != 1 it scales about its centre (a launching ship).
+## scale != 1 scales about the centre.
 func _put(ci: CanvasItem, e: Dictionary, pos: Vector2, frame: int, tint: Color, scale: float) -> void:
 	if scale >= 0.999:
 		Sprites.draw(ci, e, pos, frame, tint)
@@ -90,11 +77,10 @@ func setup(renderer) -> void:
 	r = renderer
 
 
-## Each ship's z band, by ship index: 0 disabled hulk, 1 escort, 2 ship, 3 player (see build_order).
 var bands := {}
 
 
-## Draw order by Apple's z bands: disabled hulks (6.5), ships (9), escorts (8.5 -> before ships), player (9.5).
+## Apple z: disabled 6.5, escorts 8.5, ships 9, player 9.5.
 func build_order() -> void:
 	var disabled: Array = []
 	var escorts: Array = []
@@ -135,11 +121,8 @@ func _alpha_of(n: int, kind: int) -> float:
 	return 1.0 - cloak * (0.92 if kind != 0 else 0.75)
 
 
-# MARK: Hulls (normal layer): synthetic plume, base hull, alt overlay
-
 func draw_hulls(ci: CanvasItem) -> void:
-	# Live 3D hulls draw a layer per z band, just before that band's sprites (GameScene's
-	# LiveHullLayer per band), so a sprite ship in a higher band still covers a lower band's mesh.
+	# A layer per z band, so a higher-band sprite still covers a lower-band mesh.
 	var band := -1
 	for n in order:
 		var b := int(bands.get(n, 2))
@@ -175,7 +158,6 @@ func draw_hulls(ci: CanvasItem) -> void:
 			tint = Color(L[row + C_TINT], L[row + C_TINT + 1], L[row + C_TINT + 2], hull_alpha)
 		var live: bool = r.live_hulls != null and r.live_hulls.covers(n)
 		var hide_over: bool = bool(entry.get("hide_overlays", false)) or (live and r.live_hulls.hides_alt(ship_type))
-		# Nova Swift only: a hull with no authored exhaust art gets the synthetic plume.
 		if thrusting and not live and not r.classic_world and r.engine_glow \
 				and r.sprites.entry(Sprites.ENGINE_GLOW, ship_type) == null:
 			_draw_thruster_flame(ci, pos, angle, alpha, entry["fw"] * 0.5)
@@ -187,15 +169,13 @@ func draw_hulls(ci: CanvasItem) -> void:
 				if alt != null:
 					var af := Sprites.wrap(int(L[row + C_ALT]) * int(L[row + C_FPS]) + int(L[row + C_HEADING]), alt["frames"])
 					_put(ci, alt, pos, af, Color(1, 1, 1, alpha), lf.x)
-			# One blend slot: murk, overwritten by ionization when stronger, or the gate wash.
-			# A live mesh has no sprite to tint, so the wash stays on the sprite path.
+			# One blend slot: murk, or ionization if stronger, or gate wash.
 			var f: float = L[row + C_BLEND]
 			if f > 0.0 and lf.x >= 0.999 and not live:
 				r.fog_ships.append([entry, pos, frame,
 					Color(L[row + C_BLEND + 1], L[row + C_BLEND + 2], L[row + C_BLEND + 3], 1.0), f * hull_alpha])
 
 
-## Landing ships (GameScene.landNode): move into the stellar, shrink to 0.05 and fade over 0.5 s.
 func draw_ghosts(ci: CanvasItem) -> void:
 	for g in ghosts:
 		var e = r.sprites.entry(Sprites.SHIP, g["type"])
@@ -208,8 +188,6 @@ func draw_ghosts(ci: CanvasItem) -> void:
 		Sprites.draw(ci, e, Vector2.ZERO, g["frame"], Color(1, 1, 1, 1.0 - t))
 		ci.draw_set_transform_matrix(r.base_xf)
 
-
-# MARK: Overlays (additive layer): engine glow, running lights, weapon glow, shield
 
 func draw_glows(ci: CanvasItem) -> void:
 	var L: PackedFloat32Array = r.ship_layers
@@ -230,8 +208,6 @@ func draw_glows(ci: CanvasItem) -> void:
 		var hull = r.sprites.entry(Sprites.SHIP, ship_type)
 		var live: bool = r.live_hulls != null and r.live_hulls.covers(n)
 		var hide_over: bool = hull != null and bool(hull.get("hide_overlays", false)) and not live
-		# A live mesh lights the layers it has parts or emitters for itself (LiveHulls); the classic
-		# overlay still draws for a layer the model says nothing about.
 		var hide_engine: bool = hide_over or (live and r.live_hulls.hides_layer(ship_type, "engine"))
 		var hide_lights: bool = hide_over or (live and r.live_hulls.hides_layer(ship_type, "lights"))
 		var hide_weapons: bool = hide_over or (live and r.live_hulls.hides_layer(ship_type, "weapons"))
@@ -254,12 +230,9 @@ func draw_glows(ci: CanvasItem) -> void:
 		if a > 0.0:
 			var e4 = r.sprites.entry(Sprites.SHIELD, ship_type)
 			if e4 != null:
-				# The bubble has one frame per heading; keep it turned with the hull.
 				var sf := Sprites.wrap(heading, e4["frames"]) if e4["frames"] > 1 else 0
 				_put(ci, e4, pos, sf, Color(1, 1, 1, a * alpha), lf.x)
 
-
-# MARK: Target reticle / brackets (fx layer)
 
 func draw_target(ci: CanvasItem, dt: float) -> void:
 	var t: PackedFloat32Array = r.target_reticle
@@ -281,7 +254,7 @@ func draw_target(ci: CanvasItem, dt: float) -> void:
 	var cls := int(t[3])
 	var first = r.sprites.entry(Sprites.CICN, 10008)
 	if r.classic_world and first != null:
-		# The original's reticle (0x0042ede0): four corner cicns from 10008 + 4*class, flying in from 256 px.
+		# 0x0042ede0: cicns from 10008 + 4*class, flying in from 256 px.
 		if is_new:
 			reticle_zoom = 256.0
 		else:
@@ -293,13 +266,10 @@ func draw_target(ci: CanvasItem, dt: float) -> void:
 			if ce != null:
 				Sprites.draw(ci, ce, pos + corners[k], 0)
 		return
-	# Nova Swift: faction-coloured corner brackets with a lock-on pulse.
 	var col: Color = FACTION_COLORS[cls] if cls < FACTION_COLORS.size() else FACTION_COLORS[1]
 	var pulse := 1.0 + 0.08 * (0.5 - 0.5 * cos(r.clock * TAU / 1.1))
 	StellarDrawer.draw_bracket(ci, pos, (radius * 2.0 + 14.0) * pulse, col)
 
-
-# MARK: Primitives (demo world / spriteless hulls)
 
 func _draw_primitive(ci: CanvasItem, pos: Vector2, angle: float, kind: int, alpha: float) -> void:
 	var dir := Vector2(sin(angle), -cos(angle))
@@ -316,7 +286,6 @@ func _draw_primitive(ci: CanvasItem, pos: Vector2, angle: float, kind: int, alph
 	ci.draw_colored_polygon(PackedVector2Array([nose, tail_l, tail_r]), col)
 
 
-## Synthetic exhaust for hulls with no engine-glow art in Nova Swift mode, and for the demo ship.
 func _draw_thruster_flame(ci: CanvasItem, pos: Vector2, angle: float, alpha: float, radius: float) -> void:
 	var rr := maxf(radius, 4.0)
 	var dir := Vector2(sin(angle), -cos(angle))

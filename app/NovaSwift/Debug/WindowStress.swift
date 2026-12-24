@@ -1,12 +1,7 @@
 #if os(macOS)
 import AppKit
 
-/// Debug-only layout stress: hammers the key window with random resizes,
-/// zooms and full-screen toggles at a few-millisecond cadence, far faster
-/// than a hand can drag. Aimed at reproducing a field crash where AppKit threw
-/// during a layout pass (`_NSAppKitCrashPoint`). Run it with the Xcode
-/// "All Objective-C Exceptions" breakpoint on, from the console:
-/// `winstress [seconds]` / `winstress stop`.
+/// Stresses AppKit layout to reproduce a field crash (`_NSAppKitCrashPoint`). Console: `winstress [seconds]` / `winstress stop`.
 @MainActor
 enum WindowStress {
     private static var task: Task<Void, Never>?

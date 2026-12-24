@@ -2,14 +2,10 @@ import Foundation
 import NovaSwiftKit
 #if canImport(SceneKit)
 
-/// How each sprite id's frames are organised, from the data that uses it:
-/// a hull's `shän` (FramesPer × base sets, banking or not — shared by its
-/// engine/light/weapon-glow layers); anything else is one rotation set of
-/// all its frames (weapons, asteroids) or a single still frame (stellars).
+/// Hulls use `shän` FramesPer × sets; others one rotation set or a single frame.
 public struct SpriteLayouts: Sendable {
     private struct Hull: Sendable { let framesPerSet: Int; let sets: Int; let banking: Bool }
     private var hulls: [Int: Hull] = [:]
-    /// Base sprite id → its hull's overlay sprite ids, per effect layer.
     private var overlayIDs: [Int: [GraphicsEnhancement.EffectLayer: Int]] = [:]
 
     public init(game: NovaGame) {
@@ -31,11 +27,8 @@ public struct SpriteLayouts: Sendable {
         }
     }
 
-    /// Whether `spriteID` is drawn as some hull's base sprite.
     public func isHull(_ spriteID: Int) -> Bool { overlayIDs[spriteID] != nil }
 
-    /// The classic overlay sprite ids of the hull drawn with `baseSpriteID`
-    /// (empty for non-hull sprites and hulls without overlays).
     public func overlays(forBase baseSpriteID: Int) -> [GraphicsEnhancement.EffectLayer: Int] {
         overlayIDs[baseSpriteID] ?? [:]
     }

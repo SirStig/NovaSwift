@@ -1,8 +1,6 @@
 import Foundation
 
 public extension SpriteSheet {
-    /// One frame of the grid as its own single-frame sheet, or nil when the
-    /// index is out of range or the surface is smaller than the grid claims.
     func singleFrame(_ index: Int) -> SpriteSheet? {
         guard index >= 0, index < frameCount, frameWidth > 0, frameHeight > 0 else { return nil }
         let x0 = (index % SpriteSheet.framesPerRow) * frameWidth

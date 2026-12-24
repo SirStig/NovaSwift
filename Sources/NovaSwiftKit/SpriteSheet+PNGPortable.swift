@@ -1,27 +1,14 @@
 import Foundation
 
-// A dependency-free PNG writer for the platforms that have no CoreGraphics /
-// ImageIO — Linux and Windows, where `novaswift-extract` still has to turn a
-// decoded rlëD / PICT / cicn surface into a file. `SpriteSheet+Image.swift`
-// provides the same `pngData()` / `writePNG(to:)` on Apple platforms via
-// ImageIO, so extractor call sites stay platform-agnostic.
-//
-// The deflate stream is emitted as *stored* (uncompressed) blocks. That is a
-// legal RFC 1951 stream, so every PNG reader accepts the result, and it keeps
-// this file free of any zlib/system dependency — corelibs-Foundation ships no
-// compression at all, which is exactly why the Apple-only path existed. The
-// cost is file size, the right trade for a developer-side extraction tool that
-// runs offline.
+// PNG writer for Linux/Windows (no ImageIO). Stored (uncompressed) deflate blocks, so no zlib dependency.
 #if !canImport(CoreGraphics)
 
 public extension SpriteSheet {
 
-    /// Encode the full grid as PNG bytes (8-bit RGBA, straight alpha).
     func pngData() -> Data? {
         PNGEncoder.encodeRGBA8(width: surfaceWidth, height: surfaceHeight, rgba: rgba)
     }
 
-    /// Write the full grid to a PNG file.
     @discardableResult
     func writePNG(to url: URL) -> Bool {
         guard let data = pngData() else { return false }
@@ -29,15 +16,12 @@ public extension SpriteSheet {
     }
 }
 
-/// Minimal PNG serialiser: signature + IHDR + IDAT + IEND, colour type 6
-/// (truecolour with alpha) at bit depth 8, no interlacing, filter type 0 on
-/// every scanline.
 enum PNGEncoder {
 
     static func encodeRGBA8(width: Int, height: Int, rgba: [UInt8]) -> Data? {
         guard width > 0, height > 0, rgba.count == width * height * 4 else { return nil }
 
-        // Raw scanlines: each row is prefixed with its filter-type byte (0 = None).
+        // Each row is prefixed with filter type 0.
         var raw = [UInt8]()
         raw.reserveCapacity(height * (width * 4 + 1))
         let stride = width * 4
@@ -76,8 +60,7 @@ enum PNGEncoder {
     }
 
 
-    /// RFC 1950 wrapper around RFC 1951 stored blocks. A stored block carries at
-    /// most 0xFFFF bytes, so the payload is chunked; the last one sets BFINAL.
+    /// Stored blocks hold at most 0xFFFF bytes; the last sets BFINAL.
     private static func zlibStored(_ bytes: [UInt8]) -> Data {
         var out = Data()
         out.append(contentsOf: [0x78, 0x01]) // CM/CINFO = deflate/32K, FCHECK for FLEVEL 0
@@ -116,8 +99,6 @@ enum PNGEncoder {
         return c ^ 0xFFFF_FFFF
     }
 
-    /// Adler-32 with the usual NMAX deferred-modulo chunking — a `% 65521` per
-    /// byte would dominate the cost on a full sprite surface.
     private static func adler32(_ bytes: [UInt8]) -> UInt32 {
         let base: UInt32 = 65521, nmax = 5552
         var a: UInt32 = 1, b: UInt32 = 0

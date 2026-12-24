@@ -18,7 +18,7 @@
 // `PackedByteArray([UInt8])`, `PackedStringArray([String])` — confirmed
 // on-toolchain too.
 //
-// See docs/GODOT_LAYER.md.
+// See godot/README.md.
 
 import Foundation
 import SwiftGodot
@@ -30,17 +30,7 @@ import NovaSwiftStory
 import NovaSwiftHD
 #endif
 
-/// Which decoded sheet a `sprite_info` / `sprite_rgba` call wants. One
-/// enumerated accessor rather than a method pair per art type: every one of
-/// these resolves through the same `spïn` → `rlëD` path in `NovaSwiftKit` and
-/// marshals identically, so the only thing that actually varies is the lookup.
-/// `id` means whatever that kind is keyed by — a `shïp` id for the hull layers,
-/// a `spöb` id for stellars, a `spïn` id for shot art, a `bööm` id for
-/// explosions, a `röid` id for rocks, and nothing at all for the starfield tile
-/// (there is only ever one).
-///
-/// Raw ints because GDScript is the only caller and mirrors them as `SPRITE_*`
-/// constants of its own: the values are API and must not be reordered.
+/// Raw ints mirrored as `SPRITE_*` in GDScript; do not reorder. `id` is shïp, spöb, spïn, bööm or röid by kind.
 private enum SpriteKind: Int {
     case ship = 0            // the hull itself
     case engineGlow = 1      // exhaust overlay, drawn while thrusting
@@ -56,7 +46,7 @@ private enum SpriteKind: Int {
     case shipAlt = 11        // the shän alternating-sprite overlay (plug-in hulls)
 }
 
-/// A decoded sheet and the rate to animate it at (0 = not a timed animation).
+/// `animationRate` 0 = not timed.
 private typealias DecodedSheet = (sheet: SpriteSheet, animationRate: Int)
 
 @Godot
@@ -64,12 +54,9 @@ class NovaWorld: Node2D {
 
 
     private var world: World?
-    /// Multiplayer session (nil = single-player; every hook below is then a no-op). See Net.swift.
     private var netBridge: NetBridge?
     private var galaxy: Galaxy?
     private var game: NovaGame?
-    /// HD sprite sheets and live hulls from the loaded plug-ins. Read by the
-    /// Godot flight view; empty until `loadGame` / a test flight builds it.
     private var hdCatalog = GraphicsEnhancementCatalog()
     private var hdSpritesOn = false
     private var hdLiveOn = false
@@ -82,37 +69,21 @@ class NovaWorld: Node2D {
     private var hdLayouts: SpriteLayouts?
     #endif
     private var intent = ControlIntent()
-    /// The user settings that change how the world plays (see `// MARK: Settings plumbing`).
     private var plumbing = SettingsPlumbing()
-    /// The system id `makeWorld` last built, so `launch()` can rebuild the same
-    /// system after a docked visit — landing never changes system.
     private var currentSystemID: Int?
-    /// The `spöb` id the player is currently docked at, or nil while flying.
     private var dockedSpobID: Int?
-    /// The persistent pilot (credits, cargo, outfits, ship) — the same
-    /// `PlayerState` schema the Apple app's `PilotStore` autosaves. Trade/
-    /// outfit/shipyard transactions run through the portable `PilotEconomy`
-    /// (Sources/NovaSwiftStory/PilotEconomy.swift) so this bridge doesn't
-    /// reimplement pricing/mass-budget/trade-in rules. Persisted as `.evpilot`
-    /// through `PilotSaves` — see "Pilots & saves" at the end of this class.
+    /// Same schema as the Apple `PilotStore`, saved as `.evpilot`; transactions go through `PilotEconomy`.
     private var pilot = PlayerState()
     private var pilotStarted = false
-    /// The pilot directory in use and the save id the live pilot writes to.
     private var pilotArchive: PilotArchive?
     private var pilotSaveID: UUID?
-    /// An original EV Nova pilot converted by `pilotImportPreview`, held until `pilotImportCommit`.
     private var pendingImport: EVNovaPilotImportResult?
-    /// Progress / result of `loadGameAsync` (see PilotFiles.swift).
     private let asyncLoad = AsyncLoadState()
-    /// The game-data importer's job / inspection state (DataImport.swift).
     private let dataImport = DataImportBridge()
-    /// Settings > Saved Games > Frequent autosave (Apple `GameplayEnhancements.frequentAutosave`):
-    /// save on landing, jumping and a 180 s in-flight heartbeat, and keep the in-flight position.
+    /// Saves on landing, jumping and every 180 s in flight, and keeps the in-flight position.
     private var frequentAutosave = false
-    /// Unpaused flight seconds since the last rotating in-flight backup (Apple `backupHeartbeat`).
     private var periodicClock = 0.0
-    /// The flight-training sandbox (Apple `GameHost.makeTrainingHost`): a throwaway pilot that
-    /// never saves; the real pilot waits here until `tutorialEnd`.
+    /// The real pilot waits here until `tutorialEnd`.
     private var training: TrainingSession?
     private var tutorialRun = TutorialProgression()
     private struct TrainingSession {
@@ -121,8 +92,7 @@ class NovaWorld: Node2D {
         var saveID: UUID?
         var landed = false
     }
-    /// Plugin Editor test run (Apple `EditorTestRunView`): the live game and the real pilot
-    /// wait here while a sandbox pilot flies `base ⊕ document`. Nothing is written to the roster.
+    /// The real pilot waits here; a sandbox flies `base ⊕ document`, nothing written to the roster.
     private var editorBackup: EditorBackup?
     private struct EditorBackup {
         var game: NovaGame?
@@ -132,58 +102,31 @@ class NovaWorld: Node2D {
         var saveID: UUID?
     }
 
-    //
-    // The simulation runs on a fixed 30 Hz tick, exactly like the Apple app's
-    // `GameScene.update` accumulator — NOT on the display's frame delta. This is
-    // not a style choice: `World.step` integrates flight, weapon reloads, AI
-    // re-planning and the spawn cadence per call, so feeding it a variable delta
-    // makes the same ship handle differently at 60 Hz and 144 Hz. Godot's
-    // `_process` delta goes into the accumulator; whole ticks come out.
-    //
-    // Between ticks the frontend still wants to draw at the display's rate, so
-    // `renderAlpha` reports how far this frame sits into the next pending tick
-    // and every pose readback below returns `lerp(prevTickPose, pose, alpha)`
-    // off the engine's own `snapshotRenderState()` slots.
+    // Fixed 30 Hz tick: `World.step` integrates per call, so a variable delta changes handling with frame rate.
+    // Pose readbacks interpolate by `renderAlpha`.
 
     private static let fixedStep = 1.0 / 30.0
-    /// Cap on catch-up ticks per frame, so a long stall (window drag, a slow
-    /// first sprite decode) doesn't spiral into an unbounded catch-up loop that
-    /// stalls even longer. Matches `GameScene.simMaxCatchupTicks`.
+    /// As `GameScene.simMaxCatchupTicks`.
     private static let maxCatchupTicks = 5
 
     private var simAccumulator = 0.0
     private var interpolationAlpha = 0.0
 
-    /// `World.events` is cleared at the top of every `step`, so a frame that
-    /// runs two ticks would lose the first tick's events if the frontend read
-    /// the world directly. They're accumulated here instead and handed over on
-    /// the next drain. Two buffers because the names feed the message log and
-    /// the effect rows feed the particle layer — each drains independently, and
-    /// one consuming the other would silently starve it.
+    /// `World.events` clears each step, so accumulate here. Names and effects drain independently.
     private var pendingEventNames: [String] = []
     private var pendingEffects: [Float] = []
-    /// Sound cues + the voice board (see "Audio" at the end of this class).
     private var sound = SoundState()
-    /// The status line's per-line durations, the frontend's busy flag, the HailQuote broadcaster.
     private var statusLine = StatusLineState()
-    /// Per-ship overlay clocks, animated stellars, weapon visuals (see `// MARK: Flight visuals`).
     private let flightVisuals = FlightVisuals()
 
-    /// Stride of one `drainEffects()` row: `[kind, x, y, p0, p1, r, g, b]`.
-    /// Kinds and what `p0`/`p1` mean per kind are documented on `drainEffects`.
+    /// `[kind, x, y, p0, p1, r, g, b]`; kinds documented on `drainEffects`.
     private static let effectRowFloats = 8
 
-    /// Drop anything left over from a previous world — a stale half-tick or an
-    /// undrained explosion from the system we just left would otherwise play
-    /// over the new one.
     private func resetFrameState() {
         simAccumulator = 0
         interpolationAlpha = 0
         if let world {
-            // A rebuilt world: the player ship object is reused (jump) or re-placed (launch) AFTER the
-            // build, so its render-interpolation slots still hold the old system's pose, and alpha = 0
-            // draws exactly that - one frame of the whole scene at the wrong place. Re-seed them, and lay
-            // the asteroid field out now (the first `step` would, a frame after the arrival).
+            // After a rebuild the reused player ship's interpolation slots hold the old pose: re-seed, and lay out asteroids now.
             world.viewportHalfExtent = viewHalf
             world.prepareAsteroidField()
             world.snapshotRenderState()
@@ -196,18 +139,15 @@ class NovaWorld: Node2D {
         interactionsWorldRebuilt()   // close hail/plunder windows, bring the escort wing back
         storyWorldRebuilt()          // attach the mission-ship host, drop active missions' ships in
         gaps.resetForNewWorld()      // përs offer, self-destruct, pod respawn latches
-        // OS-08: a rebuilt world is a launch or jump; the original recomputes there and reseeds the bomb fuse.
+        // OS-08: launch or jump reseeds the bomb fuse.
         if let game { HazardOutfits.recompute(fuse: &gaps.bombFuse, pilot: pilot, game: game) }
         flightVisuals.reset()        // overlay clocks / stellar animators
     }
 
 
-    /// Discover + merge the player's own EV Nova data (BYO-data, same as the
-    /// Apple app). Returns false if the directory holds no readable game data.
     @Callable(autoSnakeCase: true)
     func loadGame(baseDir: String) -> Bool {
-        // Base data + the enabled plug-ins (Nova Plug-ins folder / user plug-in folder), merged in
-        // load order exactly as the Apple app does — see Plugins.swift. Empty/missing base is rejected.
+        // Base plus enabled plug-ins, merged in load order as the Apple app does.
         PluginRuntime.shared.world = self   // fresh NovaPlugins handles (dësc movies, fonts) read the loaded game through it
         guard let collection = PluginRuntime.shared.loadMerged(baseDir: URL(fileURLWithPath: baseDir)) else { return false }
         let g = PerfSupport.makeGame(collection, baseDir: URL(fileURLWithPath: baseDir))   // + the decoded-sprite disk cache
@@ -219,20 +159,13 @@ class NovaWorld: Node2D {
         return true
     }
 
-    /// After `loadGame`, populate a real system with NPCs from its `düde`/`flët`
-    /// spawn table via `GameSession.makeWorld`. Pass a negative id to use the
-    /// data's starting system. Returns false if no game is loaded.
     @Callable(autoSnakeCase: true)
     func makeWorld(systemID: Int) -> Bool {
         guard let game = self.game else { return false }
         let galaxy = self.galaxy ?? Galaxy(game: game, flightTuning: plumbing.flightTuning)
         self.galaxy = galaxy
 
-        // Bootstrap the pilot from the scenario's `chär` exactly once — the
-        // same authoritative bootstrap `PilotStore.newGame` uses on the Apple
-        // side (random start system among candidates, starting hull/credits/
-        // calendar/standings/OnStart script). A later `makeWorld` call (e.g.
-        // traveling to a new system) reuses the live pilot instead of rerolling.
+        // Bootstrap from `chär` once; later calls reuse the live pilot.
         if !pilotStarted {
             pilot = PilotFactory.makeDefault(name: "Captain", isMale: true, game: game)
             pilotStarted = true
@@ -244,14 +177,10 @@ class NovaWorld: Node2D {
                                             includeHullWeapons: false)
             ?? Ship(name: "Player", stats: ShipStats(speed: 300, acceleration: 300, turnRate: 100))
         player.cargo = pilot.cargo
-        // Bays carry the fighters the pilot owns, not a free full load (UI-02),
-        // as the Apple app's `buildPlayerShip`.
+        // UI-02: bays carry owned fighters, not a free full load.
         Munitions.loadCarriedFighters(into: player, state: pilot, game: game)
 
         let (w, _) = makeConfiguredWorld(game: game, systemID: sysID, player: player, galaxy: galaxy)
-        // A pilot saved at a spaceport (the original's only save point) resumes
-        // at that stellar's centre, at rest, on a random whole-degree heading
-        // (FL-20) — mirrors GameContainerView's resume placement.
         if let sid = pilot.landedSpob, let body = w.systemContext.bodies.first(where: { $0.id == sid }) {
             player.position = body.position
             player.angle = Double(Int.random(in: 0..<360)) * .pi / 180
@@ -259,7 +188,6 @@ class NovaWorld: Node2D {
         } else if training != nil {
             player.position = w.systemContext.center + Vec2(0, -700)   // the sandbox flies, it doesn't launch
         } else if sysID == pilot.currentSystem, let x = pilot.shipPositionX, let y = pilot.shipPositionY {
-            // A frequent-autosave pilot resumes where it was in flight (Apple `GameHost` restore).
             player.position = Vec2(x, y)
             player.angle = pilot.shipHeading ?? 0
             player.velocity = Vec2()
@@ -276,8 +204,6 @@ class NovaWorld: Node2D {
     }
 
 
-    /// Map one frame of Godot input onto the engine's `ControlIntent`. Applied to
-    /// the world at the next `step`.
     @Callable(autoSnakeCase: true)
     func setIntent(turnLeft: Bool, turnRight: Bool, thrust: Bool, reverse: Bool,
                    afterburner: Bool, firePrimary: Bool, fireSecondary: Bool) {
@@ -292,32 +218,20 @@ class NovaWorld: Node2D {
         self.intent = i
     }
 
-    /// Analog aim (a controller's right stick): rotate toward `heading` — radians,
-    /// compass (0 = screen up, clockwise), the same `ControlIntent.desiredHeading`
-    /// the Apple app's `GameControllerInput` feeds. Call *after* `setIntent`, which
-    /// replaces the whole intent; `active == false` clears it. Discrete turns still
-    /// win inside the engine, exactly as on Apple.
     @Callable(autoSnakeCase: true)
     func setAimHeading(active: Bool, heading: Double) {
         intent.desiredHeading = active ? heading : nil
     }
 
 
-    /// Feed one display frame's `dt` into the fixed-step accumulator and run
-    /// however many whole 30 Hz ticks it buys — the same `World.step` the Apple
-    /// app and the headless `novaswift-extract ai` harness drive, at the same
-    /// cadence the Apple app drives it. A frame may run zero ticks (a 144 Hz
-    /// display), one, or several after a stall; the frontend calls this once per
-    /// `_process` either way and draws off `renderAlpha`.
+    /// Runs whole 30 Hz ticks from `dt`: zero, one or several per frame.
     @Callable(autoSnakeCase: true)
     func step(dt: Double) {
         guard let world = self.world else { return }
         syncNetLanded()
         world.viewportHalfExtent = viewHalf           // the asteroid field lives in the window's view (FL-16)
-        // The engine flies a hyperjump itself; held keys mustn't fight it.
         var live = settingsPlayerIntent(self.intent)  // Settings: invert turn, mouse aim, auto-landing
         live.selfDestruct = gaps.selfDestructHeld     // Alt-−, held
-        // The quickHyperjump maneuver (shared QuickHyperjump) flies the ship itself, off the display clock.
         var quickFrame: QuickHyperjump.Frame?
         if var q = nav.quick, world.player.isAlive {
             let f = q.step(dt: max(0, min(dt, 0.1)), player: world.player)
@@ -329,13 +243,9 @@ class NovaWorld: Node2D {
         world.intent = world.playerJump == nil && nav.quick == nil ? live : (quickFrame?.intent ?? ControlIntent())
         settingsAutoTarget(world)                     // Settings: auto-target after firing
 
-        // Settings > Game speed, doubled while the original's Caps Lock 2x flag is up
-        // (`GameSpeedRules`, the Apple `GameScene.update` clock): the multiplier rides
-        // the timestep into the accumulator, so faster just means more ticks per frame.
         let speed = settingsSpeed(world)
         let fixed = Self.fixedStep
-        // Clamp before the loop, not inside it: a 4-second stall should drop the
-        // backlog, not simulate 4 seconds of combat in one frame.
+        // Clamp before the loop so a stall drops the backlog.
         let cap = fixed * Double(GameSpeedRules.catchupTickCap(multiplier: speed, base: Self.maxCatchupTicks))
         simAccumulator = min(simAccumulator + max(0, dt) * speed, cap)
         netBridge?.prepare(world: world, systemID: currentSystemID, shipType: pilot.shipType)
@@ -363,10 +273,7 @@ class NovaWorld: Node2D {
         interpolationAlpha = fixed > 0 ? simAccumulator / fixed : 0
     }
 
-    /// Docked in a shared system: keep the co-op world and its sync ticking with idle controls, as the Apple app
-    /// does while landed. A client keeps telling the authority it's landed (so its ship leaves space); an authority
-    /// keeps simulating and snapshotting for the pilots still flying. None of the flight-only clocks (landing arm,
-    /// story, autosave, cargo) run - this is the shared world only. A no-op outside a session.
+    /// Docked in a shared system: tick only the shared world with idle controls. No-op outside a session.
     @Callable(autoSnakeCase: true)
     func netLandedStep(dt: Double) {
         guard let world = self.world, let net = netBridge else { return }
@@ -390,10 +297,9 @@ class NovaWorld: Node2D {
     //
     // The same NetSession + SystemSyncDriver the Apple app runs; GDScript owns the sockets (ENet)
     // and pumps bytes through net_receive / net_outgoing. Peer ids are Godot multiplayer peer ids
-    // (server = 1) and double as player ids. See Net.swift and docs/MULTIPLAYER.md.
+    // (server = 1) and double as player ids. See Net.swift and docs/development/MULTIPLAYER.md.
 
-    /// Start a session. `rulesJson` ("" = default: host full-stakes, guest safe) is the lenient
-    /// object `net_state().rules` returns. Replaces any live session. False on a bad id.
+    /// `rulesJson` "" = default (host full-stakes, guest safe). Replaces any live session.
     @Callable(autoSnakeCase: true)
     func netBegin(localPeerId: Int, displayName: String, isHost: Bool, rulesJson: String) -> Bool {
         netBridge?.close()
@@ -407,7 +313,6 @@ class NovaWorld: Node2D {
                            rules: rules, manifest: NetBridge.currentManifest())
         installTradeHooks(on: nb)
         errs.forEach { nb.note($0) }
-        // Already flying: announce now rather than on the next step.
         if let w = world, let sys = currentSystemID { nb.prepare(world: w, systemID: sys, shipType: pilot.shipType) }
         netBridge = nb
         syncNetLanded()
@@ -415,7 +320,7 @@ class NovaWorld: Node2D {
         return true
     }
 
-    /// Leave the session. A final packet (e.g. a kick) stays drainable by `net_outgoing`.
+    /// A final packet (e.g. a kick) stays drainable.
     @Callable(autoSnakeCase: true)
     func netEnd() { netBridge?.close() }
 
@@ -431,8 +336,7 @@ class NovaWorld: Node2D {
         nb.transport.receive(from: peerId, data: data.asBytes())
     }
 
-    /// Drain everything to send: `[{to:int (-1 = all), reliable:bool, data:PackedByteArray}]`.
-    /// Call once per frame (after `step`). Releases a closed session once flushed.
+    /// `[{to (-1 = all), reliable, data}]`; call once per frame after `step`.
     @Callable(autoSnakeCase: true)
     func netOutgoing() -> VariantArray {
         let out = VariantArray()
@@ -448,24 +352,20 @@ class NovaWorld: Node2D {
         return out
     }
 
-    /// `{active,is_host,local_id,players:[{id,name,system_id,ship,in_my_system,is_authority}],
-    ///   authority_id,syncing,rules,errors}`. `errors` are returned once, then cleared.
+    /// {active,is_host,local_id,players,authority_id,syncing,rules,errors}; `errors` returned once.
     @Callable(autoSnakeCase: true)
     func netState() -> String {
         guard let nb = netBridge else { return NetBridge.json(NetBridge.inactiveState()) }
         return NetBridge.json(nb.stateObject(currentSystem: currentSystemID))
     }
 
-    /// JSON array of UI events, drained: player_joined/player_left {id,name}, chat {id,name,text,local},
-    /// rules_changed {rules}, trade {kind,id,...}, ncb_bits {id,bits}, kicked, version_mismatch {id,message},
-    /// plugin_mismatch {id,name,as_host,missing,extra,wrong_version}.
+    /// Drains events: player_joined/left, chat, rules_changed, trade, ncb_bits, kicked, version_mismatch, plugin_mismatch.
     @Callable(autoSnakeCase: true)
     func netEvents() -> String { NetBridge.json(netBridge?.drainEvents() ?? [] as [[String: Any]]) }
 
     @Callable(autoSnakeCase: true)
     func netChat(text: String) { netBridge?.session.sendChat(text) }
 
-    /// Host only: push new rules to everyone (same lenient JSON as `net_begin`). Applied to the sim at once.
     @Callable(autoSnakeCase: true)
     func netSetRules(rulesJson: String) {
         guard let nb = netBridge, nb.isHost, !nb.closed else { return }
@@ -476,7 +376,6 @@ class NovaWorld: Node2D {
         nb.session.broadcastRules(r)
     }
 
-    /// Host only (extra, not in the base contract): remove a player; `ban` also refuses a rejoin.
     @Callable(autoSnakeCase: true)
     func netKick(peerId: Int, ban: Bool) {
         guard let nb = netBridge, nb.isHost, !nb.closed else { return }
@@ -484,12 +383,10 @@ class NovaWorld: Node2D {
     }
 
 
-    /// Hold contents right now: docked = the pilot's, in flight = the live ship's.
     private func tradeCargo() -> [Int: Int] {
         dockedSpobID == nil ? (world?.player.cargo ?? pilot.cargo) : pilot.cargo
     }
 
-    /// What the pilot may give away: everything held except cargo a mission is carrying.
     private func tradeableCargo() -> [Int: Int] {
         var c = tradeCargo()
         if let game { for (id, t) in PilotEconomy.missionCargo(pilot, game: game) { c[id] = max(0, (c[id] ?? 0) - t) } }
@@ -518,9 +415,6 @@ class NovaWorld: Node2D {
         nb.trade.commit = { [weak self] give, receive in self?.applyTrade(give: give, receive: receive) }
     }
 
-    /// Apply a committed swap to THIS player's own save with the shared rules, then keep the live
-    /// ship's hold in step and clamp outfits to their limits. Outfits in flight take effect on the
-    /// next landing/launch (the loadout is rebuilt from `pilot.outfits` there, as with any purchase).
     private func applyTrade(give: TradeOffer, receive: TradeOffer) {
         if dockedSpobID == nil, let w = world { pilot.cargo = w.player.cargo }
         var credits = pilot.credits, cargo = pilot.cargo, outfits = pilot.outfits
@@ -541,7 +435,6 @@ class NovaWorld: Node2D {
         game?.outfit(id)?.outfitterDisplayName ?? "Outfit \(id)"
     }
 
-    /// Add display names to an offer object (`cargo[].name`, `outfits[].name`).
     private func namedOffer(_ o: Any?) -> [String: Any] {
         var d = (o as? [String: Any]) ?? [:]
         d["cargo"] = ((d["cargo"] as? [[String: Any]]) ?? []).map { r -> [String: Any] in
@@ -551,21 +444,18 @@ class NovaWorld: Node2D {
         return d
     }
 
-    /// Invite `peerId` to trade (they must be in the session and `allow_trade` on). "" = sent, else the reason.
     @Callable(autoSnakeCase: true)
     func netTradeInvite(peerId: Int) -> String {
         guard let nb = netBridge, !nb.closed else { return "Not in a game." }
         return nb.trade.invite(String(peerId)) ?? ""
     }
 
-    /// Answer the pending invite (`peerId` must match it).
     @Callable(autoSnakeCase: true)
     func netTradeRespond(peerId: Int, accept: Bool) {
         guard let nb = netBridge, nb.trade.incoming?.id == String(peerId) else { return }
         nb.trade.respond(accept: accept)
     }
 
-    /// Set our side of the trade: `{credits, cargo:[{id,tons}], outfits:[{id,count}]}`. "" = ok, else the reason.
     @Callable(autoSnakeCase: true)
     func netTradeOffer(offerJson: String) -> String {
         guard let nb = netBridge, !nb.closed else { return "Not in a game." }
@@ -573,18 +463,16 @@ class NovaWorld: Node2D {
         return nb.trade.setOffer(o) ?? ""
     }
 
-    /// Toggle our confirmation; both confirmed commits. "" = ok, else the reason.
+    /// Both confirmed commits. "" = ok, else the reason.
     @Callable(autoSnakeCase: true)
     func netTradeAccept(accepted: Bool) -> String {
         guard let nb = netBridge, !nb.closed else { return "Not in a game." }
         return nb.trade.setAccepted(accepted) ?? ""
     }
 
-    /// Cancel the open trade (and decline a pending invite).
     @Callable(autoSnakeCase: true)
     func netTradeCancel() { netBridge?.trade.cancel() }
 
-    /// See `NetBridge.tradeStateObject`; offers carry item names.
     @Callable(autoSnakeCase: true)
     func netTradeState() -> String {
         guard let nb = netBridge else { return NetBridge.json(["open": false, "allowed": false, "invite": NSNull()] as [String: Any]) }
@@ -594,7 +482,7 @@ class NovaWorld: Node2D {
         return NetBridge.json(o)
     }
 
-    /// What this pilot can put on the table: `{credits, cargo:[{id,name,tons}], outfits:[{id,name,count}]}`.
+    /// {credits, cargo:[{id,name,tons}], outfits:[{id,name,count}]}.
     @Callable(autoSnakeCase: true)
     func netTradeInventory() -> String {
         let cargo = tradeableCargo().sorted { $0.key < $1.key }
@@ -604,34 +492,24 @@ class NovaWorld: Node2D {
         return NetBridge.json(["credits": pilot.credits, "cargo": cargo, "outfits": outfits] as [String: Any])
     }
 
-    /// The enabled plug-in set for the multiplayer plug-in gate:
-    /// `{plugins:[{id,name,contentHash,tc}], tc, addons:[id], sig, count}` in load order.
+    /// {plugins:[{id,name,contentHash,tc}], tc, addons, sig, count} in load order.
     @Callable(autoSnakeCase: true)
     func netPluginInfo() -> String { NetBridge.json(NetBridge.pluginInfo()) }
 
-    /// This node's enabled plug-ins: `{plugins:[{id,name,contentHash}],signature,count}`.
+    /// {plugins:[{id,name,contentHash}], signature, count}.
     @Callable(autoSnakeCase: true)
     func netReadyManifest() -> String { NetBridge.manifestJSON(NetBridge.currentManifest()) }
 
-    /// How far the current display frame sits into the next pending sim tick,
-    /// 0..<1. Every pose this class hands back is already interpolated by it —
-    /// this is exposed so the frontend can match the same easing for anything it
-    /// animates itself (a beam welded to a moving muzzle, say).
     @Callable(autoSnakeCase: true) func renderAlpha() -> Double { interpolationAlpha }
 
 
     private func lerp(_ a: Double, _ b: Double, _ t: Double) -> Double { a + (b - a) * t }
 
-    /// A ship's drawn position: its pose at the end of the previous tick eased
-    /// toward its current pose. The engine seeds both slots at spawn, so a
-    /// brand-new ship never lerps in from the origin.
     private func renderPosition(of s: Ship) -> Vec2 {
         Vec2(lerp(s.renderPrevPosition.x, s.position.x, interpolationAlpha),
              lerp(s.renderPrevPosition.y, s.position.y, interpolationAlpha))
     }
 
-    /// Same for heading — via `angleDelta` so a ship crossing north interpolates
-    /// the short way round instead of spinning the long way through 2π.
     private func renderAngle(of s: Ship) -> Double {
         s.renderPrevAngle + angleDelta(from: s.renderPrevAngle, to: s.angle) * interpolationAlpha
     }
@@ -642,22 +520,14 @@ class NovaWorld: Node2D {
     }
 
 
-    /// Fold one tick's `WorldEvent`s into the two pending buffers. Names keep the
-    /// reflected case-name form the message log already keys off, so a new engine
-    /// event kind surfaces there without a bridge change; the effect rows are an
-    /// explicit allow-list, because each one needs its position and payload
-    /// packed in a shape the renderer knows what to do with.
+    /// Effect rows are an explicit allow-list.
     private func collectEvents(from world: World) {
         for event in world.events {
             if case let .shipDying(entityID, at, boomID) = event {
-                // A dying hull is ten staggered bursts, not one bang (see `DeathBurstSounds`).
                 sound.deaths.begin(entityID: entityID, at: at, boomID: boomID, game: game)
             } else {
                 sound.pending.append(contentsOf: SoundCues.cues(for: event, game: game))
                 if case .playerDying = event, let w = self.world {
-                    // The player's hull breaks up in the same ten staggered bursts as an NPC's
-                    // (`GameScene.beginPlayerDeathSequence`): nine jittered bööm sounds 0.2 s apart,
-                    // then the final blast. Each death gets its own key (an eject-and-die twice).
                     sound.playerDeaths += 1
                     sound.deaths.begin(entityID: -sound.playerDeaths, at: w.player.position,
                                        boomID: w.player.explosionBoomID, game: game)
@@ -706,9 +576,7 @@ class NovaWorld: Node2D {
     }
 
 
-    /// Interpolated, like every pose below — the camera follows this, so reading
-    /// the raw sim position here would judder the whole scene at 30 Hz even
-    /// though the ships in it are smooth.
+    /// Interpolated, or the camera judders at 30 Hz.
     @Callable(autoSnakeCase: true) func playerPosition() -> Vector2 {
         guard let p = world?.player else { return Vector2(x: 0, y: 0) }
         let r = renderPosition(of: p)
@@ -720,15 +588,13 @@ class NovaWorld: Node2D {
         return Vector2(x: Float(p.velocity.x), y: Float(p.velocity.y))
     }
 
-    /// Engine heading in radians (0 = up / north, increasing clockwise).
+    /// Radians, 0 = north, clockwise.
     @Callable(autoSnakeCase: true) func playerAngle() -> Double {
         guard let p = world?.player else { return 0 }
         return renderAngle(of: p)
     }
 
-    /// While docked the pilot record, not the parked flight ship, owns the tank and hull (refuelling,
-    /// repairs and purchases change `pilot`), so the status bar that stays up over the spaceport reads
-    /// these. Same capping as the Apple `syncHUDFromPilotState`; nil in flight.
+    /// While docked, `pilot` owns fuel and hull; nil in flight.
     private func dockedStats() -> (fuel: Double, maxFuel: Double, shield: Double, maxShield: Double,
                                    armor: Double, maxArmor: Double)? {
         guard dockedSpobID != nil, let galaxy, let lo = PilotEconomy.loadout(pilot, galaxy: galaxy) else { return nil }
@@ -754,15 +620,12 @@ class NovaWorld: Node2D {
     }
 
 
-    /// Number of live ships this frame (player + living NPCs).
     @Callable(autoSnakeCase: true) func shipCount() -> Int {
         guard let world = self.world else { return 0 }
         return 1 + world.npcs.filter { $0.isAlive }.count
     }
 
-    /// Every live ship packed as `[x, y, angle, kind]` per ship, player first.
-    /// `kind`: 0 = player, 1 = NPC, 2 = disabled NPC hulk. One flat array keeps
-    /// the per-frame crossing cheap — GDScript strides it by 4.
+    /// `[x, y, angle, kind]` per ship, player first; kind 0 player, 1 NPC, 2 disabled.
     @Callable(autoSnakeCase: true) func shipTransforms() -> PackedFloat32Array {
         guard let world = self.world else { return PackedFloat32Array() }
         var flat: [Float] = []
@@ -781,10 +644,7 @@ class NovaWorld: Node2D {
         return PackedFloat32Array(flat)
     }
 
-    /// Entity id per live ship, SAME order as `shipTransforms()` (player first,
-    /// `Ship.entityID`). Lets the frontend map a radar blip or click back to a
-    /// concrete ship for `selectTarget`.
-    // autoSnakeCase mis-splits the "IDs" acronym as "i_ds" (see bodySpobIDs below).
+    /// Same order as `shipTransforms()`. autoSnakeCase would mangle "IDs" into "i_ds".
     @Callable(explicitName: "ship_ids") func shipIDs() -> PackedInt32Array {
         guard let world = self.world else { return PackedInt32Array() }
         var flat: [Int32] = [Int32(world.player.entityID)]
@@ -792,12 +652,7 @@ class NovaWorld: Node2D {
         return PackedInt32Array(flat)
     }
 
-    /// Per live ship, SAME order as `shipTransforms()`: a radar/IFF category —
-    /// 0 hostile (red), 1 neutral (blue), 2 friendly/escort (green), 3 disabled
-    /// hulk (grey), 4 self (the player entry — the frontend already colors this
-    /// distinctly and shouldn't need to special-case index 0). Delegates to the
-    /// engine's own `Diplomacy`/brain hostility rules rather than re-deriving
-    /// them client-side.
+    /// Same order as `shipTransforms()`: 0 hostile, 1 neutral, 2 friendly/escort, 3 disabled, 4 self.
     @Callable(autoSnakeCase: true) func shipRelationships() -> PackedInt32Array {
         guard let world = self.world else { return PackedInt32Array() }
         var flat: [Int32] = [4]
@@ -815,26 +670,18 @@ class NovaWorld: Node2D {
     }
 
 
-    /// Lock the nearest eligible ship in `World.targetLockRange` (excludes the
-    /// player's own fleet). `hostileOnly` narrows to ships that would actually
-    /// fight the player — the "nearest enemy" hotkey. Returns the locked ship's
-    /// entity id, or -1 if nothing was in range.
     @Callable(autoSnakeCase: true) func selectNearestTarget(hostileOnly: Bool) -> Int {
         world?.selectNearestTarget(hostileOnly: hostileOnly)?.entityID ?? -1
     }
 
-    /// Lock a specific ship by id (click-to-select). Unlike
-    /// `selectNearestTarget`, allows disabled hulks and has no range gate.
     @Callable(autoSnakeCase: true) func selectTarget(id: Int) -> Bool {
         world?.selectTarget(id: id) != nil
     }
 
-    /// Drop the player's current target lock, if any.
     @Callable(autoSnakeCase: true) func clearPlayerTarget() {
         world?.clearPlayerTarget()
     }
 
-    /// The player's locked target's entity id, or -1 if none/no longer alive.
     @Callable(autoSnakeCase: true) func playerTargetID() -> Int {
         guard let world = self.world, let tid = world.player.currentTargetID,
               let t = world.ship(id: tid), t.isAlive else { return -1 }
@@ -864,16 +711,12 @@ class NovaWorld: Node2D {
         return world.isEffectivelyHostileToPlayer(t)
     }
 
-    /// Distance from the player to the locked target, in px — 0 if no target.
     @Callable(autoSnakeCase: true) func targetDistance() -> Double {
         guard let world = self.world, let t = lockedTarget else { return 0 }
         return (t.position - world.player.position).length
     }
 
 
-    /// The EV Nova flight HUD's weapon readout tracks the selected *secondary*
-    /// (guns/primaries are "always available" and never occupy it) — a
-    /// guns-only ship correctly reports `hasSecondaryWeapon() == false`.
     @Callable(autoSnakeCase: true) func hasSecondaryWeapon() -> Bool {
         !(world?.player.secondaryWeaponIDs.isEmpty ?? true)
     }
@@ -882,19 +725,15 @@ class NovaWorld: Node2D {
         world?.player.effectiveSecondaryMount?.spec.name ?? ""
     }
 
-    /// Remaining ammo for the effective secondary; -1 = unlimited, 0 if none fitted.
     @Callable(autoSnakeCase: true) func secondaryWeaponAmmo() -> Int {
         world?.player.effectiveSecondaryMount?.ammo ?? 0
     }
 
-    /// 0 = ready to fire, 1 = just fired (full reload wait).
     @Callable(autoSnakeCase: true) func secondaryWeaponCooldownFraction() -> Double {
         guard let mount = world?.player.effectiveSecondaryMount, mount.spec.reloadSeconds > 0 else { return 0 }
         return max(0, min(1, mount.cooldown / mount.spec.reloadSeconds))
     }
 
-    /// Step the selected secondary to the next/previous fitted secondary.
-    /// Returns the new weapon's display name, or "" with no secondaries fitted.
     @Callable(autoSnakeCase: true) func cycleSecondaryWeapon(forward: Bool) -> String {
         guard let player = world?.player, !player.secondaryWeaponIDs.isEmpty else { return "" }
         player.cycleSecondary(forward: forward)
@@ -902,9 +741,6 @@ class NovaWorld: Node2D {
     }
 
 
-    /// `baseRange` (frontend's own radar-circle radius, e.g. 4500) shrunk by the
-    /// system's interference/jamming outfits for the player — mirrors the
-    /// Apple app's `World.effectiveSensorRange(_:for:)` call.
     @Callable(autoSnakeCase: true) func effectiveSensorRange(baseRange: Double) -> Double {
         guard let world = self.world else { return baseRange }
         return world.effectiveSensorRange(baseRange, for: world.player)
@@ -916,7 +752,6 @@ class NovaWorld: Node2D {
         return max(0, min(1, p.fuel / p.maxFuel))
     }
 
-    /// Whole hyperjumps left on the current fuel (`ShipFuel.perJump` each).
     @Callable(autoSnakeCase: true) func playerJumpsRemaining() -> Int {
         guard let p = world?.player else { return 0 }
         return Int((p.fuel / ShipFuel.perJump).rounded(.down))
@@ -928,7 +763,7 @@ class NovaWorld: Node2D {
     /// distance/reach test (`body.radius + 70`, not `+55`: matches where
     /// takeoff/dock-load placement actually sets the ship down). Only
     /// `isLandable` bodies count, not hypergates/wormholes — gate travel is a
-    /// separate flow (see docs/GODOT_LAYER.md's hypergate section).
+    /// separate flow (see the hypergate code).
     private func nearestReachableLandTarget() -> (id: Int, name: String)? {
         guard let world = self.world else { return nil }
         var bestID: Int?
@@ -942,64 +777,41 @@ class NovaWorld: Node2D {
         return (id, game?.spob(id)?.name ?? "")
     }
 
-    /// True once the player is close enough AND slow enough to land — mirrors
-    /// `GameScene.canLandNow`'s 130 u/s speed limit (`landingSpeedLimit`).
+    /// Speed limit 130 u/s.
     @Callable(autoSnakeCase: true) func canLandNow() -> Bool {
         guard let world = self.world, nearestReachableLandTarget() != nil else { return false }
         return world.player.velocity.length <= 130
     }
 
-    /// The `spöb` id of the nearest body in reach, or -1 if nothing's close
-    /// enough — set even when too fast to land yet, so the frontend can show
-    /// "slow down to land on X" like the Apple app does.
     @Callable(autoSnakeCase: true) func nearestLandableSpobID() -> Int {
         nearestReachableLandTarget()?.id ?? -1
     }
 
-    /// Display name of the nearest body in reach, or "" if none.
     @Callable(autoSnakeCase: true) func nearestLandableName() -> String {
         nearestReachableLandTarget()?.name ?? ""
     }
 
-    /// True while docked at a spöb (spaceport screens should be showing).
     @Callable(autoSnakeCase: true) func isLanded() -> Bool { dockedSpobID != nil }
 
-    /// The `spöb` id the player is docked at, or -1 while flying.
     @Callable(autoSnakeCase: true) func landedSpobID() -> Int { dockedSpobID ?? -1 }
 
-    /// Test seam / "forgiving" lander: attempt to land on the nearest body in
-    /// reach with no clearance exchange and no fee. The game itself lands through
-    /// `press_land` (the original's two-press flow, below). Fails (returns false)
-    /// if out of reach or moving too fast. On success the frontend should stop
-    /// calling `step()` and show spaceport screens until `launch()`.
     @Callable(autoSnakeCase: true) func attemptLand() -> Bool {
         guard canLandNow(), let target = nearestReachableLandTarget() else { return false }
         touchDown(spobID: target.id, chargeFee: false)
         return true
     }
 
-    /// Set the ship down at `spobID` and open the docked state.
     private func touchDown(spobID: Int, chargeFee: Bool) {
-        // The training sandbox never docks: the landing just completes the lesson.
         if training != nil {
             training?.landed = true
             post("Docking clamps engaged — nicely done, Captain.")
             return
         }
-        // Hand the flight ship's hold back to the pilot before the spaceport
-        // screens read it. Anything picked up in flight — mined ore, plundered
-        // cargo — lives on the `Ship` until touchdown, and `launch()` re-seeds
-        // the ship from `pilot.cargo`, so without this handoff a run's takings
-        // would be silently thrown away the moment it docked.
-        // Fuel goes the same way: the pilot owns the tank level while docked
-        // (refuelling is paid), and `launch()` carries it back out.
+        // Hand cargo and fuel back to the pilot before the spaceport reads it, or flight takings are lost at `launch()`.
         if let ship = world?.player { pilot.cargo = ship.cargo; pilot.fuel = ship.fuel }
-        // What was fired or lost in flight stays spent (UI-02), and the crimes / kills / garrison
-        // changes the visit made are folded into the pilot (Apple `syncCombatStanding` + `recordMunitions`).
         if let ship = world?.player, let game { Munitions.record(ship, into: &pilot, game: game) }
         syncLiveStanding()
-        // The landing fee (EC-05): the full `spöb` fee, waived at a dominated
-        // stellar. Clearance already refused a landing the player couldn't pay for.
+        // EC-05: full fee, waived when dominated.
         if chargeFee, let spob = game?.spob(spobID) {
             let fee = LandedServices.landingFee(spob: spob, state: pilot)
             if fee > 0 { pilot.credits = max(0, pilot.credits - fee) }
@@ -1008,39 +820,29 @@ class NovaWorld: Node2D {
         dockedSpobID = spobID
         syncNetLanded()
         sound.pending.append(SoundCues.docking)   // .shipLanded for entity 0: snd 390
-        // `Stellar_RunDockAndLaunchSequence` 0x00455e10: at an uninhabited stellar (no auto-refuel) the
-        // landing sounds snd 151 as well (Apple `SpaceportView.onAppear`).
+        // 0x00455e10: uninhabited landing also plays snd 151.
         if let spob = game?.spob(spobID), spob.isUninhabited { beep(2) }
         pilot.landedSpob = spobID
-        // The landing pass: offer lists refresh, cargo is picked up / dropped, and a
-        // mission whose objective is done here completes and pays (0x00443780).
+        // 0x00443780.
         if let engine = storyEngine() {
             engine.playerLanded(onSpob: spobID)
             storyCommit(engine)
         }
         visitDays = SpaceportVisitDays()
         outfitterOwnedAtOpen = nil
-        // The auto-refueller (oütf ModType 19) runs on docking, skipped at an
-        // uninhabited stellar — shared with the Apple spaceport.
+        // oütf ModType 19, skipped at uninhabited stellars.
         if let galaxy, let spob = game?.spob(spobID) {
             SpaceportShops.autoRecharge(&pilot, spob: spob, galaxy: galaxy)
         }
         _ = autosave(.land)           // `frequentAutosave` only; the original saves on leaving
     }
 
-    /// Take off from the current dock: rebuilds the system (fresh NPC spawn,
-    /// same as any `makeWorld`) and places the player just clear of the body's
-    /// surface, nose pointed away from the system centre, at rest — EV Nova
-    /// gives no outbound momentum on takeoff (mirrors
-    /// `GameScene.reloadForDeparture`). No-op (returns false) if not landed.
     @Callable(autoSnakeCase: true) func launch() -> Bool {
         guard let spobID = dockedSpobID, let game = self.game, let galaxy = self.galaxy,
               let sysID = currentSystemID else { return false }
-        // The original's launch-tail save, still docked at this stellar: that is
-        // the pilot's restore point (UI-01).
+        // UI-01: the launch save, still docked here, is the restore point.
         pilot.landedSpob = spobID
-        // The visit's days (FL-05): the dock-and-launch tick, +1 for outfitter
-        // trades, +4 for a ship purchase — then the launch-tail save.
+        // FL-05: dock-and-launch tick, +1 outfitter, +4 ship purchase.
         gapsDeparting(from: spobID)   // escort sales / upgrades, one payroll period (EC-22, EC-20)
         let days = visitDays.departureDays
         visitDays = SpaceportVisitDays()
@@ -1049,37 +851,25 @@ class NovaWorld: Node2D {
         story.advanceDays(days)
         pilot = story.player
         autosave(.launch)
-        // In flight again: the mission pass runs (a deadline that ran out while
-        // docked fails now) and a `Q` staged while landed is handed back.
+        // Deadlines that ran out while docked fail now; a staged `Q` is handed back.
         var launchMessage: String?
         if let engine = storyEngine() {
             launchMessage = engine.playerLaunched()
             pilot = engine.player
         }
-        // Rebuild from the pilot's current loadout, not the old flight `Ship` —
-        // trade/outfit/shipyard transactions while docked only mutate `pilot`
-        // (see the trade section below), matching the Apple app's
-        // `buildPlayerShip` (a fresh loaded ship each landing/launch, cargo
-        // carried in from `pilot.cargo`).
+        // Rebuild from `pilot`, since docked transactions only change it.
         let player = galaxy.makeLoadedShip(pilot.shipType, extraOutfits: pilot.outfits, at: Vec2(),
                                             includeDefaultItems: false,
                                             includeHullWeapons: false)
             ?? world?.player ?? Ship(name: "Player", stats: ShipStats(speed: 300, acceleration: 300, turnRate: 100))
         player.cargo = pilot.cargo
-        // Bays carry the fighters the pilot owns — including any bought this
-        // visit — not a free full load (UI-02, Apple `buildPlayerShip`).
+        // UI-02: owned fighters, not a free full load.
         Munitions.loadCarriedFighters(into: player, state: pilot, game: game)
-        // The pilot's real tank level (a nil level reads as full), as the Apple
-        // app's `buildPlayerShip` does.
         player.fuel = pilot.fuel.map { min($0, player.maxFuel) } ?? player.maxFuel
-        // A story `M`/`N` op fired while docked moves where the takeoff happens.
+        // A `M`/`N` op fired while docked moves the takeoff.
         let (w, _) = makeConfiguredWorld(game: game, systemID: currentSystemID ?? sysID, player: player, galaxy: galaxy)
         let ctx = w.systemContext
-        // Lift off exactly as the original (`Stellar_RunDockAndLaunchSequence`
-        // 0x00455e10) and the Apple `GameScene.reloadForDeparture`: at the
-        // stellar's CENTRE, at rest, facing a random whole-degree heading, with
-        // shields and armor refilled. (Placing the ship past the rim made it
-        // visibly jump away from the planet on launch.)
+        // As 0x00455e10: the stellar's centre, at rest, random whole-degree heading, shields and armor refilled.
         if let body = ctx.bodies.first(where: { $0.id == spobID }) {
             player.position = body.position
             player.angle = Double(w.rng.range(360)) * .pi / 180
@@ -1095,36 +885,24 @@ class NovaWorld: Node2D {
         syncNetLanded()
         pilot.landedSpob = nil
         resetFrameState()
-        // The launch line (0x00456134; UI-11): a staged mission `Q` message replaces it
-        // (snd 154, 0x1f4 raw calls), else "Launching from X on <date>." (#55-60).
+        // 0x00456134, UI-11: a staged `Q` replaces it (snd 154, 0x1f4 calls), else #55-60.
         if let launchMessage {
             if !launchMessage.isEmpty {
                 beep(5)
                 post(launchMessage, rawCalls: OriginalText.Duration.missionQuote)
             }
         } else if travelHints.launched() {
-            // Below hint state 3 the launch line is skipped and the state resets to -1
-            // (0x00456134): a fresh pilot sees the hyperspace hint at every launch.
+            // 0x00456134: below hint state 3 the line is skipped and state resets to -1, so a fresh pilot sees the hint at every launch.
             post(StatusLineBackend.launch(game: game, pilot: pilot, spobID: spobID))
         }
         return true
     }
-
-    //
-    // All pricing/mass/affordability math is `PilotEconomy`'s (see that type's
-    // doc comment) — this section only resolves the docked `spöb` and marshals
-    // its commodity rows. Only the standard 6 `Commodity` goods are exposed
-    // here, matching the Apple app's `TradeCenterView`; `jünk` (contraband)
-    // trading is a separate, not-yet-bridged screen.
 
     private var dockedSpob: SpobRes? {
         guard let id = dockedSpobID else { return nil }
         return game?.spob(id)
     }
 
-    /// The docked spöb's tradable commodities, in `Commodity` raw-value order
-    /// (food/industrial/medical/luxury/metal/equipment) — empty if not docked
-    /// or the port has no commodity exchange.
     private func market() -> [(commodity: Commodity, level: PriceLevel, price: Int)] {
         guard let game = self.game, let spob = dockedSpob else { return [] }
         return game.commodityMarket(at: spob)
@@ -1140,9 +918,6 @@ class NovaWorld: Node2D {
         return PilotEconomy.cargoCapacity(pilot, galaxy: galaxy)
     }
 
-    /// Number of tradable commodity rows at the docked spöb (0 if not docked
-    /// or no exchange). The frontend indexes the other `commodity*`/`buy`/`sell`
-    /// calls by row 0..<this.
     @Callable(autoSnakeCase: true) func commodityCount() -> Int { market().count }
 
     @Callable(autoSnakeCase: true) func commodityName(index: Int) -> String {
@@ -1157,9 +932,6 @@ class NovaWorld: Node2D {
         return m[index].price
     }
 
-    /// Tons of this commodity currently in the pilot's hold (persists across
-    /// landings — the same figure the flight HUD's cargo readout carries once
-    /// `launch()` seeds the ship from it).
     @Callable(autoSnakeCase: true) func commodityHeld(index: Int) -> Int {
         guard let galaxy = self.galaxy else { return 0 }
         let m = market()
@@ -1167,8 +939,6 @@ class NovaWorld: Node2D {
         return PilotEconomy.held(pilot, cargo: m[index].commodity.cargoID, game: galaxy.game)
     }
 
-    /// Buy up to `tons` of commodity row `index` at its current price, capped by
-    /// affordability and free cargo space. Returns the tonnage actually bought.
     @discardableResult
     @Callable(autoSnakeCase: true) func buyCommodity(index: Int, tons: Int) -> Int {
         guard let galaxy = self.galaxy else { return 0 }
@@ -1178,8 +948,6 @@ class NovaWorld: Node2D {
         return PilotEconomy.buyCommodity(&pilot, m[index].commodity, tons: tons, unitPrice: m[index].price, cargoFree: free)
     }
 
-    /// Sell up to `tons` of commodity row `index` at its current price. Returns
-    /// the tonnage actually sold.
     @discardableResult
     @Callable(autoSnakeCase: true) func sellCommodity(index: Int, tons: Int) -> Int {
         guard let galaxy = self.galaxy else { return 0 }
@@ -1189,14 +957,7 @@ class NovaWorld: Node2D {
                                           game: galaxy.game)
     }
 
-    //
-    // The galaxy map and the hyperspace jump. Routing, fog-of-war, fuel and the
-    // jump maneuver itself are shared code (`StarMapRoute`, `StarMapNavigator`,
-    // `PlayerHyperjump`, `HyperjumpCommit`) — the same types the Apple app's
-    // `NavigationModel`/`GameScene` run. This section resolves the pilot/world
-    // handles and marshals; the in-flight align → accelerate → flash is flown by
-    // the engine (`World.playerJump`, ticked by `World.step`) and completed in
-    // `advanceHyperjump`, which `step` calls after its ticks.
+    // Map and jump are shared code; `World.playerJump` flies it, `advanceHyperjump` completes it.
 
     private var nav = NavState()
 
@@ -1205,8 +966,7 @@ class NovaWorld: Node2D {
         return StarMapNavigator(game: game, hidden: nav.hidden, visibilityKnown: true)
     }
 
-    /// Re-read which systems the story hides and drop/replace route hops that
-    /// went hidden (`System_UpdateSystemAndStellarDisplayState` 0x00432470).
+    /// 0x00432470: drops or replaces hidden route hops.
     private func refreshNavVisibility() {
         guard let game else { return }
         let hidden = game.hiddenSystemIDs(for: pilot)
@@ -1219,18 +979,13 @@ class NovaWorld: Node2D {
         (pilot.exploredSystems, pilot.chartedSystems ?? [])
     }
 
-    /// Re-sync story visibility; call when the map opens.
     @Callable(autoSnakeCase: true) func navRefresh() { refreshNavVisibility() }
 
-    /// The system the player is in.
     @Callable(autoSnakeCase: true) func navCurrentSystem() -> Int { currentSystemID ?? -1 }
 
-    /// Floats per `nav_systems` row.
     @Callable(autoSnakeCase: true) func navStride() -> Int { 8 }
 
-    /// Every drawable system (visible and not fogged out entirely), as rows of
-    /// `[id, x, y, visibility, r, g, b, govt]`. Map coordinates are the data's
-    /// (+y down). `visibility`: 1 adjacent (dim, unnamed), 2 charted, 3 explored.
+    /// `[id, x, y, visibility, r, g, b, govt]`; +y down. visibility 1 adjacent (unnamed), 2 charted, 3 explored.
     @Callable(autoSnakeCase: true) func navSystems() -> PackedFloat32Array {
         guard let game, let nv = navigator() else { return PackedFloat32Array() }
         let known = knownSets()
@@ -1251,7 +1006,6 @@ class NovaWorld: Node2D {
         return PackedFloat32Array(flat)
     }
 
-    /// Hyperspace links between drawable systems, as `[a, b]` id pairs.
     @Callable(autoSnakeCase: true) func navLinks() -> PackedInt32Array {
         guard let game, let nv = navigator() else { return PackedInt32Array() }
         let known = knownSets()
@@ -1269,15 +1023,12 @@ class NovaWorld: Node2D {
         return PackedInt32Array(flat)
     }
 
-    /// Display name of a system the player knows by name (visited or charted);
-    /// "" for a merely adjacent one — the map shows those unnamed.
     @Callable(autoSnakeCase: true) func navSystemName(id: Int) -> String {
         guard let game, let s = game.system(id) else { return "" }
         let known = knownSets()
         return known.explored.contains(id) || known.charted.contains(id) ? s.displayName : ""
     }
 
-    /// The controlling government's name, for the info panel ("" = independent).
     @Callable(autoSnakeCase: true) func navSystemGovernment(id: Int) -> String {
         guard let game, let s = game.system(id), s.government >= 0 else { return "" }
         let known = knownSets()
@@ -1285,17 +1036,13 @@ class NovaWorld: Node2D {
         return game.govt(s.government)?.name ?? ""
     }
 
-    /// Hops one jump command can cross (multi-jump outfits), at least 1.
     @Callable(autoSnakeCase: true) func navMaxJumpHops() -> Int {
         guard let galaxy else { return 1 }
         return PilotEconomy.maxJumpHops(pilot, galaxy: galaxy)
     }
 
-    // Route plotting. `nav_click`/`nav_shift_click` are the original's rules
-    // (UI-05: a click arms a linked system, Shift+click extends hop by hop);
-    // `nav_plot_course` is the `autoRoutePlotting` enhancement's fewest-jumps path.
+    // UI-05: click arms a linked system, Shift+click extends; `nav_plot_course` is the enhancement.
 
-    /// A plain click on a map system. Returns whether it armed a jump.
     @Callable(autoSnakeCase: true) func navClick(id: Int) -> Bool {
         guard let nv = navigator(), let cur = currentSystemID else { return false }
         refreshNavVisibility()
@@ -1303,8 +1050,6 @@ class NovaWorld: Node2D {
         return nav.route.click(id, current: cur, linked: nv.isLinked)
     }
 
-    /// A Shift+click: extend the route from its tail, truncate at a plotted hop,
-    /// or clear it on the current system. Returns whether a jump is armed.
     @Callable(autoSnakeCase: true) func navShiftClick(id: Int) -> Bool {
         guard let nv = navigator(), let cur = currentSystemID else { return false }
         refreshNavVisibility()
@@ -1313,8 +1058,6 @@ class NovaWorld: Node2D {
         return nav.route.armed
     }
 
-    /// Plot the fewest-jumps course to `id` (the `autoRoutePlotting` enhancement).
-    /// False when unreachable.
     @Callable(autoSnakeCase: true) func navPlotCourse(id: Int) -> Bool {
         guard let cur = currentSystemID else { return false }
         refreshNavVisibility()
@@ -1327,28 +1070,20 @@ class NovaWorld: Node2D {
 
     @Callable(autoSnakeCase: true) func navClearRoute() { nav.route.clear() }
 
-    /// The plotted hops in order, excluding the current system.
     @Callable(autoSnakeCase: true) func navRoute() -> PackedInt32Array {
         PackedInt32Array(nav.route.hops.map { Int32($0) })
     }
 
-    /// Whether the route's first hop is armed for a jump.
     @Callable(autoSnakeCase: true) func navRouteArmed() -> Bool { nav.route.armed }
 
-    /// The map's selected system, or -1.
     @Callable(autoSnakeCase: true) func navSelected() -> Int { nav.selected ?? -1 }
 
-    /// Hops the next jump command will cross (0 with nothing armed).
     @Callable(autoSnakeCase: true) func navNextJumpHops() -> Int {
         nav.route.armed ? min(navMaxJumpHops(), nav.route.hops.count) : 0
     }
 
 
-    /// Engage the hyperdrive along the armed route. Returns the status-line text
-    /// when refused ("" = engaged, or refused silently — check `hyperjump_active`):
-    /// STR# 2002 #29 with no course, #10 without fuel for a jump, #42 too close
-    /// to the system centre. The engine then flies the maneuver and `step`
-    /// completes the arrival.
+    /// Returns the refusal text (STR# 2002 #29 no course, #10 no fuel, #42 too close), "" if engaged or silent: check `hyperjump_active`.
     @Callable(autoSnakeCase: true) func beginHyperjump() -> String {
         guard let world, let game, let galaxy, let cur = currentSystemID,
               dockedSpobID == nil, world.playerJump == nil, nav.quick == nil else { return "" }
@@ -1365,12 +1100,10 @@ class NovaWorld: Node2D {
         case .tooCloseToCentre?: return text.misc(42)
         }
         let route = nav.route.hops
-        // The ship turns toward the armed first hop, even on a multi-jump (A9).
+        // A9: turns toward the first hop even on a multi-jump.
         let bearing = StarMapNavigator.outboundHeading(game: game, from: cur, to: route[0])
         let fastJump = PilotEconomy.hasInstantJump(pilot, galaxy: galaxy)
         if plumbing.enhancements.quickHyperjump {
-            // Enhancement: the port's quick align / burst / flash instead of the original's jump. Same
-            // flow as Apple `GameScene.beginJump`; the snd 128 charge loop starts with it (`hyperspaceChargeLoopSound`).
             nav.quick = QuickHyperjump(outboundHeading: bearing, instant: fastJump,
                                        speed: PilotEconomy.jumpSpeedFactor(pilot, galaxy: galaxy))
             nav.quickFlash = 0; nav.quickStreak = 0; nav.quickStretch = 1
@@ -1387,16 +1120,10 @@ class NovaWorld: Node2D {
         return ""
     }
 
-    /// True from engage until the arrival (or collapse).
     @Callable(autoSnakeCase: true) func hyperjumpActive() -> Bool { world?.playerJump != nil || nav.quick != nil }
 
-    /// `[phase, progress, fadeTriggered, bearing]` for the jump visual. Phase:
-    /// 0 none, 1 braking, 2 spinning up (the tunnel), 3 fired. `fadeTriggered`
-    /// is the original's white fade (progress past 55).
-    ///
-    /// During the `quickHyperjump` enhancement the phase is 4 align / 5 accelerate / 6 flash and the
-    /// array carries three more values: `[.., flash 0..1, streak opacity 0..1, streak stretch]`
-    /// (the shared `QuickHyperjump` frame; the frontend draws them, capped by Reduce Flashing).
+    /// [phase, progress, fadeTriggered, bearing]; phase 0 none, 1 braking, 2 spin-up, 3 fired (fade past progress 55).
+    /// Quick jump: 4 align, 5 accelerate, 6 flash, plus flash, streak opacity, stretch.
     @Callable(autoSnakeCase: true) func hyperjumpState() -> PackedFloat32Array {
         if let q = nav.quick {
             let phase: Float
@@ -1418,30 +1145,25 @@ class NovaWorld: Node2D {
         return PackedFloat32Array([phase, Float(jump.progress), jump.fadeTriggered ? 1 : 0, Float(jump.bearing)])
     }
 
-    /// The name of the system just jumped into (once), else "".
     @Callable(autoSnakeCase: true) func takeJumpArrival() -> String {
         defer { nav.arrivedIn = nil }
         return nav.arrivedIn ?? ""
     }
 
-    /// Seconds the destination fades in after the arrival `take_jump_arrival` just reported: 0.35 after a
-    /// `quickHyperjump`, 0 = use the original's (the Mac's 1.5 s) fade.
+    /// 0.35 after a quick jump, 0 = original fade.
     @Callable(autoSnakeCase: true) func jumpArrivalFade() -> Double { nav.arrivalFade }
 
-    /// The snd the `quickHyperjump` charge loop plays while the maneuver runs (`SoundCues.hyperspaceChargeID`,
-    /// looped from the start of the turn until the white-out commits, Apple `startHyperspaceCharge`), else -1.
+    /// -1 unless the quick-jump charge loop is sounding.
     @Callable(autoSnakeCase: true) func hyperspaceChargeLoopSound() -> Int {
         nav.quick?.chargeLoopSounding == true ? SoundCues.hyperspaceChargeID : -1
     }
 
-    /// Status-line messages the jump produced (e.g. a collapsed field), drained.
     @Callable(autoSnakeCase: true) func drainNavMessages() -> PackedStringArray {
         defer { nav.messages.removeAll() }
         return PackedStringArray(nav.messages)
     }
 
-    /// Called by `step` after its ticks: the quick jump fires on the frame its white-out peaks (the
-    /// shared `QuickHyperjump.Frame.commit`); a dead player drops it.
+    /// The quick jump fires as its white-out peaks.
     private func advanceQuickHyperjump(_ frame: QuickHyperjump.Frame?) {
         guard nav.quick != nil else { return }
         guard let world, world.player.isAlive, let plan = nav.pending else {
@@ -1453,7 +1175,6 @@ class NovaWorld: Node2D {
         completeHyperjump(plan)
     }
 
-    /// Called by `step` after its ticks: finish a fired jump or clean up a dead one.
     private func advanceHyperjump() {
         guard let world, let jump = world.playerJump else { return }
         guard world.player.isAlive, let plan = nav.pending else {
@@ -1464,7 +1185,7 @@ class NovaWorld: Node2D {
             nav.arrivalFade = 0
             completeHyperjump(plan)
         case .collapsed:
-            // Ship disabled - hyperspace field collapsed (STR# 2002 #35): no system change.
+            // STR# 2002 #35: no system change.
             world.playerJump = nil
             nav.pending = nil
             sound.board.stop(soundID: SoundCues.hyperspaceChargeID)
@@ -1475,18 +1196,14 @@ class NovaWorld: Node2D {
         }
     }
 
-    /// The arrival half of the jump (`GameScene.reloadSystem` + the container's
-    /// commit closure): spend the fuel, follow the pilot, rebuild the destination
-    /// reusing the player's ship (fuel/damage/cargo carry) and place it as the
-    /// original does on a hyperspace arrival (FL-13).
+    /// Reuses the player ship (fuel, damage, cargo carry), placed per FL-13.
     private func completeHyperjump(_ plan: PendingHyperjump) {
         guard let world, let game, let galaxy, let nv = navigator() else { return }
         let ship = world.player
         syncLiveStanding()                           // the about-to-be-discarded world holds the legal record
         storyLeavingSystem()                         // surviving aux ships go back to their budgets
         let abandonedFighters = world.returnJumpingFighters()   // rides on the arrival line (UI-11)
-        // AI-38: disabled escorts are lost, the rest keep shields/armor/fuel/ammo
-        // into the next system (`respawn` consumes this on the rebuild below).
+        // AI-38: disabled escorts are lost; `respawn` consumes the rest on rebuild.
         interact.messages += interact.escorts.carryThroughJump(world: world, pilot: &pilot, game: game, via: .jump)
         let escortDays = world.attachedShipsTravelDays(galaxy: galaxy)
         ship.consumeJumpFuel()                       // one jump, however many hops (FL-06)
@@ -1497,7 +1214,7 @@ class NovaWorld: Node2D {
                               passedThrough: plan.passedThrough, shipFuel: ship.fuel, extraDays: escortDays,
                               services: storyState.services)
         gapsPayEscorts(periods: jumpDays)            // one payroll period per travel day (EC-20)
-        // The mission pass runs after a jump's days: a deadline that ran out fails now.
+        // After the jump's days, so expired deadlines fail now.
         storyBindHooks()
         if !pilot.activeMissions.isEmpty, let engine = storyEngine() {
             engine.missionFlightPass()
@@ -1525,17 +1242,11 @@ class NovaWorld: Node2D {
         _ = autosave(.jump)                                        // `frequentAutosave` only (UI-01)
     }
 
-    //
-    // Window size for the engine's asteroid field, a counter the frontend's sprite cache keys its
-    // validity on, and the per-system sprite manifest + background decode (see Perf.swift).
-
-    /// Half the visible play area in world px (Apple `GameScene.viewSpan` / 2).
+    /// World px, half the visible area.
     private var viewHalf = Vec2(320, 300)
-    /// Bumped whenever a data set is (re)loaded: a cached texture keyed by resource id is stale after it.
     private var dataGen = 0
     private let prewarmer = SpritePrewarmer()
 
-    /// How much of space the window shows at the current zoom (turned views pass their diagonal both ways).
     @Callable(autoSnakeCase: true) func setViewSpan(width: Double, height: Double) {
         viewHalf = Vec2(max(width, 64) / 2, max(height, 64) / 2)
         world?.viewportHalfExtent = viewHalf
@@ -1543,9 +1254,7 @@ class NovaWorld: Node2D {
 
     @Callable(autoSnakeCase: true) func dataGeneration() -> Int { dataGen }
 
-    /// Flat `[kind, id, ...]` of every sprite the flight view will ask for in `systemID` (stellars, rocks,
-    /// the hulls its spawn tables can produce with their overlay layers). With `background` the decode
-    /// of that list starts on a worker thread; `prewarmProgress` says how many entries are warm.
+    /// Flat `[kind, id, ...]`; `background` decodes on a worker, see `prewarmProgress`.
     @Callable(autoSnakeCase: true) func spriteManifest(systemID: Int, background: Bool) -> PackedInt32Array {
         guard let game else { return PackedInt32Array() }
         let m = PerfSupport.manifest(game: game, systemID: systemID, playerShip: pilotStarted ? pilot.shipType : nil)
@@ -1553,8 +1262,6 @@ class NovaWorld: Node2D {
         return PackedInt32Array(m)
     }
 
-    /// The system worth warming right now: the one a launch will rebuild while docked, or the destination
-    /// of a hyperjump in progress. -1 when neither.
     @Callable(autoSnakeCase: true) func prewarmTarget() -> Int {
         if dockedSpobID != nil { return currentSystemID ?? -1 }
         if world?.playerJump != nil || nav.quick != nil, let plan = nav.pending { return plan.destination }
@@ -1563,17 +1270,11 @@ class NovaWorld: Node2D {
 
     @Callable(autoSnakeCase: true) func prewarmProgress() -> Int { prewarmer.progress }
 
-    //
-    // The landed screens (godot/screens/Spaceport.gd). Every rule — which outfits
-    // and hulls are listed, what can be bought, prices, trade-ins, refuelling,
-    // trade rows — is shared code (`SpaceportShops`, `PilotEconomy`,
-    // `LandedServices`, `LockState`) that the Apple spaceport calls too; this
-    // section only resolves the docked spöb and marshals. Lists cross as JSON.
+    // Landed screens: rules are shared Swift; lists cross as JSON.
 
-    /// What the pilot owned when the outfitter opened: units bought this visit
-    /// sell back at full price, the rest at half (EC-07).
+    /// EC-07: bought this visit sells at full price, the rest at half.
     private var outfitterOwnedAtOpen: [Int: Int]?
-    /// Days the visit will cost on departure (outfitter +1, ship purchase +4).
+    /// Outfitter +1, ship purchase +4.
     private var visitDays = SpaceportVisitDays()
 
     private func shopContext() -> (game: NovaGame, galaxy: Galaxy, spob: SpobRes)? {
@@ -1581,14 +1282,11 @@ class NovaWorld: Node2D {
         return (game, galaxy, spob)
     }
 
-    /// STR# 150 button label (1-based), with a fallback.
     private func buttonLabel(_ index: Int, _ fallback: String) -> String {
         let s = game?.stringList(150)?.string(at: index) ?? ""
         return s.isEmpty ? fallback : s
     }
 
-    /// The landing screen: `{id, name, description, shipyard, outfitter, trade,
-    /// bar, uninhabited, needsRecharge, fuel, maxFuel, credits, labels{…}}`.
     @Callable(autoSnakeCase: true) func spaceportInfo() -> String {
         guard let c = shopContext() else { return "{}" }
         let s = c.spob
@@ -1610,15 +1308,12 @@ class NovaWorld: Node2D {
         ] as [String: Any])
     }
 
-    /// The Recharge button: credits spent, or -1 when it did nothing.
     @Callable(autoSnakeCase: true) func spaceportRecharge() -> Int {
         guard let c = shopContext() else { return -1 }
         return SpaceportShops.recharge(&pilot, spob: c.spob, galaxy: c.galaxy) ?? -1
     }
 
-    // Pictures. `kind`: 0 PICT id as given · 1 spöb landing picture (id = spöb)
-    // · 2 outfit picture (id = oütf) · 3 ship picture (id = shïp). Resolution of
-    // which PICT is shared (`NovaGame.landscapePictID` & co); -1 = none.
+    // kind 0 PICT id, 1 spöb landing, 2 oütf, 3 shïp. -1 = none.
 
     @Callable(autoSnakeCase: true) func spaceportPictureID(kind: Int, id: Int) -> Int {
         guard let game else { return -1 }
@@ -1634,28 +1329,21 @@ class NovaWorld: Node2D {
         return p
     }
 
-    /// `[width, height]` of a decoded PICT, or empty.
     @Callable(autoSnakeCase: true) func pictInfo(pictID: Int) -> PackedInt32Array {
         guard let s = game?.pictSheet(pictID) else { return PackedInt32Array() }
         return PackedInt32Array([Int32(s.surfaceWidth), Int32(s.surfaceHeight)])
     }
 
-    /// RGBA8 bytes of a PICT (`width*height*4`). Cache the texture GDScript-side.
     @Callable(autoSnakeCase: true) func pictRGBA(pictID: Int) -> PackedByteArray {
         guard let s = game?.pictSheet(pictID) else { return PackedByteArray() }
         return PackedByteArray(s.rgba)
     }
-
-    // Trade Center. Rows are `LandedServices.tradeRows` (reputation/domination
-    // scale, disasters, the two junk rows), addressed by row index.
 
     private func tradeRowList() -> [LandedServices.TradeRow] {
         guard let c = shopContext() else { return [] }
         return LandedServices.tradeRows(at: c.spob, state: pilot, game: c.game)
     }
 
-    /// `{rows:[{name, level, label, price, held}], status, disaster, headers[3],
-    /// credits}` for the Trade Center.
     @Callable(autoSnakeCase: true) func tradeView() -> String {
         guard let c = shopContext() else { return "{}" }
         let rows = tradeRowList()
@@ -1685,9 +1373,7 @@ class NovaWorld: Node2D {
         ] as [String: Any])
     }
 
-    /// Tons a Buy (or Sell) of `row` would move: `LandedServices.tradeQuantity`
-    /// with `prompted` = -1 for a plain click (10 at most) or the typed amount.
-    /// With `prompted` = 32000 this is also the quantity prompt's ceiling.
+    /// `prompted` -1 = plain click (10 max), else the typed amount; 32000 gives the ceiling.
     @Callable(autoSnakeCase: true) func tradeQuantity(row: Int, buying: Bool, prompted: Int) -> Int {
         guard let c = shopContext() else { return 0 }
         let rows = tradeRowList()
@@ -1698,7 +1384,6 @@ class NovaWorld: Node2D {
                                             held: PilotEconomy.held(pilot, cargo: rows[row].cargoID, game: c.game))
     }
 
-    /// Buy/sell `tons` of trade row `row`; returns the tons moved.
     @discardableResult
     @Callable(autoSnakeCase: true) func tradeBuy(row: Int, tons: Int) -> Int {
         guard let c = shopContext() else { return 0 }
@@ -1718,19 +1403,17 @@ class NovaWorld: Node2D {
     }
 
 
-    /// Snapshot what's owned now (call when the outfitter opens).
+    /// EC-09: the stock weapon bank becomes owned.
     @Callable(autoSnakeCase: true) func outfitterOpen() {
         PilotEconomy.openOutfitter(&pilot)          // EC-09: the stock weapon bank becomes owned
         outfitterOwnedAtOpen = pilot.outfits
     }
 
-    /// Units of stock armament still in the weapon banks, not yet owned (EC-09; self-check aid).
     @Callable(autoSnakeCase: true) func stockBankSize() -> Int {
         guard let bank = pilot.stockBank else { return 0 }
         return bank.keys.reduce(0) { $0 + pilot.bankedCount($1) }
     }
 
-    /// The outfitter closed: Flags 0x0010 items and charts leave the inventory (EC-28).
     @Callable(autoSnakeCase: true) func outfitterClose() {
         guard let game else { return }
         PilotEconomy.closeOutfitter(&pilot, game: game)
@@ -1738,7 +1421,6 @@ class NovaWorld: Node2D {
 
     private func outfitterOwned(_ id: Int) -> Int? { outfitterOwnedAtOpen.map { $0[id] ?? 0 } }
 
-    /// `{credits, freeMass, cargoUsed, cargoCapacity}` for the outfitter's info panel.
     @Callable(autoSnakeCase: true) func outfitterState() -> String {
         guard let c = shopContext() else { return "{}" }
         return Self.json(["credits": pilot.credits, "freeMass": PilotEconomy.freeMass(pilot, galaxy: c.galaxy),
@@ -1746,8 +1428,7 @@ class NovaWorld: Node2D {
                           "cargoCapacity": PilotEconomy.cargoCapacity(pilot, galaxy: c.galaxy)] as [String: Any])
     }
 
-    /// The outfitter's list in display order: `[{id, name, price, owned, mass,
-    /// locked, canBuy, canSell, salePrice, plural}]`.
+    /// `[{id,name,price,owned,mass,locked,canBuy,canSell,salePrice,plural}]` in display order.
     @Callable(autoSnakeCase: true) func outfitterList() -> String {
         guard let c = shopContext() else { return "[]" }
         let diplomacy = c.galaxy.makeDiplomacy()
@@ -1770,13 +1451,10 @@ class NovaWorld: Node2D {
         return Self.json(rows)
     }
 
-    /// The outfit's description text (`dësc` 3000 + id − 128).
     @Callable(autoSnakeCase: true) func outfitterDescription(id: Int) -> String {
         game?.descText(id - 128 + 3000) ?? ""
     }
 
-    /// The quantity prompt's ceiling: buy is capped by afford / max-installed
-    /// headroom (each unit is still rule-checked by `buyOutfit(count:)`), sell by owned.
     @Callable(autoSnakeCase: true) func outfitterMax(id: Int, buying: Bool) -> Int {
         guard let c = shopContext(), let o = c.game.outfit(id) else { return 0 }
         if !buying { return PilotEconomy.owned(pilot, outfit: id) }
@@ -1787,7 +1465,6 @@ class NovaWorld: Node2D {
         return cap > 0 ? min(affordable, max(0, cap - PilotEconomy.owned(pilot, outfit: id))) : affordable
     }
 
-    /// Buy / sell `count` of outfit `id`; returns how many were transacted.
     @discardableResult
     @Callable(autoSnakeCase: true) func outfitterBuy(id: Int, count: Int) -> Int {
         guard let c = shopContext(), let o = c.game.outfit(id) else { return 0 }
@@ -1810,15 +1487,13 @@ class NovaWorld: Node2D {
     }
 
 
-    /// `{credits, tradeIn}`.
     @Callable(autoSnakeCase: true) func shipyardState() -> String {
         guard let c = shopContext() else { return "{}" }
         return Self.json(["credits": pilot.credits,
                           "tradeIn": SpaceportShops.tradeInValue(pilot, at: c.spob, galaxy: c.galaxy)] as [String: Any])
     }
 
-    /// Hulls for sale in order: `[{id, name, price (net of trade-in), locked,
-    /// canBuy, current}]`.
+    /// `price` is net of trade-in.
     @Callable(autoSnakeCase: true) func shipyardList() -> String {
         guard let c = shopContext() else { return "[]" }
         let rows: [[String: Any]] = SpaceportShops.shipyardList(game: c.game, spob: c.spob, state: pilot).map { s in
@@ -1831,8 +1506,6 @@ class NovaWorld: Node2D {
         return Self.json(rows)
     }
 
-    /// The Ship Info card: `{name, subtitle, description, stats[[label,value]],
-    /// weapons[], outfits[], price}`.
     @Callable(autoSnakeCase: true) func shipyardInfo(id: Int) -> String {
         guard let c = shopContext(), let s = c.game.ship(id) else { return "{}" }
         let stats: [[String]] = [
@@ -1850,14 +1523,11 @@ class NovaWorld: Node2D {
         ] as [String: Any])
     }
 
-    /// Buy hull `id` here (trade-in credited; the old fittings go with the old
-    /// ship). The next launch flies the new hull.
     @Callable(autoSnakeCase: true) func shipyardBuy(id: Int) -> Bool {
         guard let c = shopContext(), let s = c.game.ship(id),
               SpaceportShops.shipyardList(game: c.game, spob: c.spob, state: pilot).contains(where: { $0.id == id })
         else { return false }
-        // Starting the purchase redraws that class's roll whether or not it
-        // completes (0x00492f30, EC-11).
+        // 0x00492f30, EC-11: starting a purchase redraws that class's roll.
         PilotEconomy.beginShipPurchase(&pilot, s)
         guard SpaceportShops.canBuyShip(s, game: c.game, galaxy: c.galaxy, spob: c.spob, state: pilot)
         else { return false }
@@ -1866,9 +1536,7 @@ class NovaWorld: Node2D {
         return ok
     }
 
-    /// The shipyard naming prompt (0x00492f30). JSON `{prompt, default}`, or
-    /// `""` when the hull cannot be bought. The class's roll is redrawn only
-    /// when the prompt closes (`shipyardCommit` / `shipyardCancelPurchase`).
+    /// 0x00492f30. {prompt, default}, or "" if unbuyable. The roll redraws only when the prompt closes.
     @Callable(autoSnakeCase: true) func shipyardNamePrompt(id: Int) -> String {
         guard let c = shopContext(), let s = c.game.ship(id),
               SpaceportShops.shipyardList(game: c.game, spob: c.spob, state: pilot).contains(where: { $0.id == id }),
@@ -1878,8 +1546,7 @@ class NovaWorld: Node2D {
                            "default": PilotFactory.purchaseSuggestedName(s)] as [String: Any])
     }
 
-    /// OK on the naming prompt: buy the hull under `name`. The class's roll
-    /// is redrawn whether or not the purchase goes through (0x00492f30).
+    /// 0x00492f30: the roll redraws even if the purchase fails.
     @Callable(autoSnakeCase: true) func shipyardCommit(id: Int, name: String) -> Bool {
         guard let c = shopContext(), let s = c.game.ship(id) else { return false }
         PilotEconomy.beginShipPurchase(&pilot, s)
@@ -1890,45 +1557,22 @@ class NovaWorld: Node2D {
         return ok
     }
 
-    /// Cancel on the naming prompt: the class's roll is still redrawn.
     @Callable(autoSnakeCase: true) func shipyardCancelPurchase(id: Int) {
         guard let s = shopContext()?.game.ship(id) else { return }
         PilotEconomy.beginShipPurchase(&pilot, s)
     }
 
-    //
-    // Both of these genuinely *drain*: they hand over what has accumulated since
-    // the last call and empty the buffer. Reading `World.events` directly (as
-    // this did before) re-reported the same events on every frame the world
-    // wasn't stepped — which is every frame while docked, so a single "Docked"
-    // event redrew the message log forever.
+    // Draining: reading `World.events` directly re-reports events on every unstepped frame (all docked frames).
 
-    /// One string per `WorldEvent` produced since the last drain (the case name,
-    /// e.g. `weaponFired`, `shipDestroyed`), for the message log and sound hooks.
-    /// Uses the case-name prefix of the reflected value so new engine event kinds
-    /// surface without a bridge change.
+    /// Case names, so new engine events surface without a bridge change.
     @Callable(autoSnakeCase: true) func drainEvents() -> PackedStringArray {
         let names = pendingEventNames
         pendingEventNames.removeAll(keepingCapacity: true)
         return PackedStringArray(names)
     }
 
-    /// The subset of events that want to be *drawn*, packed 8 floats per row:
-    /// `[kind, x, y, p0, p1, r, g, b]`. `x`/`y` are world space; `r`/`g`/`b` are
-    /// 0…1. By kind:
-    ///
-    /// - `0` explosion — `p0` blast radius, `p1` the `bööm` id to animate (-1 = none)
-    /// - `1` shield hit — `p0` the `wëap` id that landed it
-    /// - `2` armor hit — `p0` the `wëap` id that landed it
-    /// - `3` asteroid debris — `p0` fragment count, `rgb` the rock's `partColor`
-    /// - `4` ship dying — `p0` the hull's death `bööm` id (-1 = none)
-    /// - `5` ship destroyed — `p0` the `shïp` id that died
-    /// - `6` weapon fired — `p0` muzzle heading (radians), `p1` the `wëap` id
-    /// - `7` ship disabled; `8` area blast (`p0` blast radius); `9` ship launched (`p0` entity id);
-    ///   `10` ship landed (`p0` shïp id, `p1` heading frame, `r`/`g` the stellar's x/y to shrink into)
-    ///
-    /// Everything else in `WorldEvent` is narrative rather than visual and comes
-    /// through `drainEvents()` by name only.
+    /// 8 floats: [kind, x, y, p0, p1, r, g, b]; world space, rgb 0-1.
+    /// 0 explosion (radius, bööm), 1 shield hit, 2 armor hit (wëap), 3 debris (count, partColor), 4 dying (bööm), 5 destroyed (shïp), 6 fired (heading, wëap), 7 disabled, 8 area blast (radius), 9 launched (id), 10 landed (shïp, frame; r/g = stellar x/y).
     @Callable(autoSnakeCase: true) func drainEffects() -> PackedFloat32Array {
         let rows = pendingEffects + flightVisuals.extraEffects
         pendingEffects.removeAll(keepingCapacity: true)
@@ -1936,14 +1580,9 @@ class NovaWorld: Node2D {
         return PackedFloat32Array(rows)
     }
 
-    /// Floats per `drainEffects()` row, so the frontend strides by a constant it
-    /// was told rather than one it hardcoded.
     @Callable(autoSnakeCase: true) func effectStride() -> Int { Self.effectRowFloats }
 
 
-    /// Every live shot as `[x, y, facing]`, render-interpolated. Shots are the
-    /// fastest things on screen — at 30 Hz a torpedo moves visibly far per tick,
-    /// so this is where interpolation earns the most.
     @Callable(autoSnakeCase: true) func projectileTransforms() -> PackedFloat32Array {
         guard let world = self.world else { return PackedFloat32Array() }
         var flat: [Float] = []
@@ -1955,11 +1594,7 @@ class NovaWorld: Node2D {
         return PackedFloat32Array(flat)
     }
 
-    /// Per live shot, SAME order as `projectileTransforms()`:
-    /// `[graphicSpinID, spins, translucent]`. `graphicSpinID` is the `spïn` id of
-    /// the weapon's own shot art (-1 → the frontend draws a generic bolt);
-    /// `spins` is `wëap` "shots spin" (animate the sheet rather than treating it
-    /// as a rotation sheet); `translucent` is `Flags3` 0x0002.
+    /// [graphicSpinID, spins, translucent]; -1 = generic bolt; translucent is Flags3 0x0002.
     @Callable(autoSnakeCase: true) func projectileStyles() -> PackedInt32Array {
         guard let world = self.world else { return PackedInt32Array() }
         var flat: [Int32] = []
@@ -1973,19 +1608,8 @@ class NovaWorld: Node2D {
     }
 
 
-    /// Every live beam segment as
-    /// `[x0, y0, x1, y1, width, alpha, r, g, b, coronaR, coronaG, coronaB, coronaFalloff]`
-    /// — 13 floats per beam.
-    ///
-    /// Real EV Nova beams ship no sprite art at all: a bright `beamColor` core
-    /// fading out to `coronaColor` *is* the authored look, which is why both
-    /// colors and the falloff cross the bridge rather than a single tint. A
-    /// `width` of 0 is a deliberate authoring choice meaning "corona only, no
-    /// core" — pass it through as 0 and let the frontend give it glow room.
-    ///
-    /// Endpoints are rigidly translated by however far render interpolation has
-    /// moved the shooter off its sim-tick position, so a continuous beam stays
-    /// welded to the barrel between ticks instead of trailing it.
+    /// 13 floats: [x0,y0,x1,y1,width,alpha,r,g,b,coronaR,coronaG,coronaB,falloff]. Width 0 = corona only.
+    /// Endpoints follow the shooter's interpolation.
     @Callable(autoSnakeCase: true) func beamSegments() -> PackedFloat32Array {
         guard let world = self.world else { return PackedFloat32Array() }
         var flat: [Float] = []
@@ -1997,8 +1621,6 @@ class NovaWorld: Node2D {
                 dx = interp.x - shooter.position.x
                 dy = interp.y - shooter.position.y
             }
-            // A continuous beam holds full brightness while its trigger is down;
-            // a pulse fades over its own authored life rather than blinking off.
             let alpha: Double = (b.continuous || !b.life.isFinite)
                 ? 0.95
                 : max(0.1, min(1.0, b.life / max(b.maxLife, 0.001)))
@@ -2024,15 +1646,12 @@ class NovaWorld: Node2D {
     }
 
 
-    /// Every live rock as `[x, y, radius, angle]`. Asteroids don't move under
-    /// their own power between ticks in any way the eye catches, so these are the
-    /// raw sim values — no interpolation slot exists for them in the engine.
+    /// [x, y, radius, angle].
     @Callable(autoSnakeCase: true) func asteroidTransforms() -> PackedFloat32Array {
         guard let world = self.world else { return PackedFloat32Array() }
         var flat: [Float] = []
         for rock in world.asteroids where rock.isAlive {
-            // Interpolated like the ships (Apple `syncAsteroids` renderLerp): drawn at the 30 Hz tick
-            // pose they judder against the interpolated camera on a 60+ Hz display.
+            // Interpolated, or rocks judder against the camera.
             let r = Vec2(lerp(rock.renderPrevPosition.x, rock.position.x, interpolationAlpha),
                          lerp(rock.renderPrevPosition.y, rock.position.y, interpolationAlpha))
             flat.append(contentsOf: [Float(r.x), Float(r.y), Float(rock.radius), Float(rock.angle)])
@@ -2040,9 +1659,7 @@ class NovaWorld: Node2D {
         return PackedFloat32Array(flat)
     }
 
-    /// Per live rock, SAME order as `asteroidTransforms()`:
-    /// `[roidTypeID, spriteFrame]`, so the frontend picks the pre-rotated frame
-    /// from that `röid` type's sheet exactly as it does for hulls.
+    /// [roidTypeID, spriteFrame].
     @Callable(autoSnakeCase: true) func asteroidStyles() -> PackedInt32Array {
         guard let world = self.world else { return PackedInt32Array() }
         var flat: [Int32] = []
@@ -2053,19 +1670,7 @@ class NovaWorld: Node2D {
     }
 
 
-    /// Per live ship, SAME order and count as `shipTransforms()`:
-    /// `[cloak, ionize, thrusting]`.
-    ///
-    /// - `cloak` 0…1 — `Ship.effectiveCloakLevel`; fade the hull out by it, so a
-    ///   ship engaging its cloak dissolves rather than popping. `shipTransforms`
-    ///   still reports a fully cloaked ship, so it is this fade that hides it;
-    ///   proper `World.canDetect` culling (which also accounts for the player's
-    ///   own cloak scanners) is still open.
-    /// - `ionize` 0…1 — how close the ship is to being ionized out, for the
-    ///   crackle tint the Apple app draws.
-    /// - `thrusting` 0 or 1 — draw the engine-glow sprite. The player's comes
-    ///   from live intent; an NPC's is its afterburner, since the engine keeps no
-    ///   per-NPC "main drive lit" flag to read.
+    /// [cloak, ionize, thrusting] per ship. Cloaked ships are only faded; `canDetect` culling is still open. NPC thrust = afterburner.
     @Callable(autoSnakeCase: true) func shipVisuals() -> PackedFloat32Array {
         guard let world = self.world else { return PackedFloat32Array() }
         var flat: [Float] = []
@@ -2083,35 +1688,22 @@ class NovaWorld: Node2D {
         return PackedFloat32Array(flat)
     }
 
-    /// The system's authored `sÿst.BkgndColor` as `[r, g, b]`, 0…1, which the
-    /// frontend clears to instead of a hardcoded near-black. Nova's nebula systems are visibly not
-    /// black, and clearing wrong loses that entirely.
+    /// `sÿst.BkgndColor`, 0-1.
     @Callable(autoSnakeCase: true) func systemBackgroundColor() -> PackedFloat32Array {
         let c = world?.systemBackgroundColor ?? NovaColor(r: 0, g: 0, b: 0)
         return PackedFloat32Array([Float(c.r) / 255, Float(c.g) / 255, Float(c.b) / 255])
     }
 
-    //
-    // All nil-safe: they return empty/sentinel values until game data is loaded,
-    // so the frontend can call them unconditionally and fall back to primitives.
-
-    /// True once real EV Nova data is loaded (loaded).
     @Callable(autoSnakeCase: true) func hasGame() -> Bool { game != nil }
 
-    /// The player hull's `shïp` id, or -1.
-    /// The pilot's hull while docked (a shipyard purchase applies at once), the flight ship's otherwise.
     @Callable(autoSnakeCase: true) func playerShipType() -> Int {
         dockedSpobID != nil ? pilot.shipType : (world?.player.shipTypeID ?? -1)
     }
 
-    /// A hull's display name, or "" if unknown / no data.
     @Callable(autoSnakeCase: true) func shipTypeName(shipType: Int) -> String {
         game?.ship(shipType)?.name ?? ""
     }
 
-    /// Per live ship: `[shipType, spriteFrame]`, player first — SAME order and
-    /// count as `shipTransforms()`, so the frontend zips the two. `shipType` is
-    /// -1 when there is no sprite (draw a primitive instead).
     @Callable(autoSnakeCase: true) func shipSpriteFrames() -> PackedInt32Array {
         guard let world = self.world else { return PackedInt32Array() }
         var flat: [Int32] = [Int32(world.player.shipTypeID), Int32(world.player.spriteFrame)]
@@ -2122,11 +1714,9 @@ class NovaWorld: Node2D {
     }
 
 
-    /// The system's hyperspace-jump radius (0 before data is loaded).
+    /// [shipType, spriteFrame]; -1 = no sprite.
     @Callable(autoSnakeCase: true) func jumpRadius() -> Double { world?.systemContext.jumpRadius ?? 0 }
 
-    /// Per stellar body: `[x, y, radius, kind]`. `kind`: 0 landable planet,
-    /// 1 non-landable planet, 2 hypergate, 3 wormhole, 4 deadly.
     @Callable(autoSnakeCase: true) func bodyTransforms() -> PackedFloat32Array {
         guard let world = self.world else { return PackedFloat32Array() }
         var flat: [Float] = []
@@ -2144,26 +1734,16 @@ class NovaWorld: Node2D {
         return PackedFloat32Array(flat)
     }
 
-    /// Per stellar body: its `spöb` id (for sprite lookup), SAME order as
-    /// `bodyTransforms()`.
-    // autoSnakeCase mis-splits the "IDs" acronym as "i_ds"; pin the name explicitly.
     @Callable(explicitName: "body_spob_ids") func bodySpobIDs() -> PackedInt32Array {
         guard let world = self.world else { return PackedInt32Array() }
         return PackedInt32Array(world.systemContext.bodies.map { Int32($0.id) })
     }
 
-    //
-    // The decoders (RLED/PICT) produce a plain RGBA8 buffer with no Apple
-    // dependency, so this path is fully cross-platform. GDScript turns the bytes
-    // into an Image (FORMAT_RGBA8) once per hull/planet and caches the texture.
+    // autoSnakeCase would mangle "IDs" into "i_ds".
 
-    /// Resolve one sheet plus, for a `bööm`, the authored frame rate to play it
-    /// at. Returns nil for an unknown kind or a resource with no graphic.
     private func decodedSheet(kind: Int, id: Int) -> DecodedSheet? {
         guard let game = self.game, let which = SpriteKind(rawValue: kind) else { return nil }
 
-        /// Everything except a `bööm` is a rotation sheet indexed by heading, so
-        /// it has no timed playback rate of its own.
         func untimed(_ sheet: SpriteSheet?) -> DecodedSheet? {
             guard let sheet = sheet else { return nil }
             return (sheet, 0)
@@ -2185,11 +1765,6 @@ class NovaWorld: Node2D {
         }
     }
 
-    /// `[frameWidth, frameHeight, frameCount, columns, rows, surfaceWidth,
-    /// surfaceHeight, animationRate]` for one decoded sheet, or empty if that
-    /// resource has no graphic. `animationRate` is the `bööm`'s authored playback
-    /// rate and 0 for every other kind (which are rotation sheets, indexed by
-    /// heading, not timed animations).
     @Callable(autoSnakeCase: true) func spriteInfo(kind: Int, id: Int) -> PackedInt32Array {
         guard let found = decodedSheet(kind: kind, id: id) else { return PackedInt32Array() }
         let s = found.sheet
@@ -2199,21 +1774,13 @@ class NovaWorld: Node2D {
         ].map { Int32($0) })
     }
 
-    /// The RGBA8 surface bytes (`surfaceWidth * surfaceHeight * 4`) for one
-    /// decoded sheet. Call once per resource and cache the texture — a hull sheet
-    /// is megabytes, and this copies all of it.
+    /// [frameWidth, frameHeight, frameCount, columns, rows, surfaceWidth, surfaceHeight, animationRate]; rate is 0 except for `bööm`.
     @Callable(autoSnakeCase: true) func spriteRGBA(kind: Int, id: Int) -> PackedByteArray {
         guard let found = decodedSheet(kind: kind, id: id) else { return PackedByteArray() }
-        // Convenience init from `[UInt8]` — one bulk copy, no per-byte Variant
-        // crossing. Cached texture-side by GDScript.
+        // Copies megabytes: call once per resource and cache.
         return PackedByteArray(found.sheet.rgba)
     }
 
-    /// Graphics page: HD atlases, live hulls, the HD detail menu index (0 =
-    /// Low 1×, 1 = Standard 2×, 2 = Sharp 4×; as in the Apple app a resolution
-    /// cap, not an off switch: `hdSpriteMeta` reports it and the frontend
-    /// downsamples an atlas shipped above it), the 3D model detail index (0
-    /// Full, 1 High, 2 Medium, 3 Low; `LiveModelDetail`) and Simple lighting.
     @Callable(autoSnakeCase: true)
     func setHdOptions(sprites: Bool, live: Bool, detail: Int, modelDetail: Int, simpleLighting: Bool) {
         hdSpritesOn = sprites
@@ -2223,9 +1790,7 @@ class NovaWorld: Node2D {
         hdSimpleLighting = simpleLighting
     }
 
-    /// PNG atlas for one sprite, or empty when HD is off or this id has no
-    /// sprite-kind enhancement. The frontend draws it at the classic frame
-    /// size, so the ship stays the same size on screen and only gets sharper.
+    /// detail 0/1/2 = 1x/2x/4x cap, not an off switch; modelDetail 0 Full to 3 Low.
     @Callable(autoSnakeCase: true)
     func hdSpritePNG(kind: Int, id: Int) -> PackedByteArray {
         guard let e = hdSprite(kind: kind, id: id), let bytes = HDFlight.pngBytes(e.source) else {
@@ -2234,8 +1799,7 @@ class NovaWorld: Node2D {
         return PackedByteArray(bytes)
     }
 
-    /// `[columns, hideClassicOverlays, maxScale]` for the atlas `hdSpritePNG`
-    /// just returned. Empty when there is no atlas.
+    /// Drawn at classic frame size, only sharper. Empty if HD is off.
     @Callable(autoSnakeCase: true)
     func hdSpriteMeta(kind: Int, id: Int) -> PackedInt32Array {
         guard let e = hdSprite(kind: kind, id: id) else { return PackedInt32Array() }
@@ -2246,11 +1810,7 @@ class NovaWorld: Node2D {
         ])
     }
 
-    /// JSON for a live hull: `{"pending": true}` while a SceneKit model is
-    /// still being prepared (ask again shortly), "" when this ship stays a
-    /// sprite. glTF: `ext`, `path` plus the shared keys (`HDFlight.baseDescription`).
-    /// SceneKit formats (macOS): `ext` "nvm", `space` "roll", `ortho`,
-    /// `lightScale`, `layersPresent`, `simple`; the geometry is `shipModelMesh`.
+    /// [columns, hideClassicOverlays, maxScale].
     @Callable(autoSnakeCase: true)
     func shipModelJSON(shipType: Int) -> String {
         guard let game, let e = hdModel(shipType: shipType) else { return "" }
@@ -2285,11 +1845,7 @@ class NovaWorld: Node2D {
         #endif
     }
 
-    /// `HDAssetPipeline.matchBrightness`' target for a live hull: the classic sheet's tones
-    /// (`HDFlight.tones`) over eight level headings. Returns mid, high, frames per set, then the
-    /// sampled frame indices (heading = frame * 2π / frames per set); empty when the sheet is too
-    /// dark to measure or there is no live model. The frontend renders the hull at those headings
-    /// with its own renderer and scales the hull's light until its tones match.
+    /// `{"pending":true}` while preparing, "" if the ship stays a sprite. glTF: ext, path; SceneKit: ext "nvm", geometry via `shipModelMesh`.
     @Callable(autoSnakeCase: true)
     func shipClassicTones(shipType: Int) -> PackedFloat32Array {
         guard let game, hdModel(shipType: shipType) != nil, let sheet = game.shipSprite(shipType) else {
@@ -2303,9 +1859,7 @@ class NovaWorld: Node2D {
         return PackedFloat32Array([Float(t.mid), Float(t.high), Float(n)] + samples.map { Float($0) })
     }
 
-    /// The prepared geometry (`LiveModelExport`, "NVM2") of a SceneKit-format
-    /// hull, once `shipModelJSON` reports it ready. Empty for glTF, on Linux,
-    /// and while it is still being prepared.
+    /// Returns mid, high, frames per set, sampled frame indices; empty if too dark or no model. The frontend matches its hull light to them.
     @Callable(autoSnakeCase: true)
     func shipModelMesh(shipType: Int) -> PackedByteArray {
         #if canImport(NovaSwiftHD) && os(macOS)
@@ -2321,9 +1875,7 @@ class NovaWorld: Node2D {
         return PackedByteArray()
     }
 
-    /// The most live hulls this machine is given (`LiveHullBudget.ceiling`,
-    /// as `HDGraphics.liveCeiling` works it out on a Mac). The frontend runs
-    /// the adaptive part itself; on Linux/Windows it decides from the GPU type.
+    /// NVM2; empty for glTF, on Linux, or while preparing.
     @Callable(autoSnakeCase: true)
     func liveHullCeiling() -> Int {
         #if os(macOS)
@@ -2338,8 +1890,7 @@ class NovaWorld: Node2D {
         #endif
     }
 
-    /// Self-check aid (tests/live_model_probe_selfcheck.gd): write a small USDZ hull (an arrow, nose
-    /// +Z, red left wing named "engine_pod", green right wing) to `path`. macOS only; false elsewhere.
+    /// As `HDGraphics.liveCeiling`; the frontend does the adaptive part.
     @Callable(autoSnakeCase: true)
     func liveModelProbeWrite(path: String) -> Bool {
         #if canImport(NovaSwiftHD) && os(macOS)
@@ -2349,8 +1900,6 @@ class NovaWorld: Node2D {
         #endif
     }
 
-    /// Self-check aid: the macOS live-model path on any SceneKit file, without a pack: Apple's
-    /// `ModelLoader.load`, `MeshSimplifier` / `capTextures` at `modelDetail`, then the NVM2 export.
     @Callable(autoSnakeCase: true)
     func liveModelProbe(path: String, modelDetail: Int, simpleLighting: Bool) -> PackedByteArray {
         #if canImport(NovaSwiftHD) && os(macOS)
@@ -2376,8 +1925,6 @@ class NovaWorld: Node2D {
         hdCatalog = PluginRuntime.shared.graphicsCatalog(resources: game.resources, base: base)
     }
 
-    /// The sprite-kind enhancement for this sheet, when HD is on and the
-    /// atlas frame count matches the classic sheet.
     private func hdSprite(kind: Int, id: Int) -> ResolvedGraphicsEnhancement? {
         guard hdSpritesOn, let found = decodedSheet(kind: kind, id: id),
               let sid = found.sheet.sourceSpriteID, let e = hdCatalog[sid],
@@ -2386,22 +1933,14 @@ class NovaWorld: Node2D {
         return e
     }
 
-    /// A model the player asked to see live. Keyed by the hull's base sprite.
+    /// Only when the atlas frame count matches the classic sheet.
     private func hdModel(shipType: Int) -> ResolvedGraphicsEnhancement? {
         guard hdLiveOn, let sheet = game?.shipSprite(shipType), let sid = sheet.sourceSpriteID,
               let e = hdCatalog[sid], e.descriptor.allowsLive else { return nil }
         return e
     }
 
-    //
-    // The same `.evpilot` files the Apple app writes: `PilotArchive` (one
-    // `<uuid>.evpilot` per save + rotating `Backups/`), driven through the portable
-    // `PilotSaves` / `PilotFactory` / `PilotSavePolicy` in NovaSwiftStory. Godot
-    // passes the directory (it resolves `user://pilots`); this section only
-    // marshals. Lists cross as JSON strings — a handful of rows, once per menu
-    // visit — which GDScript turns into Dictionaries with `JSON.parse_string`.
-
-    /// The archive for `dir`, reused while the path is unchanged.
+    /// Same `.evpilot` files as the Apple app; Godot passes the directory.
     private func archive(at dir: String) -> PilotArchive {
         if let a = pilotArchive, a.root.path == URL(fileURLWithPath: dir).path { return a }
         let a = PilotArchive(location: .local(URL(fileURLWithPath: dir, isDirectory: true)))
@@ -2415,9 +1954,6 @@ class NovaWorld: Node2D {
         return text
     }
 
-    /// The starting scenarios (`chär`) as JSON
-    /// `[{id, name, ship, cash}]` in the order the Apple picker shows them
-    /// (`selectableScenarios`). Empty `[]` with no game loaded.
     @Callable(autoSnakeCase: true) func pilotScenarios() -> String {
         guard let game else { return "[]" }
         return Self.json(game.selectableScenarios().map { ch -> [String: Any] in
@@ -2426,9 +1962,6 @@ class NovaWorld: Node2D {
         })
     }
 
-    /// Saved pilots as JSON, one row per pilot (a pilot's save slots collapse to
-    /// the most recently played, as the Apple roster does), newest first:
-    /// `[{id, name, ship, system, credits, rating, scenario, updated}]`.
     @Callable(autoSnakeCase: true) func pilotList(dir: String) -> String {
         let saves = archive(at: dir).list()
         let fmt = DateFormatter()
@@ -2446,25 +1979,18 @@ class NovaWorld: Node2D {
         return Self.json(rows)
     }
 
-    /// A random pilot name (the dice button; also what a pad player uses instead
-    /// of typing). Shared with the Apple app's `PilotNames`.
+    /// One row per pilot (most recent slot), newest first.
     @Callable(autoSnakeCase: true) func pilotRandomName() -> String { PilotNames.random() }
 
-    /// The new-pilot dialog's prefilled field from STR# 128 (0 pilot name,
-    /// 1 nickname, 2 ship name), as `PilotFactory.defaultName` does.
     @Callable(autoSnakeCase: true) func pilotDefaultName(field: Int) -> String {
         guard let game else { return "" }
         let f: PilotFactory.NameField = field == 1 ? .nickname : (field == 2 ? .ship : .pilot)
         return PilotFactory.defaultName(f, game: game)
     }
 
-    /// Longest name the new-pilot dialog accepts (`PilotFactory.maxNameLength`).
+    /// STR# 128: 0 pilot name, 1 nickname, 2 ship name.
     @Callable(autoSnakeCase: true) func pilotMaxNameLength() -> Int { PilotFactory.maxNameLength }
 
-    /// Create a pilot from scenario `scenarioID`, write it to `dir` and make it
-    /// the live pilot. Returns the new save's id, or "" on failure. The frontend
-    /// follows with `make_world(-1)`. Writes at once — a new pilot is an original
-    /// save point (`PilotSaveReason.newPilot`).
     @Callable(autoSnakeCase: true)
     func pilotCreate(dir: String, scenarioID: Int, name: String, isMale: Bool,
                      nickname: String, shipName: String) -> String {
@@ -2482,10 +2008,6 @@ class NovaWorld: Node2D {
         return written.id.uuidString
     }
 
-    /// Load save `id` from `dir` as the live pilot (`PilotSaves.prepareForPlay`:
-    /// full shield/armor, vanished plug-in data pruned). The frontend follows
-    /// with `make_world(-1)`, which builds the pilot's saved system and launches
-    /// it from the stellar it saved at.
     @Callable(autoSnakeCase: true) func pilotLoad(dir: String, id: String) -> Bool {
         guard let game, let uuid = UUID(uuidString: id),
               let save = try? archive(at: dir).load(id: uuid) else { return false }
@@ -2494,8 +2016,6 @@ class NovaWorld: Node2D {
         return true
     }
 
-    /// Delete a pilot — every save slot and backup — as the roster's
-    /// `deleteGroup` does. Clears the live binding if it was the live pilot.
     @Callable(autoSnakeCase: true) func pilotDelete(dir: String, id: String) -> Bool {
         guard let uuid = UUID(uuidString: id) else { return false }
         let a = archive(at: dir)
@@ -2506,27 +2026,18 @@ class NovaWorld: Node2D {
         return true
     }
 
-    /// Write the live pilot now (forced, with a backup rotation) — the explicit
-    /// Save action. False with no live roster pilot or on a write failure.
     @Callable(autoSnakeCase: true) func pilotSaveNow() -> Bool { writePilot(backup: true) }
 
-    /// Save for `reason` only if the original does at that moment
-    /// (`PilotSaveReason.shouldSave`): new pilot / launch / quit-while-landed
-    /// always, the rest only under the `frequentAutosave` setting (`set_frequent_autosave`).
-    /// `reason` is a `PilotSaveReason` case name
-    /// ("launch", "background", "backgroundLanded", ...). Returns whether it wrote.
     @Callable(autoSnakeCase: true) func pilotAutosave(reason: String) -> Bool {
         guard let r = Self.saveReason(reason) else { return false }
         return autosave(r)
     }
 
-    /// True when a roster pilot is bound (so autosave has somewhere to write).
+    /// Writes only if the original would (new pilot, launch, quit landed), else only under `frequentAutosave`. `reason` is a `PilotSaveReason` case name.
     @Callable(autoSnakeCase: true) func hasPilotSave() -> Bool { pilotSaveID != nil }
 
     @Callable(autoSnakeCase: true) func pilotName() -> String { pilot.pilotName }
 
-    /// The pause sidebar's header (Apple `hud.shipName` / `hud.systemName`): the ship's own name, else its
-    /// class name; and the system the player is in.
     @Callable(autoSnakeCase: true) func pilotShipLabel() -> String {
         if !pilot.shipName.isEmpty { return pilot.shipName }
         return game?.ship(pilot.shipType)?.displayName ?? ""
@@ -2536,13 +2047,7 @@ class NovaWorld: Node2D {
         return game.system(id)?.displayName ?? ""
     }
 
-    //
-    // Mirrors Apple's `IntroSequenceView`, `GameContainerView.onPlayerDestroyed`,
-    // `PilotGroupDetailView` / `PilotBackupsView`, `frequentAutosave` and the flight-training
-    // sandbox. The rules are shared (`PilotGroups`, `PilotSavePolicy`, `TutorialCurriculum`).
-
-    /// The scenario's intro as JSON `{slides: [{pict, duration}], text}`: its `chär` intro PICTs
-    /// (shown `duration` s each) and the intro `dësc` text. Both empty when it has none.
+    /// `{slides:[{pict,duration}], text}`, seconds; empty if none.
     @Callable(autoSnakeCase: true) func pilotIntro(scenarioID: Int) -> String {
         guard let game, let sc = game.selectableScenarios().first(where: { $0.id == scenarioID }) else {
             return "{\"slides\":[],\"text\":\"\",\"desc\":-1}"
@@ -2552,12 +2057,10 @@ class NovaWorld: Node2D {
                           "text": text, "desc": sc.introTextID ?? -1] as [String: Any])
     }
 
-    /// Settings > Saved Games > Frequent autosave.
     @Callable(autoSnakeCase: true) func setFrequentAutosave(on: Bool) { frequentAutosave = on }
     @Callable(autoSnakeCase: true) func frequentAutosaveOn() -> Bool { frequentAutosave }
 
-    /// Pilots grouped into save slots, newest first, as JSON `[{group, name, scenario, most_recent,
-    /// can_add, max_slots, slots: [{id, slot, ship, system, credits, rating, updated, backups}]}]`.
+    /// `[{group,name,scenario,most_recent,can_add,max_slots,slots}]`, newest first.
     @Callable(autoSnakeCase: true) func pilotGroups(dir: String) -> String {
         let a = archive(at: dir)
         let rows = PilotGroups.groups(a.list()).map { g -> [String: Any] in
@@ -2574,8 +2077,7 @@ class NovaWorld: Node2D {
         return Self.json(rows)
     }
 
-    /// Every backup across the group's slots, newest first: JSON `[{slot_id, slot, path, system,
-    /// credits, updated}]` (`PilotRoster.groupHistory`).
+    /// `[{slot_id,slot,path,system,credits,updated}]`, newest first.
     @Callable(autoSnakeCase: true) func pilotGroupHistory(dir: String, groupID: String) -> String {
         let a = archive(at: dir)
         guard let gid = UUID(uuidString: groupID),
@@ -2589,8 +2091,6 @@ class NovaWorld: Node2D {
         })
     }
 
-    /// Roll slot `slotID` back to the backup file at `path` (the current state is backed up first,
-    /// so this is undoable). The caller then plays it with `pilot_load`.
     @Callable(autoSnakeCase: true) func pilotRestore(dir: String, slotID: String, path: String) -> Bool {
         let a = archive(at: dir)
         guard let id = UUID(uuidString: slotID), a.exists(id: id) else { return false }
@@ -2600,7 +2100,7 @@ class NovaWorld: Node2D {
         return true
     }
 
-    /// Add a save slot to a group, cloned from its most recent slot (capped at 3). New slot's id or "".
+    /// Cloned from the most recent slot, capped at 3; "" on failure.
     @Callable(autoSnakeCase: true) func pilotAddSlot(dir: String, groupID: String) -> String {
         let a = archive(at: dir)
         guard let gid = UUID(uuidString: groupID),
@@ -2609,9 +2109,6 @@ class NovaWorld: Node2D {
         return created.id.uuidString
     }
 
-    /// The editable fields of save `id`, plus the hulls the loaded data knows,
-    /// as JSON. `{}` when the save or the game data is missing. Same `.evpilot`
-    /// payload `PilotEdit` reads; nothing new is stored.
     @Callable(autoSnakeCase: true) func pilotEditor(dir: String, id: String) -> String {
         guard let game, let uuid = UUID(uuidString: id),
               let save = try? archive(at: dir).load(id: uuid) else { return "{}" }
@@ -2632,8 +2129,6 @@ class NovaWorld: Node2D {
                           "ships": ships] as [String: Any])
     }
 
-    /// Write one slot from the pilot editor. "" on success, otherwise a sentence
-    /// for the dialog. Uses `PilotSaves.write` (`PilotArchive.save`).
     @Callable(autoSnakeCase: true)
     func pilotApplyEdit(dir: String, id: String, name: String, nickname: String, isMale: Bool,
                         strictPlay: Bool, shipType: Int, shipName: String, credits: Int,
@@ -2647,7 +2142,6 @@ class NovaWorld: Node2D {
         if message.isEmpty, training == nil, pilotStarted, let live = pilotSaveID,
            let written = try? a.load(id: live) {
             if live == uuid {
-                // The same edit on the in-memory pilot, so progress since the last save survives.
                 var s = written
                 s.player = pilot
                 if PilotSaves.apply(edit, to: &s, game: game).isEmpty { pilot = s.player }
@@ -2659,7 +2153,6 @@ class NovaWorld: Node2D {
         return message
     }
 
-    /// Rename every slot of a group (the display name is the pilot's identity).
     @Callable(autoSnakeCase: true) func pilotRenameGroup(dir: String, groupID: String, name: String) -> Bool {
         let a = archive(at: dir)
         guard let gid = UUID(uuidString: groupID), !name.isEmpty, name.count <= PilotFactory.maxNameLength,
@@ -2672,7 +2165,6 @@ class NovaWorld: Node2D {
         return true
     }
 
-    /// Delete one save slot and its backups, keeping the rest of the pilot.
     @Callable(autoSnakeCase: true) func pilotDeleteSlot(dir: String, id: String) -> Bool {
         guard let uuid = UUID(uuidString: id) else { return false }
         try? archive(at: dir).delete(id: uuid)
@@ -2680,9 +2172,7 @@ class NovaWorld: Node2D {
         return true
     }
 
-    /// The death sequence ran out with no eject (`GameContainerView.onPlayerDestroyed`): under Strict
-    /// Play the pilot is deleted outright (every slot and backup, FL-03), otherwise it is marked
-    /// killed and resumes from its last launch. JSON `{result: "deleted"|"killed"|"none", id, name}`.
+    /// FL-03: Strict Play deletes the pilot, otherwise marked killed. {result: deleted|killed|none, id, name}.
     @Callable(autoSnakeCase: true) func pilotKilled() -> String {
         guard training == nil, pilotStarted, let id = pilotSaveID, let a = pilotArchive else {
             return Self.json(["result": "none", "id": "", "name": ""])
@@ -2698,10 +2188,6 @@ class NovaWorld: Node2D {
         return Self.json(["result": "killed", "id": id.uuidString, "name": name])
     }
 
-    // -- Flight training (Apple TutorialContainerView's throwaway GameHost) --
-
-    /// Swap in a throwaway pilot for the training flight; nothing saves while it runs. The frontend
-    /// follows with `make_world(-1)`. False with no game loaded or a session already running.
     @Callable(autoSnakeCase: true) func tutorialBegin() -> Bool {
         guard let game, training == nil else { return false }
         syncLiveStanding()   // the real pilot keeps what it earned; the trainee starts clean
@@ -2715,7 +2201,6 @@ class NovaWorld: Node2D {
         return true
     }
 
-    /// End the training flight: the real pilot (if any) is back, untouched.
     @Callable(autoSnakeCase: true) func tutorialEnd() {
         guard let t = training else { return }
         syncLiveStanding()   // the trainee's accrued standing is thrown away with it
@@ -2728,13 +2213,11 @@ class NovaWorld: Node2D {
 
     @Callable(autoSnakeCase: true) func tutorialActive() -> Bool { training != nil }
 
-    /// True once (then false) after the trainee set down on a planet.
     @Callable(autoSnakeCase: true) func tutorialTakeLanded() -> Bool {
         defer { training?.landed = false }
         return training?.landed ?? false
     }
 
-    /// What the training ship can do, as JSON `{afterburner, secondary}` (steps it can't do are dropped).
     @Callable(autoSnakeCase: true) func tutorialCapabilities() -> String {
         let p = world?.player
         return Self.json(["afterburner": p?.afterburner != nil, "secondary": !(p?.secondaryWeaponIDs.isEmpty ?? true)])
@@ -2742,10 +2225,7 @@ class NovaWorld: Node2D {
 
     @Callable(autoSnakeCase: true) func tutorialAfterburnerActive() -> Bool { world?.player.afterburnerActive ?? false }
 
-    /// Begin the coached course (the shared `TutorialCurriculum` + `TutorialProgression` Apple's
-    /// `TutorialRun` drives): worded for `style` ("keyboard" | "pad"), `labels` = JSON
-    /// `{action: "label"}` naming each control (`TutorialAction` raw values). Steps the ship can't do
-    /// are dropped (`has_afterburner` / `has_secondary` from `tutorial_capabilities`).
+    /// `style` "keyboard" | "pad"; `labels` = {action: label}, `TutorialAction` raw values.
     @Callable(autoSnakeCase: true)
     func tutorialStart(style: String, labels: String, hasAfterburner: Bool, hasSecondary: Bool) {
         let names = (try? JSONSerialization.jsonObject(with: Data(labels.utf8))) as? [String: String] ?? [:]
@@ -2755,8 +2235,7 @@ class NovaWorld: Node2D {
             hasAfterburner: hasAfterburner, hasSecondary: hasSecondary))
     }
 
-    /// The run's state as JSON `{index, count, number, finished, is_last, steps: [{id, title, icon, body,
-    /// goal}]}`; `goal` is "" for a manual (Continue) card.
+    /// {index,count,number,finished,is_last,steps}; `goal` "" = manual card.
     @Callable(autoSnakeCase: true) func tutorialState() -> String {
         let r = tutorialRun
         return Self.json(["index": r.index, "count": r.stepCount, "number": r.stepNumber,
@@ -2765,42 +2244,30 @@ class NovaWorld: Node2D {
                                                   "body": $0.body, "goal": $0.goal?.rawValue ?? ""] as [String: Any] }])
     }
 
-    /// Continue / Skip step.
     @Callable(autoSnakeCase: true) func tutorialAdvance() { tutorialRun.advance() }
 
-    /// The frontend observed `goal` ("fly", "turn", "afterburner", "target", "fire", "changeWeapon",
-    /// "land"); advances only if the current step waits on exactly that.
     @Callable(autoSnakeCase: true) func tutorialComplete(goal: String) {
         if let g = TutorialGoal(rawValue: goal) { tutorialRun.complete(g) }
     }
 
-    /// The hint for docked screen `screen` ("hub" | "bbs" | "outfitter") as JSON `{id, title, message,
-    /// key}`, or "" when that screen has none (`NovaHints.hint(forSpaceportScreen:)`).
     @Callable(autoSnakeCase: true) func gameHintForScreen(screen: String) -> String {
         guard let h = NovaHints.hint(forSpaceportScreen: screen) else { return "" }
         return Self.json(["id": h.id, "title": h.title, "message": h.message, "key": NovaHints.storageKey(h.id)])
     }
 
-    /// The contextual hint catalog as JSON `[{id, title, message, key}]` (`NovaHints`).
     @Callable(autoSnakeCase: true) func gameHints() -> String {
         Self.json(NovaHints.all.map { ["id": $0.id, "title": $0.title, "message": $0.message,
                                        "key": NovaHints.storageKey($0.id)] as [String: Any] })
     }
 
-    //
-    // Pilots are real files: `<Pilots folder>/<uuid>.evpilot` (the Apple app's format). These
-    // let the frontend open one from anywhere (the OS file picker) and bring in an original
-    // EV Nova pilot (`EVNovaPilotImporter`), both ending up as `.evpilot` in the Pilots folder.
+    // Pilots are `<uuid>.evpilot` files; also imports original EV Nova pilots.
 
-    /// The save file for `id` in `dir`.
     @Callable(autoSnakeCase: true) func pilotFilePath(dir: String, id: String) -> String {
         guard let uuid = UUID(uuidString: id) else { return "" }
         return archive(at: dir).fileURL(for: uuid).path
     }
 
-    /// What `path` is, without changing anything: JSON `{kind: "evpilot" | "original" | "unknown",
-    /// ...}`. evpilot rows match `pilot_list`'s (plus `id`); an original pilot gives its format
-    /// and name (the full summary needs `pilot_import_preview` and the game data).
+    /// {kind: evpilot|original|unknown, ...}; changes nothing.
     @Callable(autoSnakeCase: true) func pilotInspectFile(path: String) -> String {
         let url = URL(fileURLWithPath: path)
         guard FileManager.default.fileExists(atPath: path) else { return Self.json(["kind": "unknown", "error": "File not found."]) }
@@ -2812,10 +2279,7 @@ class NovaWorld: Node2D {
         return Self.json(["kind": "unknown", "error": "This is not an EV Nova or NovaSwift pilot file."])
     }
 
-    /// Open the `.evpilot` at `path` from anywhere: a file outside `dir` is copied in first (a
-    /// copy already there is replaced only by a newer one), then it is loaded as the live
-    /// pilot exactly as `pilot_load` does. Returns the save id, or "" when it is not a readable
-    /// pilot. The frontend follows with `make_world(-1)`.
+    /// A file outside `dir` is copied in (replaces only an older copy), then loaded. "" if unreadable.
     @Callable(autoSnakeCase: true) func pilotOpenFile(dir: String, path: String) -> String {
         guard game != nil, var save = PilotFiles.decodeNative(URL(fileURLWithPath: path)) else { return "" }
         let a = archive(at: dir)
@@ -2823,7 +2287,6 @@ class NovaWorld: Node2D {
             == a.root.standardizedFileURL.path
         if !inside {
             if a.exists(id: save.id), let have = try? a.load(id: save.id), have.updatedAt >= save.updatedAt {
-                // keep the newer copy already in the Pilots folder
             } else {
                 guard let written = try? a.save(save, backup: a.exists(id: save.id)) else { return "" }
                 save = written
@@ -2832,10 +2295,7 @@ class NovaWorld: Node2D {
         return pilotLoad(dir: dir, id: save.id.uuidString) ? save.id.uuidString : ""
     }
 
-    /// Step 1 of importing an original EV Nova pilot (`.plt` / Mac pilot): decode and convert
-    /// it against the loaded game data, hold the result, and return its summary as JSON
-    /// (`kind: "original"`, name, ship, credits, ..., `warnings`, `unmapped`) — or
-    /// `{error}`. The source file is only ever read.
+    /// Step 1: converts and holds; returns a summary or {error}. Source is only read.
     @Callable(autoSnakeCase: true) func pilotImportPreview(path: String) -> String {
         pendingImport = nil
         guard let game else { return Self.json(["error": "Load the game data first."]) }
@@ -2848,9 +2308,7 @@ class NovaWorld: Node2D {
         }
     }
 
-    /// Step 2: write the held conversion into `dir` as a new `.evpilot` ("Imported from EV Nova",
-    /// as Apple's `PilotRoster.importConverted`) and make it the live pilot. Returns the save id
-    /// or "".
+    /// Step 2: writes the held conversion and makes it live.
     @Callable(autoSnakeCase: true) func pilotImportCommit(dir: String) -> String {
         guard let game, let result = pendingImport else { return "" }
         let name = result.summary.pilotName
@@ -2867,36 +2325,24 @@ class NovaWorld: Node2D {
         return written.id.uuidString
     }
 
-    //
-    // The Godot frontend's Data Setup wizard (godot/screens/DataSetup.gd): inspect what the player
-    // picked, copy it into the managed data folder (progress / cancel / disk check / atomic swap).
-    // All logic is NovaSwiftPluginStore.GameDataImport; these only plumb. JSON keys are snake_case.
+    // Logic is `GameDataImport`; these only plumb. JSON keys are snake_case.
 
-    /// Inspect `path` (folder, Nova Files, .rez/.ndat file or .zip) without parsing: layout, file groups, plug-in
-    /// folders, size. Synchronous; a zip is extracted first. `deep` also parses every container.
+    /// Synchronous; a zip is extracted first.
     @Callable(autoSnakeCase: true) func dataImportInspect(path: String, deep: Bool) -> String { dataImport.inspect(path: path, deep: deep) }
-    /// Deep inspection on a worker thread (version, resource counts, missing essentials); poll `data_import_inspect_status`.
     @Callable(autoSnakeCase: true) func dataImportInspectStart(path: String) -> Bool { dataImport.inspectStart(path: path) }
-    /// JSON `{running, done, result}`.
     @Callable(autoSnakeCase: true) func dataImportInspectStatus() -> String { dataImport.inspectStatus() }
     @Callable(autoSnakeCase: true) func dataImportInspectCancel() { dataImport.inspectCancelNow() }
-    /// Copy `path` into `destination` on a worker thread (atomic: temp sibling, validated, renamed). False if one is running.
+    /// Atomic (temp, validate, rename); false if already running.
     @Callable(autoSnakeCase: true) func dataImportStart(path: String, destination: String, includePlugins: Bool) -> Bool {
         dataImport.start(path: path, destination: destination, includePlugins: includePlugins)
     }
-    /// JSON `{running, done, ok, cancelled, phase, fraction, files_done, files_total, bytes_done, bytes_total, error, failed, warnings, ...}`.
+    /// {running,done,ok,cancelled,phase,fraction,files_done,files_total,bytes_done,bytes_total,error,failed,warnings,...}.
     @Callable(autoSnakeCase: true) func dataImportStatus() -> String { dataImport.status() }
     @Callable(autoSnakeCase: true) func dataImportCancel() { dataImport.cancel() }
-    /// Drop temporary zip extractions (call when leaving the wizard).
     @Callable(autoSnakeCase: true) func dataImportDiscard() { dataImport.discard() }
 
-    //
-    // `load_game` blocks for as long as the ~60 MB of containers take to read and merge. This
-    // runs the same work on a worker thread so the frontend's loading screen can animate;
-    // GDScript polls `load_status` and the result is adopted on the main thread when it
-    // reports `done` (the same call installs it, so no other bridge call may overlap).
+    // Poll `load_status`; the result is installed on the main thread there, so no other bridge call may overlap.
 
-    /// Start `load_game` for `baseDir` on a worker thread. False if a load is already running.
     @Callable(autoSnakeCase: true) func loadGameAsync(baseDir: String) -> Bool {
         guard asyncLoad.begin() else { return false }
         let state = asyncLoad
@@ -2904,7 +2350,6 @@ class NovaWorld: Node2D {
         Thread.detachNewThread {
             state.report("Finding resource files", 0.04)
             state.report("Reading game data and plug-ins", 0.12)
-            // Same merge as `load_game`: base data + enabled plug-ins (Plugins.swift).
             guard let collection = PluginRuntime.shared.loadMerged(baseDir: URL(fileURLWithPath: baseDir)) else { state.finish(nil); return }
             state.report("Indexing the galaxy", 0.85)
             let g = PerfSupport.makeGame(collection, baseDir: URL(fileURLWithPath: baseDir))
@@ -2914,8 +2359,7 @@ class NovaWorld: Node2D {
         return true
     }
 
-    /// JSON `{running, done, ok, phase, fraction}`. When a finished load is first seen here the
-    /// result is installed (like `load_game`) before this returns.
+    /// {running,done,ok,phase,fraction}; first seeing `done` installs the result.
     @Callable(autoSnakeCase: true) func loadStatus() -> String {
         var snap = asyncLoad.snapshot()
         if snap["done"] as? Bool == true, snap["ok"] as? Bool == true, let (g, galaxy) = asyncLoad.take() {
@@ -2952,7 +2396,6 @@ class NovaWorld: Node2D {
         travelHints.latch()   // a loaded pilot has no hints (pilot_file.cpp:1602)
     }
 
-    /// `AppModel.autosave`, minus the settings the Godot build doesn't have yet.
     @discardableResult
     private func autosave(_ reason: PilotSaveReason) -> Bool {
         guard pilotSaveID != nil,
@@ -2960,7 +2403,7 @@ class NovaWorld: Node2D {
         return writePilot(backup: reason.wantsBackup)
     }
 
-    /// Apple's `backupHeartbeat`: every 180 s of unpaused flight, under `frequentAutosave`.
+    /// Every 180 s unpaused, under `frequentAutosave`.
     private func tickPeriodicAutosave(dt: Double) {
         guard frequentAutosave, training == nil, dockedSpobID == nil else { return }
         periodicClock += dt
@@ -2972,8 +2415,7 @@ class NovaWorld: Node2D {
 
     private func writePilot(backup: Bool) -> Bool {
         guard let a = pilotArchive, let id = pilotSaveID else { return false }
-        // Without `frequentAutosave` the original keeps no in-flight position: a
-        // pilot reloads at the stellar it last launched from (UI-01).
+        // UI-01: otherwise no in-flight position is kept.
         if frequentAutosave, let ship = world?.player {
             pilot.shipPositionX = ship.position.x
             pilot.shipPositionY = ship.position.y
@@ -2983,25 +2425,13 @@ class NovaWorld: Node2D {
             pilot.shipPositionY = nil
             pilot.shipHeading = nil
         }
-        // Only the flying ship: docked, `world.player` is the ship the pilot
-        // landed in (already folded in at touchdown) and the outfitter has
-        // since changed `pilot.outfits`; folding it again would clamp this
-        // visit's purchases (bought fighters, ammunition) back to the landing
-        // counts.
+        // Flight only: docked, the ship was already folded in, and redoing it would clamp this visit's purchases.
         if dockedSpobID == nil, let ship = world?.player, let game { Munitions.record(ship, into: &pilot, game: game) }
         syncLiveStanding()   // legal record, rating, garrisons, stellar armor
         return PilotSaves.persist(archive: a, id: id, state: pilot, game: game, backup: backup)
     }
 
-    //
-    // The in-flight dialogs (godot/screens/Interactions.gd): hailing a ship or a
-    // stellar, boarding + the Plunder window, the Escort Commands panel and the
-    // Escorts window. Every rule is shared code the Apple app calls too —
-    // `FlightComm` (comm windows: OriginalComms / StellarComm / PaymentWindow /
-    // PersEncounter), `FlightPlunder` (boarding, plunder odds, capture) and
-    // `FlightEscorts` (EscortCommandPanel, release, roster) — this section only
-    // resolves the target and marshals. Dialog state crosses as JSON; the sim is
-    // paused by the frontend while one is up (as the Apple app pauses it).
+    // In-flight dialogs; rules are shared Swift. The frontend pauses the sim while one is up.
 
     private var interact = InteractionState()
 
@@ -3014,9 +2444,7 @@ class NovaWorld: Node2D {
         return Self.json(d)
     }
 
-    /// Hail the locked ship — or, with `stellar` (Alt-Y) or no ship target, the
-    /// selected stellar (`GameScene.attemptHail`): nothing selected, nothing happens. JSON `{result: nothing|refused|escorts|window, message,
-    /// beep}`; `beep` is the interface beep (1…5) the original sounds.
+    /// {result: nothing|refused|escorts|window, message, beep}; `stellar` or no ship target hails the selected stellar.
     @Callable(autoSnakeCase: true) func hailOpen(stellar: Bool) -> String {
         guard let world, let game, dockedSpobID == nil, world.player.isAlive else {
             return interactionJSON("nothing")
@@ -3035,17 +2463,12 @@ class NovaWorld: Node2D {
         case let .refused(message): return interactionJSON("refused", message: message, beep: 4)
         case .escortWindow: return interactionJSON("escorts", beep: 5)
         case .window:
-            // A përs's LinkMission is offered over the hail like the bar's (Flags 0x0200 = on boarding).
+            // Flags 0x0200 = offered on boarding instead.
             if let offer = interact.comm.persOffer { gapsPresentPersOffer(personID: offer.personID, missionID: offer.missionID) }
             return interactionJSON("window", beep: 5)
         }
     }
 
-    /// The open comm window as JSON, or `{}`: `{kind, id, typeId, pict, name,
-    /// classLine, status, statusHostile, text, top, middle, middleVisible,
-    /// middleEnabled, close, payment: null | {message, accept, lower, price}}`.
-    /// `pict` is the ship portrait / `pêrs` HailPict PICT id (-1 = none; a
-    /// stellar's portrait is its space sprite, kind 5).
     @Callable(autoSnakeCase: true) func hailState() -> String {
         guard let game, let h = interact.comm.hail else { return "{}" }
         var d: [String: Any] = [
@@ -3071,19 +2494,16 @@ class NovaWorld: Node2D {
         return Self.json(d)
     }
 
-    /// Greetings / Offer Bribe.
     @Callable(autoSnakeCase: true) func hailPressTop() {
         guard let world, let game else { return }
         interact.comm.pressTop(world: world, game: game, pilot: &pilot)
     }
 
-    /// Request Assistance / Beg For Mercy / Release, or Demand Tribute / Release.
     @Callable(autoSnakeCase: true) func hailPressMiddle() {
         guard let world, let game else { return }
         interact.comm.pressMiddle(world: world, game: game, pilot: &pilot, systemID: currentSystemID ?? -1)
     }
 
-    /// The negotiation window: Accept Price (`accept`) or Lower Price.
     @Callable(autoSnakeCase: true) func hailPressPayment(accept: Bool) {
         guard let world, let game else { return }
         interact.comm.pressPayment(accept ? .pay : .haggle, world: world, game: game, pilot: &pilot,
@@ -3094,9 +2514,6 @@ class NovaWorld: Node2D {
 
     @Callable(autoSnakeCase: true) func hailIsOpen() -> Bool { interact.comm.isOpen }
 
-    /// Test seam (godot/tests/interactions_selfcheck.gd): hold ship `id` disabled,
-    /// park it beside the player and give it `credits` aboard. Returns false for
-    /// an unknown ship. Not used by the game.
     @Callable(autoSnakeCase: true) func debugMakeHulk(id: Int, credits: Int) -> Bool {
         guard let world, let ship = world.ship(id: id), ship !== world.player else { return false }
         ship.heldDisabled = true
@@ -3106,7 +2523,7 @@ class NovaWorld: Node2D {
         return true
     }
 
-    /// Board: JSON `{result: nothing|recovered|mission|window, message, beep}`.
+    /// {result: nothing|recovered|mission|window, message, beep}.
     @Callable(autoSnakeCase: true) func boardAttempt() -> String {
         guard let world, let game, dockedSpobID == nil else { return interactionJSON("nothing") }
         let r = interact.plunder.board(world: world, game: game, pilot: &pilot)
@@ -3124,8 +2541,7 @@ class NovaWorld: Node2D {
 
     @Callable(autoSnakeCase: true) func plunderIsOpen() -> Bool { interact.plunder.isOpen }
 
-    /// The Plunder window as JSON, or `{}`: `{name, cargo: [{name, tons}],
-    /// cargoTons, credits, ammo, energy, capture (percent, -1 = can't)}`.
+    /// {name,cargo,cargoTons,credits,ammo,energy,capture}; capture percent, -1 = can't.
     @Callable(autoSnakeCase: true) func plunderState() -> String {
         guard let world, let game, let galaxy,
               let v = interact.plunder.view(world: world, game: game, pilot: pilot, galaxy: galaxy) else { return "{}" }
@@ -3136,9 +2552,7 @@ class NovaWorld: Node2D {
         ] as [String: Any])
     }
 
-    /// A loot button (0 Energy · 1 Cargo · 2 Credits · 3 Ammo · 4 Capture Ship):
-    /// JSON `{messages, closed, refused, choice}`; `choice` is true when a
-    /// capture succeeded and `capture_resolve` must answer the question.
+    /// 0 Energy, 1 Cargo, 2 Credits, 3 Ammo, 4 Capture. `choice` true means call `capture_resolve`.
     @Callable(autoSnakeCase: true) func plunderPress(action: Int) -> String {
         guard let world, let game, let galaxy, let act = FlightPlunder.Action(rawValue: action) else { return "{}" }
         let r = interact.plunder.press(act, world: world, game: game, galaxy: galaxy, pilot: &pilot)
@@ -3148,12 +2562,10 @@ class NovaWorld: Node2D {
                           "choice": r.choice != nil] as [String: Any])
     }
 
-    /// Abort: leave the hulk adrift (snd 152 is the caller's).
+    /// snd 152 is the caller's.
     @Callable(autoSnakeCase: true) func plunderAbort() { interact.plunder.abort(world: world) }
 
-    /// The pending "Ship captured!" question (DLOG 1018) or `{}`: `{name,
-    /// shipType, message (STR# 2002 #118), prompt (#119), cancelled (#122),
-    /// defaultName, canEscort}`. Use as Escort is only offered under the wing cap.
+    /// DLOG 1018, STR# 2002 #118/#119/#122; Use as Escort only under the wing cap.
     @Callable(autoSnakeCase: true) func captureQuestion() -> String {
         guard let world, let game, let c = interact.captureChoice else { return "{}" }
         if interact.captureName == nil {
@@ -3169,9 +2581,7 @@ class NovaWorld: Node2D {
         ] as [String: Any])
     }
 
-    /// Answer it: Use as Escort, or Take Command under `name` (the captured hull
-    /// becomes the flagship and the flight world is rebuilt around it). Returns
-    /// the lines for the status line.
+    /// Take Command makes the prize the flagship and rebuilds the world. Returns status lines.
     @Callable(autoSnakeCase: true) func captureResolve(takeCommand: Bool, name: String) -> PackedStringArray {
         guard let world, let game, let choice = interact.captureChoice else { return PackedStringArray() }
         interact.captureChoice = nil
@@ -3191,15 +2601,13 @@ class NovaWorld: Node2D {
         return PackedStringArray(lines)
     }
 
-    /// The name prompt was cancelled: the choice is dropped (the hulk stays adrift).
+    /// The hulk stays adrift.
     @Callable(autoSnakeCase: true) func captureCancel() {
         interact.captureChoice = nil
         interact.captureName = nil
     }
 
-    /// Take command: the pilot's hull changed — rebuild the flight world around
-    /// the prize's pose (0x00423fa0). The outgoing hull, now an escort, keeps
-    /// the pose the player had.
+    /// 0x00423fa0: the old hull, now an escort, keeps the player's pose.
     private func rebuildAfterShipSwap(playerPose: (position: Vec2, velocity: Vec2, angle: Double)?,
                                       oldEscortPose: (position: Vec2, velocity: Vec2, angle: Double),
                                       oldEscortType: Int) {
@@ -3226,11 +2634,7 @@ class NovaWorld: Node2D {
         }
     }
 
-    // Escorts. The panel's keys keep the original's table (E, 1–5, then F attack ·
-    // D defend · V hold · C formation · Alt-C return to hangar); the codes are
-    // `OriginalEscortCommand`: 0 formation · 1 defend · 2 attack · 3 return · 4 hold.
-
-    /// E: JSON `{result: opened|closed|none, message}` (`beep` 1 / 1 / 4).
+    /// {result: opened|closed|none, message}.
     @Callable(autoSnakeCase: true) func escortPressE() -> String {
         guard let world, let game else { return interactionJSON("none") }
         switch interact.escorts.pressE(world: world, game: game) {
@@ -3242,22 +2646,19 @@ class NovaWorld: Node2D {
 
     @Callable(autoSnakeCase: true) func escortPanelOpen() -> Bool { interact.escorts.panel.isOpen }
 
-    /// A group key while the panel is up (0 = key 1 … 4 = key 5): true when the
-    /// key was consumed; `picked` sounds snd 152 (returned as 3, else 0).
+    /// k 0-4 = keys 1-5; 3 = picked (snd 152), else 0.
     @Callable(autoSnakeCase: true) func escortGroupKey(k: Int) -> Int {
         guard let world else { return -1 }
         let r = interact.escorts.pressGroupKey(k, world: world)
         return r.consumed ? (r.picked ? 3 : 0) : -1
     }
 
-    /// F / D / V / C / Alt-C. Returns the "New escort orders assigned" readout, if any.
     @Callable(autoSnakeCase: true) func escortOrder(code: Int) -> String {
         guard let world else { return "" }
         return interact.escorts.order(code, world: world) ?? ""
     }
 
-    /// The Escort Commands panel: `{title, level, rows: [{label, order, enabled,
-    /// selected}]}` or `{}` while it is hidden.
+    /// {title, level, rows} or {} while hidden.
     @Callable(autoSnakeCase: true) func escortPanelState() -> String {
         guard let world, let game, let d = interact.escorts.display(world: world, game: game) else { return "{}" }
         return Self.json(["title": d.title, "level": d.level,
@@ -3265,14 +2666,12 @@ class NovaWorld: Node2D {
                                                 "enabled": $0.enabled, "selected": $0.selected] as [String: Any] }] as [String: Any])
     }
 
-    /// The Escorts window (hailing your own escort): `[{entity, record, name,
-    /// shield, armor, fighter, disabled, origin, canRelease}]`.
+    /// `[{entity,record,name,shield,armor,fighter,disabled,origin,canRelease}]`.
     @Callable(autoSnakeCase: true) func escortRoster() -> String {
         guard let world else { return "[]" }
         let strs = game?.stringList(2002)
         return Self.json(interact.escorts.members(world: world, pilot: pilot).map { m in
-            // Upgrade / Sell are toggle marks the fleet pass processes on leaving a shipyard
-            // (NovaUi_RunEscortShipManagementWindow 0x004853a0, EC-22; STR# 2002 #292 / #295).
+            // Toggle marks processed on leaving a shipyard (0x004853a0, EC-22; STR# 2002 #292/#295).
             let rec = m.recordID.flatMap { pilot.escort(id: $0) }
             let hull = game?.ship(m.shipTypeID)
             let target = (m.recordID != nil && game != nil)
@@ -3290,7 +2689,6 @@ class NovaWorld: Node2D {
         })
     }
 
-    /// The Escorts window's labels: `{title, groups[5], orders{code: label}}`.
     @Callable(autoSnakeCase: true) func escortLabels() -> String {
         guard let game else { return "{}" }
         let l = FlightEscorts.windowLabels(game: game)
@@ -3298,21 +2696,18 @@ class NovaWorld: Node2D {
                           "orders": Dictionary(uniqueKeysWithValues: l.orders.map { (String($0.key), $0.value) })] as [String: Any])
     }
 
-    /// An order from the Escorts window to one group (`category` -1 = all, else
-    /// EscortType 0…3). Returns the "New escort orders assigned" readout, if any.
+    /// category -1 = all, else EscortType 0-3.
     @Callable(autoSnakeCase: true) func escortOrderGroup(category: Int, code: Int) -> String {
         guard let world else { return "" }
         return interact.escorts.orderGroup(category: category < 0 ? nil : category, command: code, world: world) ?? ""
     }
 
-    /// Release the escort with roster `record` (0x004853a0).
+    /// 0x004853a0.
     @Callable(autoSnakeCase: true) func escortRelease(record: Int) {
         guard let world, let game else { return }
         FlightEscorts.release(recordID: record, world: world, game: game, pilot: &pilot)
     }
 
-    /// Lines for the status line raised by the above and by world events
-    /// (a stellar submitting, an escort lost, a bribe's clearance).
     @Callable(autoSnakeCase: true) func drainInteractionMessages() -> PackedStringArray {
         let lines = interact.messages + interact.comm.drainMessages() + travel.messages
         interact.messages.removeAll()
@@ -3320,15 +2715,12 @@ class NovaWorld: Node2D {
         return PackedStringArray(lines)
     }
 
-    /// Per frame: the Escort Commands panel's hold/fade clock and the roster map.
     private func tickInteractions(dt: Double) {
         guard let world else { return }
         interact.escorts.tick(dt: dt, world: world)
         interact.escorts.track(world: world)
     }
 
-    /// A world event that persists into the pilot (tribute, a destroyed stellar,
-    /// a lost escort).
     private func interactionsNote(_ event: WorldEvent) {
         guard let world, let game else { return }
         if let line = interact.comm.apply(event: event, game: game, pilot: &pilot,
@@ -3340,25 +2732,12 @@ class NovaWorld: Node2D {
         }
     }
 
-    /// A world was (re)built: close the windows and bring the saved escort wing
-    /// back around the player.
     private func interactionsWorldRebuilt() {
         interact.resetForNewWorld(system: currentSystemID)
         if let world, game != nil { interact.escorts.respawn(world: world, pilot: pilot) }
     }
 
-    //
-    // What the Apple app's `GameScene` + `GameContainerView` do around the travel
-    // channel: the ship-target keys of the original's table (cycle ` / Shift-` /
-    // Alt-`, R, Alt-R, Alt-N), the selected stellar (1–4, N, H) and the Nav panel
-    // readout, the original's two-press landing with clearance (request, the 250 px
-    // arm, "cleared to land", bribes and `MinStatus` refusals, landing fee), and
-    // hypergate / wormhole travel (land on a gate → pick a destination; gates spend
-    // no fuel and no days). Every rule is shared code: `World.cyclePlayerTarget` /
-    // `selectNearestEngaged` / `selectNearestHostileThreat`, `PlayerLanding`,
-    // `LandedServices.landingClearance` + `refusalMessage`, `OriginalText`,
-    // `NovaGame.gateDestinations` / `wormholeExit`, `World.placePlayerEmergingFromGate`. This section
-    // marshals and keeps the per-visit selection / clearance state (Flight.swift).
+    // Target keys, stellar selection, two-press landing and gate travel (no fuel, no days); rules are shared Swift.
 
     private var travel = TravelState()
 
@@ -3368,14 +2747,12 @@ class NovaWorld: Node2D {
 
     private func post(_ line: String, rawCalls: Int = 0) {
         if line.isEmpty { return }
-        // Every status-bar line gets the original's wildcard pass (`{G …}` / `<PN>` / `<PSN>`, 0x0044a4d0 and
-        // 0x004444f0), so a HailQuote never reaches the screen raw — as the Apple HUD's `expandText` does.
+        // 0x0044a4d0 / 0x004444f0: every status line gets wildcard expansion.
         let shown = game.map { OriginalText(game: $0).expandStatusText(line, player: pilot) } ?? line
         travel.messages.append(shown)
         statusLine.note(shown, rawCalls: rawCalls)   // a non-default display length (the buoy, a quote)
     }
 
-    /// Bodies the player can approach to land on / use (`GameScene.isPlayerLandTarget`).
     private func landTargets() -> [StellarBody] {
         world?.systemContext.bodies.filter { $0.isLandable || $0.isGate } ?? []
     }
@@ -3384,9 +2761,7 @@ class NovaWorld: Node2D {
         world?.systemContext.bodies.first { $0.id == id }
     }
 
-    /// The Land key's nearest stellar with nothing selected (`Stellar_FindNearestAvailableTravelStellar`
-    /// 0x00462db0; UI-06): the system's first 16 nav slots, available (not destroyed) with Flags 0x0001,
-    /// a gate only inside 500 px. `forgivingLanding` keeps the port's any-body nearest.
+    /// 0x00462db0, UI-06: first 16 nav slots, undestroyed with Flags 0x0001, gates only within 500 px.
     private func nearestTravelStellar() -> StellarBody? {
         if plumbing.enhancements.forgivingLanding { return nearestLandTarget() }
         guard let world, let game, let sys = game.system(currentSystemID ?? -1) else { return nearestLandTarget() }
@@ -3405,8 +2780,7 @@ class NovaWorld: Node2D {
         return landTargets().min { ($0.position - p).length < ($1.position - p).length }
     }
 
-    /// A stellar takes the travel channel, which the original shares with the armed
-    /// hyperspace jump: a new selection disarms the jump (H re-arms it).
+    /// The original shares the travel channel with the armed jump, so this disarms it.
     private func selectStellar(_ id: Int) {
         if travel.selectedSpob != id { nav.route.disarm() }
         travel.selectedSpob = id
@@ -3417,10 +2791,7 @@ class NovaWorld: Node2D {
         if found == nil { beep(4) } else if found?.entityID != was { beep(3) }   // 0x0044b120
     }
 
-    /// ` / Shift-` / Alt-`: step the ship target (UI-07) — in arrival order, no
-    /// wrap (past the last it clears to "No Target"), no range limit; `squad`
-    /// cycles only the player's escorts. Sounds snd 152 whatever it lands on.
-    /// Returns the new target's id or -1.
+    /// UI-07: arrival order, no wrap (past last = no target), no range limit; snd 152 regardless. Returns id or -1.
     @Callable(autoSnakeCase: true) func cycleTarget(reverse: Bool, squad: Bool) -> Int {
         beep(3)
         if plumbing.enhancements.nearestFirstTargeting {   // the port's nearest-first, wrapping, 3000 px cycle
@@ -3429,8 +2800,6 @@ class NovaWorld: Node2D {
         return world?.cyclePlayerTarget(forward: !reverse, squad: squad)?.entityID ?? -1
     }
 
-    /// Test seam: why each live NPC is or isn't on the plain `cycleTarget` list, as
-    /// `[{id, name, onCycle, squad, cloaked, hullFlags2}]`.
     @Callable(autoSnakeCase: true) func debugCycleCandidates() -> String {
         guard let world else { return "[]" }
         let on = Set(world.playerCycleCandidates(squad: false).map { $0.entityID })
@@ -3441,7 +2810,7 @@ class NovaWorld: Node2D {
         })
     }
 
-    /// Alt-R: the nearest ship outside the player's squad, no range limit (0x00462850).
+    /// 0x00462850: excludes the squad, no range limit.
     @Callable(autoSnakeCase: true) func selectNearestEngaged() -> Int {
         let was = world?.player.currentTargetID
         let found = plumbing.enhancements.nearestFirstTargeting ? world?.selectNearestTarget(hostileOnly: false)
@@ -3450,8 +2819,7 @@ class NovaWorld: Node2D {
         return found?.entityID ?? -1
     }
 
-    /// R: the nearest ship attacking the player's squad, not disabled, no range
-    /// limit (0x00462bd0).
+    /// 0x00462bd0: nearest ship attacking the squad, not disabled.
     @Callable(autoSnakeCase: true) func selectNearestHostileThreat() -> Int {
         let was = world?.player.currentTargetID
         let found = plumbing.enhancements.nearestFirstTargeting ? world?.selectNearestTarget(hostileOnly: true)
@@ -3460,29 +2828,26 @@ class NovaWorld: Node2D {
         return found?.entityID ?? -1
     }
 
-    /// Alt-N: clear the ship target (snd 150 when there was one).
+    /// Alt-N, snd 150.
     @Callable(autoSnakeCase: true) func clearShipTarget() {
         if world?.player.currentTargetID != nil { beep(1) }
         world?.clearPlayerTarget()
     }
 
-    /// N: the original's clear command — the travel selection (a selected stellar
-    /// and an armed jump); snd 150.
+    /// N, snd 150.
     @Callable(autoSnakeCase: true) func clearTravelSelection() {
         beep(1)
         travel.selectedSpob = nil
         nav.route.disarm()
     }
 
-    /// S: clear the secondary weapon selection (snd 152 when one was selected).
+    /// S, snd 152.
     @Callable(autoSnakeCase: true) func clearSecondaryWeapon() {
         guard let player = world?.player else { return }
         if player.selectedSecondaryID != nil { beep(3) }
         player.clearSecondary()
     }
 
-    /// 1–4: the current system's first four nav stellars (snd 150). False when the
-    /// system has no such stellar.
     @Callable(autoSnakeCase: true) func selectNavStellar(index: Int) -> Bool {
         guard let game, let sys = game.system(currentSystemID ?? -1), index >= 0, index < sys.spobs.count,
               stellarBody(sys.spobs[index]) != nil else { return false }
@@ -3491,18 +2856,14 @@ class NovaWorld: Node2D {
         return true
     }
 
-    /// The selected stellar's `spöb` id, or -1.
     @Callable(autoSnakeCase: true) func selectedStellarID() -> Int { travel.selectedSpob ?? -1 }
 
-    /// Test seam: select stellar `id` without the key's beep.
     @Callable(autoSnakeCase: true) func debugSelectStellar(id: Int) -> Bool {
         guard stellarBody(id) != nil else { return false }
         selectStellar(id)
         return true
     }
 
-    /// H: the travel channel goes back to hyperspace, re-arming the plotted route's
-    /// next hop (`StarMapRoute.selectHyperspace`).
     @Callable(autoSnakeCase: true) func hyperspaceArm() {
         travel.selectedSpob = nil
         guard let cur = currentSystemID, let nv = navigator() else { return }
@@ -3510,8 +2871,7 @@ class NovaWorld: Node2D {
         nav.route.selectHyperspace(current: cur, linked: nv.isLinked)
     }
 
-    /// `\` (slot 0x0d; 0x0044b120): step the armed hyperspace link through the current
-    /// system's links, wrapping, and arm it (snd 152). False without links.
+    /// 0x0044b120, slot 0x0d: wraps, snd 152.
     @Callable(autoSnakeCase: true) func cycleHyperspaceLink(forward: Bool) -> Bool {
         guard let cur = currentSystemID, let nv = navigator() else { return false }
         refreshNavVisibility()
@@ -3521,18 +2881,13 @@ class NovaWorld: Node2D {
         return true
     }
 
-    /// The map window closed: the route head re-syncs (0x004a4fd0 → 0x004a8080).
+    /// 0x004a4fd0 -> 0x004a8080.
     @Callable(autoSnakeCase: true) func navMapClosed() {
         guard let cur = currentSystemID, let nv = navigator() else { return }
         nav.route.sync(current: cur, linked: nv.isLinked)
     }
 
-    /// The original Nav panel (0x0045e400; UI-10) as `[title, name, dim]`:
-    /// "Hyperspace" (#345) with the armed next hop (dimmed until clear of the
-    /// no-jump zone with a jump of fuel; "Unexplored System" #346 before it has been
-    /// visited), "Hyperspace" / "No Destination" (#344) in travel mode 3 with
-    /// nothing armed, "Stellar Navigation" (#343) with the selected stellar, else
-    /// "Nav System Off" (#342). `dim` is "1" or "0".
+    /// 0x0045e400, UI-10: [title, name, dim "1"/"0"]; STR# 2002 #342-346.
     @Callable(autoSnakeCase: true) func navReadout() -> PackedStringArray {
         guard let game, let world else { return PackedStringArray() }
         let text = OriginalText(game: game)
@@ -3555,9 +2910,7 @@ class NovaWorld: Node2D {
 
     // MARK: Landing (the original's two presses)
 
-    /// Why a second Land press on `id` cannot set down (UI-08): cloaked, or the
-    /// original's too-fast / too-far split — too fast only when already cleared and
-    /// inside the envelope, too far otherwise.
+    /// UI-08: too fast only if cleared and inside the envelope, else too far.
     private enum LandingProblem { case cloaked, tooFast, tooFar }
 
     private func landingProblem(_ id: Int) -> LandingProblem? {
@@ -3574,14 +2927,12 @@ class NovaWorld: Node2D {
         return .tooFar
     }
 
-    /// Whether `p` may set down on `body` right now: inside the square envelope,
-    /// under the per-axis speed limit, cleared, and not cloaked.
+    /// Envelope is square, speed limit per axis.
     private func canLand(on body: StellarBody, _ p: Ship) -> Bool {
         plumbing.landingRules.canLand(offset: body.position - p.position, radius: body.radius, velocity: p.velocity,
                                       cleared: travel.cleared.contains(body.id), cloaked: p.isEffectivelyCloaked)
     }
 
-    /// The spöb to land on if the player may set down this instant: the selected one.
     private func attemptLandSelected() -> Int? {
         guard let id = travel.selectedSpob, let p = world?.player, p.isAlive, let body = stellarBody(id),
               body.isLandable || body.isGate, canLand(on: body, p) else { return nil }
@@ -3590,8 +2941,7 @@ class NovaWorld: Node2D {
 
     private func landingRefusalReason(_ spob: SpobRes) -> String? {
         guard let game, let galaxy else { return nil }
-        // `spöb.Flags` 0x0080 ("Can only land when destroyed"): a hidden base whose
-        // cover has to be blown off first — checked before every other gate.
+        // spöb Flags 0x0080 (land only when destroyed), checked first.
         if spob.landableOnlyWhenDestroyed, !pilot.isStellarDestroyed(spob.id) {
             return OriginalText(game: game).unableToLand(body: OriginalText.Body(spob), stellar: spob.displayName)
         }
@@ -3602,26 +2952,23 @@ class NovaWorld: Node2D {
         return LandedServices.refusalMessage(clearance, spob: spob, game: game)
     }
 
-    /// Whether the Land-press ladder would let the ship use gate `id` now (EC-04/EC-05: gates and
-    /// wormholes share the planet ladder).
+    /// EC-04/EC-05: gates and wormholes share the planet ladder.
     private func playerMayUseGate(_ id: Int) -> Bool {
         guard let spob = game?.spob(id) else { return false }
         return landingRefusalReason(spob) == nil
     }
 
-    /// Per `step`: reaching ±250 px of the stellar a landing was requested from
-    /// grants clearance and sounds the clearance line (0x00459950).
+    /// 0x00459950: ±250 px of the requested stellar grants clearance.
     private func tickTravel() {
         guard let world, dockedSpobID == nil, world.player.isAlive else { return }
         if plumbing.enhancements.forgivingLanding {
-            // `forgivingLanding`: every body arms on approach, silently (Apple `updateLanding`).
+            // Enhancement: every body arms silently.
             for body in landTargets() where PlayerLanding.inClearanceRange(offset: body.position - world.player.position) {
                 travel.cleared.insert(body.id)
             }
             return
         }
-        // EC-25: coming within 250 px of the stellar a bribe was paid at rewrites the approach timer
-        // to 0x2ed - the waiver ends and the ordinary arm takes over (0x00459950).
+        // EC-25: within 250 px of the bribed stellar the waiver ends (timer 0x2ed, 0x00459950).
         if let paid = interact.comm.bribeWaiverStellar, let body = stellarBody(paid),
            PlayerLanding.inClearanceRange(offset: body.position - world.player.position) {
             interact.comm.consumeBribeWaiver()
@@ -3636,8 +2983,6 @@ class NovaWorld: Node2D {
         }
     }
 
-    /// "Cleared to land" and its variants, then "Commence final approach." or
-    /// "Welcome to <stellar>.", and the landing fee when one is due.
     private func postLandingClearance(_ id: Int) {
         guard let game, let spob = game.spob(id), !spob.isUninhabited || spob.isGate else { return }
         let fee = pilot.hasDominated(id) ? 0 : spob.landingFee
@@ -3647,9 +2992,6 @@ class NovaWorld: Node2D {
              rawCalls: OriginalText.Duration.landing)
     }
 
-    /// The land hint for the nearest approachable stellar in reach, as `[kind, name]`
-    /// with kind `land` ("Press L to land on X"), `request` ("…to request landing on
-    /// X"), `slowDown` or `none` — `PlayerLanding.prompt`, as the HUD shows it.
     @Callable(autoSnakeCase: true) func landPrompt() -> PackedStringArray {
         guard let world, let game, dockedSpobID == nil, world.player.isAlive, let near = nearestLandTarget(),
               plumbing.landingRules.inReach(offset: near.position - world.player.position, radius: near.radius)
@@ -3668,16 +3010,8 @@ class NovaWorld: Node2D {
         }
     }
 
-    /// The Land key (0x00457580; UI-08). With nothing selected the nearest approachable
-    /// stellar is selected first. The first press on the selected stellar requests
-    /// clearance — a denied stellar says so (#81–83, or the fee line #61–64) and drops
-    /// the selection, an uninhabited one answers "No response." (#53) and is cleared
-    /// at once, any other gets a request line unless the ship is already inside 250 px
-    /// — and the clearance line follows on reaching 250 px. The second press lands,
-    /// or says why not: cloaked (#73), too fast (#69–72), too far (#65–68). A bribe
-    /// accepted from the comm window clears a refused stellar. Landing on a gate uses
-    /// it. JSON `{result: none | messages | landed | gate | transported, spob, name}`;
-    /// the lines are in `drain_interaction_messages`.
+    /// 0x00457580, UI-08: first press requests clearance (#81-83, #61-64 fee; uninhabited #53, cleared at once); second lands or says why (#73, #69-72, #65-68).
+    /// JSON {result: none|messages|landed|gate|transported, spob, name}.
     @Callable(autoSnakeCase: true) func pressLand() -> String {
         guard let world, let game, dockedSpobID == nil, world.playerJump == nil, nav.quick == nil, travel.gatePicker == nil,
               world.player.isAlive else { return landJSON("none") }
@@ -3698,8 +3032,7 @@ class NovaWorld: Node2D {
             post(text.misc(73), rawCalls: OriginalText.Duration.landing)
             return landJSON("messages")
         }
-        // EC-25: a bribe paid at this very stellar (timer >= 0x2ee, still selected) docks without the
-        // +-250 arm when the ship is slow enough and in reach (0x00457580).
+        // EC-25: a bribe paid here (timer >= 0x2ee, still selected) docks without the ±250 arm (0x00457580).
         if interact.comm.bribeWaiverStellar == id, travel.landingRequest != id {
             interact.comm.consumeBribeWaiver()
             travel.ladderPassed = id
@@ -3707,7 +3040,7 @@ class NovaWorld: Node2D {
             travel.cleared.insert(id)
         }
         guard travel.landingRequest == id else {
-            // First press: the request.
+            // 0x00459950: "No response." sounds snd 150.
             if spob.isUninhabited && !spob.isGate {
                 beep(1)   // 0x00459950: the "No response." line sounds snd 150
                 post(text.misc(53), rawCalls: OriginalText.Duration.landing)
@@ -3716,9 +3049,9 @@ class NovaWorld: Node2D {
                 if let land = attemptLandSelected() { return requestLanding(land) }
                 return landJSON("messages")
             }
-            // Clearance reads the per-system reputation: fold in this session's crimes first (EC-02).
+            // EC-02: clearance reads reputation, so fold in this session's crimes first.
             syncLiveStanding()
-            // EC-04/EC-05: gates and wormholes run the same ladder and fee check as a planet.
+            // EC-25: the press consumes the approach timer either way.
             let refusal = landingRefusalReason(spob)
             interact.comm.consumeBribeWaiver()   // EC-25: the press consumes the approach timer however it ends
             if let refusal {
@@ -3737,7 +3070,6 @@ class NovaWorld: Node2D {
             post(text.landingRequest(body: kind, stellar: spob.displayName, pilot: pilot.shipAddressName(game: game)) { Int.random(in: 0..<$0) }, rawCalls: OriginalText.Duration.landing)
             return landJSON("messages")
         }
-        // Second press: land, or say why not.
         if let land = attemptLandSelected() { return requestLanding(land) }
         beep(4)
         switch landingProblem(id) {
@@ -3752,19 +3084,15 @@ class NovaWorld: Node2D {
         Self.json(["result": result, "spob": spob, "name": game?.spob(spob)?.displayName ?? ""] as [String: Any])
     }
 
-    /// Commit a landing the second press allowed: a gate is used rather than docked
-    /// with; a refusal that still stands (a bribe that lapsed, a destroyed stellar)
-    /// says so.
     private func requestLanding(_ id: Int, confirmed: Bool = false) -> String {
         guard let game, let spob = game.spob(id) else { return landJSON("none") }
         if pilot.destroyedStellars?.contains(id) == true, !spob.landableOnlyWhenDestroyed {
-            // An inactive sprite set: "Your ship is unable to land on X. …" (0x00457580).
+            // 0x00457580: inactive sprite set.
             post(OriginalText(game: game).unableToLand(body: OriginalText.Body(spob), stellar: spob.displayName),
                  rawCalls: OriginalText.Duration.landing)
             return landJSON("messages")
         }
-        // The ladder ran on the Land press (`travel.ladderPassed`); the autopilot's arrival has not run
-        // it yet, so it runs here (EC-04/EC-05 for gates as well).
+        // The autopilot arrives without a Land press, so run the refusal ladder here.
         let ladderDone = travel.ladderPassed == id
         travel.ladderPassed = nil
         if spob.isGate {
@@ -3789,30 +3117,23 @@ class NovaWorld: Node2D {
     }
 
 
-    /// Landing on a gate, after the Land-press ladder passed (EC-04/EC-05). The gate fee is taken
-    /// first, even when the hypergate then does nothing (0x00457580 charges it before
-    /// `Stellar_EnterHypergate` / `Stellar_EnterWormhole`). A wormhole flings you through (no choice);
-    /// a hypergate opens its destination picker.
+    /// 0x00457580: the gate fee is charged first, even if the hypergate then does nothing.
     private func handleGateLanding(_ spob: SpobRes) -> String {
         guard let game else { return landJSON("none") }
         LandedServices.chargeGateFee(spob: spob, state: &pilot)
         if spob.isWormhole { return beginWormholeTransport(from: spob) }
-        // A gate with no links does nothing: `Stellar_EnterHypergate` 0x00456480
-        // returns -1 with no message or beep.
+        // 0x00456480: a gate with no links does nothing, silently.
         guard !game.gateDestinations(from: spob).isEmpty else { return landJSON("none") }
         travel.openGates.insert(spob.id)
         travel.gatePicker = spob.id
         return landJSON("gate", spob: spob.id)
     }
 
-    /// A wormhole spits you out at a visible linked wormhole, or a random other
-    /// link-less one if it has no links (OS-06); no choice, no exit = "Unable to use".
+    /// OS-06.
     private func beginWormholeTransport(from wormhole: SpobRes) -> String {
         guard let game else { return landJSON("none") }
         let story = StoryEngine(game: game, player: pilot)
-        // OS-06 (`NovaGame.wormholeExit`): a raw HyperLink slot (a hidden system can be chosen, a
-        // duplicated slot weighs more), or one random other link-less wormhole; a draw that lands on a
-        // refused hole leaves the ship where it is.
+        // OS-06: raw HyperLink slots (hidden systems possible, duplicates weigh more), else a random link-less wormhole; a refused draw leaves the ship put.
         let outcome = game.wormholeExit(from: wormhole, currentSystem: currentSystemID,
                                         isVisible: { story.isSystemVisible($0) },
                                         rand: { Int.random(in: 0..<max(1, $0)) })
@@ -3826,8 +3147,7 @@ class NovaWorld: Node2D {
         let dest = (gateSpobID: gateSpobID, systemID: systemID)
         travel.openGates.insert(wormhole.id)
         if travel.deferGateTransport {
-            // The entry movie (dësc = the wormhole's own spöb id, travel mode 2, 0x00456ca0) plays first;
-            // the frontend then calls `wormholeEnterPending()`.
+            // 0x00456ca0: entry movie (dësc = spöb id) first, then the frontend calls `wormholeEnterPending()`.
             travel.pendingWormhole = (dest.systemID, dest.gateSpobID)
             return Self.json(["result": "wormhole", "spob": dest.gateSpobID, "name": "",
                               "movie_desc": wormhole.id] as [String: Any])
@@ -3836,22 +3156,19 @@ class NovaWorld: Node2D {
             ? landJSON("transported", spob: dest.gateSpobID) : landJSON("none")
     }
 
-    /// Frontends that play the gate-entry movie themselves set this so a wormhole waits for
-    /// `wormholeEnterPending()` (default off: the wormhole transports inside `pressLand`).
+    /// Default off: the wormhole transports inside `pressLand`.
     @Callable(autoSnakeCase: true) func setGateTransportDeferred(on: Bool) {
         travel.deferGateTransport = on
         if !on { travel.pendingWormhole = nil }
     }
 
-    /// Complete the wormhole transport `pressLand` reported as `wormhole`. False if none is pending.
     @Callable(autoSnakeCase: true) func wormholeEnterPending() -> Bool {
         guard let p = travel.pendingWormhole else { return false }
         travel.pendingWormhole = nil
         return transportThroughGate(destSystem: p.system, destGate: p.gate)
     }
 
-    /// The hypergate picker, or `{}`: `{gate, name, here, destinations: [{gate, system,
-    /// name, x, y}]}`. Destinations are always shown — using a gate bypasses fog of war.
+    /// {gate, name, here, destinations} or {}; gates bypass fog of war.
     @Callable(autoSnakeCase: true) func gatePickerState() -> String {
         guard let game, let gateID = travel.gatePicker, let gate = game.spob(gateID) else { return "{}" }
         let dests = game.gateDestinations(from: gate, hidden: game.hiddenSystemIDs(for: pilot)).compactMap { d -> [String: Any]? in
@@ -3866,11 +3183,9 @@ class NovaWorld: Node2D {
 
     @Callable(autoSnakeCase: true) func gatePickerOpen() -> Bool { travel.gatePicker != nil }
 
-    /// Leave the picker without travelling.
     @Callable(autoSnakeCase: true) func gatePickerCancel() { travel.gatePicker = nil }
 
-    /// Travel through the open gate to the destination whose far gate is `destGate`.
-    /// False if the picker isn't open or the gate isn't one of its destinations.
+    /// False if the picker is closed or the gate isn't a destination.
     @Callable(autoSnakeCase: true) func gatePickerChoose(destGate: Int) -> Bool {
         guard let game, let gateID = travel.gatePicker, let gate = game.spob(gateID),
               let dest = game.gateDestinations(from: gate, hidden: game.hiddenSystemIDs(for: pilot))
@@ -3879,11 +3194,7 @@ class NovaWorld: Node2D {
         return transportThroughGate(destSystem: dest.systemID, destGate: dest.gateSpobID)
     }
 
-    /// Hypergate / wormhole connections between known systems (`spöb` HyperLink1-8,
-    /// each gate mapped to its containing system; undirected, deduped; a wormhole
-    /// whose links are all random contributes nothing), as `[a, b, wormhole]` triples.
-    /// The original draws these spokes only in the gate picker; the map shows them
-    /// everywhere only as the opt-in "gate links" enhancement.
+    /// [a, b, wormhole] from spöb HyperLink1-8, undirected; random-only wormholes add nothing. Map drawing is an enhancement.
     @Callable(autoSnakeCase: true) func navGateLinks() -> PackedInt32Array {
         guard let game, let nv = navigator() else { return PackedInt32Array() }
         let known = knownSets()
@@ -3912,10 +3223,7 @@ class NovaWorld: Node2D {
         return PackedInt32Array(flat)
     }
 
-    /// The nebulae the map draws (0x004a51f0), as JSON `[{id, x, y, w, h, picts}]`:
-    /// by default only active ones the player has explored; `all` = every nebula
-    /// (the opt-in enhancement look). `picts` are the seven zoom-level PICT ids,
-    /// smallest first, then the full-size fallback (`NovaGame.nebulaImageID`).
+    /// 0x004a51f0: [{id,x,y,w,h,picts}]; `all` is the enhancement. `picts` are seven zoom PICTs then the full-size fallback.
     @Callable(autoSnakeCase: true) func navNebulae(all: Bool) -> String {
         guard let game else { return "[]" }
         let drawn = all ? nil : storyEngine()?.exploredActiveNebulaIDs()
@@ -3932,10 +3240,7 @@ class NovaWorld: Node2D {
         return Self.json(rows)
     }
 
-    /// The map's Find (`StarMapFind.find`, 0x004aab30): the known system (visited,
-    /// revealed or charted) whose name shares the longest prefix with `query`, or -1
-    /// (a beep). A hit selects it (never arms or plots) and sounds snd 154, a miss
-    /// snd 153.
+    /// 0x004aab30: longest prefix among known systems, -1 if none. Selects only; snd 154 hit, 153 miss.
     @Callable(autoSnakeCase: true) func navFind(query: String) -> Int {
         guard let game else { return -1 }
         let known = game.systems().filter { !nav.hidden.contains($0.id) && pilot.isSystemExplored($0.id) }
@@ -3948,15 +3253,9 @@ class NovaWorld: Node2D {
         return -1
     }
 
-    /// Whether hypergate `id` has been switched on this visit (a landing lights it).
     @Callable(autoSnakeCase: true) func gateIsOpen(id: Int) -> Bool { travel.openGates.contains(id) }
 
-    /// The gate transport (`NovaTravel_CompleteRestrictedTravel`, OS-06): spend **no**
-    /// fuel and **no** days, need no hyperspace link, rebuild the destination reusing
-    /// the player's ship (damage/cargo carry), put it on the far gate on that gate's
-    /// emergence angle at half top speed, bring the escort wing out of the same gate
-    /// with its damage, and arrive with the Warp out sound. The frontend sees the
-    /// arrival through `take_jump_arrival`, as for a hyperjump.
+    /// OS-06: no fuel or days; arrives on the far gate's emergence angle at half top speed, escorts with it, Warp out sound. Seen via `take_jump_arrival`.
     private func transportThroughGate(destSystem: Int, destGate: Int) -> Bool {
         guard let world, let game, let galaxy, dockedSpobID == nil, world.playerJump == nil, nav.quick == nil else { return false }
         let ship = world.player
@@ -3995,19 +3294,15 @@ class NovaWorld: Node2D {
         return true
     }
 
-    /// Test seam: how many death-burst sound cues have been raised so far, and a way
-    /// to start one for `entityID` heard from the player's position.
     @Callable(autoSnakeCase: true) func debugDeathCuesEmitted() -> Int { sound.deathCuesEmitted }
     @Callable(autoSnakeCase: true) func debugBeginDeathBursts(entityID: Int, boomID: Int) {
         sound.deaths.begin(entityID: entityID, at: world?.player.position ?? Vec2(), boomID: boomID, game: game)
     }
-    /// A bööm id whose sound exists, or -1 (for the test above).
     @Callable(autoSnakeCase: true) func debugBoomWithSound() -> Int {
         (128...1100).first { game?.boom($0)?.soundID != nil } ?? -1
     }
 
-    /// Test seam: the escorts' state for the carry-across-a-jump check, as JSON
-    /// `[{record, entity, shield, armor}]` (fractions of the hull's maximum) in the live wing.
+    /// Test seam: armor and shield as fractions.
     @Callable(autoSnakeCase: true) func debugEscortStates() -> String {
         guard let world else { return "[]" }
         return Self.json(world.playerEscorts.map {
@@ -4016,8 +3311,6 @@ class NovaWorld: Node2D {
         })
     }
 
-    /// Test seam: hire a `shipType` escort into the roster and bring it out beside the
-    /// player. Returns its record id, or -1.
     @Callable(autoSnakeCase: true) func debugAddEscort(shipType: Int) -> Int {
         guard let world, game?.ship(shipType) != nil else { return -1 }
         let rec = pilot.registerEscort(shipType: shipType, name: "Test escort", origin: .hired, hireFee: 0, dailyFee: 0)
@@ -4025,8 +3318,7 @@ class NovaWorld: Node2D {
         return rec.id
     }
 
-    /// Test seam: candidate (system, stellar) pairs for a refused landing — inhabited
-    /// stellars owned by a government with a positive `MinStatus` — as a flat list.
+    /// Test seam: (system, stellar) pairs with positive `MinStatus`.
     @Callable(autoSnakeCase: true) func debugRefusedStellars() -> PackedInt32Array {
         guard let game else { return PackedInt32Array() }
         var flat: [Int32] = []
@@ -4038,14 +3330,11 @@ class NovaWorld: Node2D {
         return PackedInt32Array(flat)
     }
 
-    /// Test seam: set the player's legal record in the current system (a stock
-    /// hypergate needs positive standing with its owner).
+    /// Test seam: stock hypergates need positive standing.
     @Callable(autoSnakeCase: true) func debugSetReputation(value: Int) {
         world?.diplomacy?.setReputationHere(value)
     }
 
-    /// Test seam: (system, gate) pairs of hypergates (`wormhole` false) or wormholes
-    /// (true), with the first destination `(system, gate)` after.
     @Callable(autoSnakeCase: true) func debugGates(wormhole: Bool) -> PackedInt32Array {
         guard let game else { return PackedInt32Array() }
         var flat: [Int32] = []
@@ -4065,7 +3354,6 @@ class NovaWorld: Node2D {
         return PackedInt32Array(flat)
     }
 
-    /// Test seam: knock `fraction` (0…1) off every live escort's armor and shield.
     @Callable(autoSnakeCase: true) func debugDamageEscorts(fraction: Double) {
         for s in world?.playerEscorts ?? [] {
             s.armor = s.maxArmor * (1 - fraction)
@@ -4073,16 +3361,7 @@ class NovaWorld: Node2D {
         }
     }
 
-    //
-    // Missions, crons and story text in the Godot build. Every rule is shared
-    // code the Apple app calls too — `StoryEngine` (offers, lanes, accept /
-    // decline, the landing / launch / flight passes, crons on `advanceDays`),
-    // `FlightMissions` (mission ships in the world), `PlayerInfoPages`,
-    // `SpaceportStory` — and `GodotGameServices` (Story.swift) is this build's
-    // `AppGameServices`. This section only builds engines over the live pilot,
-    // wires the world hooks, and marshals; texts / offers / pages cross as JSON.
-    // GDScript side: godot/screens/StoryScreens.gd (modal texts and offers,
-    // Player Info) and the Bar / Mission BBS screens in Spaceport.gd.
+    // Missions, crons and story text: rules are shared `StoryEngine`; JSON across. GDScript side: StoryScreens.gd, Spaceport.gd.
 
     private var storyState = StoryState()
 
@@ -4101,8 +3380,7 @@ class NovaWorld: Node2D {
             return (world.player, game)
         }
         s.onChangeShip = { [weak self] _, _ in
-            // Landed, the takeoff rebuild flies the new hull; in flight it is applied
-            // between ticks (`storyApplyDeferred`).
+            // In flight the swap is applied between ticks.
             if self?.dockedSpobID == nil { self?.storyState.deferred.swapShip = true }
         }
         s.onMovePlayer = { [weak self] systemID, _ in
@@ -4125,7 +3403,7 @@ class NovaWorld: Node2D {
                 }
             }
         }
-        // An unpaid escort defects (EC-20): its ship leaves the system.
+        // EC-20.
         s.onEscortDeparted = { [weak self] recordID in
             guard let world = self?.world else { return }
             for ship in world.playerEscorts where ship.escortRecordID == recordID {
@@ -4133,8 +3411,7 @@ class NovaWorld: Node2D {
                 world.removeShip(entityID: ship.entityID)
             }
         }
-        // The mission-failed notices sound snd 151 (#284, lost ship) / 153 (#285,
-        // time limit); a `Q` message is the deferred line sounded with snd 154.
+        // snd 151 (#284), 153 (#285), 154 (`Q`).
         s.onOverlay = { [weak self] text in
             guard let self else { return }
             let list = self.game?.stringList(2002)
@@ -4144,8 +3421,7 @@ class NovaWorld: Node2D {
         }
     }
 
-    /// A story engine over the live pilot, wired to the Godot services. Seeded per
-    /// landing while docked (stable within a visit, as the Apple spaceport does).
+    /// Seeded per landing, stable within a visit.
     private func storyEngine() -> StoryEngine? {
         guard let game else { return nil }
         storyBindHooks()
@@ -4153,7 +3429,6 @@ class NovaWorld: Node2D {
         return StoryEngine(game: game, player: pilot, services: storyState.services, seed: seed)
     }
 
-    /// Adopt the engine's pilot, then do what the engine asked of the world.
     private func storyCommit(_ engine: StoryEngine) {
         pilot = engine.player
         if storyState.spawnRequested {
@@ -4162,8 +3437,7 @@ class NovaWorld: Node2D {
         }
     }
 
-    /// Drop active missions' ships into the live system (a no-op while docked:
-    /// the takeoff rebuild does it).
+    /// No-op while docked; the takeoff rebuild does it.
     private func storySpawnShips() {
         guard dockedSpobID == nil, let host = storyState.host, let engine = storyEngine() else { return }
         if FlightMissions.spawnActiveShips(engine: engine, host: host,
@@ -4172,8 +3446,6 @@ class NovaWorld: Node2D {
         }
     }
 
-    /// A world was (re)built (`resetFrameState`): re-attach the mission-ship host
-    /// and populate it from the active missions.
     private func storyWorldRebuilt() {
         guard game != nil, let world else { return }
         storyState.host = WorldMissionShipHost(world: world, viewHalfExtent: storyState.viewHalfExtent)
@@ -4182,16 +3454,13 @@ class NovaWorld: Node2D {
         storySpawnShips()
     }
 
-    /// Live auxiliary ships go back to their missions' budgets as the player
-    /// leaves the system (0x0041ad50).
+    /// 0x0041ad50.
     private func storyLeavingSystem() {
         guard let game, let world else { return }
         FlightMissions.creditSurvivingAuxShips(world.collectSurvivingAuxiliaryShips(), state: &pilot, game: game)
     }
 
-    /// A world event the story cares about, from `collectEvents`: a mission
-    /// ship's goal / loss / aux arrival, and the player-state mission failures
-    /// (`Flags2` 0x0004 disabled or destroyed, `Flags` 0x8000 boarded).
+    /// Also mission failures: `Flags2` 0x0004 disabled/destroyed, `Flags` 0x8000 boarded.
     private func storyNote(_ event: WorldEvent) {
         guard game != nil else { return }
         switch event {
@@ -4199,7 +3468,6 @@ class NovaWorld: Node2D {
             guard let engine = storyEngine() else { return }
             FlightMissions.shipGoalReached(engine: engine, missionID: missionID, goal: goal)
             storyCommit(engine)
-            // Mission boarding can add cargo in flight: keep the hold in step.
             world?.player.cargo = pilot.cargo
             autosave(.event)
         case let .missionShipLost(missionID, goal):
@@ -4226,15 +3494,13 @@ class NovaWorld: Node2D {
     private func storyFailActive(where predicate: (MissionRes) -> Bool) {
         guard let engine = storyEngine(), FlightMissions.failActive(engine: engine, where: predicate) else { return }
         storyCommit(engine)
-        // "Mission failed." (#284), once whatever the cause (0x004192d0).
+        // #284, once (0x004192d0).
         if let game { storyState.services.messages.append(OriginalText(game: game).missionFailedLine) }
         if let cue = SoundCues.beep(2) { sound.pending.append(cue) }   // snd 151
         autosave(.event)
     }
 
-    /// Per-frame story work, after the tick loop: the escort / observe sighting
-    /// pass (every 3 s of flight, as the Apple heartbeat) and any world edit the
-    /// story queued mid-tick.
+    /// Sighting pass every 3 s of flight.
     private func tickStory(dt: Double) {
         guard let game, let world else { return }
         storyState.sightingClock += dt
@@ -4253,9 +3519,7 @@ class NovaWorld: Node2D {
         storyApplyDeferred()
     }
 
-    /// The world edits the story asked for mid-tick: a hull swap rebuilds the
-    /// flight world in place keeping the hull's damage and position (the Apple
-    /// `rebuildFlightHost`), a move rebuilds at the new system.
+    /// A hull swap keeps damage and position.
     private func storyApplyDeferred() {
         let ops = storyState.deferred
         storyState.deferred = StoryWorldOps()
@@ -4281,8 +3545,7 @@ class NovaWorld: Node2D {
             player.cargo = pilot.cargo
             Munitions.loadCarriedFighters(into: player, state: pilot, game: game)
             player.fuel = pilot.fuel.map { min($0, player.maxFuel) } ?? player.maxFuel
-            // The swap keeps the hull's damage; a disabled hull is then repaired
-            // one armor point at a time until it no longer reads disabled (MS-18).
+            // MS-18: a disabled hull is repaired a point at a time until no longer disabled.
             player.armor = min(old.armor, player.maxArmor)
             player.shield = min(old.shield, player.maxShield)
             while player.disabled, player.armor < player.maxArmor { player.armor += 1 }
@@ -4296,24 +3559,19 @@ class NovaWorld: Node2D {
     }
 
 
-    /// A story text is waiting (a briefing, completion text, refusal, …).
     @Callable(autoSnakeCase: true) func storyTextPending() -> Bool { !storyState.services.texts.isEmpty }
 
-    /// The head text as JSON `{title, text, pict, desc}` (`pict` = the `dësc`'s PICT id or -1; `desc` = its dësc id or -1,
-    /// whose movie the frontend plays with the text).
+    /// {title, text, pict, desc}; -1 = none.
     @Callable(autoSnakeCase: true) func storyTextInfo() -> String {
         guard let t = storyState.services.texts.first else { return "{}" }
         let pict = t.descID.flatMap { game?.desc($0)?.pictureID }.flatMap { game?.hasPICT($0) == true ? $0 : nil } ?? -1
         return Self.json(["title": t.title, "text": t.text, "pict": pict, "desc": t.descID ?? -1] as [String: Any])
     }
 
-    /// OK on the head text.
     @Callable(autoSnakeCase: true) func storyTextDismiss() {
         if !storyState.services.texts.isEmpty { storyState.services.texts.removeFirst() }
     }
 
-    /// Anything modal is up (a text, or an offer drawn as its own dialog): the
-    /// frontend pauses the sim while this is true.
     @Callable(autoSnakeCase: true) func storyBlocksFlight() -> Bool {
         !storyState.services.texts.isEmpty || offerModalPending()
     }
@@ -4322,12 +3580,8 @@ class NovaWorld: Node2D {
         storyState.services.pendingOffer != nil && !storyState.inlineOffer
     }
 
-    /// An offer wants its own dialog (landing / shop / bar / in-flight offers; not
-    /// the one the Mission BBS pane is showing).
     @Callable(autoSnakeCase: true) func offerPending() -> Bool { offerModalPending() }
 
-    /// The pending offer as JSON `{id, title, text, pict, accept, refuse, canRefuse,
-    /// canAccept, destination}` or `{}`.
     @Callable(autoSnakeCase: true) func offerState() -> String {
         guard let o = storyState.services.pendingOffer else { return "{}" }
         var dest = ""
@@ -4340,7 +3594,6 @@ class NovaWorld: Node2D {
                           "canAccept": o.canAccept, "destination": dest] as [String: Any])
     }
 
-    /// Accept the pending offer (lane / bar / in-flight offers close either way).
     @discardableResult
     @Callable(autoSnakeCase: true) func offerAccept() -> Bool {
         guard let offer = storyState.services.pendingOffer, let engine = storyEngine() else { return false }
@@ -4364,10 +3617,7 @@ class NovaWorld: Node2D {
         storyState.inlineOffer = false
     }
 
-    /// Offer the next mission in a location's lane (0x00448670): `where` is
-    /// "spaceport" (once on landing), "trade", "shipyard", "outfitter" or "bar".
-    /// 0 = nothing to offer, 1 = an offer window is up, 2 = a can't-refuse offer
-    /// with no text activated silently.
+    /// 0x00448670: `at` spaceport|trade|shipyard|outfitter|bar. 0 none, 1 window up, 2 activated silently.
     @Callable(autoSnakeCase: true) func offerRoll(at: String) -> Int {
         guard storyState.services.pendingOffer == nil, let spobID = dockedSpobID, let engine = storyEngine() else { return 0 }
         let location: MissionOfferLocation
@@ -4391,7 +3641,7 @@ class NovaWorld: Node2D {
         return 1
     }
 
-    /// Leaving a shop resets the lane-offer context (0x00448660).
+    /// 0x00448660.
     @Callable(autoSnakeCase: true) func offerClearContext() {
         guard let engine = storyEngine() else { return }
         engine.clearLaneOfferContext()
@@ -4399,21 +3649,17 @@ class NovaWorld: Node2D {
     }
 
 
-    /// The Mission BBS button (0x0043c470): JSON `{open, text, date}` — when it can't
-    /// open, `text` (maybe empty) says why; with `announce` it is also queued as a
-    /// story text (the button press does, the silent re-open after an accept doesn't).
+    /// 0x0043c470: {open, text, date}; `announce` also queues the refusal text.
     @Callable(autoSnakeCase: true) func bbsOpen(announce: Bool) -> String {
         guard let engine = storyEngine(), let spobID = dockedSpobID else { return Self.json(["open": false, "text": ""] as [String: Any]) }
         let refusal = engine.missionBBSRefusal(spob: spobID)
         pilot = engine.player
         storyState.services.pendingOffer = nil
         storyState.inlineOffer = false
-        // Why it won't open is a text dialog of its own (an empty reason shows none).
         if announce, let refusal, !refusal.isEmpty { storyState.services.showStoryText(refusal, title: "") }
         return Self.json(["open": refusal == nil, "text": refusal ?? "", "date": game.map { OriginalText(game: $0).date(for: pilot) } ?? ""] as [String: Any])
     }
 
-    /// The board's listings `[{id, name}]`, highest weight first.
     @Callable(autoSnakeCase: true) func bbsList() -> String {
         guard let engine = storyEngine(), let spobID = dockedSpobID else { return "[]" }
         let rows = engine.missionComputerList(spob: spobID).map { ["id": $0.id, "name": engine.resolvedName(for: $0)] as [String: Any] }
@@ -4421,8 +3667,7 @@ class NovaWorld: Node2D {
         return Self.json(rows)
     }
 
-    /// Show a listed mission in the pane. 1 = shown, 2 = it activated at once
-    /// (a can't-refuse offer with no text counts as an accept).
+    /// 1 = shown, 2 = activated at once.
     @Callable(autoSnakeCase: true) func bbsSelect(id: Int) -> Int {
         guard let engine = storyEngine(), let m = game?.mission(id) else { return 0 }
         storyState.inlineOffer = true
@@ -4436,8 +3681,7 @@ class NovaWorld: Node2D {
         return 1
     }
 
-    /// Accept the listing in the pane. A failed activation keeps the board open
-    /// (its no-room text shows over it); returns whether it activated.
+    /// A failed activation keeps the board open.
     @discardableResult
     @Callable(autoSnakeCase: true) func bbsAccept() -> Bool {
         guard let offer = storyState.services.pendingOffer, let engine = storyEngine() else { return false }
@@ -4448,15 +3692,12 @@ class NovaWorld: Node2D {
         return ok
     }
 
-    /// The system the docked map command selects (0x0043c470 action 6,
-    /// 0x00442510 action 4): the pending offer's travel system when mïsn
-    /// Flags 0x0100 says so, otherwise -1.
+    /// 0x0043c470 action 6, 0x00442510 action 4; mïsn Flags 0x0100, else -1.
     @Callable(autoSnakeCase: true) func missionMapPreselect() -> Int {
         guard let offer = storyState.services.pendingOffer, let engine = storyEngine() else { return -1 }
         return engine.offerHighlightSystem(for: offer.mission) ?? -1
     }
 
-    /// Leaving the board.
     @Callable(autoSnakeCase: true) func bbsClose() {
         storyState.services.pendingOffer = nil
         storyState.inlineOffer = false
@@ -4464,12 +3705,10 @@ class NovaWorld: Node2D {
     }
 
 
-    /// The bar window opened: the previous race's winner resets every time the
-    /// services window opens (0x0047c8e0, EC-26), so the repeat-winner
-    /// exclusion lasts only for the visit's bar session.
+    /// 0x0047c8e0, EC-26: resets the previous race winner.
     @Callable(autoSnakeCase: true) func barOpened() { gaps.race = RaceSession() }
 
-    /// `{text, pict, canHire}` for the Bar screen (`dësc` spöb + 9872).
+    /// `dësc` spöb + 9872.
     @Callable(autoSnakeCase: true) func barInfo() -> String {
         guard let game, let spob = dockedSpob else { return "{}" }
         let pict = SpaceportStory.barPictureID(game: game, spob: spob).flatMap { game.hasPICT($0) ? $0 : nil } ?? -1
@@ -4479,15 +3718,12 @@ class NovaWorld: Node2D {
                           "leave": buttonLabel(1, "Leave")] as [String: Any])
     }
 
-    /// `{pict, text}` for the Holovid news (read on demand, never forced on landing).
     @Callable(autoSnakeCase: true) func holovidInfo() -> String {
         guard let game, let spob = dockedSpob else { return "{}" }
         let h = SpaceportStory.holovid(game: game, player: pilot, spob: spob)
         return Self.json(["pict": game.hasPICT(h.pict) ? h.pict : -1, "text": h.text] as [String: Any])
     }
 
-    /// Labels the story screens use (STR# 150): Mission BBS, Accept, Abort, Done,
-    /// and the Player Info tabs.
     @Callable(autoSnakeCase: true) func storyLabels() -> String {
         Self.json(["missionBBS": buttonLabel(16, "Mission BBS"), "accept": buttonLabel(26, "Accept"),
                    "abort": buttonLabel(35, "Abort"), "done": buttonLabel(5, "Done"), "leave": buttonLabel(1, "Leave"),
@@ -4497,9 +3733,7 @@ class NovaWorld: Node2D {
     }
 
 
-    /// The Player Info window (UI-13): `{general:{left,right,economy}, cargo,
-    /// extras, honors, canJettison, date}` — rows are `[label, value]`. The stat
-    /// grid reads the live ship when flying.
+    /// UI-13: rows are [label, value].
     @Callable(autoSnakeCase: true) func playerInfo() -> String {
         guard let game, let galaxy else { return "{}" }
         syncLiveStanding()   // a kill a moment ago must show in the rating
@@ -4527,10 +3761,7 @@ class NovaWorld: Node2D {
         ] as [String: Any])
     }
 
-    /// Player Info's Jettison Cargo (0x0041f330 with jettison-all, UI-13): the
-    /// hold and every abortable mission's cargo go overboard. Returns the line to
-    /// show ("Cargo jettisoned.", STR# 2002 #289) or "". The floating pods are
-    /// freeflight objects (`freeflight_transforms`).
+    /// 0x0041f330, UI-13: dumps the hold and abortable mission cargo; returns STR# 2002 #289 or "". Pods: `freeflight_transforms`.
     @Callable(autoSnakeCase: true) func jettisonCargo() -> String {
         guard let game, let engine = storyEngine() else { return "" }
         let docked = dockedSpobID != nil
@@ -4543,9 +3774,6 @@ class NovaWorld: Node2D {
         return game.stringList(2002)?.string(at: 289) ?? ""
     }
 
-    /// The Mission Info list (`activeMissionSummaries`, slot order): `[{id, name,
-    /// brief, objective, destination, destinationId, system, systemId, canAbort,
-    /// failed}]`.
     @Callable(autoSnakeCase: true) func missionList() -> String {
         guard let engine = storyEngine() else { return "[]" }
         let rows = engine.activeMissionSummaries().map { m -> [String: Any] in
@@ -4557,7 +3785,6 @@ class NovaWorld: Node2D {
         return Self.json(rows)
     }
 
-    /// Abort Mission. False if the mission forbids it or isn't active.
     @discardableResult
     @Callable(autoSnakeCase: true) func missionAbort(id: Int) -> Bool {
         guard let m = game?.mission(id), m.canAbort, pilot.activeMission(id) != nil, let engine = storyEngine() else { return false }
@@ -4568,40 +3795,33 @@ class NovaWorld: Node2D {
     }
 
 
-    /// Status-line lines the story raised (overlay messages, notices), drained.
     @Callable(autoSnakeCase: true) func drainStoryMessages() -> PackedStringArray {
         defer { storyState.services.messages.removeAll() }
         return PackedStringArray(storyState.services.messages)
     }
 
-    /// A `Q` fired while landed: close whichever spaceport screen is open (once).
     @Callable(autoSnakeCase: true) func takeCloseSpaceportScreen() -> Bool {
         defer { storyState.services.closeScreenRequested = false }
         return storyState.services.closeScreenRequested
     }
 
-    /// A `Q` fired while landed threw the pilot back into space: launch (once).
     @Callable(autoSnakeCase: true) func takeForcedLaunch() -> Bool {
         defer { storyState.services.forcedLaunch = false }
         return storyState.services.forcedLaunch
     }
 
-    /// Half the visible play area in world units, for the observe goal.
+    /// World units, for the observe goal.
     @Callable(autoSnakeCase: true) func setStoryViewSize(width: Double, height: Double) {
         storyState.viewHalfExtent = Vec2(width / 2, height / 2)
         storyState.host?.viewHalfExtent = storyState.viewHalfExtent
     }
 
-    /// The pilot's galaxy date as the original prints it (header of the BBS etc.).
     @Callable(autoSnakeCase: true) func pilotDateText() -> String {
         game.map { OriginalText(game: $0).date(for: pilot) } ?? ""
     }
 
-    /// The pilot's galaxy day number (for tests: cron / day-advance checks).
     @Callable(autoSnakeCase: true) func pilotDayNumber() -> Int { pilot.date.julianDay }
 
-    /// Test aid (like `debugMakeHulk`): set the player down on stellar `spobID`'s
-    /// pad at rest so `attempt_land` works headlessly.
     @Callable(autoSnakeCase: true) func debugPlacePlayerAtSpob(spobID: Int) -> Bool {
         guard let world, let body = world.systemContext.bodies.first(where: { $0.id == spobID }) else { return false }
         world.player.position = body.position
@@ -4609,31 +3829,23 @@ class NovaWorld: Node2D {
         return true
     }
 
-    /// Test seam (EC-04): mark stellar `spobID` dominated, which waives `MinStatus` in the landing ladder.
+    /// Test seam (EC-04): dominated waives `MinStatus`.
     @Callable(autoSnakeCase: true) func debugDominateStellar(spobID: Int) {
         pilot.dominate(spobID)
     }
 
-    /// Test seam (UI-06): the stellar the Land key would select with nothing selected
-    /// (`PlayerLanding.nearestTravelStellar`), or -1.
+    /// Test seam (UI-06); -1 = none.
     @Callable(autoSnakeCase: true) func debugNearestTravelStellar() -> Int {
         nearestTravelStellar()?.id ?? -1
     }
 
-    /// Test seam (OS-08): the bomb fuse's current value, or -1 with none aboard.
+    /// Test seam (OS-08); -1 = none aboard.
     @Callable(autoSnakeCase: true) func debugBombFuse() -> Int { gaps.bombFuse ?? -1 }
 
-    //
-    // The Apple Story Guide, minus SwiftUI: `StorylineAnalyzer.storyMap(for:)` over the
-    // live pilot, built on a background queue (`StoryMapState`), each lane linearized by
-    // the shared `StoryGuideLogic.flow` (NovaSwiftStory/StoryFlowLayout.swift, the same
-    // code `StoryGuideModel` calls). GDScript side: godot/screens/StoryGuide.gd.
-    // Poll `story_map_ready()` after `story_map_begin()`; the previous map stays readable
-    // while a rebuild runs.
+    // Story Guide data, built in the background; poll `story_map_ready()` after `story_map_begin()`. Old map stays readable during rebuilds.
 
     private var storyMapState = StoryMapState()
 
-    /// Start (or restart) the background build for the current pilot.
     @discardableResult
     @Callable(autoSnakeCase: true) func storyMapBegin() -> Bool {
         guard let game else { return false }
@@ -4641,27 +3853,23 @@ class NovaWorld: Node2D {
         return true
     }
 
-    /// True once a map exists and no build is outstanding.
     @Callable(autoSnakeCase: true) func storyMapReady() -> Bool {
         storyMapState.hasMap && !storyMapState.isBuilding
     }
 
-    /// `{lanes:[{key,title,done,total,complete,govt,govtName,color,plugin,current,
-    /// currentName,currentStatus}], untagged}`.
+    /// {lanes:[{key,title,done,total,complete,govt,govtName,color,plugin,current,currentName,currentStatus}], untagged}.
     @Callable(autoSnakeCase: true) func storyMapLanes() -> String {
         guard let game else { return "{\"lanes\":[],\"untagged\":0}" }
         return Self.json(storyMapState.lanesJSON(game: game))
     }
 
-    /// One storyline's flow rows: `[{id,name,step,status,depth,connector,current,objective,
-    /// reward,offeredAt,synopsis,govt,govtName,blockers,jumps,cross,deadEnds,canAbort}]`.
+    /// [{id,name,step,status,depth,connector,current,objective,reward,offeredAt,synopsis,govt,govtName,blockers,jumps,cross,deadEnds,canAbort}].
     @Callable(autoSnakeCase: true) func storyFlow(key: String) -> String {
         guard let game else { return "[]" }
         return Self.json(storyMapState.flowJSON(key: key, game: game, player: pilot))
     }
 
-    /// The mission's storyline tag `{key,title}`, or "" (untagged, or the tag table is
-    /// still prewarming -- the first call starts that; see `story_tags_ready`).
+    /// {key,title}, or "" (untagged or still prewarming; the first call starts it).
     @Callable(autoSnakeCase: true) func storyTag(missionId: Int) -> String {
         guard let game, let t = storyMapState.tag(forMission: missionId, game: game) else { return "" }
         return Self.json(["key": t.key, "title": t.title])
@@ -4669,13 +3877,10 @@ class NovaWorld: Node2D {
 
     @Callable(autoSnakeCase: true) func storyTagsReady() -> Bool { storyMapState.tagsReady }
 
-    /// Test aid: set / clear a control bit on the live pilot.
     @Callable(autoSnakeCase: true) func debugSetBit(bit: Int, on: Bool) {
         if on { pilot.setBit(bit) } else { pilot.clearBit(bit) }
     }
 
-    /// Test aid: start mission `id` and complete it as if its objective were done
-    /// (runs OnAccept / OnSuccess scripts, marks it completed).
     @Callable(autoSnakeCase: true) func debugCompleteMission(id: Int) -> Bool {
         guard let engine = storyEngine() else { return false }
         engine.startMission(id)
@@ -4684,13 +3889,8 @@ class NovaWorld: Node2D {
         return pilot.completedMissions.contains(id)
     }
 
-    //
-    // Per-ship overlay state (shän layers), animated + destroyed stellars, weapon visual specs and the
-    // target reticle for the Godot flight renderer (godot/flight/). The rules are the Apple Classic
-    // path's own (HullAnimConfig / ShieldFlare / StellarAnimator / MurkFog -- see FlightVisuals.swift);
-    // GDScript only draws what these return.
+    // Flight visuals: rules in FlightVisuals.swift; GDScript only draws.
 
-    /// Advance once per display frame, after the sim ticks (as `GameScene.syncNPCs` runs on `frameDT`).
     private func advanceFlightVisuals(dt: Double) {
         guard let world = self.world else { return }
         flightVisuals.advance(world: world, game: game, dt: dt, playerThrusting: intent.thrust,
@@ -4699,8 +3899,7 @@ class NovaWorld: Node2D {
                                       destroyed: pilot.destroyedStellars ?? [])
     }
 
-    /// Test seam: bring a `shipType` NPC out of hyperspace 500 px from the player along the player's heading
-    /// (mode 0 = jump-in, 1 = gate emergence at the first gate). Returns its entity id, or -1.
+    /// Test seam: mode 0 jump-in, 1 gate emergence; id or -1.
     @Callable(autoSnakeCase: true) func debugSpawnArrival(shipType: Int, mode: Int) -> Int {
         guard let world, let galaxy else { return -1 }
         let p = world.player
@@ -4710,28 +3909,21 @@ class NovaWorld: Node2D {
         return world.addNPC(ship, arrival: .hyperspace)
     }
 
-    /// Floats per ship in `shipLayers()`.
     @Callable(autoSnakeCase: true) func shipLayerStride() -> Int { FlightVisuals.layerStride }
 
-    /// Per live ship, SAME order as `shipTransforms()`, `shipLayerStride()` floats each:
-    /// 0 base set, 1 heading frame within a set, 2 framesPerSet, 3 alt-layer set, 4 running-light alpha (0 = off),
-    /// 5 weapon-glow alpha (0 = off), 6 shield-flare alpha (0 = off), 7 engine-glow alpha (0 = off), 8 disabled,
-    /// 9 bank (+1 left / -1 right), 10 hull opacity (shän BaseTransp), 11-13 tint multiply rgb, 14 murk fog level 0-31,
-    /// 15 blend factor 0-1 (murk / ionize / gate wash), 16-18 blend rgb, 19 gate-hidden, 20 gate-white,
-    /// 21 ion intensity, 22 thrust (0 / 1 / 2 afterburner), 23 raw shield flare, 24 jump-in over-speed still
-    /// braking (px/s), 25 gate emergence in progress.
-    /// Overlay frame = `(set * framesPerSet + heading) % sheetFrameCount` (the original's Sprite_SetCurrentFrame wrap).
+    /// `shipLayerStride()` floats per ship: 0 base set, 1 heading frame, 2 framesPerSet, 3 alt set, 4 running lights, 5 weapon glow, 6 shield flare, 7 engine glow alpha, 8 disabled, 9 bank (+1 left), 10 opacity, 11-13 tint, 14 fog 0-31, 15 blend, 16-18 blend rgb, 19 gate-hidden, 20 gate-white, 21 ion, 22 thrust 0/1/2, 23 raw flare, 24 over-speed px/s, 25 gate emergence.
+    /// Overlay frame = (set * framesPerSet + heading) % sheetFrameCount.
     @Callable(autoSnakeCase: true) func shipLayers() -> PackedFloat32Array {
         guard let world = self.world else { return PackedFloat32Array() }
         return PackedFloat32Array(flightVisuals.shipLayerRows(world: world))
     }
 
-    /// Per stellar body, SAME order as `bodyTransforms()`: `[animation frame, destroyed (0/1), murk fog level]`.
+    /// [frame, destroyed 0/1, fog], same order as `bodyTransforms()`.
     @Callable(autoSnakeCase: true) func stellarStates() -> PackedFloat32Array {
         PackedFloat32Array(flightVisuals.stellarRows)
     }
 
-    /// Per live shot, SAME order as `projectileTransforms()`: `[wëap id, animFrame, heading degrees]`.
+    /// [wëap id, animFrame, heading degrees].
     @Callable(autoSnakeCase: true) func projectileExtra() -> PackedFloat32Array {
         guard let world = self.world else { return PackedFloat32Array() }
         var flat: [Float] = []
@@ -4742,8 +3934,7 @@ class NovaWorld: Node2D {
         return PackedFloat32Array(flat)
     }
 
-    /// Per live shot, SAME order as `projectileTransforms()`: the murk fog level 0...31 (`MurkFog.level`) of the
-    /// shot's sprite from the player (Apple `applyMurk` on shots). Empty when there is no murk (every level 0).
+    /// 0-31; empty without murk.
     @Callable(autoSnakeCase: true) func projectileFog() -> PackedFloat32Array {
         guard let world = self.world else { return PackedFloat32Array() }
         let murk = world.effectiveMurk(for: world.player)
@@ -4758,26 +3949,22 @@ class NovaWorld: Node2D {
         return PackedFloat32Array(flat)
     }
 
-    /// Per live beam, SAME order as `beamSegments()`: the `wëap` id.
     @Callable(autoSnakeCase: true) func beamWeapons() -> PackedInt32Array {
         guard let world = self.world else { return PackedInt32Array() }
         return PackedInt32Array(world.activeBeams.map { Int32($0.weaponID) })
     }
 
-    /// One weapon's visual spec (trail, smoke, hit sparks, lightning); see `FlightVisuals.weaponVisual`. Empty = unknown.
     @Callable(autoSnakeCase: true) func weaponVisual(weaponID: Int) -> PackedFloat32Array {
         PackedFloat32Array(flightVisuals.weaponVisual(weaponID, game: game))
     }
 
-    /// Classic preferences the bridge needs: "Ship Animations" (no banking / animation sets when off) and
-    /// "Reduce flashing" (steady exhaust).
+    /// Ship Animations off = no banking or anim sets; Reduce flashing = steady exhaust.
     @Callable(autoSnakeCase: true) func setFlightOptions(shipAnimations: Bool, reduceFlashing: Bool) {
         flightVisuals.setShipAnimations(shipAnimations)
         flightVisuals.reduceFlashing = reduceFlashing
     }
 
-    /// The ship target's reticle: `[x, y, hullRadius, class]` (class 0 threat, 1 other, 2 squad, 3 disabled --
-    /// `cicn` 10008 + 4 * class + corner), render-interpolated; empty with no target.
+    /// [x, y, hullRadius, class]; class 0 threat, 1 other, 2 squad, 3 disabled; cicn 10008 + 4*class + corner.
     @Callable(autoSnakeCase: true) func targetReticle() -> PackedFloat32Array {
         guard let world = self.world, let tid = world.player.currentTargetID, let ship = world.ship(id: tid)
         else { return PackedFloat32Array() }
@@ -4792,19 +3979,17 @@ class NovaWorld: Node2D {
         return PackedFloat32Array([Float(r.x), Float(r.y), Float(ship.radius), cls])
     }
 
-    /// Whether the player has dominated stellar `id` (the nav cursor then uses cicn 10004-10007).
+    /// Dominated nav cursor uses cicn 10004-10007.
     @Callable(autoSnakeCase: true) func stellarDominatedVisual(id: Int) -> Bool {
         world?.dominatedStellars.contains(id) ?? false
     }
 
-    /// The player's top speed (px/s), for the look-ahead camera's lead.
     @Callable(autoSnakeCase: true) func playerMaxSpeed() -> Double {
         guard let w = world else { return 0 }
         return w.player.stats.maxSpeed
     }
 
-    /// A `cicn` as raw RGBA: `[w, h]` in `cicnInfo`, the pixels from `cicnRGBA`; empty if absent. Used for the
-    /// target reticle (10008-10023), nav cursor (10000-10007) and smoke puffs (1000 + 8n).
+    /// `[w, h]`; used for reticle (10008-10023), nav cursor (10000-10007), smoke puffs (1000 + 8n).
     @Callable(autoSnakeCase: true) func cicnInfo(id: Int) -> PackedInt32Array {
         guard let d = flightVisuals.cicn(id, game: game) else { return PackedInt32Array() }
         return PackedInt32Array([Int32(d.surfaceWidth), Int32(d.surfaceHeight)])
@@ -4815,22 +4000,11 @@ class NovaWorld: Node2D {
         return PackedByteArray(d.rgba)
     }
 
-    //
-    // What the Apple app does around hire / escorts / gambling / scans / përs
-    // offers / the eject, cloak and self-destruct keys / click-to-select that the
-    // earlier bridge sections didn't carry. Every rule is shared NovaSwiftStory
-    // code (`EscortHire`, `RaceSession`, `ContrabandScan.scanPlayer`,
-    // `FlightPersOffer`, `EscapePodRespawn`, `PilotEconomy` escort + junk
-    // functions); this section resolves the docked spöb / live world and marshals.
-    // GDScript side: godot/screens/BarScreens.gd (Hire Escort, Gamble), the Escorts
-    // window in Interactions.gd, Main.gd (keys, click, pods).
+    // Hire, escorts, gambling, scans, përs offers, eject/cloak/self-destruct, click-select. Rules are shared NovaSwiftStory.
 
     private var gaps = GapsState()
 
 
-    /// The bar's Hire Escort browser (HireEscortView): `{ships: [{id, name, category,
-    /// shield, armor, guns, turrets, price, perDay, description, pict, locked,
-    /// canHire}], credits, hasRoom, labels{hire, done}}`.
     @Callable(autoSnakeCase: true) func hireList() -> String {
         guard let c = shopContext() else { return "{}" }
         let rows: [[String: Any]] = EscortHire.stock(game: c.game, spob: c.spob, state: pilot).map { s in
@@ -4847,8 +4021,6 @@ class NovaWorld: Node2D {
                          as [String: Any])
     }
 
-    /// Hire ship `id` (must be on today's list): the price leaves the credits, the
-    /// escort joins on takeoff. False if refused (not on offer, wing full, too poor).
     @discardableResult
     @Callable(autoSnakeCase: true) func hireEscort(id: Int) -> Bool {
         guard let c = shopContext(), let ship = c.game.ship(id),
@@ -4877,9 +4049,7 @@ class NovaWorld: Node2D {
         PilotEconomy.cancelEscortSale(&pilot, recordID: record)
     }
 
-    /// Leaving a spaceport (`Player_ProcessEscortFleetAtStellar` 0x004229d0, EC-22,
-    /// then one payroll period, EC-20): marked sales and upgrades at a shipyard
-    /// stellar — one text reports them — then the hired escorts' daily fees.
+    /// 0x004229d0: marked sales and upgrades (EC-22), then one payroll period (EC-20).
     private func gapsDeparting(from spobID: Int) {
         guard let game, let spob = game.spob(spobID) else { return }
         let disabled = Set(world?.playerEscorts.filter(\.disabled).compactMap(\.escortRecordID) ?? [])
@@ -4891,8 +4061,7 @@ class NovaWorld: Node2D {
         gapsPayEscorts(periods: 1)
     }
 
-    /// Escort payroll (EC-20): `periods` periods — one per spaceport visit, the
-    /// travel days per jump. An unpaid escort defects.
+    /// EC-20: one period per spaceport visit, travel days per jump; unpaid escorts defect.
     private func gapsPayEscorts(periods: Int) {
         guard periods > 0, !pilot.hiredEscorts.isEmpty, let engine = storyEngine() else { return }
         let disabled = Set(world?.playerEscorts.filter(\.disabled).compactMap(\.escortRecordID) ?? [])
@@ -4901,9 +4070,7 @@ class NovaWorld: Node2D {
     }
 
 
-    /// The Galaxy Racing Network chooser: `{colors: [{name, idle, chosen, win, lose}]
-    /// (PICT ids, -1 = none), chooser, credits, standard, max, prompt, winLabel,
-    /// labels{bet1000, bet, leave}}`.
+    /// {colors:[{name,idle,chosen,win,lose}] (PICT ids, -1 none), chooser, credits, standard, max, prompt, winLabel, labels}.
     @Callable(autoSnakeCase: true) func gambleInfo() -> String {
         guard let game else { return "{}" }
         func pict(_ id: Int) -> Int { game.hasPICT(id) ? id : -1 }
@@ -4922,9 +4089,7 @@ class NovaWorld: Node2D {
         ] as [String: Any])
     }
 
-    /// Bet `wager` credits on colour `pick` (0 blue … 3 red) and run the race: the
-    /// stake leaves the credits, a win pays four times it. JSON `{ok, winner, pick,
-    /// stake, payout, net, credits, text}`; `ok` false = refused, nothing charged.
+    /// pick 0 blue to 3 red; a win pays 4x. `ok` false charges nothing.
     @Callable(autoSnakeCase: true) func gambleBet(pick: Int, wager: Int) -> String {
         guard let color = RaceColor(index: pick) else { return Self.json(["ok": false] as [String: Any]) }
         var credits = pilot.credits
@@ -4946,8 +4111,6 @@ class NovaWorld: Node2D {
     }
 
 
-    /// A government ship finished scanning the player (`GameScene.onPlayerScanned`):
-    /// fail-if-scanned smuggling missions, then the `ScanFine` / `SmugPenalty`.
     @discardableResult
     private func gapsPlayerScanned(by govt: Int, scannerLabel: String? = nil) -> PlayerScanOutcome? {
         guard let game, let world, govt >= 0 else { return nil }
@@ -4956,7 +4119,6 @@ class NovaWorld: Node2D {
                                             scannerLabel: scannerLabel)
         if !out.failedMissionIDs.isEmpty { beep(2) } // Ship_ScanPlayerForContraband 0x00401800, snd 151
         if let r = out.result, r.foundContraband {
-            // The smuggling flood goes to the live per-system record (EC-02).
             if r.smugglingPenalty > 0 { world.diplomacy?.recordSmuggling(against: govt) }
             beep(5)                                  // the scan result line sounds snd 154
         }
@@ -4966,8 +4128,7 @@ class NovaWorld: Node2D {
         return out
     }
 
-    /// Tribbles breed and perishables rot, on the original's 0…1024 frame counter
-    /// (EC-24); run once per sim tick, in flight only.
+    /// EC-24: 0-1024 frame counter, once per sim tick in flight.
     private func gapsAfterTick(_ world: World) {
         guard world.player.isAlive, let galaxy else { return }
         for _ in 0..<world.rawCallsThisStep {
@@ -4983,8 +4144,7 @@ class NovaWorld: Node2D {
         gapsHazardTick(world)
     }
 
-    /// Bomb outfits (OS-08): the fuse counts the player's 30 Hz flight ticks; the rules are
-    /// `HazardOutfits.tick` (Apple `checkHazardOutfits`).
+    /// OS-08: fuse counts 30 Hz flight ticks.
     private func gapsHazardTick(_ world: World) {
         guard dockedSpobID == nil, let game, !pilot.outfits.isEmpty else { gaps.bombFuse = nil; return }
         switch HazardOutfits.tick(fuse: &gaps.bombFuse, pilot: &pilot, ship: world.player, game: game) {
@@ -4998,8 +4158,6 @@ class NovaWorld: Node2D {
         }
     }
 
-    /// The player's mining scoop collected a box (a destroyed rock's yield, a spilled load): it
-    /// goes into the hold, clamped to free space (Apple `onAsteroidMined`).
     private func gapsMined(cargoType: Int, quantity: Int) {
         guard let world, let galaxy else { return }
         var held = pilot
@@ -5010,8 +4168,7 @@ class NovaWorld: Node2D {
         pilot.cargo = held.cargo
     }
 
-    /// An NPC boarded the player (AI-29): the boarders take cargo and credits, snd 151 and
-    /// the original's status line (Apple `onPlayerBoardedBy`).
+    /// AI-29: snd 151.
     private func gapsPlayerBoarded(by boarderID: Int, ratio: Int) {
         guard let world, let game else { return }
         var cargo = world.player.cargo
@@ -5032,19 +4189,15 @@ class NovaWorld: Node2D {
         guard let game else { return }
         switch event {
         case let .shipScanned(scannerID, targetID, _) where targetID == World.playerEntityID:
-            // Nothing is printed when a scan starts (the interceptor's taunt is the AI's own
-            // overlay line); the result sentence comes from the scan outcome (0x00401800).
+            // 0x00401800: nothing is printed when a scan starts, only the result.
             if let world, let scanner = world.ship(id: scannerID) {
                 _ = gapsPlayerScanned(by: scanner.government, scannerLabel: world.broadcastLabel(of: scanner, game: game))
             }
         case let .playerEjected(previous, newClass, intoPod, _):
-            // OS-02: the old hull's OnRetire, the outfits that don't stay with the pilot
-            // go with it, the pod (or bay fighter) is what the pilot now owns; a pod
-            // can't lead, so the escorts are released.
+            // OS-02: a pod can't lead, so escorts are released.
             EscapePodRespawn.eject(&pilot, from: previous, into: newClass, game: game)
             if intoPod { pilot.escorts = nil }
             let strs = game.stringList(2002)
-            // Into a pod nothing is printed; into a bay fighter "Escaping in <class>." (#52, 0x200).
             if !intoPod { post("\(strs?.string(at: 52) ?? "") \(game.ship(newClass)?.displayName ?? "").", rawCalls: 0x200) }
             _ = autosave(.event)
         case let .asteroidMined(cargoType, quantity, _):
@@ -5052,8 +4205,6 @@ class NovaWorld: Node2D {
         case let .playerBoarded(boarderID, ratio):
             gapsPlayerBoarded(by: boarderID, ratio: ratio)
         case .personGrudge, .personDefeated, .reinforcementsCalled:
-            // The pilot remembers who it wronged / defeated (never respawns) and which
-            // systems' reinforcements are on their retrigger delay (Apple `onPersGrudge` etc.).
             if WorldPilotLink.note(event: event, pilot: &pilot) { _ = autosave(.event) }
         case .escapePodRespawn:
             gaps.podRespawnPending = true
@@ -5064,8 +4215,7 @@ class NovaWorld: Node2D {
         }
     }
 
-    /// After the tick loop: the pod's respawn (`respawnFromEscapePod`) rebuilds the world,
-    /// so it can't run inside it.
+    /// Outside the tick loop: the respawn rebuilds the world.
     private func gapsTick() {
         if gaps.podRespawnPending {
             gaps.podRespawnPending = false
@@ -5073,9 +4223,7 @@ class NovaWorld: Node2D {
         }
     }
 
-    /// The escape pod landed: every mission is abandoned, the pilot is a class-zero
-    /// ship at the nearest friendly shipyard the death system's neighbours offer, the
-    /// pod drifted 15…44 days (`EscapePodRespawn`, OS-02).
+    /// OS-02: missions abandoned, class-zero ship at a nearby friendly shipyard, 15-44 days pass.
     private func gapsRespawnFromPod() {
         guard let game, let galaxy, var engine = storyEngine() else { return }
         let deathSystem = currentSystemID ?? pilot.currentSystem
@@ -5103,18 +4251,11 @@ class NovaWorld: Node2D {
         storyState.services.showStoryText(game.descText(13999), title: "")
     }
 
-    /// The death sequence ran out with no eject (once): a game over — the frontend lets the
-    /// explosion play, then returns to the main menu. Nothing is saved, so the pilot
-    /// resumes from its last launch.
     @Callable(autoSnakeCase: true) func takePlayerDestroyed() -> Bool {
         defer { gaps.playerDestroyed = false }
         return gaps.playerDestroyed
     }
 
-    // --- përs LinkMission offers on hail / board ---
-
-    /// Present the LinkMission `missionID` that përs `personID` offers right now, as the
-    /// in-flight accept/decline dialog (the story screens poll it).
     private func gapsPresentPersOffer(personID: Int, missionID: Int) {
         guard let game, let engine = storyEngine() else { return }
         if FlightPersOffer.present(missionID: missionID, engine: engine, game: game) {
@@ -5126,7 +4267,7 @@ class NovaWorld: Node2D {
         }
     }
 
-    /// A boarded përs offering its LinkMission on boarding rather than hailing (Flags 0x0200).
+    /// Flags 0x0200 përs offer on boarding.
     private func gapsBoardedPersOffer() {
         guard let world, let game, let sid = interact.plunder.shipID,
               let pid = world.ship(id: sid)?.personID, let pers = game.pers(pid),
@@ -5135,7 +4276,6 @@ class NovaWorld: Node2D {
         if let mid = enc.offerMissionID { gapsPresentPersOffer(personID: pid, missionID: mid) }
     }
 
-    /// The pending përs offer was accepted / declined: the person's flags apply.
     private func gapsPersOfferAccepted(_ offer: MissionOffer, engine: StoryEngine) {
         guard let game, let pid = gaps.persOfferPerson else { return }
         gaps.persOfferPerson = nil
@@ -5143,31 +4283,27 @@ class NovaWorld: Node2D {
     }
 
 
-    /// Alt-− is held (the self-destruct command, UI-15): the countdown runs while it stays down.
+    /// UI-15: counts down while held.
     @Callable(autoSnakeCase: true) func setSelfDestruct(held: Bool) { gaps.selfDestructHeld = held }
 
-    /// U: toggle the cloaking device (oütf ModType 17). Refused with snd 153 if none is fitted.
+    /// oütf ModType 17; snd 153 if none.
     @Callable(autoSnakeCase: true) func toggleCloak() {
         guard let world else { return }
         if !world.player.hasCloak { beep(4) }   // 0x0044b120
         world.togglePlayerCloak()   // the original prints nothing for a cloak toggle (only snd 380/381)
     }
 
-    /// Alt-X: abandon ship — works while disabled or going down, with an escape pod or an
-    /// ejectable fighter bay (OS-02).
+    /// OS-02: needs a pod or ejectable bay; works while disabled.
     @Callable(autoSnakeCase: true) func requestEject() { world?.requestEject() }
 
     @Callable(autoSnakeCase: true) func canEject() -> Bool { world?.canPlayerEject ?? false }
 
-    /// Call every deployed fighter home.
     @Callable(autoSnakeCase: true) func recallFighters() {
         guard let world, !world.player.fighterBays.isEmpty else { return }
         world.playerRecallFighters()
     }
 
 
-    /// Every floating box (a jettison's pods, a destroyed rock's yield) as `[x, y]`, eased
-    /// between ticks.
     @Callable(autoSnakeCase: true) func freeflightTransforms() -> PackedFloat32Array {
         guard let world else { return PackedFloat32Array() }
         var flat: [Float] = []
@@ -5178,7 +4314,7 @@ class NovaWorld: Node2D {
         return PackedFloat32Array(flat)
     }
 
-    /// Per box, SAME order: `[spïn id (500 + set), rotation frame]` — draw it as sprite kind 7.
+    /// [spïn id (500 + set), rotation frame]; sprite kind 7.
     @Callable(autoSnakeCase: true) func freeflightStyles() -> PackedInt32Array {
         guard let world else { return PackedInt32Array() }
         var flat: [Int32] = []
@@ -5186,9 +4322,7 @@ class NovaWorld: Node2D {
         return PackedInt32Array(flat)
     }
 
-    /// The jettison's floating pods (0x0041f330, UI-13): the player ship throws
-    /// `clamp(trunc(total / 5), 1, 12)`, and every non-mission freighter escort (InherentAI < 3)
-    /// its share of the ordinary cargo.
+    /// 0x0041f330, UI-13: player throws clamp(trunc(total / 5), 1, 12) pods; freighter escorts (InherentAI < 3) their share.
     private func gapsSpawnJettisonPods(total: Int, ordinaryTotal: Int) {
         guard let world, let galaxy else { return }
         func pods(_ tons: Double) -> Int { tons > 0 ? min(12, max(1, Int(tons / 5))) : 0 }
@@ -5203,17 +4337,13 @@ class NovaWorld: Node2D {
     }
 
 
-    /// A click at world point (`x`, `y`): the first targetable ship under it is locked; else the
-    /// nearest stellar within its radius + 15 takes the travel selection (a hypergate
-    /// powers up if the player is cleared, a wormhole says so); a click on the player's own
-    /// ship clears the ship target; empty space clears the travel stellar. JSON
-    /// `{kind: ship|stellar|player|none, id}`.
+    /// Ship, else stellar within radius + 15, own ship clears target, empty clears stellar. {kind: ship|stellar|player|none, id}.
     @Callable(autoSnakeCase: true) func clickSelect(x: Double, y: Double) -> String {
         guard let world, let game, dockedSpobID == nil, world.player.isAlive else {
             return Self.json(["kind": "none", "id": -1] as [String: Any])
         }
         let p = Vec2(x, y)
-        // The mouse pick of 0x00438fc7: the sprite rect, grown by 16 on every side when narrower than 48 px.
+        // 0x00438fc7: sprite rect, grown 16 per side when under 48 px.
         if let npc = world.npcs.first(where: { npc in
             guard npc.isAlive, world.canTarget(npc, by: world.player) else { return false }
             let half = npc.radius * 2 < 48 ? npc.radius + 16 : npc.radius
@@ -5239,8 +4369,6 @@ class NovaWorld: Node2D {
         return Self.json(["kind": "none", "id": -1] as [String: Any])
     }
 
-    /// Clicking a hypergate powers it up if the player is cleared to use it (a wormhole
-    /// needs nothing); `GameScene.handleGateClick`.
     private func gapsGateClicked(_ spob: SpobRes) {
         guard let game else { return }
         if spob.isWormhole {
@@ -5263,14 +4391,12 @@ class NovaWorld: Node2D {
         world?.player.cargo = pilot.cargo
     }
 
-    /// Dock at any stellar without flying there (shop screens read the spöb only).
     @Callable(autoSnakeCase: true) func debugDockAt(spobID: Int) -> Bool {
         guard game?.spob(spobID) != nil else { return false }
         touchDown(spobID: spobID, chargeFee: false)
         return true
     }
 
-    /// `[{junk, name, boughtAt: [spöb…], soldAt: [spöb…]}]` for every jünk type.
     @Callable(autoSnakeCase: true) func debugJunkSpots() -> String {
         guard let game else { return "[]" }
         return Self.json(game.junks().map {
@@ -5279,7 +4405,6 @@ class NovaWorld: Node2D {
         })
     }
 
-    /// Run the in-flight scan consequence for a ship of `govt`; JSON of what happened.
     @Callable(autoSnakeCase: true) func debugScanPlayer(govt: Int) -> String {
         guard let out = gapsPlayerScanned(by: govt) else { return "{}" }
         return Self.json(["fine": out.result?.fine ?? 0, "found": out.result?.foundContraband ?? false,
@@ -5287,7 +4412,6 @@ class NovaWorld: Node2D {
                           "failed": out.failedMissionIDs, "credits": pilot.credits, "messages": out.messages] as [String: Any])
     }
 
-    /// `[{id, scanMask, scanFine, smugPenalty}]` for every government that polices something.
     @Callable(autoSnakeCase: true) func debugPolicingGovts() -> String {
         guard let game else { return "[]" }
         return Self.json(game.govts().filter { $0.scanMask != 0 && $0.smugglePenalty != 0 }.map {
@@ -5295,7 +4419,6 @@ class NovaWorld: Node2D {
         })
     }
 
-    /// One junk-cargo event on the hold (tribbles breed, perishables rot); true if it changed.
     @Callable(autoSnakeCase: true) func debugRunJunkEvent() -> Bool {
         guard let world, let galaxy else { return false }
         var held = pilot
@@ -5306,7 +4429,6 @@ class NovaWorld: Node2D {
         return changed
     }
 
-    /// Fit the player an escape pod and disable the hull so Alt-X can eject.
     @Callable(autoSnakeCase: true) func debugPrepareEject() {
         world?.player.hasEscapePod = true
         world?.player.heldDisabled = true
@@ -5314,7 +4436,6 @@ class NovaWorld: Node2D {
 
     @Callable(autoSnakeCase: true) func debugPlayerShipType() -> Int { world?.player.shipTypeID ?? -1 }
 
-    /// The pilot's escort roster with its pending marks.
     @Callable(autoSnakeCase: true) func debugEscortRecords() -> String {
         Self.json(pilot.escortWing.map { ["record": $0.id, "ship": $0.shipType, "origin": "\($0.origin)",
                                           "pendingSale": $0.pendingSale == true, "pendingUpgrade": $0.pendingUpgradeTo ?? -1,
@@ -5323,14 +4444,11 @@ class NovaWorld: Node2D {
                                           "upgradeCost": game?.ship($0.shipType)?.escortUpgradeCost ?? 0] as [String: Any] })
     }
 
-    /// Register a captured (free, sellable) escort of `shipType` in the roster; its record id.
     @Callable(autoSnakeCase: true) func debugAddCapturedEscort(shipType: Int) -> Int {
         guard let game, let ship = game.ship(shipType) else { return -1 }
         return pilot.registerEscort(shipType: shipType, name: ship.name, origin: .captured).id
     }
 
-    /// `[shipType, upgradesTo, cost]` of a hull the escort window would offer Upgrade for (the
-    /// target's availability passing), or empty.
     @Callable(autoSnakeCase: true) func debugUpgradableShip() -> PackedInt32Array {
         guard let game else { return PackedInt32Array() }
         for s in game.ships() where s.escortUpgradesTo >= 128 && s.escortUpgradeCost > 0 {
@@ -5340,23 +4458,19 @@ class NovaWorld: Node2D {
         return PackedInt32Array()
     }
 
-    /// Empty the escort roster (a clean slate for a test).
     @Callable(autoSnakeCase: true) func debugClearEscorts() {
         for e in pilot.escortWing { pilot.removeEscort(id: e.id) }
     }
 
-    /// Put the player ship at (`x`, `y`) at rest.
     @Callable(autoSnakeCase: true) func debugMovePlayer(x: Double, y: Double) {
         world?.player.position = Vec2(x, y)
         world?.player.velocity = Vec2()
     }
 
-    /// Tons of cargo `id` aboard the flying ship.
     @Callable(autoSnakeCase: true) func debugCargoHeld(id: Int) -> Int { world?.player.cargo[id] ?? 0 }
 
     @Callable(autoSnakeCase: true) func debugPilotShipType() -> Int { pilot.shipType }
 
-    /// Own a cloaking device (oütf ModType 17) and rebuild the world so the ship carries it.
     @Callable(autoSnakeCase: true) func debugEquipCloak() -> Bool {
         guard let game, let o = game.outfits().first(where: { $0.has(.cloak) }) else { return false }
         pilot.grantOutfit(o.id)
@@ -5369,7 +4483,6 @@ class NovaWorld: Node2D {
         return makeWorld(systemID: currentSystemID ?? -1)
     }
 
-    /// `[{pers, mission, onBoard, deactivate, leave}]` — përs that offer a LinkMission.
     @Callable(autoSnakeCase: true) func debugPersOffers() -> String {
         guard let game else { return "[]" }
         return Self.json(game.perses().filter { $0.linkMission >= 128 && game.mission($0.linkMission) != nil }.map {
@@ -5378,14 +4491,12 @@ class NovaWorld: Node2D {
         })
     }
 
-    /// Present përs `personID`'s LinkMission `missionID` as a hail would. True if a dialog is up.
     @Callable(autoSnakeCase: true) func debugPresentPersOffer(personID: Int, missionID: Int) -> Bool {
         gapsPresentPersOffer(personID: personID, missionID: missionID)
         return storyState.services.pendingOffer != nil
     }
 
 
-    /// `{rating, legal, strict, seed}` of the pilot AFTER folding the live world into it.
     @Callable(autoSnakeCase: true) func debugStanding() -> String {
         syncLiveStanding()
         let here = world?.diplomacy?.reputationHere ?? 0
@@ -5396,13 +4507,10 @@ class NovaWorld: Node2D {
                           "credits": pilot.credits, "ranks": Array(pilot.activeRanks).sorted()] as [String: Any])
     }
 
-    /// Ids of the first `limit` systems in the data (test aid for hopping between worlds).
     @Callable(autoSnakeCase: true) func debugSystemIds() -> PackedInt32Array {
         PackedInt32Array((game?.systems().prefix(8) ?? []).map { Int32($0.id) })
     }
 
-    /// Commit a crime against `govt` in the current system as the engine would (a kill, a
-    /// disable, a boarding), without needing a victim in range.
     @Callable(autoSnakeCase: true) func debugCommitCrime(kind: String, govt: Int, strength: Int) {
         guard let dip = world?.diplomacy else { return }
         switch kind {
@@ -5413,8 +4521,6 @@ class NovaWorld: Node2D {
         }
     }
 
-    /// Destroy the first live NPC as the player's kill (credited to the legal record and the combat
-    /// rating by the engine itself). Returns the victim's `{govt, strength, person}`.
     @Callable(autoSnakeCase: true) func debugKillNpc() -> String {
         guard let world, let npc = world.npcs.first(where: { $0.isAlive && $0.missionID == nil }) else { return "{}" }
         npc.killedByPlayer = true
@@ -5425,16 +4531,12 @@ class NovaWorld: Node2D {
         return Self.json(out)
     }
 
-    /// Hand the player ship a mining scoop outfit and rebuild the world, then drop `tons` of
-    /// cargo `cargoType` boxes on top of it. True once the scoop is fitted.
     @Callable(autoSnakeCase: true) func debugEquipScoop() -> Bool {
         guard let game, let o = game.outfits().first(where: { $0.has(.miningScoop) }) else { return false }
         pilot.grantOutfit(o.id)
         return makeWorld(systemID: currentSystemID ?? -1)
     }
 
-    /// Spawn `count` resource boxes of `cargoType` on the player; returns how many tons the
-    /// hold gained after `ticks` of flight (the scoop collects what fits).
     @Callable(autoSnakeCase: true) func debugMineBoxes(cargoType: Int, count: Int, ticks: Int) -> Int {
         guard let world else { return 0 }
         let before = world.player.cargo[cargoType] ?? 0
@@ -5443,22 +4545,18 @@ class NovaWorld: Node2D {
         return (world.player.cargo[cargoType] ?? 0) - before
     }
 
-    /// Tons of the hold still free (the mining scoop's gate).
     @Callable(autoSnakeCase: true) func debugHoldHasRoom() -> Bool { world?.playerHoldHasRoom() ?? false }
 
-    /// The world's view of përs `id`: `[eligible, grudge]` as 0/1.
     @Callable(autoSnakeCase: true) func debugPersGate(id: Int) -> PackedInt32Array {
         guard let world else { return PackedInt32Array() }
         return PackedInt32Array([world.persSpawnEligible(id) ? 1 : 0, world.playerPersGrudges.contains(id) ? 1 : 0])
     }
 
-    /// Let përs `id` be defeated / wronged as the engine reports it.
     @Callable(autoSnakeCase: true) func debugPersEvent(id: Int, defeated: Bool) {
         let e: WorldEvent = defeated ? .personDefeated(personID: id) : .personGrudge(personID: id)
         gapsNote(e)
     }
 
-    /// A pêrs with an `ActiveOn` expression, else a plain one: `[id, hasActiveOn]`.
     @Callable(autoSnakeCase: true) func debugGatedPers() -> PackedInt32Array {
         guard let game else { return PackedInt32Array() }
         if let p = game.perses().first(where: { !$0.activeOn.isEmpty }) { return PackedInt32Array([Int32(p.id), 1]) }
@@ -5466,7 +4564,6 @@ class NovaWorld: Node2D {
         return PackedInt32Array()
     }
 
-    /// An NPC boards the player: `{cargo, credits, line}` lost. Uses the first live NPC as the boarder.
     @Callable(autoSnakeCase: true) func debugBoardPlayer(ratio: Int) -> String {
         guard let world, let boarder = world.npcs.first(where: { $0.isAlive }) else { return "{}" }
         let c0 = world.player.cargo.values.reduce(0, +), cr0 = pilot.credits
@@ -5475,7 +4572,6 @@ class NovaWorld: Node2D {
                           "creditsLost": cr0 - pilot.credits] as [String: Any])
     }
 
-    /// Stellar defense state the pilot holds: `{garrisons: {spob: n}, reinforce: {sys: days}, armor: {spob: v}}`.
     @Callable(autoSnakeCase: true) func debugDefenseState() -> String {
         syncLiveStanding()
         func keyed<V>(_ m: [Int: V]?) -> [String: Any] { Dictionary(uniqueKeysWithValues: (m ?? [:]).map { (String($0.key), $0.value as Any) }) }
@@ -5485,54 +4581,44 @@ class NovaWorld: Node2D {
                           "worldArmor": keyed(world?.stellarArmor)] as [String: Any])
     }
 
-    /// Take a garrison ship from stellar `spobID`'s pool, as a defense launch does (marks it touched).
     @Callable(autoSnakeCase: true) func debugSetGarrison(spobID: Int, count: Int) {
         world?.debugSetGarrison(spobID: spobID, count: count)
     }
 
-    /// A stellar of the current system that has a defense fleet (`DefCount` > 0), else -1.
     @Callable(autoSnakeCase: true) func debugDefendedStellar() -> Int {
         guard let world, let game else { return -1 }
         return world.systemContext.bodies.first { game.spob($0.id)?.hasDefenseFleet == true }?.id ?? -1
     }
 
-    /// Demand tribute from `spobID` with a combat rating high enough to open the contest.
     @Callable(autoSnakeCase: true) func debugDemandTribute(spobID: Int) -> String {
         guard let world else { return "" }
         world.playerCombatRating = 20_000
         return "\(world.demandTribute(spobID: spobID))"
     }
 
-    /// Fire a `reinforcementsCalled` report for the current system as the spawner does.
     @Callable(autoSnakeCase: true) func debugReinforcementsCalled(days: Int) {
         gapsNote(.reinforcementsCalled(systemID: currentSystemID ?? -1, retriggerDays: days))
     }
 
-    /// `{seed, day}` the current system's world is seeded with today (Apple `currentWorldSeed`).
     @Callable(autoSnakeCase: true) func debugSpawnSeed() -> String {
         Self.json(["seed": String(GameSession.worldSeed(systemID: currentSystemID ?? 0, day: pilot.date.julianDay)),
                    "day": pilot.date.julianDay] as [String: Any])
     }
 
-    /// Let `days` game days pass (the travel/landing clock) so the next world builds on a new seed.
     @Callable(autoSnakeCase: true) func debugAdvanceDays(days: Int) {
         guard let engine = storyEngine() else { return }
         engine.advanceDays(days)
         pilot = engine.player
     }
 
-    /// A hull whose `AppearOn` test is non-blank, else -1.
     @Callable(autoSnakeCase: true) func debugGatedShip() -> Int {
         game?.ships().first { !$0.appearOn.isEmpty }?.id ?? -1
     }
 
-    /// The `AppearOn` expression of hull `id`.
     @Callable(autoSnakeCase: true) func debugShipAppearOn(id: Int) -> String { game?.ship(id)?.appearOn ?? "" }
 
-    /// Whether the live world lets hull `id` appear.
     @Callable(autoSnakeCase: true) func debugShipGate(id: Int) -> Bool { world?.shipSpawnEligible(id) ?? true }
 
-    /// `[system, stellar]` of a stellar with a defense fleet, else empty.
     @Callable(autoSnakeCase: true) func debugSystemWithDefendedStellar() -> PackedInt32Array {
         guard let game else { return PackedInt32Array() }
         for spob in game.spobs() where spob.hasDefenseFleet {
@@ -5541,12 +4627,10 @@ class NovaWorld: Node2D {
         return PackedInt32Array()
     }
 
-    /// Damage a destroyable stellar as combat would leave it: `value` strength remaining.
     @Callable(autoSnakeCase: true) func debugSetStellarArmor(spobID: Int, value: Double) {
         world?.stellarArmor[spobID] = value
     }
 
-    /// Run the bomb fuse `ticks` ticks of flight; the outfit counts as detonated if the hull took damage / died.
     @Callable(autoSnakeCase: true) func debugGiveBomb(lethal: Bool) -> Bool {
         guard let game, let o = game.outfits().first(where: { $0.modifiers.contains { $0.0 == (lethal ? .bomb : .nonlethalBomb) } })
         else { return false }
@@ -5555,27 +4639,13 @@ class NovaWorld: Node2D {
         return true
     }
 
-    /// Whether përs `id` is recorded as never to appear again.
     @Callable(autoSnakeCase: true) func debugPersDefeated(id: Int) -> Bool { pilot.isPersDefeated(id) }
 
-    //
-    // The Settings that change how the world plays. GDScript (`SettingsPlumbing.gd`, an autoload
-    // watching `Prefs`) packs the engine-relevant ones into one JSON object -- Apple's
-    // `GameSettings` property names and raw values -- and calls `apply_settings`; `Settings.swift`
-    // holds the state, the rules are the engine's own (`GameSettingsRules.swift`, `GameSpeedRules`,
-    // `GameplayEnhancements`), shared with the Apple app. Applied to every world built from here
-    // on (`makeConfiguredWorld`) and to the live one at once.
+    // Settings: frontend sends Apple `GameSettings` names and raw values as JSON to `apply_settings`; rules are shared. Applies to the live and later worlds.
 
-    /// `GameSession.makeWorld` with the settings in force: combat tuning (difficulty), the spawn
-    /// model (System Aliveness, from the initial fill on) and the enhancement toggles; the
-    /// population scale lands right after, as in Apple's `GameScene.init`.
     private func makeConfiguredWorld(game: NovaGame, systemID: Int, player: Ship,
                                      galaxy: Galaxy) -> (world: World, galaxy: Galaxy) {
-        // Carry the pilot into the new world exactly as the Apple `GameHost` does (A1/A3/A5/A7):
-        // what the outgoing world accrued is folded in first (the diplomacy table is cached per
-        // galaxy and the seed below overwrites it), then the legal record + ranks are seeded,
-        // the per-day seed varies the cast between visits, and the pilot's gating / Strict Play /
-        // defense state land before the initial fill.
+        // A1/A3/A5/A7: fold in the outgoing world first (diplomacy is cached per galaxy and the seed overwrites it), then seed before the initial fill.
         syncLiveStanding()
         WorldPilotLink.seedDiplomacy(galaxy.makeDiplomacy(), pilot: pilot, game: game, systemID: systemID)
         let built = GameSession.makeWorld(game: game, systemID: systemID, player: player, galaxy: galaxy,
@@ -5594,11 +4664,7 @@ class NovaWorld: Node2D {
         return built
     }
 
-    /// Fold what the live world accrued into the pilot (A1/A5): crimes into the per-system legal
-    /// record, crime-sensitive rank revocation, kills into the combat rating, damaged stellars'
-    /// armor and touched garrisons. Apple `GameContainerView.syncCombatStanding`; the rules are
-    /// `WorldPilotLink.syncLive`. Called at every point the world might be discarded or read
-    /// (landing, jump, launch, save, Player Info, comm windows).
+    /// A1/A5: call wherever the world might be discarded or read.
     private func syncLiveStanding() {
         guard let game else { return }
         if let world {
@@ -5608,47 +4674,33 @@ class NovaWorld: Node2D {
         }
     }
 
-    /// Replace the gameplay settings from JSON (see Settings.swift for the keys). False if the
-    /// text isn't a JSON object. Takes effect on the live world immediately.
     @Callable(autoSnakeCase: true) func applySettings(json: String) -> Bool {
         let formation = plumbing.enhancements.formationFlying
         guard plumbing.apply(json: json) else { return false }
         if let game, plumbing.enhancements.formationFlying != formation {
-            // Tight formations change the ships' flight model, which the galaxy bakes in: the
-            // next world built uses a fresh galaxy (Apple builds it per launch).
+            // The galaxy bakes in the flight model, so formation changes need a fresh one.
             galaxy = Galaxy(game: game, flightTuning: plumbing.flightTuning)
         }
         if let world { plumbing.configure(world) }
         return true
     }
 
-    /// What the engine is running with, as JSON: the settings as parsed, the live world's
-    /// damage scale / spawn model / population scale / time scale, the effective speed
-    /// multiplier and the 2x flag, ticks run since the world was built, the auto-landing
-    /// target (-1 none).
     @Callable(autoSnakeCase: true) func settingsState() -> String { plumbing.stateJSON(world: world) }
 
-    /// Caps Lock is the original's 2x mode (`GameSpeedRules`). Godot cannot ask the OS for the
-    /// lock's state, so the frontend tracks the key and pushes it here.
+    /// Godot can't query Caps Lock, so the frontend pushes it.
     @Callable(autoSnakeCase: true) func setCapsLock(on: Bool) { plumbing.capsLock = on }
 
-    /// Desktop mouse aim (Apple `GameScene.updateMouseAim`): `heading` is the compass angle
-    /// (radians, 0 = up, clockwise) from the ship to the pointer; `active == false` clears it.
-    /// A stick's aim (`set_aim_heading`) and the turn keys win over it, as on Apple.
+    /// Compass radians, 0 = up, clockwise. Stick aim and turn keys win.
     @Callable(autoSnakeCase: true) func setMouseAim(active: Bool, heading: Double) {
         plumbing.mouseAimHeading = active ? heading : nil
     }
 
-    /// The colorblind-assist filter (`none`, `protanopia`, `deuteranopia`, `tritanopia`) as the 16
-    /// floats of its 4x4 colour matrix, row-major, rows R, G, B, A (Apple's `CIColorMatrix`
-    /// vectors: out.r = dot(row0, rgba), ...); empty for `none` or an unknown name.
+    /// 16 floats, row-major RGBA (CIColorMatrix rows); empty for none or unknown.
     @Callable(autoSnakeCase: true) func colorblindMatrix(mode: String) -> PackedFloat32Array {
         guard let rows = ColorblindFilter(rawValue: mode)?.matrixRows else { return PackedFloat32Array() }
         return PackedFloat32Array(rows.flatMap { $0 }.map { Float($0) })
     }
 
-    /// Test aids (settings self-check): the ids of the bodies the player could land on or use, the
-    /// position of one, and a teleport that leaves the ship at rest.
     @Callable(autoSnakeCase: true) func debugLandTargets() -> PackedInt32Array {
         PackedInt32Array(landTargets().map { Int32($0.id) })
     }
@@ -5660,22 +4712,16 @@ class NovaWorld: Node2D {
         world?.player.velocity = Vec2()
     }
 
-    /// The simulation speed the last `step` ran at (Settings game speed x Caps Lock 2x).
     @Callable(autoSnakeCase: true) func speedMultiplier() -> Double { plumbing.multiplier }
 
-    /// The original's x2 indicator condition: the effective speed is exactly 2x.
     @Callable(autoSnakeCase: true) func x2Active() -> Bool { abs(plumbing.multiplier - 2) < 1e-9 }
 
-    /// Whether the auto-landing autopilot is flying the ship.
     @Callable(autoSnakeCase: true) func isAutoLanding() -> Bool { plumbing.autoLandTarget != nil }
 
-    /// Hand control back (the Land key cancels too).
     @Callable(autoSnakeCase: true) func cancelAutoLand() { plumbing.autoLandTarget = nil }
 
-    /// The `spöb` id awaiting the "Land here?" confirmation (Settings > Confirm landing), or -1.
     @Callable(autoSnakeCase: true) func pendingLandConfirm() -> Int { plumbing.pendingLandConfirm ?? -1 }
 
-    /// Answer the confirmation: land (same JSON as `press_land`), or drop it.
     @Callable(autoSnakeCase: true) func confirmLanding(accept: Bool) -> String {
         guard let id = plumbing.pendingLandConfirm else { return landJSON("none") }
         plumbing.pendingLandConfirm = nil
@@ -5683,8 +4729,7 @@ class NovaWorld: Node2D {
         return requestLanding(id, confirmed: true)
     }
 
-    /// The player's intent for this frame: invert turn, then (in this order) the auto-landing
-    /// autopilot, which any manual turn/thrust hands back, or the mouse-aim heading.
+    /// Invert turn, then autopilot (manual input cancels it), else mouse aim.
     private func settingsPlayerIntent(_ raw: ControlIntent) -> ControlIntent {
         func inverted(_ r: ControlIntent) -> ControlIntent {
             var i = r
@@ -5717,16 +4762,13 @@ class NovaWorld: Node2D {
         return i
     }
 
-    /// Co-op: a docked player isn't simulated, so the sync driver must know (mirrors the Apple app's land/launch hook).
+    /// A docked player isn't simulated, so tell the sync driver.
     private func syncNetLanded() {
         guard let nb = netBridge, !nb.closed else { return }
         nb.driver.isLocalPlayerLanded = dockedSpobID != nil
     }
 
-    /// Settings game speed x the original's Caps Lock 2x flag -> the world's `timeScale`.
     private func settingsSpeed(_ world: World) -> Double {
-        // In a live net session every device uses the lobby's shared multiplier (and ignores the local x2 flag),
-        // exactly like the Apple app, so all sims share one clock.
         var coopSpeed: Double?
         if let nb = netBridge, !nb.closed { coopSpeed = nb.session.sessionRules.gameSpeedMultiplier }
         plumbing.x2Flag = coopSpeed != nil ? false : plumbing.evaluateX2Flag(world)
@@ -5738,8 +4780,6 @@ class NovaWorld: Node2D {
         return m
     }
 
-    /// "Auto-target after firing": the shot that opens fire with nothing locked locks the
-    /// nearest hostile (`GameScene.update`).
     private func settingsAutoTarget(_ world: World) {
         let firing = intent.firePrimary
         if plumbing.autoTargetAfterFiring, firing, !plumbing.wasFiring, world.player.currentTargetID == nil {
@@ -5750,10 +4790,7 @@ class NovaWorld: Node2D {
         plumbing.wasFiring = firing
     }
 
-    /// The Land key under Auto-landing / Forgiving landing (`GameContainerView`'s `.land` action):
-    /// auto-landing flies to the selected (or nearest) body and sets down on arrival, a second
-    /// press cancelling; forgiving landing lands on the nearest body in its wide envelope in one
-    /// press, with no clearance exchange.
+    /// Auto-landing flies to the body (second press cancels); forgiving lands in one press without clearance.
     private func settingsPressLand(_ world: World) -> String {
         if plumbing.autoLanding {
             if plumbing.autoLandTarget != nil {
@@ -5764,7 +4801,7 @@ class NovaWorld: Node2D {
                 guard let body = stellarBody(id), body.isLandable || body.isGate else { continue }
                 plumbing.autoLandTarget = id
                 selectStellar(id)
-                // The autopilot is the Land press: request clearance so the 250 px arm runs for this body.
+                // So the 250 px arm runs for this body.
                 if !plumbing.enhancements.forgivingLanding, travel.landingRequest != id { travel.landingRequest = id }
                 return landJSON("autoland", spob: id)
             }
@@ -5778,60 +4815,35 @@ class NovaWorld: Node2D {
         return landJSON("none")
     }
 
-    //
-    // Sound for the frontend, in three parts. (1) Decoded PCM per `snd ` id
-    // (`NovaSwiftKit`'s SndDecoder → 16-bit mono, native rate; GDScript wraps it
-    // in an AudioStreamWAV once per id, like `sprite_rgba`). (2) Cues: the shared
-    // `SoundCues` table maps each `WorldEvent` (collected in `collectEvents`,
-    // separately from `drain_events`/`drain_effects`, which Main.gd consumes) and
-    // the non-event sites (docking, the jump cue, red alert, klaxxon) to a `snd `
-    // + priority + position + stack guard. (3) The shared `SoundVoiceBoard` is the
-    // original's 16-voice list; `drain_sound_cues` runs the pending cues through it
-    // and returns what the frontend's 16 players must do. No mixing rule lives in
-    // GDScript.
+    // Sound: PCM per `snd ` id, cues from shared `SoundCues`, voices from `SoundVoiceBoard` (16). No mixing rules in GDScript.
 
-    /// `[sampleRate, channels, bitsPerSample, frames]` for `snd ` `id`, or empty
-    /// if the data has no such sound or it can't be decoded.
     @Callable(autoSnakeCase: true) func soundInfo(id: Int) -> PackedInt32Array {
         guard let s = game?.sound(id), !s.samples.isEmpty else { return PackedInt32Array() }
         return PackedInt32Array([Int32(s.sampleRate.rounded()), 1, 16, Int32(s.frameCount)])
     }
 
-    /// The sound as signed 16-bit little-endian mono PCM (`frames * 2` bytes), or
-    /// empty. Call once per id and cache the stream.
+    /// Signed 16-bit LE mono; cache per id.
     @Callable(autoSnakeCase: true) func soundPcm(id: Int) -> PackedByteArray {
         guard let s = game?.sound(id), !s.samples.isEmpty else { return PackedByteArray() }
         return PackedByteArray(s.pcm16LE())
     }
 
-    /// Every `snd ` id the loaded data (and plug-ins) provide.
     @Callable(autoSnakeCase: true) func soundIds() -> PackedInt32Array {
         PackedInt32Array((game?.soundIDs() ?? []).map { Int32($0) })
     }
 
-    /// Queue interface beep `n` (1…5 = snd 150…154, priority 1). The caller keeps
-    /// the original's call-site table (which key sounds which beep).
+    /// n 1-5 = snd 150-154, priority 1.
     @Callable(autoSnakeCase: true) func soundBeep(n: Int) {
         if let cue = SoundCues.beep(n) { sound.pending.append(cue) }
     }
 
-    /// Stop every voice playing `snd ` `id` (0 = all), e.g. when leaving the game.
     @Callable(autoSnakeCase: true) func soundStop(id: Int) { sound.board.stop(soundID: id) }
 
-    /// Floats per `drain_sound_cues()` row and the number of voice players the
-    /// frontend must own (the original's 16 virtual voices).
     @Callable(autoSnakeCase: true) func soundStride() -> Int { 6 }
     @Callable(autoSnakeCase: true) func soundVoiceCount() -> Int { OriginalAudio.slotCount }
 
-    /// Run the pending cues through the voice list and return the player
-    /// commands, packed 6 floats per row: `[node, soundID, gain, action, rate,
-    /// interface]`. `node` is a player index 0..<`sound_voice_count()`; `action`
-    /// 1 = start that sound on the node (replacing whatever it held), 0 = just
-    /// re-level it, 2 = stop it; `gain` is 0…1 (0 for a voice past the 8 heard);
-    /// `rate` the playback speed (the Warp up cue); `interface` 1 = also scale by
-    /// the interface-volume slider. Positions are heard from the player, mono and
-    /// unpanned, with the original's 200 px / 850²/d² law (`OriginalAudio`).
-    /// Call once per frame; it is empty when nothing changed.
+    /// 6 floats: [node, soundID, gain, action, rate, interface]; action 1 start, 0 re-level, 2 stop; gain 0 past the 8 heard; interface 1 adds that slider.
+    /// Mono, 200 px / 850²/d². Call once per frame.
     @Callable(autoSnakeCase: true) func drainSoundCues() -> PackedFloat32Array {
         let now = ProcessInfo.processInfo.systemUptime
         let listener = world?.player.position ?? Vec2()
@@ -5842,7 +4854,7 @@ class NovaWorld: Node2D {
             let played = length > 0
                 && sound.board.play(cue, listener: listener, duration: length, now: now)
             if cue.soundID == sound.chatterSoundID {
-                // Hold the next chatter line until this one ends (`DAT_00591a8c`).
+                // `DAT_00591a8c`: hold the next chatter line until this one ends.
                 sound.chatterSoundID = nil
                 if played { sound.chatterEnd = now + length } else { world?.combatChatterPlaying = false }
             }
@@ -5855,7 +4867,6 @@ class NovaWorld: Node2D {
         return PackedFloat32Array(rows)
     }
 
-    /// A sample's length in seconds (0 = missing), decoded once per id.
     private func soundLength(_ id: Int) -> Double {
         if let hit = sound.durations[id] { return hit }
         let length = game?.sound(id).map { $0.samples.isEmpty ? 0 : $0.duration } ?? 0
@@ -5863,10 +4874,7 @@ class NovaWorld: Node2D {
         return length
     }
 
-    /// The sounds that come from world state rather than a `WorldEvent`, ticked
-    /// once per `step` like `GameScene.updateWarnings` / the jump phases: the
-    /// threat Red Alert (snd 370), the death-timer Klaxxon (snd 371), the Warp up
-    /// cue (spin-up start; cut at 350 / multiplier), and the chatter hold.
+    /// Red Alert snd 370, Klaxxon snd 371, Warp up (cut at 350 / multiplier), chatter hold.
     private func tickSoundAlarms(dt: Double) {
         guard let world else { return }
         let bursts = sound.deaths.advance(dt: dt)
@@ -5907,75 +4915,59 @@ class NovaWorld: Node2D {
         }
     }
 
-    //
-    // Data for godot/ui/classic/ (the authentic-UI kit). Thin forwards into
-    // ClassicUI.swift; PICT pixels come from `pict_info` / `pict_rgba` (Spaceport
-    // section). All reads are empty when no game is loaded.
+    // Data for godot/ui/classic/; empty without a game.
 
-    /// DLOG/DITL `id` as JSON — see `ClassicUIBackend.dialog`. `{}` if absent.
     @Callable(autoSnakeCase: true) func classicDialog(id: Int) -> String {
         game.map { ClassicUIBackend.dialog($0, id) } ?? "{}"
     }
 
-    /// Neighbour indices `[up, down, left, right]` per rect (-1 = none) for a flat
-    /// `[l,t,r,b, …]` array — gamepad / keyboard focus derived from DITL geometry.
+    /// `[up, down, left, right]`, -1 none; input flat [l,t,r,b, ...].
     @Callable(autoSnakeCase: true) func classicFocusNeighbours(rects: PackedInt32Array) -> PackedInt32Array {
         PackedInt32Array(ClassicUIBackend.focusNeighbours(rects.map { $0 }))
     }
 
-    /// The scale to draw a `frameW`x`frameH` 1:1 layout at inside the viewport
-    /// (>= 1, snapped down to 0.5 steps so nearest-filtered art stays even).
+    /// >= 1 in 0.5 steps so nearest-filtered art stays even.
     @Callable(autoSnakeCase: true) func classicCrispScale(frameW: Int, frameH: Int, viewW: Double, viewH: Double) -> Double {
         ClassicUIBackend.crispScale(frameW: frameW, frameH: frameH, viewW: viewW, viewH: viewH)
     }
 
-    /// Height of the three-state button art (25 in the stock data).
     @Callable(autoSnakeCase: true) func classicButtonHeight() -> Int {
         game.map { ClassicUIBackend.buttonHeight($0) } ?? 25
     }
 
-    /// A composed `width` x `classic_button_height()` button, RGBA8. `state`: 0
-    /// normal, 1 pressed, 2 grey. No label (the frontend draws it).
+    /// state 0 normal, 1 pressed, 2 grey; no label.
     @Callable(autoSnakeCase: true) func classicButtonRGBA(width: Int, state: Int) -> PackedByteArray {
         guard let game else { return PackedByteArray() }
         return PackedByteArray(ClassicUIBackend.buttonRGBA(game, width: width, state: state))
     }
 
-    /// The `cölr` palette + fonts as JSON (`"#rrggbb"` colours).
     @Callable(autoSnakeCase: true) func classicColors() -> String {
         game.map { ClassicUIBackend.colors($0) } ?? "{}"
     }
 
-    /// The `ïntf` id for hull `shipType` (its govt's status bar), 128 default.
     @Callable(autoSnakeCase: true) func classicInterfaceID(shipType: Int) -> Int {
         game.map { ClassicUIBackend.interfaceID($0, shipType: shipType) } ?? 128
     }
 
-    /// `ïntf` `id` as JSON: backdrop PICT id/size, rects `[l,t,r,b]`, colours, fonts.
     @Callable(autoSnakeCase: true) func classicInterface(id: Int) -> String {
         game.map { ClassicUIBackend.interface($0, id) } ?? "{}"
     }
 
-    /// Every string of `STR#` `id` (entry n at index n-1; the game counts from 1).
     @Callable(autoSnakeCase: true) func classicStrings(id: Int) -> PackedStringArray {
         PackedStringArray(game.map { ClassicUIBackend.strings($0, id) } ?? [])
     }
 
-    /// Whether the loaded data has PICT `id`.
     @Callable(autoSnakeCase: true) func classicHasPict(id: Int) -> Bool {
         game?.hasPICT(id) ?? false
     }
 
-    /// The part `[x, y, w, h]` of a bar rect (`l,t,w,h`) between fractions `a`..`b`
-    /// — wide bars fill from the left, tall ones from the bottom, in whole pixels.
+    /// Wide bars fill from the left, tall ones from the bottom.
     @Callable(autoSnakeCase: true) func classicBarSegment(l: Int, t: Int, w: Int, h: Int, a: Double, b: Double) -> PackedInt32Array {
         let r = ClassicUIGeometry.barSegment(left: l, top: t, width: w, height: h, from: a, to: b)
         return PackedInt32Array([Int32(r.x), Int32(r.y), Int32(r.w), Int32(r.h)])
     }
 
-    /// The jump-meter fuel gauge as `[full, partial]` fractions of the bar: `0..full`
-    /// is whole hyperjumps (ïntf fuelFull), `full..full+partial` the remainder
-    /// (fuelPartial). `[0, 0]` with no world.
+    /// [full, partial] fractions: whole jumps then remainder; [0, 0] with no world.
     @Callable(autoSnakeCase: true) func classicFuelBar() -> PackedFloat64Array {
         let fuel: Double, maxFuel: Double
         if let d = dockedStats() { (fuel, maxFuel) = (d.fuel, d.maxFuel) }   // refuelling shows while docked
@@ -5988,46 +4980,38 @@ class NovaWorld: Node2D {
         return PackedFloat64Array([s.full, s.partial])
     }
 
-    // -- Main menu / pilot dialogs (screens/MainMenu.gd, PilotMenu.gd classic paths) --
-
-    /// The authentic main menu's layout JSON (see `ClassicUIBackend.mainMenu`); `{}` with no game.
     @Callable(autoSnakeCase: true) func classicMainMenu() -> String {
         game.map { ClassicUIBackend.mainMenu($0) } ?? "{}"
     }
 
-    /// `[frameW, frameH, frameCount]` of `spïn` `spin`; `mode` 0 = its sheet, 1 = rlëD / stacked-PICT tiles.
+    /// mode 0 = sheet, 1 = rlëD / stacked-PICT tiles.
     @Callable(autoSnakeCase: true) func classicSpinInfo(spin: Int, mode: Int) -> PackedInt32Array {
         PackedInt32Array(game.map { ClassicUIBackend.spinInfo($0, spin: spin, mode: mode) } ?? [])
     }
 
-    /// RGBA8 of one spïn frame (`w*h*4`, w/h from `classic_spin_info`), or empty.
     @Callable(autoSnakeCase: true) func classicSpinTileRgba(spin: Int, frame: Int, mode: Int) -> PackedByteArray {
         guard let game, let t = ClassicUIBackend.spinTile(game, spin: spin, frame: frame, mode: mode) else { return PackedByteArray() }
         return PackedByteArray(t.rgba)
     }
 
-    /// The main-menu readout for a one-line state: `"killed"` (<name> has been killed, the Kenny line),
-    /// `"creating"` (Creating Pilot...) or `""` (the normal readout).
     @Callable(autoSnakeCase: true) func classicMenuReadoutState(dir: String, id: String, state: String) -> String {
         guard let game else { return "{}" }
         let save = UUID(uuidString: id).flatMap { try? archive(at: dir).load(id: $0) }
         return ClassicUIBackend.menuReadout(game, save: save, state: state)
     }
 
-    /// The main-menu pilot readout JSON for save `id` in `dir` (`""` = no pilot loaded).
     @Callable(autoSnakeCase: true) func classicMenuReadout(dir: String, id: String) -> String {
         guard let game else { return "{}" }
         let save = UUID(uuidString: id).flatMap { try? archive(at: dir).load(id: $0) }
         return ClassicUIBackend.menuReadout(game, save: save)
     }
 
-    /// The ship-name prompt after the new-pilot dialog (STR# 2002 #121 + hull name).
+    /// STR# 2002 #121 + hull name.
     @Callable(autoSnakeCase: true) func pilotShipNamePrompt(scenarioID: Int) -> String {
         guard let game, let sc = game.selectableScenarios().first(where: { $0.id == scenarioID }) else { return "" }
         return PilotFactory.shipNamePrompt(scenario: sc, game: game)
     }
 
-    /// `pilot_create` with the dialog's Strict Play box.
     @Callable(autoSnakeCase: true)
     func pilotCreateStrict(dir: String, scenarioID: Int, name: String, isMale: Bool, nickname: String,
                            shipName: String, strictPlay: Bool) -> String {
@@ -6045,35 +5029,27 @@ class NovaWorld: Node2D {
         return written.id.uuidString
     }
 
-    /// `dësc` `id` text (About Nova = 32767, Acknowledgements = 32766).
+    /// About Nova = 32767, Acknowledgements = 32766.
     @Callable(autoSnakeCase: true) func classicDescText(id: Int) -> String { game?.descText(id) ?? "" }
 
-    /// `dësc` `id`'s Graphic PICT, or -1 when it has none / the PICT is missing (the dësc dialog's
-    /// picture variant, as Apple's `DescTextDialog(graphicID:)`).
     @Callable(autoSnakeCase: true) func classicDescGraphic(id: Int) -> Int {
         guard let pict = game?.desc(id)?.pictureID, game?.hasPICT(pict) == true else { return -1 }
         return pict
     }
 
-    /// Play `snd ` `id` as a menu sound (the main-menu click 600/601, shutter 602/603).
-    /// Priorities as the Apple app plays them: 600/601 (button press / release,
-    /// `FUN_0048bc20`) at 10, the 602/603 shutter slides at 0x32 (`playMenuSlide`).
+    /// Priorities: 600/601 at 10 (`FUN_0048bc20`), 602/603 shutters at 0x32.
     @Callable(autoSnakeCase: true) func soundMenu(id: Int) {
         let slide = id == 602 || id == 603
         sound.pending.append(SoundCue(soundID: id, priority: slide ? OriginalAudio.Priority.warpOut
                                                                    : OriginalAudio.Priority.menuTransition))
     }
 
-    /// The landed stellar's ambient loop (`spöb` CustSndID) as the Apple app starts it
-    /// (`GameAudio.startAmbient`): the snd id, or -1 when not docked / the stellar has none.
     @Callable(autoSnakeCase: true) func landedAmbientSound() -> Int {
-        // The original loads CustSndID only when it is >= 128 (0x00491f30).
+        // 0x00491f30: CustSndID only when >= 128.
         guard let id = dockedSpobID, let s = game?.spob(id)?.ambientSoundID, s >= 128 else { return -1 }
         return s
     }
 
-    /// Test seam: the cues raised so far and not yet drained, as JSON
-    /// `[{id, priority, onlyWhenSilent, interface, rate, x, y}]` (`x`/`y` only for a positional cue).
     @Callable(autoSnakeCase: true) func debugPendingSounds() -> String {
         Self.json(sound.pending.map { cue -> [String: Any] in
             var row: [String: Any] = ["id": cue.soundID, "priority": cue.priority,
@@ -6084,41 +5060,31 @@ class NovaWorld: Node2D {
         })
     }
 
-    /// Test seam: `debug_pending_sounds()` and then forget them (the cues never reach the voice list).
     @Callable(autoSnakeCase: true) func debugDrainSounds() -> String {
         let out = debugPendingSounds()
         sound.pending.removeAll(keepingCapacity: true)
         return out
     }
 
-    /// The original galaxy map's info text for system `id` (see `ClassicUIBackend.mapInfo`).
     @Callable(autoSnakeCase: true) func classicMapInfo(systemID: Int) -> String {
         game.map { ClassicUIBackend.mapInfo($0, pilot: pilot, system: systemID) } ?? "{}"
     }
 
-    // -- Ambient starfield (the shared OriginalRendering rules) --
-
-    /// The current system's raw `sÿst` murk (stars hide while it is negative).
     @Callable(autoSnakeCase: true) func systemMurk() -> Int {
         guard let game, let id = currentSystemID else { return 0 }
         return game.system(id)?.murk ?? 0
     }
 
-    /// `OriginalRendering.starCount`: live stars for a view `viewHeight` px tall (<= 20).
     @Callable(autoSnakeCase: true) func starCount(viewHeight: Double) -> Int { OriginalRendering.starCount(viewHeight: viewHeight) }
 
-    /// `OriginalRendering.starFactor`: a star's extra drift for `Random(35)` = `random35`.
     @Callable(autoSnakeCase: true) func starFactor(random35: Int, parallax: Bool) -> Double {
         OriginalRendering.starFactor(random35: random35, parallax: parallax)
     }
 
-    /// `OriginalRendering.starTint`: the 5-bit tint (32 = neutral) for the system's raw murk.
+    /// 5-bit, 32 = neutral.
     @Callable(autoSnakeCase: true) func starTint(rawMurk: Int) -> Int { OriginalRendering.starTint(rawMurk: rawMurk) }
 
-    // -- Authentic status-bar extras (ui/classic/AuthenticHUD.gd) --
-
-    /// The target panel's text, as `GameScene.updateOriginalTargetText` builds it: `{name, subtitle, shipType,
-    /// hidesLine, statusLabel, statusValue, code, noTarget}`; `{}` with no target.
+    /// {name,subtitle,shipType,hidesLine,statusLabel,statusValue,code,noTarget} or {}.
     @Callable(autoSnakeCase: true) func hudTargetInfo() -> String {
         guard let world, let game, let target = lockedTarget else { return "{}" }
         let misc = { (n: Int) -> String in game.stringList(2002)?.string(at: n) ?? "" }
@@ -6147,7 +5113,7 @@ class NovaWorld: Node2D {
                           "hidesLine": hides, "statusLabel": label, "statusValue": value, "code": code])
     }
 
-    /// The cargo panel (`GameContainerView.cargoPanel`): `{rows:[{name,tons}], special, free}`.
+    /// {rows:[{name,tons}], special, free}.
     @Callable(autoSnakeCase: true) func hudCargoPanel() -> String {
         guard let game, let galaxy else { return "{}" }
         let mission = PilotEconomy.missionCargo(pilot, game: game)
@@ -6175,14 +5141,13 @@ class NovaWorld: Node2D {
         return Self.json(["rows": rows, "special": special, "free": PilotEconomy.cargoFree(pilot, galaxy: galaxy)])
     }
 
-    /// Whether the player's ship carries an IFF (oütf ModType 14): the radar then colours contacts.
+    /// oütf ModType 14.
     @Callable(autoSnakeCase: true) func hudHasIff() -> Bool {
         guard let game, let galaxy else { return false }
         return PilotEconomy.loadout(pilot, galaxy: galaxy)?.outfits.keys.contains { game.outfit($0)?.has(.iff) == true } ?? false
     }
 
-    /// Per live ship, SAME order as `ship_transforms()`: the IFF class `Ship_GetShipRadarColor` picks --
-    /// 0 disabled (grey), 1 threat (red), 2 squad (green), 3 other (blue), 4 the player.
+    /// 0 disabled, 1 threat, 2 squad, 3 other, 4 player.
     @Callable(autoSnakeCase: true) func shipIffClasses() -> PackedInt32Array {
         guard let world = self.world else { return PackedInt32Array() }
         var flat: [Int32] = [4]
@@ -6197,30 +5162,20 @@ class NovaWorld: Node2D {
         return PackedInt32Array(flat)
     }
 
-    /// The player's chance (percent) that a radar refresh shows only static (OS-05).
+    /// Percent (OS-05).
     @Callable(autoSnakeCase: true) func radarStaticChance() -> Int {
         guard let world else { return 0 }
         return world.radarStaticChance(for: world.player)
     }
 
 
-    /// The title-music file name from `STR# 130` #2 (`FUN_004ab5d0`), or "" when
-    /// absent. The frontend does the file lookup (`OriginalAudio.musicCandidates`).
+    /// STR# 130 #2 (`FUN_004ab5d0`), or "".
     @Callable(autoSnakeCase: true) func titleMusicName() -> String {
         game?.stringList(130)?.string(at: 2) ?? ""
     }
 
-    //
-    // Original message lines and the generic `dësc` dialog's shared rules. The Apple
-    // app posts these from GameScene.processWorldEvents / GameContainerView; the
-    // lines ride the same status-line channel as the travel messages
-    // (`drain_interaction_messages`). Nothing here is invented: every line is a
-    // STR# 2002 entry (or the literal GameScene posts), and the frontend shows ONE line
-    // that replaces the last, as MessageLogView does.
+    // Original status lines (STR# 2002 or GameScene literals) on the travel message channel; one line, replaced by the next.
 
-    /// Status-line lines for the world events GameScene narrates (called from
-    /// collectEvents). Events the Apple app does not narrate (a target dying, a
-    /// ship docking, ...) post nothing.
     private func polishNote(_ event: WorldEvent) {
         guard let game else { return }
         let strs = game.stringList(2002)
@@ -6234,8 +5189,7 @@ class NovaWorld: Node2D {
         case let .repairSystemEngaged(entityID) where entityID == World.playerEntityID:
             post(strs?.string(at: 37) ?? "")                  // OS-07
         case let .assistanceDelivered(entityID, refuel):
-            // "<class>:  Repairs complete, <ship>." (#384; 0x00408150) or
-            // "<class>:  Fuel transfer complete, <ship>." (#3; 0x00405590), 0xf0.
+            // #384 (0x00408150) and #3 (0x00405590), 0xf0.
             if let helper = world?.ship(id: entityID) {
                 let text = OriginalText(game: game)
                 let shipClass = game.ship(helper.shipTypeID)?.name ?? helper.name
@@ -6258,8 +5212,7 @@ class NovaWorld: Node2D {
         }
     }
 
-    /// The arrival line after a jump or gate (B1): the buoy, else "Arriving in the X system on
-    /// <date>." Queued on the status-line channel like every other message.
+    /// The buoy, else the "Arriving in..." line.
     private func postArrivalLine(systemID: Int, gateID: Int?, abandonedFighters: Int) {
         travelHints.latch()   // hyperspace arrival re-latches the hint state (0x0044f83f)
         guard let game, let line = StatusLineBackend.arrival(game: game, pilot: pilot, systemID: systemID,
@@ -6269,13 +5222,10 @@ class NovaWorld: Node2D {
 
     // MARK: Travel hint chain (UI-11)
 
-    /// The new-pilot hint state (`DAT_007cab1c`, STR# 2002 #22-31); the shared rules are
-    /// `TravelHintTracker`. A fresh pilot starts at -3, everything else latched.
+    /// `DAT_007cab1c`, STR# 2002 #22-31; a fresh pilot starts at -3.
     private var travelHints = TravelHintTracker()
     private var hintKeyNames = TravelHintTracker.Keys(land: "", map: "", jump: "")
 
-    /// The display names of the Land, Map and Jump keys the hint text embeds (empty = unbound).
-    /// The frontend refreshes them when its bindings change.
     @Callable(autoSnakeCase: true) func setHintKeyNames(land: String, map: String, jump: String) {
         hintKeyNames = TravelHintTracker.Keys(land: land, map: map, jump: jump)
     }
@@ -6297,14 +5247,11 @@ class NovaWorld: Node2D {
         }
     }
 
-    // Test seams (godot/tests/travel_hints_selfcheck.gd). Not used by the game.
     @Callable(autoSnakeCase: true) func debugTravelHintState() -> Int { travelHints.state }
     @Callable(autoSnakeCase: true) func debugTravelHintBegin() { travelHints.beginNewPilot() }
     @Callable(autoSnakeCase: true) func debugTravelHintLatch() { travelHints.latch() }
-    /// The launch-tail rule: true when the launch line may show (state >= 3); else the state resets to -1.
+    /// True when state >= 3, else resets to -1.
     @Callable(autoSnakeCase: true) func debugTravelHintLaunch() -> Bool { travelHints.launched() }
-    /// Run one evaluation (as if 60 raw calls elapsed) at `distance_squared` from the system centre with a
-    /// stellar "Earth" nearby. Returns the hint text, or "" when none shows.
     @Callable(autoSnakeCase: true) func debugTravelHintEval(distanceSquared: Double, disabled: Bool) -> String {
         guard let game else { return "" }
         let earth = TravelHintTracker.Stellar(name: "Earth", isStation: false)
@@ -6312,9 +5259,7 @@ class NovaWorld: Node2D {
                                     keys: hintKeyNames, text: OriginalText(game: game))?.text ?? ""
     }
 
-    /// The pêrs HailQuote broadcast (B3; `GameScene.broadcastHailQuotes`, 0x00433050): ships and
-    /// named pilots speak on the status line, 1 in 140 raw calls after a 45 s rest, gated by the
-    /// pêrs flags. The shared broadcaster posts the world's overlay message; `polishNote` shows it.
+    /// 0x00433050: 1 in 140 raw calls after a 45 s rest, gated by pêrs flags.
     private func tickHailQuotes(dt: Double) {
         guard let world, let game, dockedSpobID == nil, world.player.isAlive, dt > 0 else { return }
         let engine = storyEngine()
@@ -6329,15 +5274,13 @@ class NovaWorld: Node2D {
                                                     boarding: pers.offerMissionOnBoard) != nil
             },
             roll: { force ? 0 : Double.random(in: 0..<1) })
-        // (the world's own .overlayMessage event is cleared by the next step uncollected: post once, here)
+        // The next step clears the event uncollected, so post here.
         for q in quotes {
             post(q, rawCalls: PersQuoteBroadcaster.overlayFrames)
             beep(5)   // Mission_ShowMissionShipAnnouncement 0x00426d10: snd 154, priority 1
         }
     }
 
-    /// Test seam (status_line_selfcheck): make the nearest NPC a gate-free pêrs that has a HailQuote,
-    /// force the 1-in-140 roll, and return the text its broadcast will show ("" = no such pêrs).
     @Callable(autoSnakeCase: true) func debugArmHailQuote() -> String {
         guard let world, let game, let npc = world.npcs.first(where: { $0.isAlive }) else { return "" }
         let gates: UInt16 = 0x0020 | 0x0010 | 0x0004 | 0x0008 | 0x0400 | 0x0800 | 0x0080
@@ -6355,34 +5298,29 @@ class NovaWorld: Node2D {
         return ""
     }
 
-    /// Test seam (status_line_selfcheck): a threat appears while the volume is low, so the Red Alert
-    /// blink indicator starts (the same `RedAlertCue.advance` the per-frame tick runs).
     @Callable(autoSnakeCase: true) func debugRedAlertBlink() {
         _ = sound.redAlert.advance(rawCalls: 61, lowVolume: true, inEscapePod: false, threat: { true })
     }
 
-    /// The raw-call display length of a line the bridge posted with a non-default duration, popped
-    /// (0 = the default 0xf0, ie `hud_message_seconds(0)`).
+    /// Popped once; 0 = default 0xf0.
     @Callable(autoSnakeCase: true) func statusLineRawCalls(text: String) -> Int {
         statusLine.pop(text)
     }
 
-    /// The frontend's message line is showing something: the HailQuote broadcast waits for it.
+    /// HailQuotes wait while busy.
     @Callable(autoSnakeCase: true) func setStatusLineBusy(busy: Bool) { statusLine.busy = busy }
 
-    /// Sound volume below 2 of 7: Red Alert then shows its cicn blink (`RedAlertCue`).
+    /// Below 2 of 7, Red Alert blinks its cicn.
     @Callable(autoSnakeCase: true) func setAlertLowVolume(low: Bool) { statusLine.lowVolume = low }
 
-    /// The Red Alert blink frame (cicn 18000 + this) while the indicator runs, else -1 (B6).
+    /// cicn 18000 + this, or -1.
     @Callable(autoSnakeCase: true) func redAlertBlinkFrame() -> Int { sound.redAlert.blinkFrame ?? -1 }
 
-    /// The spöb id of each stellar body, SAME order as `body_transforms()`.
     @Callable(autoSnakeCase: true) func bodyIds() -> PackedInt32Array {
         PackedInt32Array((world?.systemContext.bodies ?? []).map { Int32($0.id) })
     }
 
-    /// Per stellar body, SAME order as `body_transforms()`: `[r, g, b]` (0...1) of the radar ring
-    /// when an IFF is fitted (`RadarIFF.stellarColor`, 0x00466030); empty without one (B7).
+    /// 0x00466030: [r,g,b] 0-1; empty without IFF.
     @Callable(autoSnakeCase: true) func radarStellarColors() -> PackedFloat32Array {
         guard let world, let game, hudHasIff() else { return PackedFloat32Array() }
         var flat: [Float] = []
@@ -6395,14 +5333,12 @@ class NovaWorld: Node2D {
         return PackedFloat32Array(flat)
     }
 
-    /// How long a status-line message stays up, seconds: `rawCalls` of the
-    /// original's raw sim calls (`GameHUDModel.post`; 0xf0 = the default, about 5 s).
+    /// 0xf0 = default, about 5 s.
     @Callable(autoSnakeCase: true) func hudMessageSeconds(rawCalls: Int) -> Double {
         Double(rawCalls <= 0 ? 0xf0 : rawCalls) * OriginalClock.rawCallSeconds
     }
 
-    /// Classic star-map marker ring colour per drawable system: rows of `[id, r, g, b]`
-    /// (0...1). The class rule (`OriginalMapMarker`) is shared with `GalaxyMapView`.
+    /// Rows [id, r, g, b]; rule shared with `GalaxyMapView`.
     @Callable(autoSnakeCase: true) func navMarkerColors() -> PackedFloat32Array {
         guard let game, let nv = navigator() else { return PackedFloat32Array() }
         let known = knownSets()
@@ -6418,10 +5354,7 @@ class NovaWorld: Node2D {
         return PackedFloat32Array(flat)
     }
 
-    /// Show Borders (STR# 150 #56/#57): the original's political overlay (`PoliticalOverlay`, shared with
-    /// `GalaxyMapView`) for a map canvas of `canvasW` x `canvasH` px showing map coordinate
-    /// (`centerX`, `centerY`) in its middle at `pxPerUnit` pixels per map unit. Returns the 2 px cell grid
-    /// as RGBA8 (`cellsW * cellsH * 4` bytes, `cellsW = canvasW / 2`); empty with no game / no discs.
+    /// STR# 150 #56/#57 overlay: RGBA8 of 2 px cells (`cellsW = canvasW / 2`); empty without game or discs.
     @Callable(autoSnakeCase: true) func navBorders(canvasW: Int, canvasH: Int, pxPerUnit: Double,
                                                     centerX: Double, centerY: Double) -> PackedByteArray {
         guard let game, let nv = navigator(), canvasW >= 2, canvasH >= 2, pxPerUnit > 0 else { return PackedByteArray() }
@@ -6451,9 +5384,7 @@ class NovaWorld: Node2D {
         return PackedByteArray(grid.rgba(game: game))
     }
 
-    /// The map's mission marks (`StoryEngine.missionDestinations`, the accepted missions' target systems)
-    /// as JSON `[{system, x, y, vis, names}]`; `vis` 0 = fogged out (the Classic map marks a mission target
-    /// regardless of fog, 0x004a8100), 1 adjacent, 2 charted, 3 explored. Story-hidden systems are skipped.
+    /// vis 0 = fogged (targets still marked, 0x004a8100), 1-3 as `nav_systems`; hidden systems skipped.
     @Callable(autoSnakeCase: true) func navMissionTargets() -> String {
         guard let game, let nv = navigator(), let engine = storyEngine() else { return "[]" }
         let known = knownSets()
@@ -6472,48 +5403,35 @@ class NovaWorld: Node2D {
         return Self.json(rows)
     }
 
-    /// Tab / `\` on the open map (0x004a74f0 / 0x004a7710; Shift reverses): step the armed hyperspace link
-    /// through the current system's links, wrapping, and make it the map's selection. Returns the system
-    /// armed, or -1 without links.
+    /// 0x004a74f0 / 0x004a7710: returns the armed system or -1.
     @Callable(autoSnakeCase: true) func navCycleLink(forward: Bool) -> Int {
         guard cycleHyperspaceLink(forward: forward), let id = nav.route.hops.first else { return -1 }
         nav.selected = id
         return id
     }
 
-    /// The About Nova text exactly as `AboutNovaText.text(game:)` builds it: the
-    /// NovaSwift header (version, unofficial-port notice, repo) over `dësc` 32767
-    /// with `<REG>` as "EV Nova Community". Carriage returns become newlines.
+    /// `dësc` 32767 under the NovaSwift header, `<REG>` = "EV Nova Community".
     @Callable(autoSnakeCase: true) func aboutNovaText(version: String) -> String {
         UIPolishBackend.aboutText(descText: game?.descText(32767) ?? "", version: version)
     }
 
-    /// `dësc` text for the generic reader (`DescTextDialog`): `\r` -> `\n`, `<REG>` filled.
     @Callable(autoSnakeCase: true) func descDialogText(text: String) -> String {
         UIPolishBackend.descText(text)
     }
 
-    /// The generic `dësc` dialog's ids and shrink rule as JSON:
-    /// `{textDialog, pictDialog, top, body, bottom, backdrop, minText}`.
+    /// {textDialog,pictDialog,top,body,bottom,backdrop,minText}.
     @Callable(autoSnakeCase: true) func descDialogInfo() -> String {
         UIPolishBackend.descInfo()
     }
 
-    /// `DescDialogLayout.shrink`: how far a text-only dialog shrinks (may be negative).
     @Callable(autoSnakeCase: true) func descDialogShrink(textHeight: Int, textItemHeight: Int) -> Int {
         DescDialogLayout.shrink(textHeight: textHeight, textItemHeight: textItemHeight)
     }
 
-    //
-    // Test run swaps the loaded game for the open plug-in's merged view and a throwaway pilot,
-    // the same way training does, then the frontend calls `make_world`. Ending puts the real
-    // game and the real pilot back and does not write a save. `dbg_pick` is the context menu's
-    // non-mutating twin of `click_select`.
+    // A test run swaps in the merged plug-in view and a throwaway pilot; ending restores both without saving. `dbg_pick` doesn't mutate.
 
-    /// True while an editor test run is holding the real pilot.
     @Callable(autoSnakeCase: true) func editorTesting() -> Bool { editorBackup != nil }
 
-    /// Restore the game and pilot captured by `NovaEditor.beginTest`. False when no test is running.
     @Callable(autoSnakeCase: true) func editorEndTest() -> Bool {
         guard let b = editorBackup else { return false }
         game = b.game
@@ -6529,8 +5447,7 @@ class NovaWorld: Node2D {
         return true
     }
 
-    /// What is under a world point, without changing the selection. JSON
-    /// `{kind: ship|stellar|player|none, id, name}`. Same geometry as `click_select`.
+    /// {kind: ship|stellar|player|none, id, name}; selection unchanged.
     @Callable(autoSnakeCase: true) func dbgPick(x: Double, y: Double) -> String {
         guard let world, dockedSpobID == nil, world.player.isAlive else {
             return Self.json(["kind": "none", "id": -1, "name": ""] as [String: Any])
@@ -6557,8 +5474,6 @@ class NovaWorld: Node2D {
         return Self.json(["kind": "none", "id": -1, "name": ""] as [String: Any])
     }
 
-    /// Swap in `resources` (base ⊕ the open plug-in) and a sandbox pilot. The frontend then
-    /// builds the world with `make_world`. False when a test or a training flight is already up.
     func editorBeginTest(resources: ResourceCollection, baseDir: String, systemID: Int, shipType: Int) -> Bool {
         guard editorBackup == nil, training == nil else { return false }
         editorBackup = EditorBackup(game: game, galaxy: galaxy, pilot: pilot, started: pilotStarted, saveID: pilotSaveID)
@@ -6582,11 +5497,6 @@ class NovaWorld: Node2D {
     }
 }
 
-//
-// Internal (non-@Callable) accessors for `Debug.swift`'s `NovaDebug` class, which owns the whole
-// dev-console / diagnostics / bug-report surface. They live here only because `world`, `game`,
-// `pilot`, `travel` are `private` to this file; nothing here is game logic.
-
 extension NovaWorld {
     var dbgWorld: World? { world }
     var dbgGame: NovaGame? { game }
@@ -6599,19 +5509,15 @@ extension NovaWorld {
     var dbgDockedSpob: Int? { dockedSpobID }
     var dbgSelectedStellar: Int? { travel.selectedSpob }
 
-    /// Select a stellar of the live system as the travel target (as clicking it would).
     func dbgSelectStellar(_ id: Int) -> Bool {
         guard stellarBody(id) != nil else { return false }
         selectStellar(id)
         return true
     }
 
-    /// Autosave-style write of the live pilot (the Apple console's `pilot.save()`); false when
-    /// no roster pilot is bound (throwaway pilot).
     @discardableResult
     func dbgPersistPilot() -> Bool { writePilot(backup: false) }
 
-    /// Rebuild the flight world around the pilot's (possibly changed) hull and outfits now.
     func dbgRebuildShip() {
         guard let old = world?.player else { return }
         rebuildAfterShipSwap(playerPose: (old.position, old.velocity, old.angle),
@@ -6619,6 +5525,5 @@ extension NovaWorld {
                              oldEscortType: pilot.shipType)
     }
 
-    /// Status-line message (the one-line message log).
     func dbgPost(_ line: String) { post(line) }
 }

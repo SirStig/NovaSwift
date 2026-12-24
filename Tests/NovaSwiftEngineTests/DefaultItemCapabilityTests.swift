@@ -2,9 +2,7 @@ import XCTest
 @testable import NovaSwiftEngine
 @testable import NovaSwiftKit
 
-/// OS-01 / OS-09: an NPC's stats ignore its hull's DefaultItems, but its
-/// capabilities read them; jamming, multi-jump and max guns/turrets add once
-/// per owned def, not per unit.
+/// OS-01 / OS-09: NPC stats ignore DefaultItems but capabilities read them; jamming, multi-jump, max guns/turrets count once per def.
 final class DefaultItemCapabilityTests: XCTestCase {
 
     private func put16(_ b: inout [UInt8], _ off: Int, _ v: Int) {
@@ -12,7 +10,6 @@ final class DefaultItemCapabilityTests: XCTestCase {
         b[off] = UInt8(u >> 8); b[off + 1] = UInt8(u & 0xff)
     }
 
-    /// An outfit with up to four (ModType, ModVal) slots.
     private func outfit(_ id: Int, _ mods: [(Int, Int)]) -> Resource {
         var b = [UInt8](repeating: 0, count: 1028)
         for (slot, (type, value)) in zip([6, 18, 22, 26], mods) {
@@ -21,8 +18,6 @@ final class DefaultItemCapabilityTests: XCTestCase {
         return Resource(type: NovaType.outfit, id: id, name: "Outfit \(id)", data: Data(b))
     }
 
-    /// Hull 128 (shield 100) whose DefaultItems are a cloak (200), a shield
-    /// booster (201), a jammer ×2 (202) and a multi-jump drive (203).
     private func makeGame() -> NovaGame {
         var col = ResourceCollection()
         var ship = [UInt8](repeating: 0, count: 1860)
@@ -82,8 +77,6 @@ final class DefaultItemCapabilityTests: XCTestCase {
         XCTAssertEqual(Set(GameplayEnhancements.catalog.map(\.key)).count, GameplayEnhancements.catalog.count)
     }
 
-    /// A settings blob saved before 17 enhancements were removed still loads:
-    /// the removed keys are ignored and the surviving toggles keep their values.
     func testEnhancementsIgnoreRemovedKeys() throws {
         let removed = ["portFlightTuning", "retroThrustReverse", "npcAfterburners", "freeMunitionsRefill",
                        "playerBlastImmunity", "forgivingEscapePod", "starterIFF", "piracyPolice",

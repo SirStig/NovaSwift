@@ -2,32 +2,13 @@ import SwiftUI
 import NovaSwiftKit
 import NovaSwiftStory
 
-/// EV Nova's **detailed ship-info dialog** — the screen the Shipyard's "Info"
-/// button opens (Nova Bible: the "detailed ship info dialog").
-///
-/// The base game ships two variants, and we reproduce both from the player's own
-/// resources when the UI is in an authentic mode (Classic / Enhanced):
-///   • **DLOG/DITL #1019 "Shipyard Info + photo"** on frame **PICT #8507** — the
-///     614×537 card with the large ship picture on its nebula backdrop, the class
-///     name, a stat table and the Standard Weapons list. Used when the hull has a
-///     picture.
-///   • **DLOG/DITL #1005 "Shipyard Info"** on frame **PICT #8506** — the 250×285
-///     text-only card, used when a hull has no picture.
-/// Item rects below are transcribed straight from those DITLs (Mac left,top–
-/// right,bottom), placed via `NovaMenu`/`novaPlace` in the frame's native space.
-///
-/// In the **Nova Swift** presentation (`modernDialogs`), it instead renders the
-/// port's own modern card — matching how the rest of the port keeps an authentic
-/// look for Classic/Enhanced and a modern one for Nova Swift.
+/// The Shipyard "Info" dialog. Photo variant: DITL #1019 on PICT #8507; hull without a picture: DITL #1005 on PICT #8506.
+/// Nova Swift presentation (`modernDialogs`) draws its own card instead.
 struct ShipInfoView: View {
     @EnvironmentObject private var model: AppModel
     let graphics: SpaceportGraphics
-    /// The hull to describe; nil renders a short "no ship" placeholder so the
-    /// card still dismisses cleanly (e.g. a target whose `shïp` didn't resolve).
     let ship: ShipRes?
-    /// Overrides the displayed cost line — the Shipyard passes the rank-adjusted
-    /// net price it would actually charge; in flight it's left nil so the card
-    /// falls back to the hull's base `cost`.
+    /// Cost line override (Shipyard passes the net price); nil shows base `cost`.
     var priceText: String? = nil
     var onDone: () -> Void
 
@@ -45,10 +26,6 @@ struct ShipInfoView: View {
     }
 
 
-    /// The real EV Nova ship-info dialog: photo variant (#1019/#8507) when the
-    /// hull has a picture, else the text variant (#1005/#8506). Falls back to the
-    /// modern card only if the frame PICTs aren't in the player's data or there's
-    /// no ship.
     @ViewBuilder private var authentic: some View {
         if let ship, let photo = picture(ship), let frame = graphics.pict(8507) {
             photoDialog(ship, photo: photo, frame: frame)
@@ -59,31 +36,22 @@ struct ShipInfoView: View {
         }
     }
 
-    /// DLOG #1019 "Shipyard Info + photo" — 614×537, centre (307, 268.5).
     private func photoDialog(_ ship: ShipRes, photo: (image: CGImage, isDedicated: Bool), frame: CGImage) -> some View {
-        // Rects resolve through DITL #1019 (stock rects as fallback).
         let d = DITLPlacement(game, 1019, frame: frame)
         return NovaMenu(frame: frame, overlay: true) { space in
-            // [6] ship picture (7,6)-(607,406) 600×400 — the dedicated shipyard art
-            // (nebula backdrop baked in) filling the frame's picture box, drawn via
-            // the same renderer as the Shipyard preview.
             let pic = d.rect(6, top: 6, left: 7, bottom: 406, right: 607)
             ShipyardPictureView(picture: photo).frame(width: pic.width, height: pic.height).clipped()
                 .ditlPlace(space, d, pic)
-            // [2] class name (7,413)-(607,437) 600×24
             let name = d.rect(2, top: 413, left: 7, bottom: 437, right: 607)
             NovaText(ship.displayName, size: 15, width: name.width, align: .center, weight: .bold)
                 .ditlPlace(space, d, name)
-            // [4] stat table (11,442)-(267,534) 256×92
             let stats = d.rect(4, top: 442, left: 11, bottom: 534, right: 267)
             authStatBlock(ship).frame(width: stats.width, height: stats.height, alignment: .topLeading)
                 .ditlPlace(space, d, stats)
-            // [7] Standard Weapons (266,442)-(608,501) 342×59
             let weapons = d.rect(7, top: 442, left: 266, bottom: 501, right: 608)
             authWeaponsBlock(ship, width: max(0, weapons.width - 2))
                 .frame(width: weapons.width, height: weapons.height, alignment: .topLeading)
                 .ditlPlace(space, d, weapons)
-            // [0] OK (503,507)-(602,532) 99×25
             let ok = d.rect(0, top: 507, left: 503, bottom: 532, right: 602)
             NovaButton(graphics: graphics,
                        title: graphics.buttonLabel(SpaceportLabel.done, fallback: "Done"),
@@ -92,17 +60,12 @@ struct ShipInfoView: View {
         }
     }
 
-    /// DLOG #1005 "Shipyard Info" — 250×285, centre (125, 142.5). Text-only: the
-    /// body [4] carries the stats, weapons and class description together.
     private func textDialog(_ ship: ShipRes, frame: CGImage) -> some View {
-        // Rects resolve through DITL #1005 (stock rects as fallback).
         let d = DITLPlacement(game, 1005, frame: frame)
         return NovaMenu(frame: frame, overlay: true) { space in
-            // [2] class name (3,3)-(243,27) 240×24
             let name = d.rect(2, top: 3, left: 3, bottom: 27, right: 243)
             NovaText(ship.displayName, size: 13, width: name.width, align: .center, weight: .bold)
                 .ditlPlace(space, d, name)
-            // [4] body (9,32)-(243,246) 234×214
             let body = d.rect(4, top: 32, left: 9, bottom: 246, right: 243)
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -117,7 +80,6 @@ struct ShipInfoView: View {
             .cursorScrollable()
             .frame(width: body.width, height: body.height, alignment: .topLeading)
             .ditlPlace(space, d, body)
-            // [0] OK (86,253)-(160,278) 74×25
             let ok = d.rect(0, top: 253, left: 86, bottom: 278, right: 160)
             NovaButton(graphics: graphics,
                        title: graphics.buttonLabel(SpaceportLabel.done, fallback: "Done"),
@@ -126,8 +88,6 @@ struct ShipInfoView: View {
         }
     }
 
-    /// Compact two-column stat grid, the EV Nova detailed-info layout: flight/hull
-    /// figures on the left, defenses/mounts/economy on the right.
     private func authStatBlock(_ s: ShipRes) -> some View {
         HStack(alignment: .top, spacing: 12) {
             authStatColumn([("Speed", "\(s.speed)"), ("Accel", "\(s.acceleration)"),
@@ -150,8 +110,6 @@ struct ShipInfoView: View {
         }
     }
 
-    /// "Standard Weapons" header + the hull's built-in armament, comma-joined the
-    /// way the original prints it ("1 Fusion Pulse Turret, 2 100mm Railguns").
     private func authWeaponsBlock(_ s: ShipRes, width: CGFloat) -> some View {
         let weapons = standardWeapons(s)
         return VStack(alignment: .leading, spacing: 2) {
@@ -277,9 +235,6 @@ struct ShipInfoView: View {
     }
 
 
-    /// The dedicated shipyard art (large, nebula-framed) if the hull has it, else
-    /// the small in-flight sprite — the Shipyard's resolution order, `isDedicated`
-    /// telling the renderer which sampling to use.
     private func picture(_ s: ShipRes) -> (image: CGImage, isDedicated: Bool)? {
         if let pic = graphics.shipPicture(s) { return (pic, true) }
         if let frame = graphics.shipFallbackPicture(s) { return (frame, false) }

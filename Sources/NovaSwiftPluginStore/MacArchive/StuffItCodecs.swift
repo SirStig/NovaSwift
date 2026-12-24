@@ -1,7 +1,6 @@
 import Foundation
 
-/// StuffIt fork decompressors. Methods 0–3, 5 (LZAH), 13 (LZ+Huffman) and
-/// 15 (Arsenic) are implemented. Anything else throws `.unsupportedMethod`.
+/// Methods 0-3, 5 (LZAH), 13 (LZ+Huffman) and 15 (Arsenic); others throw.
 enum StuffItCodecs {
     static func decode(method: Int, _ src: ArraySlice<UInt8>, outLen: Int) throws -> [UInt8] {
         switch method {
@@ -31,8 +30,7 @@ enum StuffItCodecs {
         var clearPending = false
 
         func realign() {
-            // "compress" emits codes in groups of 8; a width change or clear
-            // abandons the rest of the current group.
+            // "compress" emits codes in groups of 8; a width change or clear abandons the group.
             let group = bits * 8
             let rel = pos - groupStart
             if rel % group != 0 { pos += group - rel % group }
@@ -72,9 +70,7 @@ enum StuffItCodecs {
                 guard code == freeEnt else { throw MacArchiveError.corrupt("bad LZW code") }
                 stack.append(finChar); code = oldCode
             }
-            // A real chain is at most one entry per table slot; a crafted stream (a clear
-            // code followed by another, which leaves slot 256 pointing at a stale code)
-            // can loop, so bound the walk.
+            // A crafted stream can loop the chain, so bound it.
             var steps = 0
             while code >= 256 {
                 steps += 1
@@ -104,7 +100,7 @@ enum StuffItCodecs {
             pos += 1
             return v
         }
-        // Node table: children[n] = (left, right) or leaf value (negative = -(value + 1)).
+        // children[n] = (left, right) or leaf; negative = -(value + 1).
         var left: [Int] = [], right: [Int] = []
         func readTree(depth: Int) throws -> Int {
             guard depth < 300, left.count < 600 else { throw MacArchiveError.corrupt("bad Huffman tree") }
@@ -441,13 +437,8 @@ enum StuffItCodecs {
         138, 191, 222, 208, 131, 52, 244, 23
     ]
 
-    //
-    // 4 KiB LZSS (matches of 3...60) plus one 314-symbol adaptive Huffman tree,
-    // and a fixed 64-symbol code for the top 6 bits of the distance. The
-    // Window seed and the 64-symbol distance code follow XADMaster
-    // XADLZHDynamicHandle (MSB-first; the window is not LHA's fill of spaces).
-    // The adaptive tree uses the LZHUF child order (compcol src/lzah): a 0 bit
-    // selects the lower-index child. That order matches real method-5 forks.
+    // 4 KiB LZSS (matches 3...60), 314-symbol adaptive Huffman, fixed 64-symbol distance code. Window seed and code follow XADMaster XADLZHDynamicHandle (MSB-first).
+    // Tree uses LZHUF child order (0 = lower index), which matches real method-5 forks.
 
     private static func lzah(_ src: ArraySlice<UInt8>, outLen: Int) throws -> [UInt8] {
         let distanceLengths = [
@@ -496,9 +487,7 @@ enum StuffItCodecs {
         return out
     }
 
-    /// Sibling-property adaptive Huffman tree for LZAH, in the LZHUF order
-    /// (root at the high index). A 0 bit selects the lower-index child. This is
-    /// the bit mapping checked against real method-5 forks.
+    /// LZHUF order, root at the high index; 0 selects the lower-index child.
     private final class LZAHTree {
         private static let symbols = 314
         private static let nodes = symbols * 2 - 1
@@ -626,11 +615,7 @@ enum StuffItCodecs {
         }
     }
 
-    //
-    // 64 KiB LZSS. Literals and match lengths share two canonical Huffman trees
-    // (321 symbols); distances use a third. The first byte selects five published
-    // length tables or stores the lengths under a 37-symbol meta code. Bits are
-    // LSB-first. Tables match XADMaster StuffItAlgorithm13 / XADStuffIt13Handle.
+    // 64 KiB LZSS, two literal/length trees (321 symbols) and a distance tree, LSB-first. Matches XADStuffIt13Handle.
 
     private static func lzHuffman(_ src: ArraySlice<UInt8>, outLen: Int) throws -> [UInt8] {
         var bits = BitIO(src)
@@ -704,8 +689,7 @@ enum StuffItCodecs {
         return out
     }
 
-    /// Stored code lengths, themselves Huffman-coded. A repeat also writes one
-    /// more symbol, which is what XADStuffIt13Handle's length loop does.
+    /// A repeat also writes one more symbol, as XADStuffIt13Handle does.
     private static func parseStoredLengths(_ count: Int, meta: HuffNode, bits: inout BitIO) throws -> HuffNode {
         var lengths = [Int](repeating: 0, count: count)
         var length = 0
@@ -747,12 +731,7 @@ enum StuffItCodecs {
         return try canonicalTree(lengths)
     }
 
-    //
-    // Arithmetic-coded Burrows–Wheeler block sort, move-to-front, and a 4-byte
-    // run expansion. Matthew Russotto's format note (XADMaster wiki,
-    // StuffItArsenicAlgorithm), with the coder, models, and randomization table
-    // from XADStuffItArsenicHandle. A block's run expansion can grow past the
-    // block size (Dag Ågren's errata). The stream CRC-32 is checked when present.
+    // Arithmetic-coded BWT, MTF, 4-byte run expansion (XADStuffItArsenicHandle). A block's expansion can exceed the block size. CRC-32 checked when present.
 
     private static func arsenic(_ src: ArraySlice<UInt8>, outLen: Int) throws -> [UInt8] {
         var bits = BitIO(src)
@@ -781,7 +760,7 @@ enum StuffItCodecs {
         var randomized = false
         var transformIndex = 0
         var block: [UInt8] = []
-        // UInt32: a block is at most 1 << 24 bytes, and half the memory of [Int] on a 16 MB block.
+        // UInt32: blocks are at most 1 << 24 bytes, half the memory of [Int].
         var transform: [UInt32] = []
         var numBytes = 0
         var byteCount = 0
@@ -808,8 +787,7 @@ enum StuffItCodecs {
                     var zeroCount = 0
                     while sel < 2 {
                         zeroCount += sel == 0 ? zeroState : 2 * zeroState
-                        // A block never holds more than the fork's output (its runs only expand),
-                        // so zero runs past that are a bomb, not data.
+                        // A block never exceeds the fork's output, so longer zero runs are a bomb.
                         if zeroCount < 0 || decoded.count + zeroCount > min(blockSize, outLen + 256) {
                             throw MacArchiveError.corrupt("bad Arsenic block")
                         }
@@ -923,8 +901,7 @@ enum StuffItCodecs {
         }
     }
 
-    /// 26-bit arithmetic coder. The multiply/subtract order matches
-    /// XADStuffItArsenicHandle (it is not identical to MACM).
+    /// 26-bit coder; operation order matches XADStuffItArsenicHandle, not MACM.
     private struct ArithCoder {
         private static let one = 1 << 25
         private static let half = 1 << 24
@@ -1069,9 +1046,7 @@ enum StuffItCodecs {
         var symbol: Int?
     }
 
-    /// Canonical lengths, shortest code all zeros. The integer's high bit is the
-    /// first branch. Read with `msb: false` when the stream is LSB-first, which
-    /// is how method 13 consumes a high-bit-first tree.
+    /// Shortest code all zeros; high bit is the first branch. Use `msb: false` for LSB-first streams (method 13).
     private static func canonicalTree(_ lengths: [Int]) throws -> HuffNode {
         let root = HuffNode()
         var code: UInt64 = 0

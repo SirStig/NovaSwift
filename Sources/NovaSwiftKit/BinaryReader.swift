@@ -1,9 +1,6 @@
 import Foundation
 
-/// Sequential reader over an in-memory byte buffer, with per-call endianness
-/// control and a small position stack. EV Nova containers mix endianness
-/// (the Rez container is little-endian but its resource map is big-endian),
-/// so every integer read can override the reader's default byte order.
+/// EV Nova mixes endianness: the Rez container is little-endian, its resource map big-endian.
 public final class BinaryReader {
     public enum Error: Swift.Error, CustomStringConvertible {
         case outOfBounds(position: Int, need: Int, count: Int)
@@ -17,7 +14,6 @@ public final class BinaryReader {
 
     public let bytes: [UInt8]
     public private(set) var position: Int = 0
-    /// Default byte order used when a read does not specify one.
     public var bigEndian: Bool
     private var stack: [Int] = []
 
@@ -39,7 +35,6 @@ public final class BinaryReader {
 
     public func advance(_ n: Int) throws { try seek(position + n) }
 
-    /// Save the current position, then jump to `newPosition`. Restore with `popPosition()`.
     public func pushPosition(_ newPosition: Int) throws {
         stack.append(position)
         try seek(newPosition)
@@ -98,20 +93,18 @@ public final class BinaryReader {
         Data(try readBytes(n))
     }
 
-    /// A four-byte tag (resource type / OSType), preserving the raw bytes.
     public func readFourCharCode() throws -> FourCharCode {
         FourCharCode(bytes: try readBytes(4))
     }
 
-    /// Classic Pascal string: one length byte followed by that many Mac Roman bytes.
+    /// Mac Roman.
     public func readPString() throws -> String {
         let length = Int(try readU8())
         let raw = try readData(length)
         return String(macRoman: raw)
     }
 
-    /// NUL-terminated Mac Roman C string read from a fixed-size field. Stops at the
-    /// first NUL or after `limit` bytes; does not itself advance past the field.
+    /// Does not advance past the field.
     public func readCString(limit: Int) throws -> String {
         try requireBytes(0)
         var out: [UInt8] = []

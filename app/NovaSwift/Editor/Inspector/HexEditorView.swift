@@ -2,8 +2,6 @@
 import SwiftUI
 import NovaSwiftKit
 
-/// Editable offset / hex / ASCII view of a resource's raw bytes. Rows are lazy, so
-/// large pictures and sounds stay cheap.
 struct HexEditorView: View {
     let key: ResourceKey
     let data: Data

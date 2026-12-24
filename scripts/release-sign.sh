@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Release signing for the Godot desktop auto-updater (see docs/UPDATER.md).
+# Release signing for the Godot desktop auto-updater (see docs/development/RELEASING.md).
 #
 #   scripts/release-sign.sh --init
 #       ONE TIME. Generates the RSA-4096 update-signing keypair. The PRIVATE key goes to
@@ -23,7 +23,7 @@
 #       Same RSA key, for the DEDICATED SERVER's self-update: writes server-update.json (version + per-platform asset
 #       name / size / sha256) and server-update.json.sig. Upload BOTH next to the archives on the GitHub release tagged
 #       server-v<version>. The server refuses to install any release that lacks them or whose signature does not verify
-#       (see docs/SECURITY.md, "Self-update").
+#       (see docs/development/SECURITY.md, "Self-update").
 #
 # Needs: openssl, python3 (stdlib only).
 set -euo pipefail
@@ -85,7 +85,6 @@ PY
   exit 0
 fi
 
-# --- server sign mode ---------------------------------------------------------------------------
 if [ "$SERVER" = 1 ]; then
   [ -f "$KEY" ] || die "signing key not found at $KEY (run --init once, or pass --key)"
   [ -n "$VERSION" ] || die "--version X.Y.Z is required"
@@ -123,15 +122,14 @@ PY
   exit 0
 fi
 
-# --- sign mode ---------------------------------------------------------------------------------
 [ -f "$KEY" ] || die "signing key not found at $KEY (run --init once, or pass --key)"
 [ -n "$VERSION" ] || die "--version X.Y.Z is required"
-# Channel label (signed into update.json; it overrides GitHub's pre-release flag in the game).
+# The signed channel overrides GitHub's pre-release flag.
 if [ -z "$CHANNEL" ]; then case "$VERSION" in *-*) CHANNEL=experimental ;; *) CHANNEL=stable ;; esac; fi
 case "$CHANNEL" in stable|experimental) ;; *) die "--channel must be stable or experimental" ;; esac
 [ "${#ASSETS[@]}" -gt 0 ] || die "give at least one --asset <platform>=<file>"
 grep -q "BEGIN PUBLIC KEY" "$PUB_PEM" || die "$PUB_PEM is still the placeholder: run --init first and rebuild the game"
-# The public key in the repo must belong to this private key, or no installed game would accept the update.
+# A mismatched key would be rejected by every installed game.
 diff -q <(openssl pkey -in "$KEY" -pubout 2>/dev/null) "$PUB_PEM" >/dev/null \
   || die "$KEY does not match $PUB_PEM -- games built with that public key would reject this release"
 CFG_VERSION="$(sed -n 's/^config\/version="\(.*\)"/\1/p' godot/project.godot)"

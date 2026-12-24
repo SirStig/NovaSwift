@@ -1,14 +1,8 @@
 import Foundation
 
-/// A Macintosh OSType / resource type code: exactly four bytes.
-///
-/// EV Nova deliberately uses **extended Mac Roman** characters in its type codes
-/// (Apple reserved the plain-ASCII space), so the on-disk bytes are literally
-/// `shïp`, `wëap`, `oütf`, `mïsn`, `spöb`, `sÿst`, … We therefore key on the raw
-/// four bytes and decode to a display string via Mac Roman — never by normalizing
-/// to ASCII.
+/// EV Nova type codes are extended Mac Roman (`shïp`, `wëap`); key on raw bytes, never normalise to ASCII.
 public struct FourCharCode: Hashable, Comparable, CustomStringConvertible, Sendable {
-    /// The four bytes packed big-endian into a UInt32.
+    /// Big-endian.
     public let rawValue: UInt32
 
     public init(rawValue: UInt32) { self.rawValue = rawValue }
@@ -18,8 +12,7 @@ public struct FourCharCode: Hashable, Comparable, CustomStringConvertible, Senda
         rawValue = UInt32(b[0]) << 24 | UInt32(b[1]) << 16 | UInt32(b[2]) << 8 | UInt32(b[3])
     }
 
-    /// Build from a display string (e.g. "shïp"), encoding it as Mac Roman.
-    /// Returns nil if the string is not exactly four Mac Roman bytes.
+    /// nil unless exactly four Mac Roman bytes.
     public init?(_ string: String) {
         guard let d = MacRoman.encode(string), d.count == 4 else { return nil }
         self.init(bytes: d)
@@ -32,12 +25,10 @@ public struct FourCharCode: Hashable, Comparable, CustomStringConvertible, Senda
          UInt8(truncatingIfNeeded: rawValue)]
     }
 
-    /// Human-readable form, decoded as Mac Roman (so `shïp` renders correctly).
     public var stringValue: String {
         String(macRoman: Data(bytes))
     }
 
-    /// Hex form of the raw bytes, useful when a code is non-printable.
     public var hexValue: String {
         bytes.map { String(format: "%02X", $0) }.joined()
     }
@@ -50,7 +41,7 @@ public struct FourCharCode: Hashable, Comparable, CustomStringConvertible, Senda
 }
 
 /// The EV Nova resource type codes (raw Mac Roman four-char codes).
-/// See docs/DATA_FORMAT.md for what each holds.
+/// See docs/reverse-engineering/DATA_FORMAT.md for what each holds.
 public enum NovaType {
     public static let ship    = FourCharCode("shïp")!
     public static let weapon  = FourCharCode("wëap")!
@@ -76,7 +67,6 @@ public enum NovaType {
     public static let intf        = FourCharCode("ïntf")! // interface
     public static let colr       = FourCharCode("cölr")! // colors
 
-    // Standard Mac resource types EV Nova also uses.
     public static let strList   = FourCharCode("STR#")!
     public static let pict        = FourCharCode("PICT")!
     public static let ppat        = FourCharCode("ppat")!
@@ -91,9 +81,7 @@ public enum NovaType {
 
 
 extension NovaType {
-    /// The size every record of a scenario type is zero-padded to before any
-    /// field is read (`Resource_ByteSwapAndPadRecordByType` 0x004ce700), so a
-    /// short or old plug-in record reads its missing tail as zeros.
+    /// 0x004ce700: records are zero-padded to this before reading.
     public static let minimumRecordSize: [FourCharCode: Int] = [
         mission: 1970, ship: 1860, spob: 1118, outfit: 1028, cron: 822, junk: 676,
         nebula: 518, syst: 428, pers: 400, fleet: 306, oops: 282, colr: 244, govt: 192,
@@ -101,8 +89,7 @@ extension NovaType {
         boom: 6, char: 362,
     ]
 
-    /// The ids the scenario loader (0x004bd3c0) keeps for each slot-table type:
-    /// a fixed number of slots, id = slot + 128. Records outside are ignored.
+    /// 0x004bd3c0: id = slot + 128; others ignored.
     public static let slotRange: [FourCharCode: ClosedRange<Int>] = [
         spob: 128...(128 + 0x800 - 1), syst: 128...(128 + 0x800 - 1),
         outfit: 128...(128 + 0x200 - 1), weapon: 128...(128 + 0x100 - 1),
@@ -110,7 +97,7 @@ extension NovaType {
         govt: 128...(128 + 0x100 - 1), pers: 128...(128 + 0x400 - 1),
         fleet: 128...(128 + 0x100 - 1), cron: 128...(128 + 0x200 - 1),
         junk: 128...(128 + 0x80 - 1),
-        // 0x0043bbb0 (1000 mission slots) and 0x004bd3c0.
+        // 0x0043bbb0, 0x004bd3c0
         mission: 128...(128 + 1000 - 1), oops: 128...(128 + 0x100 - 1),
         nebula: 128...(128 + 0x20 - 1), boom: 128...(128 + 0x40 - 1),
         rank: 128...(128 + 0x80 - 1), roid: 128...(128 + 0x10 - 1),
@@ -118,9 +105,6 @@ extension NovaType {
 }
 
 extension ResourceCollection {
-    /// Applies the original loader's view of the merged data: scenario records
-    /// outside their type's slot range are dropped, and short records are
-    /// zero-padded to their type's minimum size.
     public mutating func normalizeScenarioRecords() {
         for (type, range) in NovaType.slotRange {
             for resource in resources(of: type) where !range.contains(resource.id) {

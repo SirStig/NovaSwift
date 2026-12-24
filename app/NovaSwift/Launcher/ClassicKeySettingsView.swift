@@ -4,14 +4,7 @@ import NovaSwiftKit
 import AppKit
 #endif
 
-/// The original's Key Settings window: `Menu_RunKeySettingsDialog` 0x0048b280,
-/// DLOG/DITL 4002 (594x353). The labelled backdrop is PICT 139 (133 on the
-/// Mac build) in item 3; the 34 key cells are items 4...37 (81x22), read in
-/// the three columns the art labels them in. A click selects a cell, the next
-/// key pressed binds it and the selection steps on (0x0048b6d0); OK is refused
-/// while two cells share a key, Cancel discards, Set Default only previews the
-/// defaults (0x0048b280). Cells for commands NovaSwift has no action for stay
-/// blank; the port's other keys are under "More keys...".
+/// 0x0048b280, DLOG 4002 (PICT 139, Mac 133): 34 cells, items 4-37. OK refused on duplicate keys.
 struct ClassicKeySettingsView: View {
     @EnvironmentObject private var model: AppModel
     var onClose: () -> Void
@@ -21,7 +14,7 @@ struct ClassicKeySettingsView: View {
     @State private var selected = 0
     @State private var conflict: Int?
 
-    /// Cell order of the art: Navigation, Battle, Escort, Miscellaneous.
+    /// Order of the labels in the art.
     static let cells: [GameAction?] = [
         .accelerate, .decelerate, .turnRight, .turnLeft, .afterburner, .autopilot,
         .hyperspaceArm, .cycleHyperspaceLink, .hyperjump, .clearTarget, .hailTarget, .land,

@@ -1,9 +1,7 @@
 import SwiftUI
 import NovaSwiftEngine
 
-/// Which screen corner a touch control is measured from. Edge-anchored (rather
-/// than absolute x/y) so a layout survives rotation and a different device:
-/// a thrust button 12 units in from the bottom-right stays there on any screen.
+/// Edge-anchored so layouts survive rotation and device changes.
 enum TouchCorner: String, Codable, CaseIterable {
     case topLeading, topTrailing, bottomLeading, bottomTrailing
 
@@ -28,7 +26,6 @@ enum TouchCorner: String, Codable, CaseIterable {
         }
     }
 
-    /// The same corner on the other side of the screen.
     var mirrored: TouchCorner {
         switch self {
         case .topLeading: return .topTrailing
@@ -39,7 +36,6 @@ enum TouchCorner: String, Codable, CaseIterable {
     }
 }
 
-/// What a hold control does while pressed — the `input.touch` field it drives.
 enum TouchHoldEffect: String, Codable, CaseIterable, Identifiable {
     case turnLeft, turnRight, thrust, reverse, afterburner, firePrimary, fireSecondary
 
@@ -85,7 +81,6 @@ enum TouchHoldEffect: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// Press or release: write the matching field of the touch intent.
     func apply(to intent: inout ControlIntent, down: Bool) {
         switch self {
         case .turnLeft: intent.turnLeft = down
@@ -100,7 +95,6 @@ enum TouchHoldEffect: String, Codable, CaseIterable, Identifiable {
 }
 
 extension GameAction {
-    /// Glyph for a tap control bound to this action (stock buttons keep theirs).
     var touchIcon: String {
         switch self {
         case .targetNearest: return "scope"
@@ -129,24 +123,17 @@ extension GameAction {
         }
     }
 
-    /// Actions a touch tap button may be bound to: the discrete ones.
     static var touchTapActions: [GameAction] { allCases.filter { !$0.continuous } }
 }
 
-/// One on-screen flight control.
 struct TouchControl: Codable, Equatable, Identifiable {
     enum Kind: String, Codable {
-        /// Press-and-hold, drives an `input.touch` field (`effect`).
         case hold
-        /// Momentary, fires `onDiscrete(action)`.
         case tap
-        /// The secondary-weapon chip (cycle forward / back).
         case weaponChip
-        /// The Actions open/close toggle — always present (it owns the grid).
         case actionsToggle
     }
 
-    /// Base cap diameter class (points at metric scale 1).
     enum Cap: String, Codable {
         case big, small, toggle
         var base: CGFloat {
@@ -168,24 +155,19 @@ struct TouchControl: Codable, Equatable, Identifiable {
     var accent: Bool
     var cap: Cap
     var anchor: TouchCorner
-    /// Distance from the anchor corner to the nearest edge of the control's
-    /// hit box, in units of the scaled metric (see `TouchLayout.unit`).
+    /// In scaled metric units (`TouchLayout.unit`).
     var x: Double
     var y: Double
-    /// Per-control size multiplier, `TouchControl.sizeRange`.
     var size: Double = 1
     var hidden = false
     var isCustom = false
 
     static let sizeRange: ClosedRange<Double> = 0.6...1.6
 
-    /// Hit box padding around a cap, as a fraction of the cap (see `HoldButton`).
     static let hitPad: CGFloat = 0.12
 
-    /// Cap diameter for a given unit.
     func capSize(unit u: CGFloat) -> CGFloat { cap.base * CGFloat(size) * u }
 
-    /// The hit box (cap + padding) in points; the chip uses a typical width.
     func boxSize(unit u: CGFloat) -> CGSize {
         switch kind {
         case .weaponChip:
@@ -196,7 +178,6 @@ struct TouchControl: Codable, Equatable, Identifiable {
         }
     }
 
-    /// The hit box within a safe area of `area` points (right inset already removed).
     func frame(in area: CGSize, unit u: CGFloat) -> CGRect {
         let b = boxSize(unit: u)
         let px = CGFloat(x) * u, py = CGFloat(y) * u
@@ -205,8 +186,6 @@ struct TouchControl: Codable, Equatable, Identifiable {
         return CGRect(x: ox, y: oy, width: b.width, height: b.height)
     }
 
-    /// Store a hit box position back as anchor-relative units; `reanchor` picks
-    /// the nearest corner so the control keeps hugging the closest edges.
     mutating func place(_ rect: CGRect, in area: CGSize, unit u: CGFloat, reanchor: Bool) {
         var corner = anchor
         if reanchor {
@@ -226,14 +205,12 @@ struct TouchControl: Codable, Equatable, Identifiable {
         y = Double(py / u)
     }
 
-    /// Re-skin a stock/custom tap for a newly chosen action.
     mutating func setAction(_ a: GameAction) {
         action = a
         icon = a.touchIcon
         caption = a.title
     }
 
-    /// Re-skin a hold for a newly chosen effect.
     mutating func setEffect(_ e: TouchHoldEffect) {
         effect = e
         icon = e.icon
@@ -242,9 +219,6 @@ struct TouchControl: Codable, Equatable, Identifiable {
     }
 }
 
-/// The user-editable touch cockpit: global scale/opacity plus every control.
-/// `TouchControlsOverlay` renders from this; `.default` reproduces the original
-/// fixed arrangement so nobody's screen changes until they edit it.
 struct TouchLayout: Codable, Equatable {
     var scale: Double = 1
     var opacity: Double = 1
@@ -267,15 +241,12 @@ struct TouchLayout: Codable, Equatable {
         }
     }
 
-    /// The metric the offsets are measured in: the overlay's screen-derived
-    /// scale (`TouchMetrics.s`) times the player's global scale.
     func unit(metric s: CGFloat) -> CGFloat { s * CGFloat(scale) }
 
     var actionsToggle: TouchControl? { controls.first { $0.kind == .actionsToggle } }
 
     func index(of id: String) -> Int? { controls.firstIndex { $0.id == id } }
 
-    /// A fresh custom tap button for any discrete action.
     static func customTap(_ action: GameAction) -> TouchControl {
         TouchControl(id: "custom-" + UUID().uuidString, kind: .tap, effect: nil, action: action,
                      icon: action.touchIcon, caption: action.title, accent: true, cap: .small,
@@ -301,13 +272,9 @@ struct TouchLayout: Codable, Equatable {
 
     func matches(_ preset: Preset) -> Bool { controls == preset.controls }
 
-    /// Swap in a preset's controls, keeping the player's scale and opacity.
     mutating func apply(_ preset: Preset) { controls = preset.controls }
 
-    /// Today's arrangement, in units of the metric `s` (hit box = 1.24 × cap).
-    /// Edge = 12, bottom margin = 16, gap = 8; boxes: big 64.48, small 44.64,
-    /// toggle 49.6. Bottom-right: Fire/Thrust row, then the 4 small holds
-    /// (gap 5.6) above it, then the weapon chip; top-right: Map, Jump, Actions.
+    /// Units of `s`; hit box = 1.24 × cap.
     static let stockControls: [TouchControl] = {
         func hold(_ id: String, _ e: TouchHoldEffect, _ cap: TouchControl.Cap, _ a: TouchCorner,
                   _ x: Double, _ y: Double) -> TouchControl {
@@ -343,8 +310,7 @@ struct TouchLayout: Codable, Equatable {
         ]
     }()
 
-    /// Mirror the flight clusters (bottom corners) left-right. The top-right
-    /// Map / Jump / Actions row stays put: the top-left belongs to the pause menu.
+    /// Top-right row stays: top-left is the pause menu.
     private static func mirroredBottom(_ list: [TouchControl]) -> [TouchControl] {
         list.map { c in
             var c = c

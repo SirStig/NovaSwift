@@ -1,6 +1,5 @@
 import Foundation
 
-/// The filter chips on the Plugins screen. Each one also implies a sort.
 public enum PluginFilter: String, CaseIterable, Identifiable, Sendable {
     case popular, recent, totalConversions, ships, story, graphics, gameplay, installed, updates
 
@@ -29,9 +28,6 @@ public enum PluginInstallStatus: Equatable, Sendable {
     public var isInstalled: Bool { self != .notInstalled }
 }
 
-/// Pure filtering, sorting and status logic over a catalog and the set of
-/// installed plug-ins (id -> installed version, "" when unknown). No UI, no
-/// disk access, so it can be tested with synthetic data.
 public struct PluginBrowser: Sendable {
     public var entries: [PluginCatalogEntry]
     public var installedVersions: [String: String]
@@ -54,7 +50,6 @@ public struct PluginBrowser: Sendable {
         entries.filter { if case .updateAvailable = status(for: $0) { return true } else { return false } }
     }
 
-    /// Dependencies of `entry` that are not installed yet (ids).
     public func missingDependencies(of entry: PluginCatalogEntry) -> [String] {
         entry.dependencies.filter { installedVersions[$0] == nil }
     }
@@ -88,7 +83,6 @@ public struct PluginBrowser: Sendable {
     }
 }
 
-/// "12.4 MB" style size text.
 public func formatPluginSize(_ bytes: Int64) -> String {
     let mb = Double(bytes) / 1_048_576
     if mb >= 1000 { return String(format: "%.1f GB", mb / 1024) }

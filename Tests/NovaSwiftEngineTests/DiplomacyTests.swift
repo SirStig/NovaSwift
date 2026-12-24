@@ -2,9 +2,7 @@ import XCTest
 @testable import NovaSwiftEngine
 import NovaSwiftKit
 
-/// Verifies EV Nova's class-based government relations resolve correctly, using
-/// hand-built `gövt` bodies laid out at the real byte offsets (Flags1@2,
-/// ShootPenalty@18, Classes@24, Allies@32, Enemies@40).
+/// `gövt` offsets: Flags1@2, ShootPenalty@18, Classes@24, Allies@32, Enemies@40.
 final class DiplomacyTests: XCTestCase {
 
     // MARK: crafted gövt bytes
@@ -48,7 +46,6 @@ final class DiplomacyTests: XCTestCase {
     }
 
     func testMutualEnemiesByClassIntersection() {
-        // A hates class 2; B is a member of class 2 → they're enemies.
         let a = govt(128, classes: [1], enemies: [2])
         let b = govt(129, classes: [2], enemies: [])
         let dip = Diplomacy(govts: [a, b])
@@ -78,12 +75,11 @@ final class DiplomacyTests: XCTestCase {
     func testIndependentIsPeaceful() {
         let a = govt(128, classes: [1], enemies: [2])
         let dip = Diplomacy(govts: [a])
-        // independentGovt has no record → hostile to no one, and unknown govts too.
         XCTAssertFalse(dip.areEnemies(independentGovt, 128))
         XCTAssertFalse(dip.considersHostile(128, toward: independentGovt))
     }
 
-    /// rating at 10,000,000 is pinned there.
+    /// Rating caps at 10,000,000.
     func testCombatRatingPointsMatchTheOriginal() {
         let oracle: [(rating: Int, strength: Int, after: Int)] = [
             (0, 3, 1), (0, 4, 1), (0, 5, 1), (0, 6, 1), (0, 9, 1), (0, 10, 2), (0, 14, 2),
@@ -110,7 +106,6 @@ final class DiplomacyTests: XCTestCase {
 
     // MARK: Per-system legal record (EC-02) and the player-hostility ladder (AI-05)
 
-    /// A one-system map owned by `owner`, the player standing in it.
     private func dip(_ govts: [GovtRes], owner: Int, rep: Int = 0) -> Diplomacy {
         let d = Diplomacy(govts: govts, currentSystemID: 500)
         d.reputationMap = ReputationMap(systems: [.init(id: 500, govt: owner, x: 0, y: 0, links: [])])
@@ -131,8 +126,7 @@ final class DiplomacyTests: XCTestCase {
         XCTAssertEqual(d.combatRating, 8, "trunc(40 × 0.2)")
     }
 
-    /// The original skips the flood for a mission ship (0x00466fc0's
-    /// mission-slot arm) and for a derelict government (Flags 0x0800).
+    /// 0x00466fc0.
     func testMissionShipAndDerelictCrimesChangeNothing() {
         let d = dip([govt(128, classes: [1], killPenalty: 12),
                      govt(129, classes: [2], flags1: 0x0800, killPenalty: 12)], owner: 128)
@@ -149,8 +143,7 @@ final class DiplomacyTests: XCTestCase {
         XCTAssertEqual(d.consumeReputationDelta(), [:], "drained — no double count")
     }
 
-    /// The ladder of 0x0040e020 against the current system's reputation, with
-    /// CrimeTol 100 throughout.
+    /// 0x0040e020, CrimeTol 100.
     func testPlayerHostilityLadder() {
         let owner = govt(128, classes: [1], allies: [2], enemies: [3], crimeTolerance: 100)
         let ally = govt(129, classes: [2], crimeTolerance: 100)
@@ -161,22 +154,19 @@ final class DiplomacyTests: XCTestCase {
         func hostile(_ g: Int, rep: Int, owner o: Int = 128) -> Bool {
             dip(all, owner: o, rep: rep).isHostileToPlayer(g)
         }
-        // Owner: rep < −CrimeTol (strict).
+        // Strict.
         XCTAssertFalse(hostile(128, rep: -100))
         XCTAssertTrue(hostile(128, rep: -101))
-        // Allied with the owner: rep < −1.5·CrimeTol.
+        // Allied: below −1.5× CrimeTol.
         XCTAssertFalse(hostile(129, rep: -150))
         XCTAssertTrue(hostile(129, rep: -151))
-        // Hostile to the owner: rep > CrimeTol — a good record makes the
-        // owner's enemies attack (known bug #132); a bad one does not.
+        // Hostile to owner: a good record makes its enemies attack (original bug #132).
         XCTAssertTrue(hostile(130, rep: 101))
         XCTAssertFalse(hostile(130, rep: 100))
         XCTAssertFalse(hostile(130, rep: -5000))
-        // Neutral: only nosy governments, at rep < −2·CrimeTol.
         XCTAssertFalse(hostile(131, rep: -30000))
         XCTAssertFalse(hostile(132, rep: -200))
         XCTAssertTrue(hostile(132, rep: -201))
-        // Independent system: nosy only, ×2.
         XCTAssertFalse(hostile(131, rep: -30000, owner: -1))
         XCTAssertTrue(hostile(132, rep: -201, owner: -1))
         XCTAssertFalse(hostile(128, rep: -30000, owner: -1), "a non-nosy owner is quiet away from home")
@@ -190,7 +180,7 @@ final class DiplomacyTests: XCTestCase {
         XCTAssertTrue(d.isHostileToPlayer(129), "Flags 0x0004 attacks on arrival whatever the record")
     }
 
-    /// Xenophobes flag the player everywhere but home, where rep ≥ 1 keeps the peace.
+    /// Home needs rep >= 1.
     func testXenophobeOwnSystemNeedsAPositiveRecord() {
         let xeno = govt(128, classes: [1], flags1: 0x0001)
         XCTAssertTrue(dip([xeno], owner: 128, rep: 0).isHostileToPlayer(128))
@@ -211,8 +201,7 @@ final class DiplomacyTests: XCTestCase {
         XCTAssertFalse(d.isHostileToPlayer(128), "a scrambler owned once keeps fooling the government")
     }
 
-    /// OS-10: latches set by owning an outfit are never cleared; scrambler
-    /// ModVal −1 matches nothing, inhibitor −1 inhibits everyone.
+    /// OS-10: latches never clear; scrambler -1 matches nothing, inhibitor -1 matches all.
     func testGovernmentLatchesStick() {
         let a = govt(128, classes: [1]), b = govt(129, classes: [2])
         let latches = GovernmentLatches()
@@ -234,7 +223,7 @@ final class DiplomacyTests: XCTestCase {
         let d = dip([owner, rival], owner: 128, rep: 0)
         XCTAssertTrue(d.inherentGovtGrudge(128, playerHullGovt: 129))
         XCTAssertFalse(d.inherentGovtGrudge(128, playerHullGovt: -1))
-        // 0x004629e0: a rival hull or rep < −CrimeTol sets the batteries off.
+        // 0x004629e0.
         XCTAssertTrue(d.stellarBatteriesTargetPlayer(stellarGovt: 128, playerHullGovt: 129))
         XCTAssertFalse(d.stellarBatteriesTargetPlayer(stellarGovt: 128, playerHullGovt: -1))
         XCTAssertTrue(dip([owner], owner: 128, rep: -101)

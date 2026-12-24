@@ -45,8 +45,6 @@ final class StoryEngineTests: XCTestCase {
 
     // MARK: Escort payroll (EC-20)
 
-    /// Escort upkeep is not part of the daily tick: days pass without a charge,
-    /// and each payroll period bills only the hired escort (captured is free).
     func testHiredEscortPayrollPerPeriodCapturedIsFree() {
         var player = PlayerState(shipType: 128, currentSystem: 128)
         player.credits = 1000
@@ -61,8 +59,6 @@ final class StoryEngineTests: XCTestCase {
         XCTAssertTrue(svc.log.contains { $0.contains("escortDailyFeeCharged") })
     }
 
-    /// An escort the player can't pay defects; the others are paid in slot
-    /// order, and a disabled escort is skipped entirely.
     func testUnpaidEscortDefectsAndDisabledIsSkipped() {
         var player = PlayerState(shipType: 128, currentSystem: 128)
         player.credits = 120
@@ -80,7 +76,7 @@ final class StoryEngineTests: XCTestCase {
 
     // MARK: Domination / daily tribute
 
-    /// A spöb with tribute@10, techLevel@12, and an OnDominate NCB set expr@54.
+    /// tribute@10, techLevel@12, OnDominate@54.
     private func tributeSpob(id: Int, tribute: Int, techLevel: Int, onDominate: String = "") -> Resource {
         var b = [UInt8](repeating: 0, count: 600)
         func i16(_ off: Int, _ v: Int) {
@@ -131,8 +127,7 @@ final class StoryEngineTests: XCTestCase {
     }
 
     func testCompletedMissionIsOfferedAgain() {
-        // MS-04: only AvailBits decide repeatability; the original has no
-        // "completed" gate.
+        // MS-04.
         let m = MissionSpec(id: 201, availRandom: 100).resource()
         let (eng, _) = engine([m])
         XCTAssertTrue(eng.accept(201))
@@ -144,7 +139,6 @@ final class StoryEngineTests: XCTestCase {
     // MARK: Cargo delivery lifecycle
 
     func testCargoDeliveryCompletion() {
-        // Deliver cargo picked up at start, dropped off at return stellar 500.
         let m = MissionSpec(id: 300, returnStellar: 500,
                             cargoType: 1, cargoQty: 5, cargoPickup: 0, cargoDropoff: 1,
                             pay: 15000, onSuccess: "b350").resource()
@@ -154,11 +148,9 @@ final class StoryEngineTests: XCTestCase {
         XCTAssertTrue(eng.player.isMissionActive(300))
         XCTAssertEqual(eng.player.cargo[1], 5)               // cargo loaded at start
 
-        // Landing anywhere else doesn't complete it.
         eng.playerLanded(onSpob: 128)
         XCTAssertTrue(eng.player.isMissionActive(300))
 
-        // Landing at the return stellar completes it: pay + bit + cargo cleared.
         eng.playerLanded(onSpob: 500)
         XCTAssertFalse(eng.player.isMissionActive(300))
         XCTAssertTrue(eng.player.completedMissions.contains(300))
@@ -171,9 +163,7 @@ final class StoryEngineTests: XCTestCase {
     // MARK: Combat-objective lifecycle
 
     func testDestroyObjectiveWithNoReturnNeverSucceeds() {
-        // MS-08: ReturnStel -1 means the travel stellar; with TravelStel -1
-        // too there is nowhere to land, so the mission only ends by a script
-        // (here its OnShipDone) — it never pays.
+        // MS-08.
         let m = MissionSpec(id: 400, returnStellar: -1, pay: 5000,
                             shipCount: 2, shipGoal: 0 /* destroy */, shipDude: 128,
                             onSuccess: "b900", onShipDone: "b901").resource()
@@ -229,9 +219,7 @@ final class StoryEngineTests: XCTestCase {
     // MARK: Deadlines
 
     func testDeadlineFailure() {
-        // MS-13: the countdown hits 0 after TimeLimit daily ticks and the
-        // mission fails on the next flight pass — so it must be finished by
-        // accept + N - 1. It then waits, failed, for the return landing.
+        // MS-13: finish by accept + N − 1.
         let m = MissionSpec(id: 430, returnStellar: 500, timeLimit: 10,
                             canAbort: false, onFailure: "b66").resource()
         let (eng, _) = engine([m, spobResource(id: 500, govt: 128)])
@@ -266,8 +254,6 @@ final class StoryEngineTests: XCTestCase {
     // MARK: Cron events
 
     func testCronStartsAndEnds() {
-        // Active window covers the start date; enable when b1 set and not yet
-        // finished (!b501); 5-day duration. onEnd sets b501, making it one-shot.
         let c = CronSpec(id: 128, firstYear: 1177, lastYear: 1177, random: 100,
                          duration: 5, enableOn: "b1 & !b501", onStart: "b500", onEnd: "b501")
             .resource()
@@ -316,14 +302,13 @@ final class StoryEngineTests: XCTestCase {
     }
 
     func testSelectStellarGovtLocatorIsNotALiteralID() {
-        // 10000+g selects "any stellar of government g" (g = code - 10000 + 128).
+        // 10000+g = any stellar of government g.
         let (eng, _) = engine([landableSpob(id: 500, govt: 128), systemResource(id: 300, spobs: [500])])
         XCTAssertEqual(eng.selectStellar(locator: 10000, reference: nil, excluded: nil), 500)
     }
 
     func testSelectStellarFallsBackToTheAnchor() {
-        // OQ D3: with no candidate (and for -1/-4) the original returns the
-        // anchor, the offering stellar.
+        // OQ D3.
         let (eng, _) = engine([landableSpob(id: 500, govt: 129), systemResource(id: 300, spobs: [500])])
         XCTAssertEqual(eng.selectStellar(locator: -1, reference: 777, excluded: nil), 777)
         XCTAssertEqual(eng.selectStellar(locator: 10000, reference: 777, excluded: nil), 777)
@@ -333,8 +318,7 @@ final class StoryEngineTests: XCTestCase {
     // MARK: Mission-accept cargo-space gating (show-but-disable vs. hide)
 
     func testMissionComputerKeepsCargoShortMissionVisibleButNotAcceptable() {
-        // MS-12: the BBS hides a mission only with Flags2 0x0001; without it
-        // a mission the player can't fit is listed, and activation refuses it.
+        // MS-12.
         let m = MissionSpec(id: 600, availLocation: 0 /* missionComputer */,
                             cargoType: 1, cargoQty: 500, cargoPickup: 0).resource()
         let hidden = MissionSpec(id: 604, availLocation: 0, cargoType: 1, cargoQty: 500,
@@ -350,9 +334,6 @@ final class StoryEngineTests: XCTestCase {
     }
 
     func testOtherLocationsHideCargoShortMissionEntirely() {
-        // Bar/trade-center/shipyard/outfitter/pers-ship offers are one-at-a-time
-        // ad-hoc offers, not a browsable board — those should never come up at
-        // all if the cargo wouldn't fit.
         let m = MissionSpec(id: 601, availLocation: 1 /* bar */,
                             cargoType: 1, cargoQty: 500, cargoPickup: 0, flags2: 0x0001).resource()
         let (eng, _) = engine([m])
@@ -361,8 +342,7 @@ final class StoryEngineTests: XCTestCase {
     }
 
     func testActivationAlwaysChecksCargoRoom() {
-        // MS-12: activation refuses a cargo load that exceeds the hold or its
-        // free space, whatever the flags.
+        // MS-12.
         let noFlag = MissionSpec(id: 602, cargoType: 1, cargoQty: 500, cargoPickup: 0).resource()
         let fits = MissionSpec(id: 603, cargoType: 1, cargoQty: 1, cargoPickup: 0, flags2: 0x0001).resource()
         let (eng, _) = engine([noFlag, fits])

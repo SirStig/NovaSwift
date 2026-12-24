@@ -1,36 +1,18 @@
 import Foundation
 
-/// Why the app wants to write the durable pilot file, and whether it should.
-///
-/// The original (`PilotFile_SaveGame` 0x004c7db0) saves at exactly three
-/// moments: a new pilot, the spaceport launch tail (which also runs on a quit
-/// while landed), and — under Strict Play only — an escape-pod respawn. There is
-/// no jump save and no periodic save, so dying or quitting in flight rolls the
-/// pilot back to its last launch, docked at that stellar (UI-01). Every other
-/// reason is NovaSwift's own and writes only under the `frequentAutosave`
-/// enhancement.
+/// The original (0x004c7db0) saves only on new pilot, spaceport launch (and quit while landed) and Strict Play pod respawn.
+/// Other reasons write only under `frequentAutosave`.
 public enum PilotSaveReason: Sendable, Equatable {
-    /// A pilot was just created.
     case newPilot
-    /// Leaving a spaceport.
     case launch
-    /// The escape pod brought the pilot back.
     case podRespawn
-    /// The in-game menu's Save / quit-to-menu.
     case manual
-    /// Touching down at a spaceport.
     case land
-    /// A hyperjump or gate transit.
     case jump
-    /// A story, combat or mission event in flight.
     case event
-    /// The periodic in-flight heartbeat.
     case periodic
-    /// The app is going to the background or quitting.
     case background
-    /// The app is going to the background or quitting while landed. The
-    /// original saves on a quit while landed (the launch tail runs), and an iOS
-    /// suspend can end in a kill, so this saves regardless of the enhancement.
+    /// The original saves on quit while landed, and a suspended iOS app can be killed, so always save.
     case backgroundLanded
 
     public func shouldSave(frequentAutosave: Bool, strictPlay: Bool) -> Bool {
@@ -41,7 +23,6 @@ public enum PilotSaveReason: Sendable, Equatable {
         }
     }
 
-    /// Whether the save first rotates a backup of the previous file.
     public var wantsBackup: Bool {
         switch self {
         case .launch, .land, .manual, .periodic: return true
@@ -51,22 +32,14 @@ public enum PilotSaveReason: Sendable, Equatable {
 }
 
 extension PlayerState {
-    /// Strict Play, dying without a pod: the original deletes the pilot file
-    /// (`Ship_RunSpaceflightMode` 0x00489210 → `PilotFile_Delete` 0x004cd040),
-    /// unless the ship is the escape pod itself (class index 0x2ff, shïp 895).
+    /// Original deletes the file (0x00489210, 0x004cd040) unless the ship is the escape pod.
     public var strictPlayDeathDeletesPilot: Bool {
         isStrictPlay && shipType != Self.escapePodShipID
     }
 
-    /// shïp 895, the escape pod's hull (class index 0x2ff).
     public static let escapePodShipID = 895
 
-    /// Prepare a pilot read from disk for play, as `PilotFile_LoadSave`
-    /// (0x004cb260) does: shield and armor are recomputed from the hull, so a
-    /// ship always loads at full (UI-03) — only fuel is restored. Outfits and
-    /// junk cargo whose definitions are gone (a removed plug-in) are dropped,
-    /// and a hull that no longer exists becomes `fallbackShipID`. Returns true
-    /// when anything that came from missing data was repaired.
+    /// 0x004cb260: shield and armor load full (only fuel restores). Missing plug-in outfits and junk are dropped; a missing hull becomes `fallbackShipID`.
     @discardableResult
     public mutating func normalizeForLoad(outfitExists: (Int) -> Bool,
                                           junkExists: (Int) -> Bool = { _ in true },

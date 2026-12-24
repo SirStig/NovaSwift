@@ -4,14 +4,13 @@ import NovaSwiftKit
 import NovaSwiftEngine
 @testable import NovaSwiftStory
 
-/// FIDELITY_PLAN.md EC-07, EC-09, EC-11, EC-26, EC-27, EC-28 and MS-19: the
+/// ENGINE_RULES.md EC-07, EC-09, EC-11, EC-26, EC-27, EC-28 and MS-19: the
 /// outfitter's sell refusals, the weapon bank, the shipyard roll, the bar's race
 /// memory, cargo overflow, the visit-long latches and the random cargo quantity.
 final class ShopVisitFidelityTests: XCTestCase {
 
     // MARK: Builders
 
-    /// An `oütf` with up to four modifiers (type, value), a Max and Flags.
     private func outfit(_ id: Int, mass: Int = 0, cost: Int = 0, max: Int = 0, flags: Int = 0,
                         mods: [(Int, Int)] = []) -> Resource {
         var b = [UInt8](repeating: 0, count: 1012)
@@ -155,7 +154,6 @@ final class ShopVisitFidelityTests: XCTestCase {
         XCTAssertEqual(p.stockRerollCount(shipType: 129, hire: false, day: day), 0)
         PilotEconomy.beginShipPurchase(&p, ship)
         XCTAssertEqual(p.stockRerollCount(shipType: 129, hire: false, day: day), 1)
-        // The confirm is cancelled: nothing else changes, the redraw stands.
         XCTAssertEqual(p.shipType, 128)
         p.credits = 1_000_000
         XCTAssertTrue(PilotEconomy.buyShip(&p, ship, game: game, rolled: true))
@@ -245,9 +243,8 @@ final class ShopVisitFidelityTests: XCTestCase {
         XCTAssertEqual(PilotFactory.christenHull(hull), "Courier")
         XCTAssertEqual(PilotFactory.christenPrompt(hull: "Courier", game: game),
                        "Now, please christen your brand-new Courier: ")
-        // 0x00492f30 reads row 120, not the new-pilot row 121.
+        // 0x00492f30 reads row 120, not 121.
         XCTAssertEqual(PilotFactory.purchasePrompt(hull, game: game), "Please name your new Courier: ")
-        // The suggestion is the class name (+0x6c), not the long name.
         let suggested = PilotFactory.purchaseSuggestedName(hull)
         XCTAssertNotNil(suggested.range(of: #"^Shuttle [1-9]{3}$"#, options: .regularExpression), suggested)
         var pilot = PlayerState(shipType: 128, shipName: "Old", credits: 1_000_000)

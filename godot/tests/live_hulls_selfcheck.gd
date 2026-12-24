@@ -1,7 +1,4 @@
-# Headless check for flight/LiveHulls.gd (the Apple live-hull port): fit to the classic footprint, heading,
-# view turn, bank easing and roll, screen placement and the chase pitch, with a generated glTF hull and
-# a mock renderer (no game data needed). Run:
-#   godot --headless --path godot -s res://tests/live_hulls_selfcheck.gd
+# Generated glTF hull and mock renderer, no game data. Run: godot --headless --path godot -s res://tests/live_hulls_selfcheck.gd
 extends SceneTree
 
 const LiveHulls = preload("res://flight/LiveHulls.gd")
@@ -27,7 +24,6 @@ class MockNova:
 	func sprite_info(_k: int, _t: int) -> PackedInt32Array:
 		return PackedInt32Array([64, 64, 36, 6, 0, 384, 384, 0])
 	func sprite_rgba(_k: int, _t: int) -> PackedByteArray:
-		# every frame: an opaque 40 x 20 box centred in the 64 x 64 cell
 		var b := PackedByteArray()
 		b.resize(384 * 384 * 4)
 		for f in 36:
@@ -75,7 +71,7 @@ func check(ok: bool, what: String) -> void:
 		fails += 1
 
 func _init() -> void:
-	# A hull 2 long (nose +Z, glTF forward), 1 wide, 0.3 tall; a marker block on the nose.
+	# 2 long (nose +Z, glTF forward), 1 wide, 0.3 tall.
 	var root := Node3D.new()
 	var body := MeshInstance3D.new()
 	var bm := BoxMesh.new(); bm.size = Vector3(1, 0.3, 2)
@@ -106,31 +102,26 @@ func _init() -> void:
 	check(t != null, "template loaded")
 	if t == null:
 		quit(1); return
-	# Fit: heading 0 at pitch 38 the silhouette is 1 wide by (2.2*sin38 + 0.3*cos38)-ish tall in normalised
-	# units (normalised: widest XZ = 2.2 -> radius 1). The classic extent is 40 px for every sample.
+	# Normalised: widest XZ = 2.2 -> radius 1. Classic extent is 40 px.
 	var k: float = float(t["frame_h"]) / (2.0 * float(t["ortho"]))
 	print("  info ortho %.3f  points per unit %.2f" % [t["ortho"], k])
 	var hull: Dictionary = lh._hulls[7]
 	var holder: Node3D = hull["holder"]
-	# Project the nose marker to the screen: camera right/up give screen x / y (up).
 	var cb: Basis = lh.cam.transform.basis
 	var nose_world: Vector3 = _nose_pos(holder)
 	var sx := nose_world.dot(cb.x); var sy := nose_world.dot(cb.y)
 	check(sy > 5.0 and absf(sx) < 2.0, "heading 0: nose points up the screen (%.1f, %.1f)" % [sx, sy])
-	# The longest silhouette side should match the classic 40 px extent on average over samples.
 	r.ship_xf[2] = PI * 0.5
 	lh.sync(0.016)
 	nose_world = _nose_pos(holder)
 	sx = nose_world.dot(cb.x); sy = nose_world.dot(cb.y)
 	check(sx > 5.0 and absf(sy) < 2.0, "heading 90 (clockwise): nose points right (%.1f, %.1f)" % [sx, sy])
 	check(absf(sx - 20.0) < 3.5, "nose sits ~half the 40 px classic extent out (%.1f)" % sx)
-	# View rotation: ship_up turns the world by -heading, so the hull points up again.
 	r.cam.rotation = -PI * 0.5
 	lh.sync(0.016)
 	nose_world = _nose_pos(holder)
 	check(nose_world.dot(cb.y) > 5.0, "ship-up view: hull turned with the view")
 	r.cam.rotation = 0.0
-	# Bank: eases toward +1 (left turn) at 12/s and rolls about the long axis.
 	r.ship_layers[9] = 1.0
 	for i in 30:
 		lh.sync(0.016)
@@ -148,16 +139,15 @@ func _init() -> void:
 	for i in 30:
 		lh.sync(0.016)
 	check(absf(float(lh._hulls[7]["bank"])) < 0.001, "non-banking hull never rolls")
-	# Placement: a ship 100 right / 50 up of the view centre lands there on the camera plane.
 	r.ship_xf[0] = 100; r.ship_xf[1] = 50; r.ship_xf[2] = 0
 	lh.sync(0.016)
 	var hp: Vector3 = (lh._hulls[7]["holder"] as Node3D).position
 	check(absf(hp.dot(cb.x) - 100) < 0.01 and absf(hp.dot(cb.y) - 50) < 0.01, "placed at its screen offset")
-	# Chase: tilt 30 deg lowers the camera to 38 - 15 = 23 deg.
+	# Tilt 30 lowers the camera to 38 - 15 = 23 deg.
 	r.cam.tilt = deg_to_rad(30.0)
 	lh.sync(0.016)
 	check(absf(lh._view_pitch - 23.0) < 0.001, "chase lowers the hull camera by half the tilt")
-	# liveViewStretch: the layer is drawn 1/cos(tilt) taller, so a hull 50 up sits at 50*cos(tilt) in it.
+	# The layer is 1/cos(tilt) taller, so 50 up sits at 50*cos(tilt).
 	var hp2: Vector3 = (lh._hulls[7]["holder"] as Node3D).position
 	check(absf(hp2.dot(lh.cam.transform.basis.y) - 50.0 * cos(deg_to_rad(30.0))) < 0.01, "chase stretch keeps hulls in place")
 	var cpos: Vector3 = lh.cam.transform.origin.normalized()
@@ -179,7 +169,6 @@ func _init() -> void:
 	quit(0 if fails == 0 else 1)
 
 func _nose_pos(holder: Node3D) -> Vector3:
-	# The nose marker's centre in stage space: walk down to the second MeshInstance3D.
 	var found: Array = []
 	_find(holder, holder.transform, found)
 	var best := Vector3.ZERO
@@ -197,9 +186,6 @@ func _find(n: Node, xf: Transform3D, out: Array) -> void:
 
 
 func _extra_checks(lh, r, path: String) -> void:
-	# Effect layers: the nose is named for the engine layer, and the hull has a classic engine
-	# overlay, so it is dark at rest and lights with the engine-glow alpha; the classic engine
-	# overlay is replaced, the lights overlay (no model content) still draws.
 	lh.drop_templates()
 	r.ship_xf = PackedFloat32Array([0, 0, 0, 1])
 	r.nova.effects = [{"layer": "lights", "at": [0.3, 0.1, -0.5], "radius": 0.06, "color": [1, 0, 0]}]
@@ -233,7 +219,7 @@ func _extra_checks(lh, r, path: String) -> void:
 	r.ship_layers[7] = 0.0
 	r.ship_layers[4] = 0.0
 	r.nova.effects = []
-	# Pending: a model still being prepared is asked for again after 0.5 s, not every frame.
+	# A pending model is retried after 0.5 s.
 	lh.drop_templates()
 	r.nova.pending = 1
 	r.nova.asked = 0
@@ -243,7 +229,6 @@ func _extra_checks(lh, r, path: String) -> void:
 	for i in 5:
 		lh.sync(0.1)
 	check(lh.covers(0), "pending model drawn once ready")
-	# Builds per frame and the budget: 5 ships, ceiling 3 from the bridge, 2 new hulls a frame.
 	lh.drop_templates()
 	lh.budget = null
 	r.ship_xf = PackedFloat32Array()
@@ -260,11 +245,9 @@ func _extra_checks(lh, r, path: String) -> void:
 	check(lh._hulls.size() == 2, "at most two new hulls a frame (%d)" % lh._hulls.size())
 	lh.sync(0.016)
 	check(lh._hulls.size() == 3 and lh.covers(0) and not lh.covers(4), "budget ceiling 3, player first")
-	# Slow frames shed a quarter of what's drawing (at least one).
 	for i in 30:
 		lh.sync(0.05)
 	check(lh.budget.allowed < 3, "slow frames shed live hulls (allowed %d)" % lh.budget.allowed)
-	# Simplifier: Low detail merges a dense sphere's vertices.
 	var sphere := SphereMesh.new()
 	sphere.radial_segments = 64
 	sphere.rings = 32
@@ -273,7 +256,6 @@ func _extra_checks(lh, r, path: String) -> void:
 	var out: Array = lh._cluster(arrays, Transform3D.IDENTITY, 1.0 / 8.0, 16.0)   # Low-ish grid on a unit sphere
 	var kept := (out[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
 	check(kept < dense and kept > 50, "simplifier: %d -> %d triangles" % [dense, kept])
-	# NVM2: one triangle, one material with an engine tag, read back.
 	var b := PackedByteArray()
 	var put_u := func(v: int): var t := PackedByteArray(); t.resize(4); t.encode_u32(0, v); b.append_array(t)
 	var put_f := func(v: float): var t := PackedByteArray(); t.resize(4); t.encode_float(0, v); b.append_array(t)
@@ -302,7 +284,6 @@ func _extra_checks(lh, r, path: String) -> void:
 	var bad := b.duplicate()
 	bad.encode_u32(bad.size() - 4, 7)   # last index past the 3 vertices
 	check(lh._model_from_nvm2(bad) == null, "NVM2: an index past the vertices is refused")
-	# glTF: a model that reaches outside its folder is not opened.
 	var evil := OS.get_cache_dir().path_join("evil_hull.gltf")
 	var ef := FileAccess.open(evil, FileAccess.WRITE)
 	ef.store_string(JSON.stringify({"asset": {"version": "2.0"}, "buffers": [{"uri": "../../../../etc/passwd", "byteLength": 4}]}))
@@ -314,7 +295,6 @@ func _extra_checks(lh, r, path: String) -> void:
 		model.free()
 
 
-## FlightRenderer's chase tilt against CameraTilt.project/unproject (CameraRig.swift).
 func _tilt_checks() -> void:
 	var FR = load("res://flight/FlightRenderer.gd")
 	get_root().size = Vector2i(1280, 800)   # headless starts at 0 x 0
@@ -331,7 +311,6 @@ func _tilt_checks() -> void:
 		var seen: Vector2 = fr._tilt_project(pt)
 		worst = maxf(worst, (fr._tilt_unproject(seen) - pt).length())
 	check(worst < 0.01, "tilt: unproject inverts project (%.4f px)" % worst)
-	# Apple's formula on the overscanned scene, by hand, for one point 100 up of centre.
 	var h: float = vp.y * fr.tilt_overscan
 	var d := 1.2 * h
 	var p: Vector2 = Vector2(0, 100) * float(fr.tilt_overscan)

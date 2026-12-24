@@ -3,9 +3,7 @@ import NovaSwiftKit
 import NovaSwiftNet
 import NovaSwiftPluginStore
 
-/// The server's plug-ins: the NovaSwift catalog (browse + download), plug-ins the admin adds from a file, and the
-/// gameplay manifest computed from the files on disk (no game and no EV Nova data involved). Players joining get
-/// the manifest and, for catalog plug-ins, the one-click "Install & Join" prompt.
+/// Catalog, local and gameplay-manifest handling; no EV Nova data needed.
 public final class PluginManager {
     public struct Job: Equatable {
         public enum State: String { case queued, downloading, installing, done, failed }
@@ -34,7 +32,6 @@ public final class PluginManager {
         public var fetchedAt: Date?
     }
 
-    /// Largest plug-in download the server accepts (the biggest total conversions are a few hundred MB).
     public static let maxDownloadBytes: Int64 = PluginDownloader.maxCatalogDownloadBytes
     public let pluginsDir: URL
     private let cacheDir: URL
@@ -43,9 +40,7 @@ public final class PluginManager {
     private var jobs: [String: Job] = [:]
     private var catalogState = CatalogState(entries: [], source: "none", error: nil, fetchedAt: nil)
     private var analysisCache: [String: PluginGameplay.Result] = [:]
-    /// Test hook: replaces the network fetch of catalog.json.
     var catalogFetch: PluginCatalogProvider.Fetch = PluginCatalogProvider.urlSessionFetch
-    /// Test hook: replaces the download of a plug-in archive.
     var archiveFetch: (([URL], String?) async throws -> (file: URL, name: String))?
     public var catalogURL = PluginCatalog.remoteURL
 
@@ -63,7 +58,6 @@ public final class PluginManager {
 
     public var catalog: CatalogState { lock.lock(); defer { lock.unlock() }; return catalogState }
 
-    /// Fetch the catalog (falls back to the saved copy when offline). Completion on a background thread.
     public func refreshCatalog(completion: (() -> Void)? = nil) {
         let provider = PluginCatalogProvider(
             remoteURL: catalogURL, cacheFile: cacheDir.appendingPathComponent("catalog.json"),
@@ -102,8 +96,7 @@ public final class PluginManager {
 
     public func isInstalled(_ id: String) -> Bool { PluginInstaller.isInstalled(id: id, in: pluginsDir) }
 
-    /// Download + install a catalog plug-in (and the plug-ins it depends on). Returns immediately; poll `job(_:)`.
-    /// `completion` runs when it finishes (success or failure).
+    /// Installs dependencies too. Returns immediately; poll `job(_:)`.
     public func install(catalogID id: String, completion: ((Bool) -> Void)? = nil) {
         guard let entry = catalogEntry(id) else {
             setJob(id, .failed, "\"\(id)\" isn't in the plug-in catalog.")
@@ -128,8 +121,7 @@ public final class PluginManager {
             setJob(id, .failed, "\(entry.name) has no download link in the catalog, so it can't be installed automatically. Add the file by hand instead.")
             return false
         }
-        // The server downloads only over HTTPS, stops at a size cap, checks the catalog checksum when there is one, and
-        // never runs anything it downloads: plug-ins are data files (.rez / .ndat) that are only ever read.
+        // HTTPS only, size cap, checksum when present. Downloads are data files, never executed.
         let secure = entry.downloadURLs.filter { $0.scheme?.lowercased() == "https" }
         guard !secure.isEmpty else {
             setJob(id, .failed, "\(entry.name) is only offered over plain HTTP, which the server refuses. Add the file by hand instead.")
@@ -174,8 +166,6 @@ public final class PluginManager {
         return "Couldn't install \(name): \(d)"
     }
 
-    /// Add a plug-in the admin supplies (a .zip or a loose .rez / .ndat). Not from the catalog, so players have to
-    /// get it themselves. Returns the plug-in id (the folder name).
     @discardableResult
     public func addLocal(file: URL, originalName: String) throws -> String {
         let base = (originalName as NSString).deletingPathExtension
@@ -187,7 +177,6 @@ public final class PluginManager {
         try PluginInstaller.install(archiveAt: file, id: id, into: pluginsDir, originalName: originalName,
                                     version: "local")
         dropAnalysis(id)
-        // A plug-in with no resource files in it is useless: say so right away.
         if GameLibrary.discoverPlugins(in: pluginsDir).first(where: { $0.id == id }) == nil {
             try? FileManager.default.removeItem(at: pluginsDir.appendingPathComponent(id))
             throw LocalPluginError.noResources
@@ -216,7 +205,7 @@ public final class PluginManager {
     }
 
 
-    /// Plug-ins found on disk (top level only, as the game itself loads them).
+    /// Top level only, as the game loads them.
     public func installed() -> [InstalledPlugin] {
         let bundles = GameLibrary.discoverPlugins(in: pluginsDir).filter { !$0.isOptional }
         let cat = catalog.entries
@@ -256,7 +245,6 @@ public final class PluginManager {
         public var missing: [String]                  // enabled ids not on disk
     }
 
-    /// The manifest of the enabled plug-ins, hashed from their files. `enabled` is the load order.
     public func manifest(enabled: [String]) -> Manifest {
         let bundles = Dictionary(GameLibrary.discoverPlugins(in: pluginsDir).filter { !$0.isOptional }.map { ($0.id, $0) },
                                  uniquingKeysWith: { a, _ in a })

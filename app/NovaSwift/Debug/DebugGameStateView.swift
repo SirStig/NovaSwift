@@ -3,30 +3,16 @@ import NovaSwiftKit
 import NovaSwiftEngine
 import NovaSwiftStory
 
-/// The debug suite's **game-state editor**: a form for poking the live pilot and
-/// world directly — credits, fuel, ship health, the galaxy date, government
-/// relations, mission control bits, the current hull, installed outfits, and
-/// spawning enemies. Presented as a sheet from `DebugSuiteView`.
-///
-/// Two kinds of edit live here. Persistent pilot state (credits, outfits, hull,
-/// date, relations, bits) is written straight to `PlayerState` and saved, so it
-/// sticks. Live-world state (ship shield/armor/fuel, spawned enemies, the
-/// on-the-spot hostility flip) is pushed into the running `GameScene` so it
-/// takes effect this instant. Where a persistent edit only re-reads on the next
-/// ship rebuild (hull swap, outfit changes), the form says so.
+/// Pilot edits are saved; live-world edits go to the running scene. Hull and outfit changes apply at next ship rebuild.
 struct DebugGameStateView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var pilot: PilotStore
     @ObservedObject var debug: DebugController
     @Environment(\.dismiss) private var dismiss
 
-    /// The live player ship, when a scene is up (for health/fuel edits).
     private var liveShip: Ship? { debug.scene?.playerShip }
     private var game: NovaGame? { model.data.game }
 
-    /// True when shown as the dev console's State tab rather than as a sheet:
-    /// no Done button, no sheet frame, and the dark scheme is applied by
-    /// environment (the console is already a dark surface).
     var embedded = false
 
     private var stack: some View {
@@ -344,7 +330,6 @@ struct DebugGameStateView: View {
     @State private var fleetResult: String?
 
 
-    /// A binding into the live `PlayerState` that saves on every write.
     private func pilotBinding<T>(_ kp: WritableKeyPath<PlayerState, T>) -> Binding<T> {
         Binding(
             get: { pilot.state[keyPath: kp] },
@@ -352,9 +337,7 @@ struct DebugGameStateView: View {
         )
     }
 
-    /// Like `pilotBinding`, but also pushes the new balance into the live HUD —
-    /// `hud.credits` is a manually-synced cache (see `GameScene.debugSyncCredits`)
-    /// that a plain `pilotBinding` write would leave stale while flying.
+    /// `hud.credits` is a manually synced cache.
     private var creditsBinding: Binding<Int> {
         Binding(
             get: { pilot.state.credits },
@@ -366,7 +349,6 @@ struct DebugGameStateView: View {
         )
     }
 
-    /// A stepper binding for one component of the galaxy date.
     private func dateComponent(_ kp: WritableKeyPath<GameDate, Int>) -> Binding<Int> {
         Binding(
             get: { pilot.state.date[keyPath: kp] },
@@ -389,8 +371,6 @@ struct DebugGameStateView: View {
         game?.ship(id)?.displayName ?? "Ship #\(id)"
     }
 
-    /// A 0–100% slider that reports its fraction back on change. Seeds itself
-    /// from `current` when the row appears.
     private func fractionSlider(_ label: String, current: Double,
                                 _ apply: @escaping (Double) -> Void) -> some View {
         FractionSlider(label: label, initial: current, apply: apply)
@@ -406,9 +386,6 @@ struct DebugGameStateView: View {
     }
 }
 
-/// A self-contained 0–100% slider with a live percentage read-out, seeded once
-/// from the value it's editing. Used for the ship health/fuel rows so dragging
-/// pushes the fraction straight into the live ship.
 private struct FractionSlider: View {
     let label: String
     let initial: Double
@@ -435,7 +412,6 @@ private struct FractionSlider: View {
 }
 
 
-/// Pick the pilot's current hull from every `shïp` in the data.
 private struct DebugShipPicker: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var pilot: PilotStore
@@ -472,8 +448,6 @@ private struct DebugShipPicker: View {
 }
 
 
-/// Pick any hull and drop it into the live world with a chosen disposition —
-/// hostile (attacks you), escort (joins your wing), or neutral traffic.
 private struct DebugFleetSpawnPicker: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var debug: DebugController
@@ -527,7 +501,6 @@ private struct DebugFleetSpawnPicker: View {
 }
 
 
-/// Add or remove any `oütf` from the pilot's inventory, plus bulk grant/strip.
 private struct DebugOutfitsView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var pilot: PilotStore
@@ -588,9 +561,7 @@ private struct DebugOutfitsView: View {
 }
 
 
-/// Set the player's reputation in the current system — the original keeps one
-/// per system (EC-02) — persisted to `systemReputation` and pushed live so
-/// ships react at once.
+/// The original keeps reputation per system (EC-02).
 private struct DebugRelationsView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var pilot: PilotStore

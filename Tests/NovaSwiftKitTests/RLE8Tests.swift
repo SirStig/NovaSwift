@@ -4,7 +4,6 @@ import Foundation
 
 final class RLE8Tests: XCTestCase {
 
-    /// A sheet whose opaque pixels are exact palette colours (so quantising is lossless).
     private func makeSheet(fw: Int, fh: Int, frames: Int) -> (SpriteSheet, [UInt8]) {
         let pal = RLE8.macSystemPalette
         let columns = min(6, frames), rowsOfFrames = (frames + 5) / 6
@@ -43,7 +42,6 @@ final class RLE8Tests: XCTestCase {
         XCTAssertEqual(Array(p[255 * 3..<256 * 3]), [0, 0, 0])    // index 255 black
         XCTAssertEqual(Array(p[215 * 3..<216 * 3]), [0xEE, 0, 0]) // first red ramp entry
         XCTAssertEqual(Array(p[245 * 3..<246 * 3]), [0xEE, 0xEE, 0xEE])
-        // No duplicate colours (so quantising a decoded sheet is exact).
         var seen = Set<[UInt8]>()
         for i in 0..<256 { XCTAssertTrue(seen.insert(Array(p[i * 3..<i * 3 + 3])).inserted, "duplicate colour at \(i)") }
     }
@@ -59,13 +57,12 @@ final class RLE8Tests: XCTestCase {
             XCTAssertEqual(back.surfaceWidth, sheet.surfaceWidth)
             XCTAssertEqual(back.surfaceHeight, sheet.surfaceHeight)
             XCTAssertTrue(back.rgba == rgba, "pixels differ for \(w)x\(h)x\(n)")
-            // The stream is 4-byte aligned after the header.
             XCTAssertEqual((data.count - 16) % 4, 0)
         }
     }
 
     func testHandBuiltStream() throws {
-        // 4x2, 1 frame: row 0 = skip 1, literal [5,6,7] (pad 1); row 1 = pattern run of 4.
+        // Row 0: skip 1, literal [5,6,7] + pad; row 1: run of 4.
         var b = [UInt8]()
         b.appendBE16(4); b.appendBE16(2); b.appendBE16(8); b.appendBE16(0); b.appendBE16(1)
         b.append(contentsOf: [0, 0, 0, 0, 0, 0])
@@ -92,7 +89,6 @@ final class RLE8Tests: XCTestCase {
     }
 
     func testCustomPaletteAndQuantising() throws {
-        // A non-palette colour snaps to the nearest entry (pure red -> index 215-ish red or cube red).
         let sheet = SpriteSheet(frameWidth: 1, frameHeight: 1, frameCount: 1, columns: 1, rows: 1,
                                 surfaceWidth: 1, surfaceHeight: 1, rgba: [250, 3, 2, 255])
         let back = try RLE8.decode(try RLE8Encoder.encode(sheet))
@@ -100,7 +96,7 @@ final class RLE8Tests: XCTestCase {
         XCTAssertEqual(back.rgba[3], 255)
     }
 
-    /// Real data: skip cleanly (the stock game and the bundled plug-ins ship no rlë8).
+    /// Stock data ships no rlë8.
     func testRealRle8IfAny() throws {
         var url = URL(fileURLWithPath: #filePath)
         for _ in 0..<3 { url.deleteLastPathComponent() }

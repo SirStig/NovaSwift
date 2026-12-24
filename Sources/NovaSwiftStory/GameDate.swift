@@ -1,12 +1,6 @@
 import Foundation
 
-/// The EV Nova galaxy clock: a day / month / year calendar date.
-///
-/// EV Nova tracks time in whole days on a Gregorian-style calendar (the default
-/// campaign begins in the year 1177 of the "New Calendar"). Missions have day
-/// deadlines and `crön` events fire inside day/month/year windows, so we need
-/// both ordered comparison and "N days later" arithmetic. Both are provided by
-/// converting to a linear **Julian Day Number** (JDN).
+/// Whole-day calendar; arithmetic goes through the Julian Day Number.
 public struct GameDate: Codable, Hashable, Comparable, Sendable, CustomStringConvertible {
     public var day: Int      // 1…31
     public var month: Int    // 1…12
@@ -18,11 +12,9 @@ public struct GameDate: Codable, Hashable, Comparable, Sendable, CustomStringCon
         self.year = year
     }
 
-    /// EV Nova's default campaign start date (1 Jan 1177 NC).
     public static let defaultStart = GameDate(day: 1, month: 1, year: 1177)
 
 
-    /// Linear day index (proleptic Gregorian); lets us compare dates and add/subtract day counts.
     public var julianDay: Int {
         let a = (14 - month) / 12
         let y = year + 4800 - a
@@ -42,12 +34,10 @@ public struct GameDate: Codable, Hashable, Comparable, Sendable, CustomStringCon
         year = 100 * b + d - 4800 + m / 10
     }
 
-    /// The date `days` days after this one (negative moves backward).
     public func adding(days: Int) -> GameDate {
         GameDate(julianDay: julianDay + days)
     }
 
-    /// Whole days from this date to `other` (positive if `other` is later).
     public func days(until other: GameDate) -> Int {
         other.julianDay - julianDay
     }

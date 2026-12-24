@@ -1,6 +1,5 @@
 import Foundation
 
-/// Errors surfaced while decoding a resource container.
 public enum ResourceFileError: Swift.Error, CustomStringConvertible {
     case unrecognizedFormat
     case corrupt(String)
@@ -15,29 +14,22 @@ public enum ResourceFileError: Swift.Error, CustomStringConvertible {
     }
 }
 
-/// The container encodings we can read.
 public enum ContainerFormat: String {
     case classic  // classic Macintosh resource fork, and `.ndat` (same bytes in the data fork)
     case rez      // Graphite/ResForge "BRGR" extended Rez format
 }
 
-/// Front door for loading EV Nova data. Detects the container format from the
-/// bytes and dispatches to the right parser.
 public enum ResourceFile {
     private static let brgrSignature: UInt32 = 0x4252_4752 // 'BRGR'
 
-    /// Detect the container format without fully parsing.
     public static func detectFormat(_ data: Data) -> ContainerFormat? {
         guard data.count >= 16 else { return nil }
         let b = [UInt8](data.prefix(4))
         let magic = UInt32(b[0]) << 24 | UInt32(b[1]) << 16 | UInt32(b[2]) << 8 | UInt32(b[3])
         if magic == brgrSignature { return .rez }
-        // Otherwise assume a classic resource fork / .ndat. The classic parser
-        // validates the header and will throw if this guess is wrong.
         return .classic
     }
 
-    /// Parse a resource container from raw bytes.
     public static func read(_ data: Data) throws -> ResourceCollection {
         switch detectFormat(data) {
         case .rez:
@@ -54,9 +46,7 @@ public enum ResourceFile {
         }
     }
 
-    /// Parse a resource container from a file URL (reads the data fork; for a
-    /// classic file whose resources live in the resource fork, pass a URL to
-    /// `<path>/..namedfork/rsrc`).
+    /// Reads the data fork; for resource-fork files pass `<path>/..namedfork/rsrc`.
     public static func read(contentsOf url: URL) throws -> ResourceCollection {
         do {
             return try read(try Data(contentsOf: url))

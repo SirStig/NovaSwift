@@ -2,9 +2,6 @@ import XCTest
 @testable import NovaSwiftKit
 @testable import NovaSwiftEngine
 
-/// Planetary/station defense weapons (`spöb.Weapon`): the spöb decode, target
-/// selection (govt enemies, tribute contests, the provoked-only flag), and the
-/// firing pass itself — reload cadence, projectiles, and beams.
 final class StellarWeaponTests: XCTestCase {
 
     // MARK: spöb decode
@@ -23,9 +20,7 @@ final class StellarWeaponTests: XCTestCase {
         var b = [UInt8](repeating: 0, count: 1100)
         put16(&b, 570, 196)      // Weapon @570 (real Earth: Enormous Blaster Turret)
         put32(&b, 572, 3000)     // Strength @572
-        // Flags2 is a two-byte `WORV` at **@32** per ResForge's spöb TMPL #520.
-        // (@30 is DefCount — writing the flag there, as this test used to, only
-        // set a defense-ship count and the assertion below never actually held.)
+        // spöb Flags2 is at offset 32 (ResForge TMPL #520); 30 is DefCount.
         put16(&b, 32, 0x0200)    // Flags2: fires only when provoked
         let s = SpobRes(Resource(type: NovaType.spob, id: 128, name: "Earth", data: Data(b)))
         XCTAssertEqual(s.defenseWeaponID, 196)
@@ -40,9 +35,7 @@ final class StellarWeaponTests: XCTestCase {
         XCTAssertTrue(u.isInvulnerable)
     }
 
-    /// The `spöb` fields that had never been decoded: landing fee, gravity,
-    /// regeneration time, death explosion, and the three late `Flags2` bits.
-    /// Offsets are all from ResForge's `spöb` TMPL #520.
+    /// Offsets from ResForge `spöb` TMPL #520.
     func testSpobLateFieldsDecode() {
         var b = [UInt8](repeating: 0, count: 1100)
         put32(&b, 564, 250)                  // Landing Fee
@@ -66,7 +59,6 @@ final class StellarWeaponTests: XCTestCase {
         XCTAssertTrue(s.loopsAmbientSound)
         XCTAssertFalse(s.picksFramesRandomly)
 
-        // "Never regenerates" is the TMPL's -1, which decodes to nil.
         var never = [UInt8](repeating: 0, count: 1100)
         put16(&never, 578, -1)
         put16(&never, 580, -1)
@@ -75,7 +67,6 @@ final class StellarWeaponTests: XCTestCase {
         XCTAssertNil(n.explosionBoomID)
         XCTAssertFalse(n.hasRegenerated(destroyedDayCount: 0, nowDayCount: 10_000))
 
-        // A 30-day timer is back exactly on day 30, not before.
         XCTAssertFalse(s.hasRegenerated(destroyedDayCount: 100, nowDayCount: 129))
         XCTAssertTrue(s.hasRegenerated(destroyedDayCount: 100, nowDayCount: 130))
     }
@@ -99,7 +90,6 @@ final class StellarWeaponTests: XCTestCase {
         return s
     }
 
-    /// Two governments at war: 128 (class 1, hates class 2) vs 200 (class 2).
     private func warDiplomacy() -> Diplomacy {
         func govt(_ id: Int, myClass: Int, enemyClass: Int) -> GovtRes {
             var b = [UInt8](repeating: 0, count: 200)
@@ -112,7 +102,6 @@ final class StellarWeaponTests: XCTestCase {
                                  govt(200, myClass: 2, enemyClass: 1)])
     }
 
-    /// A world whose only stellar (spöb id 1, at the origin) is armed.
     private func armedWorld(weapon: WeaponSpec, spobGovt: Int = 128,
                             provokedOnly: Bool = false,
                             playerAt: Vec2 = Vec2(5000, 5000)) -> World {
@@ -176,7 +165,6 @@ final class StellarWeaponTests: XCTestCase {
         }
         XCTAssertEqual(shots, 0, "a neutral player parked in range draws no fire")
 
-        // Demand-tribute contest open: the planet defends itself with its gun.
         world.stellarDefenses[1] = StellarDefense(spobID: 1, dudeID: 300, govt: 128,
                                                   waveSize: 0, poolRemaining: 0)
         run(world, seconds: 0.5) { e in
@@ -184,7 +172,6 @@ final class StellarWeaponTests: XCTestCase {
         }
         XCTAssertGreaterThan(shots, 0, "the planet shoots back once the tribute fight is on")
 
-        // Dominated: it's the player's planet now — guns go quiet.
         world.stellarDefenses[1] = nil
         world.dominatedStellars.insert(1)
         shots = 0
@@ -228,7 +215,6 @@ final class StellarWeaponTests: XCTestCase {
 
     // MARK: Destroyable stellars (`spöb.Strength`)
 
-    /// A world with one destroyable stellar at the origin and the player in range.
     private func destroyableWorld(strength: Double, gravity: Int = 0) -> World {
         let world = World(player: makeShip("Player", govt: independentGovt, at: Vec2(0, 200)))
         world.diplomacy = warDiplomacy()
@@ -252,7 +238,6 @@ final class StellarWeaponTests: XCTestCase {
         XCTAssertEqual(damaged.first?.0, 40, "combined mass+energy damage comes off one pool")
         XCTAssertEqual(damaged.first?.1, 100)
 
-        // A second hit of the same size finishes it.
         let before = world.events.count
         world.applyStellarHit(body, shield: 30, armor: 30)
         for e in world.events.dropFirst(before) {
@@ -273,15 +258,7 @@ final class StellarWeaponTests: XCTestCase {
                       "Strength 0 is the TMPL's 'Invulnerable' — no amount of fire touches it")
     }
 
-    /// The other half of the `wëap.Flags2` 0x0400 rule, and the one that keeps
-    /// the stock galaxy intact: an *ordinary* gun can't scratch a stellar, no
-    /// matter how long it's pointed at one. The Bible defines `spöb.Strength` as
-    /// the damage a stellar takes "from planetary-type weapons", and no base-game
-    /// weapon is one — while nearly every base-game stellar carries a positive
-    /// Strength (Earth 3000). Without this gate a firefight near a world slowly
-    /// destroyed it: firing its `OnDestroy` control bits (Earth's is `b6200`,
-    /// which summons the Federation task force at every Fed port) and, when the
-    /// casualty was a hypergate, silently deleting a route off the galaxy map.
+    /// `spöb.Strength` only takes damage from planet-type weapons (Flags2 0x0400); otherwise firefights destroy worlds and fire OnDestroy bits.
     func testOrdinaryWeaponCannotDamageAStellar() {
         for beam in [false, true] {
             let world = destroyableWorld(strength: 60)
@@ -298,8 +275,6 @@ final class StellarWeaponTests: XCTestCase {
         }
     }
 
-    /// A planet-type weapon (`wëap.Flags2` 0x0400) flies through ships and only
-    /// connects with a destroyable stellar.
     func testPlanetTypeWeaponPassesThroughShipsAndHitsTheStellar() {
         var flags = WeaponBehaviorFlags(); flags.isPlanetTypeWeapon = true
         let siegeGun = WeaponSpec(id: 301, name: "Siege Gun", shieldDamage: 40, armorDamage: 40,
@@ -307,7 +282,6 @@ final class StellarWeaponTests: XCTestCase {
                                   accuracyRadians: 0, isBeam: false, isGuided: false, turnRate: 0,
                                   blastRadius: 0, ammoPerShot: 0, flags: flags)
         let world = destroyableWorld(strength: 60)
-        // A hostile ship parked directly between the player and the planet.
         let shield = makeShip("Blocker", govt: 200, at: Vec2(0, 100))
         _ = world.addNPC(shield)
 
@@ -339,12 +313,11 @@ final class StellarWeaponTests: XCTestCase {
         _ = world.addNPC(pod)
 
         world.step(1.0 / 30.0)
-        // 30 / (10² ) = 0.3 px/tick per tick = 9 px/s after one tick.
         XCTAssertEqual(drifter.velocity.y, -9, accuracy: 1e-9, "positive gravity pulls a ship toward the body")
         XCTAssertEqual(immune.velocity.y, 0, accuracy: 1e-9, "shïp Flags3 0x0020 makes a hull immune")
         XCTAssertEqual(pod.velocity.y, -9, accuracy: 1e-9, "an NPC's ModType-41 outfit does nothing")
 
-        // Inside d² = 30 (≈ 548 px) the pull stops growing.
+        // The pull stops growing inside d² = 30 (about 548 px).
         let close = makeShip("Close", govt: independentGovt, at: Vec2(0, 300))
         close.brain = nil
         _ = world.addNPC(close)

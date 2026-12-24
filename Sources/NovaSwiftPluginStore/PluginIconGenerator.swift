@@ -1,21 +1,15 @@
 import Foundation
 import NovaSwiftKit
 
-/// Builds a card icon for an installed plug-in from its own resources, for
-/// catalog entries that have no `iconURL` (or whose URL fails to load).
-///
-/// Order: a cicn/PICT the plug-in names as its logo or icon, else the first
-/// ship's sprite (frame 0), else nothing (the UI shows a neutral placeholder).
+/// Icon from the plug-in's own resources: a logo cicn/PICT, else the first ship sprite, else none.
 public enum PluginIconGenerator {
     public enum Source: Equatable, Sendable {
         case cicn(id: Int)
         case pict(id: Int)
-        /// First shïp that resolves to an rlëD sprite.
         case shipSprite(shipID: Int, rleID: Int)
         case none
     }
 
-    /// Pure choice of where the icon comes from.
     public static func selectSource(in resources: ResourceCollection) -> Source {
         func isLogo(_ r: Resource) -> Bool {
             let n = r.name.lowercased()
@@ -39,10 +33,9 @@ public enum PluginIconGenerator {
         return .none
     }
 
-    /// PNG bytes for the chosen source, or nil when it can't be decoded.
     public static func renderPNG(from resources: ResourceCollection) -> Data? {
         var source = selectSource(in: resources)
-        // A logo that fails to decode should not hide a usable ship sprite.
+        // A bad logo shouldn't hide a usable ship sprite.
         if let png = render(source, resources) { return png }
         if case .shipSprite = source { return nil }
         source = selectShipOnly(in: resources)
@@ -73,9 +66,7 @@ public enum PluginIconGenerator {
     }
 
 
-    /// Icon PNG for installed plug-in `id`: from `cacheDir` when present,
-    /// else generated from the files in `pluginsRoot/<id>` and cached (a
-    /// zero-byte file records "nothing usable" so it isn't rescanned).
+    /// A zero-byte cache file records "nothing usable".
     public static func iconPNG(for id: String, pluginsRoot: URL, cacheDir: URL? = nil) -> Data? {
         let dir = cacheDir ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("NovaSwift/PluginGeneratedIcons", isDirectory: true)

@@ -2,57 +2,29 @@ import Foundation
 import CENet
 import NovaSwiftNet
 
-/// A `NovaSwiftNet.Transport` that **hosts** a game other players join over ENet by `ip:port`: Godot clients
-/// (Linux, Windows, Steam Deck), other Apple devices, and anything speaking the NovaSwift cross-play protocol.
-///
-/// It is the Swift twin of the server half of `godot/net/NetTransport.gd` (and what `ServerMain.gd` runs):
-///
-/// - this device is **peer 1**, the host, and a participant in the session (it has a pilot);
-/// - clients get their peer id from the ENet *connect data* (Godot's `ENetMultiplayerPeer` convention: random
-///   32-bit, >= 2, unique; anything else is reset);
-/// - the handshake (`HELLO` -> `WELCOME` / `REJECT`) checks wire protocol, game version, password, ban list,
-///   capacity and the plug-in manifest;
-/// - game bytes (`DATA`) are relayed client-to-client, so per-system authority (any co-located player) works;
-/// - every client is told about every other (`PEER_JOIN` / `PEER_LEFT`, and `WELCOME.peers`);
-/// - the same channels as the Godot server: ENet 0 reliable, ENet 2 unreliable.
-///
-/// Discovery is separate: `LANBeaconService.startAnnouncing` (beacons + `NSQ1` replies) with this object's
-/// `beacon()` as the provider.
-///
-/// Like `ENetTransport`: ENet is not thread-safe, so call `service()` from one place or use `startPumping()`.
-/// `send` / `broadcast` only enqueue and are safe from any thread. Delegate and `onEvent` callbacks run on the
-/// pumping thread (pass `DispatchQueue.main` to `startPumping` to get them on the main queue).
+/// Hosts a cross-play game over ENet; Swift twin of the server half of godot/net/NetTransport.gd.
+/// Host is peer 1. ENet is not thread-safe: `send`/`broadcast` only enqueue; callbacks run on the pumping thread.
 public final class ENetHostTransport: Transport, TransportDelegate {
 
     public struct Config {
         public var port: Int
-        /// Total player slots including the host (Godot: `max_players`).
         public var maxPlayers: Int
         public var serverName: String
-        /// The host pilot's display name; peer 1 in everyone's roster.
         public var hostName: String
         public var password: String
         public var gameVersion: String
-        /// `ENetTransport.manifestJSON(_:)` of the host's enabled plug-ins; "" disables the gate.
+        /// "" disables the plug-in gate.
         public var manifestJSON: String
-        /// `CrossPlayProtocol.rulesJSON(_:)`; sent in WELCOME so the lobby can show the stakes.
         public var rulesJSON: String
-        /// "safe" / "full" / "custom", advertised in beacons.
         public var rulesName: String
-        /// What the host's content is, advertised in beacons / status replies (TC, add-ons, load order).
         public var requirements: PluginRequirements?
-        /// Bind 127.0.0.1 only (tests).
         public var loopbackOnly: Bool
-        /// Listen address. Empty (default), "::" or "0.0.0.0" = every interface, IPv4 and IPv6 on one dual-stack socket.
-        /// Otherwise an IPv4 or IPv6 literal (or host name) to bind to.
+        /// Empty, "::" or "0.0.0.0" = every interface (dual-stack). Otherwise an address or host name.
         public var bindAddress: String = ""
-        /// A dedicated server: no pilot of its own. It takes no player slot, is not listed in anyone's roster
-        /// (WELCOME `has_local_player` false, `host_name` "[Server]") and its beacon says `dedicated`.
+        /// No host pilot: takes no player slot and is left out of rosters.
         public var dedicated: Bool = false
-        /// Most simultaneous connections from one IP address (0 = unlimited). Behind Docker's userland proxy or a NAT
-        /// every player can share an address: raise it there.
+        /// 0 = unlimited. Raise behind Docker's userland proxy or NAT, where players share an address.
         public var maxConnectionsPerIP: Int = NetLimits.defaultMaxConnectionsPerIP
-        /// Seconds an address stays blocked after repeated abuse (flooding, bad handshakes, password guessing).
         public var tempBanSeconds: Double = NetLimits.tempBanSeconds
         public init(port: Int = CrossPlayProtocol.defaultPort, maxPlayers: Int = 8, serverName: String, hostName: String,
                     password: String = "", gameVersion: String = CrossPlayProtocol.appVersion, manifestJSON: String = "",
@@ -70,15 +42,11 @@ public final class ENetHostTransport: Transport, TransportDelegate {
         case hosting(port: Int)
         case peerJoined(id: Int, name: String)
         case peerLeft(id: Int, name: String, reason: String)
-        /// A joiner was turned away (`code` is one of the REJECT codes).
         case refused(code: String, message: String, ip: String)
         case chat(id: Int, name: String, text: String)
-        /// A joiner runs another app release (same protocol): informational.
         case versionNote(id: Int, name: String, theirs: String, ours: String)
-        /// A connection was dropped for abusing the server (`reason` is plain language); `banned` = its address is now
-        /// blocked for a while.
         case abuse(id: Int, name: String, ip: String, reason: String, banned: Bool)
-        /// A player reported someone (`target` 0 = the reporter's client noticed invalid data and names the sender).
+        /// `target` 0: the reporter's client saw invalid data and names the sender.
         case report(reporter: Int, target: Int, reason: String, detail: String)
     }
 
@@ -98,17 +66,15 @@ public final class ENetHostTransport: Transport, TransportDelegate {
         let t0: Double
         var lastRx: Double
         var rtt = -1
-        /// Peer address as text: IPv4 dotted quad (IPv4-mapped IPv6 collapsed), IPv6 compressed.
         var ip = "" { didSet { ipKey = IPAddressTools.groupKey(ip); isLoopback = IPAddressTools.isLoopback(ip) } }
-        /// What limits, temp-bans and bans are tracked under: the address (IPv4) or its /64 (IPv6).
+        /// Key for limits and bans: the IPv4 address or the IPv6 /64.
         private(set) var ipKey = ""
         private(set) var isLoopback = false
         var packets: TokenBucket
         var bytes: TokenBucket
         var chat: TokenBucket
         var reports: TokenBucket
-        /// Reliable control traffic (presence, rules, kick, trade, NCB) has its own, generous budget so a busy
-        /// unreliable stream can never starve it; exceeding it is still a violation, never a silent drop.
+        /// Separate budget so unreliable traffic can't starve control messages.
         var reliablePackets: TokenBucket
         var reliableBytes: TokenBucket
         var violations = 0
@@ -139,32 +105,26 @@ public final class ENetHostTransport: Transport, TransportDelegate {
     public var handshakeTimeout = ENetTransport.Wire.handshakeTimeout
     public var idleTimeout = ENetTransport.Wire.idleTimeout
 
-    // The LAN responder runs on its own queue and asks for `beacon()`: keep what it reads behind a lock.
+    // The LAN responder calls `beacon()` from its own queue.
     private let beaconLock = NSLock()
     private var beaconPlayers = 1
     private var beaconConfig: Config
-    /// Moderation hooks (the dedicated server sets these; all run on the pumping thread).
-    /// Inspect/rewrite a client's relayed game bytes before they reach anyone: return nil to drop them.
+    /// Moderation hooks run on the pumping thread. Return nil from `relayFilter` to drop the data.
     public var relayFilter: ((_ from: Int, _ payload: [UInt8]) -> [UInt8]?)?
-    /// Vet a chat line (already cleaned and capped): return the text to broadcast, nil to drop it.
     public var chatFilter: ((_ from: Int, _ name: String, _ ip: String, _ text: String) -> String?)?
-    /// Extra join rules (allowlist, ...): return a (code, message) refusal or nil to let the player in.
     public var joinGate: ((_ ip: String, _ name: String) -> (code: String, message: String)?)?
-    /// A chat line starting with "/" : handled here instead of being broadcast.
     public var onCommand: ((_ from: Int, _ name: String, _ ip: String, _ text: String) -> Void)?
-    /// Addresses blocked for a while after abuse: ip -> seconds left. Read-only for UIs.
     public var tempBans: [String: Double] { tempBanUntil.filter { $0.value > clock }.mapValues { $0 - clock } }
     private var tempBanUntil: [String: Double] = [:]
     private var abuseKicks: [String: [Double]] = [:]
     private var handshakeFailures: [String: [Double]] = [:]
-    /// Connections that never finished the handshake, per IP (slot-exhaustion guard), and addresses refused for it.
     private var unauthenticated: [String: [Double]] = [:]
     private var connectBlockedUntil: [String: Double] = [:]
 
     private var host: UnsafeMutablePointer<ENetHost>?
     private var conns: [Int: Conn] = [:]
     private var banned = Set<String>()
-    /// `banned` as group keys (IPv6 entries cover their whole /64), what the handshake checks against.
+    /// `banned` as group keys, so IPv6 entries cover the whole /64.
     private var bannedKeys = Set<String>()
     private var closing: [Int: Double] = [:]
     private var clock = 0.0
@@ -193,7 +153,6 @@ public final class ENetHostTransport: Transport, TransportDelegate {
     public func transport(_ transport: Transport, peerDidConnect peer: PeerID) { delegate?.transport(self, peerDidConnect: peer) }
     public func transport(_ transport: Transport, peerDidDisconnect peer: PeerID) { delegate?.transport(self, peerDidDisconnect: peer) }
 
-    /// Stop hosting: tell every client, flush, free the socket.
     public func disconnect() {
         guard isRunning else { return }
         flushOutgoing()
@@ -220,10 +179,8 @@ public final class ENetHostTransport: Transport, TransportDelegate {
             enet_address_set_host_any(&addr)      // `::` dual-stack (IPv4 clients arrive IPv4-mapped); 0.0.0.0 on IPv4-only machines
         }
         addr.port = UInt16(clamping: config.port)
-        // +2 slack so a refused (full / wrong version) joiner can still be told why before it is dropped.
+        // +2 slack so a refused joiner can still be told why.
         guard let h = enet_host_create(&addr, max(1, config.maxPlayers) + 2, 0, 0, 0) else { throw HostError.cannotBind(config.port) }
-        // Hard limits inside ENet itself: one reassembled packet at most `NetLimits.maxPacket`, a bounded receive backlog
-        // per peer, and a per-address cap on established peers.
         h.pointee.maximumPacketSize = NetLimits.maxPacket
         h.pointee.maximumWaitingData = 2 * 1024 * 1024
         if config.maxConnectionsPerIP > 0, !config.loopbackOnly { h.pointee.duplicatePeers = config.maxConnectionsPerIP }
@@ -249,14 +206,12 @@ public final class ENetHostTransport: Transport, TransportDelegate {
 
     public func stopPumping() { pumpTimer?.cancel(); pumpTimer = nil }
 
-    /// Rules shown to later joiners (WELCOME) and in beacons.
     public func updateRules(json: String, name: String) {
         config.rulesJSON = json; config.rulesName = name
         beaconLock.lock(); beaconConfig = config; beaconLock.unlock()
     }
 
-    /// Change settings of a running host (name, password, capacity limit, plug-in manifest, rules...). The port and
-    /// `dedicated` flag need a restart. Safe to call from the pumping thread.
+    /// Port and `dedicated` need a restart. Safe on the pumping thread.
     public func reconfigure(_ change: (inout Config) -> Void) {
         let port = config.port, dedicated = config.dedicated
         change(&config)
@@ -264,7 +219,6 @@ public final class ENetHostTransport: Transport, TransportDelegate {
         beaconLock.lock(); beaconConfig = config; beaconLock.unlock()
     }
 
-    /// Update the advertised content (after the host's plug-in set changes).
     public func updateRequirements(_ r: PluginRequirements?) {
         config.requirements = r
         beaconLock.lock(); beaconConfig = config; beaconLock.unlock()
@@ -276,25 +230,21 @@ public final class ENetHostTransport: Transport, TransportDelegate {
     }
 
 
-    /// Players that finished the handshake (host not included).
     public var clients: [PeerInfo] {
         conns.filter { $0.value.ready }.map { PeerInfo(id: $0.key, name: $0.value.name, ip: $0.value.ip, rttMilliseconds: $0.value.rtt) }
             .sorted { $0.id < $1.id }
     }
     public var playerCount: Int { clients.count + (config.dedicated ? 0 : 1) }
-    /// Slots for joining players (a dedicated server has no pilot, so every slot is for a client).
     private var clientCapacity: Int { config.maxPlayers - (config.dedicated ? 0 : 1) }
 
-    /// IPs refused at the handshake (host moderation). Persist it yourself; set it again after a restart.
+    /// Not persisted; set again after a restart.
     public var bannedIPs: Set<String> {
         get { banned }
         set { banned = newValue; bannedKeys = Set(newValue.map { IPAddressTools.groupKey($0) }) }
     }
-    /// Bytes sent / received on the game socket since `start()` (UDP payload plus ENet framing).
     public var bytesSent: UInt64 { sentTotal }
     public var bytesReceived: UInt64 { receivedTotal }
 
-    /// The `NSB1` payload describing this game (LAN beacon and `NSQ1` reply). Safe to call from any thread.
     public func beacon() -> ServerBeacon {
         beaconLock.lock(); defer { beaconLock.unlock() }
         let c = beaconConfig
@@ -303,7 +253,7 @@ public final class ENetHostTransport: Transport, TransportDelegate {
                             requirements: c.requirements)
     }
 
-    /// Remove a client (host moderation). Call `NetSession.kick` first so its in-session goodbye goes out too.
+    /// Call `NetSession.kick` first so its goodbye still goes out.
     @discardableResult
     public func kick(_ id: Int, reason: String = "Kicked by the host.", ban: Bool = false) -> Bool {
         guard let c = conns[id] else { return false }
@@ -391,8 +341,7 @@ public final class ENetHostTransport: Transport, TransportDelegate {
         }
     }
 
-    /// A connection that never completed the handshake held a slot for nothing. Five of those from one address in a
-    /// minute and further connects from it are refused for a minute (this is not a ban and never feeds the temp-ban).
+    /// Five unfinished handshakes per IP per minute block connects for a minute. Never feeds the temp-ban.
     private func noteUnauthenticated(_ c: Conn) {
         guard !c.ip.isEmpty, !c.isLoopback else { return }
         var list = (unauthenticated[c.ipKey] ?? []).filter { clock - $0 < 60 }
@@ -421,8 +370,6 @@ public final class ENetHostTransport: Transport, TransportDelegate {
     private func handle(from id: Int, reliable: Bool, _ pkt: [UInt8]) {
         guard let c = conns[id], closing[id] == nil, let kind = pkt.first else { return }
         c.lastRx = clock
-        // Size cap per kind, then the per-connection packet and byte budgets. Anything over is dropped, and a
-        // connection that keeps going is kicked (and, if it keeps coming back, its address is blocked for a while).
         let cap: Int
         switch kind {
         case Kind.hello: cap = NetLimits.maxHello
@@ -458,12 +405,10 @@ public final class ENetHostTransport: Transport, TransportDelegate {
         if proto != CrossPlayProtocol.version {
             return reject(id, "proto", "This server speaks a different multiplayer protocol (server \(CrossPlayProtocol.version), you \(proto)). Update NovaSwift.")
         }
-        // A different app release with the same protocol is fine: note it and carry on.
         let ver = String(CrossPlayProtocol.cleanName((h["version"] as? String) ?? "", fallback: "", maxLength: 32))
         let differentVersion = !ver.isEmpty && ver != config.gameVersion
         let theirPW = String(((h["pw"] as? String) ?? "").prefix(128))
         if !config.password.isEmpty, ENetTransport.hashPassword(config.password) != theirPW {
-            // Online password guessing: a few wrong tries are normal typos, a stream of them blocks the address.
             noteHandshakeFailure(c)
             return reject(id, "password", theirPW.isEmpty ? "This server needs a password." : "Wrong password.")
         }
@@ -475,8 +420,7 @@ public final class ENetHostTransport: Transport, TransportDelegate {
             return reject(id, "full", "The server is full (\(playerCount)/\(config.maxPlayers)).")
         }
         let theirs = (h["manifest"] as? String).flatMap { $0.utf8.count <= NetLimits.maxHello ? $0 : nil } ?? ""
-        // A joiner that sends no manifest at all can't prove its plug-ins match: when the server needs gameplay
-        // plug-ins, that's a mismatch (every real client sends a manifest, even an empty one).
+        // Every real client sends a manifest, even an empty one.
         if theirs.isEmpty, Self.requiresGameplayPlugins(config.manifestJSON) {
             return reject(id, "plugins", "This server needs specific plug-ins and your client didn't report yours. Update NovaSwift, then rejoin.",
                           detail: ["server_manifest": config.manifestJSON, "client_manifest": ""])
@@ -529,8 +473,7 @@ public final class ENetHostTransport: Transport, TransportDelegate {
             guard let out = f(id, payload) else { return }
             payload = out
         }
-        // A dedicated server's own session only needs presence / chat / rules (all reliable). The unreliable stream is
-        // snapshots and inputs, which it has no use for, so don't make it decode them (it still relays them on).
+        // A dedicated server has no use for the unreliable stream; it relays it without decoding.
         if (target == -1 || target == ENetTransport.Wire.serverID), reliable || !config.dedicated { inner.receive(from: id, data: payload) }
         if target == -1 {
             let out = Self.dataPacket(peer: id, payload: payload)
@@ -551,7 +494,7 @@ public final class ENetHostTransport: Transport, TransportDelegate {
         emit(.chat(id: id, name: c.name, text: text))
     }
 
-    /// Spend a chat token (burst 4, 2/s) and refuse a line repeated three times in 10 seconds.
+    /// Burst 4, 2/s; a line repeated 3 times in 10 s is refused.
     private func allowChat(_ c: Conn, text: String = "") -> Bool {
         guard c.chat.take(now: clock) else { return false }
         return true
@@ -567,8 +510,7 @@ public final class ENetHostTransport: Transport, TransportDelegate {
     }
 
 
-    /// A connection broke a limit. Weighted strikes accumulate in a 30 s window; past `NetLimits.violationsToKick` it is
-    /// kicked, and an address kicked `abuseKicksToTempBan` times in 10 minutes is blocked for `tempBanSeconds`.
+    /// Weighted strikes in a 30 s window.
     private func violation(_ id: Int, _ c: Conn, weight: Int, _ what: String) {
         if clock - c.violationsSince > 30 { c.violations = 0; c.violationsSince = clock }
         c.violations += weight
@@ -604,18 +546,14 @@ public final class ENetHostTransport: Transport, TransportDelegate {
         if handshakeFailures.count > 4096 { handshakeFailures = handshakeFailures.filter { ($0.value.last ?? 0) > clock - 60 } }
     }
 
-    /// Kick a connection for abuse found above this layer (e.g. the session saw repeated invalid messages).
-    /// `countsTowardBan: false` (player reports) kicks the connection without counting toward the address temp-ban.
     public func reportAbuse(_ id: Int, _ what: String, countsTowardBan: Bool = true) {
         if let c = conns[id], c.ready { abuseKick(id, c, what, countsTowardBan: countsTowardBan) }
     }
 
-    /// Send a server chat line to one player.
     public func sendServerChat(_ text: String, to id: Int) {
         sendControl(id, Kind.chat, ["id": ENetTransport.Wire.serverID, "name": "[Server]", "text": text])
     }
 
-    /// Lift a temporary block (admin action).
     public func clearTempBan(_ ip: String) {
         let k = IPAddressTools.groupKey(ip)      // accepts a plain address or a "prefix::/64" group
         tempBanUntil[k] = nil; abuseKicks[k] = nil; handshakeFailures[k] = nil; connectBlockedUntil[k] = nil; unauthenticated[k] = nil
@@ -659,7 +597,7 @@ public final class ENetHostTransport: Transport, TransportDelegate {
         let flags: UInt32 = reliable ? UInt32(truncatingIfNeeded: ENET_PACKET_FLAG_RELIABLE.rawValue)
             : (UInt32(truncatingIfNeeded: ENET_PACKET_FLAG_UNSEQUENCED.rawValue) | UInt32(truncatingIfNeeded: ENET_PACKET_FLAG_UNRELIABLE_FRAGMENT.rawValue))
         guard let packet = bytes.withUnsafeBufferPointer({ enet_packet_create($0.baseAddress, $0.count, flags) }) else { return }
-        // Godot's unreliable channel is ENet 2; fall back to the highest channel the peer negotiated.
+        // Godot's unreliable channel is ENet 2.
         let top = max(0, Int(c.peer.pointee.channelCount) - 1)
         let channel = reliable ? ENetTransport.Wire.chReliable : UInt8(min(Int(ENetTransport.Wire.chUnreliable), top))
         if enet_peer_send(c.peer, channel, packet) != 0 { enet_packet_destroy(packet) }
@@ -685,15 +623,13 @@ public final class ENetHostTransport: Transport, TransportDelegate {
         return nil
     }
 
-    /// Whether a manifest lists at least one gameplay (non-cosmetic) plug-in.
     static func requiresGameplayPlugins(_ manifest: String) -> Bool {
         guard !manifest.isEmpty, let o = (try? JSONSerialization.jsonObject(with: Data(manifest.utf8))) as? [String: Any],
               let plugins = o["plugins"] as? [[String: Any]] else { return false }
         return plugins.contains { ($0["cosmetic"] as? Bool) != true }
     }
 
-    /// Gameplay plug-in sets match when they list the same ids with matching (possibly truncated) hashes; key order,
-    /// names, whitespace and cosmetic entries don't matter. (Godot compares canonical JSON of the same list.)
+    /// Only gameplay plug-ins count; order, names and whitespace don't matter.
     public static func sameManifest(_ a: String, _ b: String) -> Bool {
         func parse(_ s: String) -> [String: String]? {
             guard let o = (try? JSONSerialization.jsonObject(with: Data(s.utf8))) as? [String: Any],

@@ -4,7 +4,7 @@ import GameKit
 
 /// Internet `Transport` backed by Game Center (`GKMatch`) — Apple runs the
 /// matchmaking + relay, so there's no server to host and it works over the
-/// internet (the only "host nothing, plays online" path; see `docs/MULTIPLAYER.md`).
+/// internet (the only "host nothing, plays online" path; see `docs/development/MULTIPLAYER.md`).
 ///
 /// This wraps an **already-created** `GKMatch`: authentication
 /// (`GKLocalPlayer.authenticate`) and matchmaking (a `GKMatchmakerViewController`
@@ -27,11 +27,8 @@ public final class GameKitTransport: NSObject, Transport {
 
     private let match: GKMatch
     private let callbackQueue: DispatchQueue
-    /// gamePlayerID → GKPlayer, for addressing a single peer in `send`.
     private var playersByID: [PeerID: GKPlayer] = [:]
 
-    /// Wrap a connected/associated `GKMatch`. The local player must already be
-    /// authenticated (its `gamePlayerID` is used as `localPeerID`).
     public init(match: GKMatch, callbackQueue: DispatchQueue = .main) {
         self.match = match
         self.callbackQueue = callbackQueue
@@ -43,9 +40,6 @@ public final class GameKitTransport: NSObject, Transport {
 
     public var connectedPeers: [PeerID] { match.players.map(\.gamePlayerID) }
 
-    /// The live match, for GameKit calls that must act on it directly — notably
-    /// `GKMatchmaker.addPlayers(to:matchRequest:)` when a host invites another
-    /// player into a session that's already running.
     public var gkMatch: GKMatch { match }
 
     public func send(_ data: Data, to peer: PeerID, channel: NetChannel) {
@@ -72,12 +66,7 @@ public final class GameKitTransport: NSObject, Transport {
         match.disconnect()
     }
 
-    /// `GKMatch`'s `.unreliable` mode is unreliable in practice over the
-    /// Game Center relay: unlike `MultipeerTransport` (real UDP on the LAN
-    /// link), it can silently stop delivering packets after the initial
-    /// burst, which manifested as "sync once, then never again" over
-    /// internet play. Route everything through `.reliable` here; the
-    /// bandwidth/latency cost is worth the correctness.
+    /// `.unreliable` over the Game Center relay can silently stop delivering after the first burst, so everything goes `.reliable`.
     private func sendMode(_ channel: NetChannel) -> GKMatch.SendDataMode {
         _ = channel
         return .reliable
@@ -111,8 +100,6 @@ extension GameKitTransport: GKMatchDelegate {
     }
 
     public func match(_ match: GKMatch, didFailWithError error: Error?) {
-        // A whole-match failure disconnects everyone; surface each remaining peer
-        // as a drop so `NetSession` cleans up presence/mirrors.
         let peers = match.players.map(\.gamePlayerID)
         callbackQueue.async { [weak self] in
             guard let self else { return }

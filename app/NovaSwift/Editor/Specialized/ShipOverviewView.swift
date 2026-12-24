@@ -3,15 +3,12 @@ import SwiftUI
 import NovaSwiftKit
 import NovaSwiftEngine
 
-/// Animated, layer-composited hull view with a rotation dial and layer toggles.
-/// Shared by the ship overview, the weapon range preview and the outfit before/after.
 struct ShipStageView: View {
     let layers: ShipLayerSet?
     @Binding var heading: Int
     var autoSpin: Bool
     var toggles: ShipLayerToggles
     var zoom: CGFloat = 2
-    /// Layer decode still running: show a spinner instead of "No hull sprite".
     var loading = false
 
     var body: some View {
@@ -38,7 +35,6 @@ struct ShipStageView: View {
     }
 }
 
-/// Layer toggles + rotation controls for a `ShipStageView`.
 struct ShipStageControls: View {
     let layers: ShipLayerSet?
     @Binding var toggles: ShipLayerToggles
@@ -76,11 +72,9 @@ struct ShipStageControls: View {
     }
 }
 
-/// Loads the layer set for a `shän`/ship id, reloading when the edited data changes.
 @MainActor
 final class ShipLayersLoader: ObservableObject {
     @Published private(set) var layers: ShipLayerSet?
-    /// True while a decode is in flight (the previous `layers`, if any, stay visible).
     @Published private(set) var isLoading = false
     private var token = 0
 
@@ -107,9 +101,7 @@ struct ShipOverviewView: View {
     @State private var stats: ShipStatSheet?
     @State private var hull: ShipRes?
     @State private var sellers: [SpobRes] = []
-    /// First result has landed (until then: skeleton, not "couldn't compute").
     @State private var loaded = false
-    /// A newer result is being computed; the old numbers stay on screen.
     @State private var refreshing = false
 
     private struct TaskKey: Hashable { let key: ResourceKey; let revision: Int }
@@ -136,8 +128,6 @@ struct ShipOverviewView: View {
         }
         .overlay(alignment: .top) { EditorRefreshStrip(active: refreshing) }
         .task(id: TaskKey(key: key, revision: model.dataRevision)) {
-            // Stat recompute runs off-main; after inline edits wait ~200 ms so typing
-            // bursts coalesce into one recompute and the old numbers stay put meanwhile.
             if loaded {
                 refreshing = true
                 try? await Task.sleep(for: .milliseconds(200))
@@ -323,7 +313,6 @@ struct ShipOverviewView: View {
 
     private var usedBy: some View {
         let kinds: [NovaSwiftKit.FourCharCode] = [NovaType.fleet, NovaType.dude, NovaType.char, NovaType.pers]
-        // Reference graph is built in the background once per document; a lookup afterwards.
         let refs = model.referencesReady ? model.document.references.usedBy(key).filter { kinds.contains($0.source.type) } : []
         var seen = Set<ResourceKey>()
         let uniq = refs.filter { seen.insert($0.source).inserted }

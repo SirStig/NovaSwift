@@ -4,7 +4,7 @@
 # godot/NovaSwift.gdextension expects it.
 #
 # Requires a Swift toolchain (swift.org) on PATH. Works on Linux, macOS, and
-# Windows (Git Bash / MSYS with the Swift toolchain). See docs/GODOT_LAYER.md.
+# Windows (Git Bash / MSYS with the Swift toolchain). See godot/README.md.
 #
 #   scripts/build-gdextension.sh [release|debug]   (default: release)
 #
@@ -24,24 +24,15 @@ if ! command -v swift >/dev/null 2>&1; then
   exit 1
 fi
 
-# SwiftGodot builds with library evolution, and on Linux the emitted
-# `SwiftGodotRuntime.swiftinterface` re-imports SwiftGodot's private C module
-# `GDExtension`, which is not on the search path when the interface is verified
-# ("no such module 'GDExtension'"). That check is a self-test of a dependency's
-# textual interface — it says nothing about whether our bridge compiles or
-# links — so skip it rather than carry a patched SwiftGodot. The module itself
-# still builds and is still type-checked normally.
+# Skip interface verification: SwiftGodot's swiftinterface re-imports a private C module and fails on Linux.
 SWIFT_FLAGS=(-Xswiftc -no-verify-emitted-module-interface)
 
-# Linux: make the shipped .so find its siblings (libSwiftGodot.so and the Swift
-# runtime libs scripts/package-linux.sh copies in) relative to itself, so the
-# package works on a machine with no Swift installed.
+# So the .so finds its siblings on a machine without Swift.
 if [ "$(uname -s)" = "Linux" ]; then
   SWIFT_FLAGS+=(-Xlinker -rpath -Xlinker '$ORIGIN')
 fi
 
-# Optional separate SwiftPM scratch dir (e.g. BUILD_SCRATCH=.build-linux for the container
-# build, so it never mixes with the host's .build).
+# BUILD_SCRATCH keeps container builds out of the host's .build.
 if [ -n "${BUILD_SCRATCH:-}" ]; then SWIFT_FLAGS+=(--scratch-path "$PWD/$BRIDGE_DIR/$BUILD_SCRATCH"); fi
 
 echo "→ swift version:"; swift --version | sed 's/^/    /'
@@ -50,7 +41,6 @@ swift build --package-path "$BRIDGE_DIR" -c "$CONFIG" "${SWIFT_FLAGS[@]}"
 
 BIN_PATH="$(swift build --package-path "$BRIDGE_DIR" -c "$CONFIG" "${SWIFT_FLAGS[@]}" --show-bin-path)"
 
-# The product name is `NovaSwiftGodot`; SwiftPM names the dynamic library per OS.
 copied=0
 for f in \
   "$BIN_PATH/libNovaSwiftGodot.so" \
@@ -59,7 +49,7 @@ for f in \
   "$BIN_PATH/libNovaSwiftGodot.dll"; do
   if [ -f "$f" ]; then
     base="$(basename "$f")"
-    # Normalise Windows name to NovaSwiftGodot.dll (what the .gdextension lists).
+    # The .gdextension lists NovaSwiftGodot.dll.
     [ "$base" = "libNovaSwiftGodot.dll" ] && base="NovaSwiftGodot.dll"
     cp -f "$f" "$OUT_DIR/$base"
     echo "✓ copied $base → $OUT_DIR/"
@@ -73,9 +63,7 @@ if [ "$copied" -eq 0 ]; then
   exit 1
 fi
 
-# The bridge links SwiftGodot as a dynamic library too (an @loader_path /
-# $ORIGIN rpath entry, not a static link), so it has to sit next to
-# libNovaSwiftGodot in godot/bin/ or the extension fails to dlopen at runtime.
+# SwiftGodot is dynamic too and must sit beside the bridge.
 for f in \
   "$BIN_PATH/libSwiftGodot.so" \
   "$BIN_PATH/libSwiftGodot.dylib" \
@@ -89,9 +77,7 @@ for f in \
   fi
 done
 
-# macOS: overwriting a loaded/previously-signed dylib in place can leave a stale
-# code signature, and the kernel then SIGKILLs Godot on dlopen (exit 137).
-# Re-sign ad hoc so a rebuilt bridge always loads.
+# Overwriting a signed dylib leaves a stale signature and the kernel SIGKILLs Godot; re-sign ad hoc.
 if [ "$(uname)" = "Darwin" ] && command -v codesign >/dev/null 2>&1; then
   codesign --force --sign - "$OUT_DIR"/*.dylib
   echo "✓ ad-hoc signed $OUT_DIR/*.dylib"

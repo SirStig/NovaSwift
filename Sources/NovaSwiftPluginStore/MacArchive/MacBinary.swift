@@ -1,9 +1,7 @@
 import Foundation
 import NovaSwiftKit
 
-/// MacBinary I / II / III container codec.
 enum MacBinary {
-    /// Parses the 128-byte header; nil when `b` doesn't look like MacBinary.
     static func decode(_ b: [UInt8]) -> MacFile? {
         guard b.count >= 128, b[0] == 0, b[74] == 0, b[82] == 0 else { return nil }
         let nlen = Int(b[1])
@@ -30,7 +28,6 @@ enum MacBinary {
                        data: data, rsrc: rsrc)
     }
 
-    /// Encoder (MacBinary II), used by tests.
     static func encode(_ f: MacFile, name: String) -> [UInt8] {
         var h = [UInt8](repeating: 0, count: 128)
         let nm = Array((MacRoman.encode(name) ?? Array(name.utf8)).prefix(63))

@@ -1,6 +1,5 @@
 extends SceneTree
-# A REAL joypad A (Input.parse_input_event, full dispatch) over a Button presses it once. Run it WINDOWED:
-# the 2026-10-13 "A highlights but never clicks" bug only showed in a real window (nested mouse event dropped).
+# Run windowed: the dropped nested mouse event only shows in a real window.
 var frames := 0
 var b: Button
 var presses := 0

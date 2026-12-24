@@ -2,9 +2,7 @@ import XCTest
 @testable import NovaSwiftEngine
 import NovaSwiftKit
 
-/// UI-07: the original's target cycle walks ships in arrival order with no
-/// wrap and no range limit, and keeps the player's escorts in a list of their
-/// own; R picks the nearest ship attacking the squad.
+/// UI-07: arrival order, no wrap, no range limit; escorts listed separately.
 final class PlayerTargetCycleTests: XCTestCase {
 
     private func stats() -> ShipStats { ShipStats(maxSpeed: 300, acceleration: 200, turnRate: 3) }
@@ -67,7 +65,7 @@ final class PlayerTargetCycleTests: XCTestCase {
         rec.primary = World.playerEntityID
         XCTAssertEqual(world.selectNearestHostileThreat()?.entityID, attacker.entityID)
         XCTAssertEqual(world.selectNearestEngaged()?.entityID, idle.entityID)
-        // 0x0040f6d0: a disengaged state or a running maneuver timer is no threat.
+        // 0x0040f6d0.
         rec.state = 0x0b
         XCTAssertFalse(world.isThreatToPlayerSquad(attacker))
         rec.state = 3
@@ -84,8 +82,7 @@ final class PlayerTargetCycleTests: XCTestCase {
         return rec
     }
 
-    /// H1 / M2: the IFF and reticle classes come from the squad and threat
-    /// state, never the government (0x00465f00, 0x0042ede0).
+    /// H1 / M2 (0x00465f00, 0x0042ede0): never by government.
     func testIFFClassesFollowSquadAndThreat() {
         let world = makeWorld()
         let idle = addShip(world, "HostileIdle", distance: 100)
@@ -99,16 +96,13 @@ final class PlayerTargetCycleTests: XCTestCase {
         XCTAssertEqual(world.radarIFFClass(of: fighter), .squad, "led by a ship the player leads")
         escort.disabled = true
         XCTAssertEqual(world.radarIFFClass(of: escort), .disabled)
-        // The reticle tests the squad before the threat.
         let turncoat = addShip(world, "Turncoat", distance: 70, escort: true)
         threaten(world, turncoat)
         XCTAssertEqual(world.radarIFFClass(of: turncoat), .threat)
         XCTAssertEqual(world.reticleClass(of: turncoat), .squad)
     }
 
-    /// `Ship_IsThreatToPlayerSquad` (0x0040f6d0): any engaged state counts,
-    /// but not a coasting ship, one in a disengaged state, or one after a
-    /// ship the player doesn't lead directly.
+    /// 0x0040f6d0.
     func testThreatToSquadIsTheOriginalRule() {
         let world = makeWorld()
         let escort = addShip(world, "Escort", distance: 50, escort: true)

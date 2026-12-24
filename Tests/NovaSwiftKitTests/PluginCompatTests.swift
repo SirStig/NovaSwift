@@ -2,7 +2,6 @@ import XCTest
 import Foundation
 @testable import NovaSwiftKit
 
-/// Plug-in discovery order and total conversions (compat R1, R2). Synthetic data only.
 final class PluginCompatTests: XCTestCase {
     private var root: URL!
     override func setUpWithError() throws {
@@ -20,7 +19,6 @@ final class PluginCompatTests: XCTestCase {
     }
 
     func testFlatFileOrderAcrossFoldersAndInertSubfolders() throws {
-        // Flat order by file name: alpha < Zeta, whatever folder they sit in.
         try put("shïp", [(128, "Z")], at: "plugins/Zeta.ndat")
         try put("shïp", [(128, "A")], at: "plugins/Folder/alpha.ndat")
         try put("shïp", [(128, "O")], at: "plugins/Folder/Optionals/opt.ndat")
@@ -51,7 +49,6 @@ final class PluginCompatTests: XCTestCase {
         var plugins = GameLibrary.discoverPlugins(in: root.appendingPathComponent("tcs"))
         let tcIdx = try XCTUnwrap(plugins.firstIndex { $0.isTotalConversion })
         XCTAssertEqual(plugins[tcIdx].id, "tc")
-        // Auto-loading never picks a TC.
         let auto = GameLibrary.originalPluginOrder(plugins)
         XCTAssertFalse(auto.first { $0.id == "tc" }!.isEnabled)
         let stockOnly = try GameLibrary.merge(baseFiles: [novaRez, stock], plugins: auto)
@@ -67,8 +64,7 @@ final class PluginCompatTests: XCTestCase {
         XCTAssertNil(merged.resource(NovaType.ship, 300), "global plug-ins do not apply")
     }
 
-    /// ARPIA2.zip's layout: `Plug-Ins/` (the real plug-in) beside docs, extras and Pilots, no `Nova Files/`.
-    /// The Plug-Ins folder loads by default; the extras remain opt-in.
+    /// ARPIA2.zip layout: `Plug-Ins/` loads, extras stay opt-in.
     func testGameFolderStylePackLoadsItsPlugInsFolder() throws {
         try put("shïp", [(128, "Core")], at: "plugins/Pack/Plug-Ins/Pack - Data.rez")
         try put("shïp", [(129, "Extra")], at: "plugins/Pack/Extra add-ons/Extra.rez")
@@ -81,9 +77,7 @@ final class PluginCompatTests: XCTestCase {
         XCTAssertFalse(found[0].isTotalConversion)
     }
 
-    /// Aftermath's layout: the scenario is `AM Data Folder`, one directory down,
-    /// beside an images folder and an Episodes folder. It replaces stock Nova Files.
-    /// Episodes stay opt-in. A normal `My Mod/data.ndat` is unchanged by this.
+    /// Aftermath layout: nested `AM Data Folder` replaces Nova Files.
     func testNestedScenarioDataFolderBecomesTheTotalConversion() throws {
         for i in 0..<8 {
             try put("shïp", [(128 + i, "D\(i)")], at: "plugins/Aftermath/AftermathV0.3.5/AM Data Folder/core\(i).rez")

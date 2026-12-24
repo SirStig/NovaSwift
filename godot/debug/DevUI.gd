@@ -1,13 +1,5 @@
-# NOVA Swift — shared look + builders for the developer tools (godot/debug/).
-#
-# The tools are developer UI, so they borrow Apple's dev-console style (a dark drop-down with
-# green accents -- `devConsoleGreen`/`devConsoleRed` in app/NovaSwift/Debug/DevConsoleView.swift)
-# but draw it with the NovaSwift kit's fonts (NovaTheme), SVG icons (NovaSVG) and rounded,
-# bordered surfaces. Monospace (DevUI.mono()) is kept for log lines, values and code. Everything
-# is plain Control nodes with focus enabled, so keyboard and gamepad navigate by Godot focus
-# alone (every interactive control draws a green focus ring).
-#
-# Loaded with preload() (no class_name), like the rest of the frontend.
+# Shared look and builders for godot/debug/, in the Apple dev-console style. All controls focusable for keyboard and pad.
+# Loaded with preload().
 extends RefCounted
 
 const ShellUI = preload("res://screens/ShellUI.gd")
@@ -47,7 +39,6 @@ static func head_font() -> Font:
 	return T.font("heading", "semibold")
 
 
-## Glyphs the debug suite needs that NovaSVG does not ship (registered once, from here).
 static func register_glyphs() -> void:
 	if _registered:
 		return
@@ -69,9 +60,7 @@ static func px_scale() -> float:
 	return clampf(s, 1.0, 4.0)
 
 
-## A white-or-`color` glyph rasterised at `size` logical px (so it stays crisp on HiDPI windows).
-## Display it at `size` with TextureRect.expand_mode = IGNORE_SIZE (icon_rect) or Button
-## icon_max_width (set_icon).
+## `size` is logical px; display at that size.
 static func icon(glyph: String, size := 14, color := Color.WHITE) -> Texture2D:
 	register_glyphs()
 	var px: int = maxi(1, int(round(float(size) * px_scale())))
@@ -91,8 +80,7 @@ static func icon_rect(parent: Node, glyph: String, size := 14, color := Color.WH
 	return r
 
 
-## Put a (white) icon on a Button; its tint follows the button's states via `colors`
-## [normal, hover, pressed].
+## `colors` = [normal, hover, pressed].
 static func set_icon(b: Button, glyph: String, size: int, normal: Color, hover := Color(0, 0, 0, 0), pressed := Color(0, 0, 0, 0)) -> void:
 	b.icon = icon(glyph, size, Color.WHITE)
 	b.add_theme_constant_override("icon_max_width", size)
@@ -107,8 +95,7 @@ static func set_icon(b: Button, glyph: String, size: int, normal: Color, hover :
 	b.add_theme_color_override("icon_disabled_color", Color(normal.r, normal.g, normal.b, 0.35))
 
 
-## Decorative empty-state art (SVG), rendered crisp for the window's scale. kind: reports | log |
-## search | list.
+## kind: reports | log | search | list.
 static func illustration(kind: String, w := 150, h := 112) -> Texture2D:
 	var accent := "#59f280"
 	var body := ""
@@ -191,7 +178,6 @@ static func theme() -> Theme:
 	t.set_font("normal_font", "RichTextLabel", mono())
 	t.set_font("bold_font", "RichTextLabel", mono())
 	t.set_font("mono_font", "RichTextLabel", mono())
-	# Green slider: thin rounded track, glowing fill, round grabber.
 	var track := StyleBoxFlat.new()
 	track.bg_color = Color(1, 1, 1, 0.12)
 	track.set_corner_radius_all(3)
@@ -283,7 +269,6 @@ static func focus_ring(radius := 8) -> StyleBoxFlat:
 	return s
 
 
-## Style a Button as a tinted chip (`tint` colours text + icon; fill is a low-alpha tint).
 static func style_chip(b: Button, tint: Color, radius := 8, pad := Vector2(11, 5), filled := false) -> void:
 	var fg: Color = Color(0.04, 0.06, 0.05) if filled else tint
 	var nb: StyleBoxFlat
@@ -315,7 +300,6 @@ static func style_chip(b: Button, tint: Color, radius := 8, pad := Vector2(11, 5
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
 
-## A chip-style button. `tint` colours the text; `cb` is called on press (toggle: with the state).
 static func button(parent: Node, text: String, cb: Callable, tint := GREEN, toggle := false, glyph := "") -> Button:
 	var b := Button.new()
 	b.text = text
@@ -348,7 +332,6 @@ static func primary_button(parent: Node, text: String, glyph: String, cb: Callab
 	return b
 
 
-## A square-ish icon-only button with a tooltip.
 static func icon_button(parent: Node, glyph: String, tip: String, cb: Callable, tint := DIM, size := 15) -> Button:
 	var b := Button.new()
 	b.tooltip_text = tip
@@ -361,7 +344,6 @@ static func icon_button(parent: Node, glyph: String, tip: String, cb: Callable, 
 	return b
 
 
-## A segmented-strip tab: transparent until selected, then a green-tinted pill.
 static func tab_button(parent: Node, text: String, glyph: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
@@ -390,8 +372,6 @@ static func tab_button(parent: Node, text: String, glyph: String, cb: Callable) 
 	return b
 
 
-## A coloured status capsule ("SET", "PASS", "×3", ...). Returns the PanelContainer; its Label
-## is meta "label".
 static func pill(parent: Node, text: String, color := GREEN, glyph := "", solid := false) -> PanelContainer:
 	var p := PanelContainer.new()
 	var bg: Color = Color(color.r, color.g, color.b, 0.9) if solid else Color(color.r, color.g, color.b, 0.15)
@@ -483,7 +463,6 @@ static func scroll(parent: Node) -> ScrollContainer:
 	return s
 
 
-## A padded margin wrapper so content never touches a scroll bar / panel edge.
 static func margin(parent: Node, l := 12, t := 10, r := 12, b := 10) -> MarginContainer:
 	var m := MarginContainer.new()
 	m.add_theme_constant_override("margin_left", l)
@@ -512,8 +491,6 @@ static func card(parent: Node, highlight := false) -> VBoxContainer:
 	return vbox(p, 6)
 
 
-## A titled card: icon tile + title in the header (extra header widgets go in body meta "head"),
-## a hairline, then the body VBox (returned). `footer` is a small dim note under the body.
 static func section_card(parent: Node, title: String, glyph := "", accent := GREEN, footer := "") -> VBoxContainer:
 	var outer := card(parent)
 	outer.add_theme_constant_override("separation", 8)
@@ -535,7 +512,6 @@ static func section_card(parent: Node, title: String, glyph := "", accent := GRE
 	return body
 
 
-## A "key  value" row: dim caption on the left, mono value (returned) on the right.
 static func kv_row(parent: Node, title: String, value := "—", key_w := 130, color := TEXT) -> Label:
 	var r := hbox(parent, 8)
 	var k := label(r, title, 12, DIM)
@@ -546,7 +522,6 @@ static func kv_row(parent: Node, title: String, value := "—", key_w := 130, co
 	return v
 
 
-## "Title ........ [switch]" row; returns the switch (a toggle Button).
 static func toggle_row(parent: Node, title: String, note := "") -> Button:
 	var row := hbox(parent, 10)
 	var col := vbox(row, 0)
@@ -586,7 +561,6 @@ static func search_field(parent: Node, placeholder: String, on_change: Callable)
 	return e
 
 
-## Empty-state block: art + title + hint, centred.
 static func empty_state(parent: Node, kind: String, title: String, hint := "") -> VBoxContainer:
 	var v := vbox(parent, 4)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -607,7 +581,6 @@ static func empty_state(parent: Node, kind: String, title: String, hint := "") -
 	return v
 
 
-## A GridContainer that switches between 1 and `cols` columns by its own width.
 static func responsive_grid(parent: Node, cols := 2, min_cell := 440, hsep := 10, vsep := 10) -> GridContainer:
 	var g := GridContainer.new()
 	g.columns = cols
@@ -649,7 +622,6 @@ static func status_glyph(status: String) -> String:
 			return "xmark.circle.fill"
 
 
-## Escape BBCode brackets in plain text.
 static func bb_escape(text: String) -> String:
 	return text.replace("[", "[lb]")
 

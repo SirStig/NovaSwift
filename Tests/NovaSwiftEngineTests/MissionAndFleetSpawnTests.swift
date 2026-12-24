@@ -2,8 +2,6 @@ import XCTest
 @testable import NovaSwiftKit
 @testable import NovaSwiftEngine
 
-/// Galaxy-wide fleet population (`flët.LinkSyst`), the `AppearOn` NCB gate, and
-/// mission-driven ship spawning (`mïsn` special ships + `ShipBehav` overrides).
 final class MissionAndFleetSpawnTests: XCTestCase {
 
     private func put16(_ b: inout [UInt8], _ off: Int, _ v: Int) {
@@ -14,8 +12,6 @@ final class MissionAndFleetSpawnTests: XCTestCase {
 
     // MARK: synthetic resources
 
-    /// A minimal spawnable hull: free mass + armor set so `makeLoadedShip`
-    /// produces a living ship.
     private func ship(_ id: Int, name: String = "Hull") -> Resource {
         var b = [UInt8](repeating: 0, count: 2000)
         put16(&b, 12, 40)      // free mass
@@ -23,7 +19,6 @@ final class MissionAndFleetSpawnTests: XCTestCase {
         return Resource(type: NovaType.ship, id: id, name: name, data: Data(b))
     }
 
-    /// A `düde` archetype: AI type, govt, and a weighted ship table.
     private func dude(_ id: Int, aiType: Int, govt: Int, ships: [(Int, Int)]) -> Resource {
         var b = [UInt8](repeating: 0, count: 88)
         put16(&b, 0, aiType); put16(&b, 2, govt)
@@ -33,7 +28,6 @@ final class MissionAndFleetSpawnTests: XCTestCase {
         return Resource(type: NovaType.dude, id: id, name: "Dude\(id)", data: Data(b))
     }
 
-    /// A `flët`: lead ship, up to four escort types, govt, `LinkSyst`, `AppearOn`.
     private func fleet(_ id: Int, lead: Int, escorts: [(Int, Int, Int)] = [],
                        govt: Int, linkSyst: Int, appearOn: String = "") -> Resource {
         var b = [UInt8](repeating: 0, count: 306)
@@ -46,7 +40,6 @@ final class MissionAndFleetSpawnTests: XCTestCase {
         return Resource(type: NovaType.fleet, id: id, name: "Fleet\(id)", data: Data(b))
     }
 
-    /// A `gövt` with a single class (enough for diplomacy + LinkSyst bands).
     private func govt(_ id: Int, classes: [Int] = [1]) -> Resource {
         var b = [UInt8](repeating: 0, count: 200)
         for i in 0..<4 { put16(&b, 24 + i * 2, i < classes.count ? classes[i] : -1) }
@@ -58,24 +51,19 @@ final class MissionAndFleetSpawnTests: XCTestCase {
     // MARK: Phase 1 — galaxy-wide fleets via LinkSyst
 
     func testFleetSpawnsGalaxyWideByLinkSystEvenWhenNotInSystemTable() {
-        // A Federation fleet whose LinkSyst = 10000 ("any Federation system"),
-        // listed in NO system's own DudeTypes table — it must still spawn in a
-        // Federation system purely from the galaxy-wide sweep.
         var col = ResourceCollection()
         col.add(ship(128, name: "Cruiser"))
         col.add(govt(128))
         col.add(fleet(128, lead: 128, govt: 128, linkSyst: 10000))   // 10000 + index 0 → govt 128
         let galaxy = Galaxy(game: NovaGame(col))
 
-        // System govt 128, an EMPTY spawn table (no dudes, no explicit fleets).
         let table = SpawnTable(dudes: [], fleets: [], averageShips: 4,
                                systemGovt: 128, systemID: 500)
         let spawner = Spawner(galaxy: galaxy, table: table)
         spawner.model = .port   // the port's traffic model (System Aliveness presets)
         let world = World(player: Ship(name: "P", stats: stats()))
         world.galaxy = galaxy
-        // An inhabited system (a landable port) so the spawner keeps its fleet slots:
-        // `applyHabitation` zeroes fleets in uninhabited/empty systems.
+        // `applyHabitation` zeroes fleets in uninhabited systems.
         world.systemContext.bodies = [StellarBody(id: 1, position: Vec2(0, 800), radius: 90, canLand: true)]
         spawner.populate(world)
 
@@ -84,8 +72,6 @@ final class MissionAndFleetSpawnTests: XCTestCase {
     }
 
     func testFleetLinkSystForeignGovtIsNotEligible() {
-        // Same fleet, but the system belongs to a different government (129) — the
-        // LinkSyst 10000+0 band pins it to govt 128 only, so it must NOT spawn.
         var col = ResourceCollection()
         col.add(ship(128)); col.add(govt(128)); col.add(govt(129))
         col.add(fleet(128, lead: 128, govt: 128, linkSyst: 10000))
@@ -101,11 +87,7 @@ final class MissionAndFleetSpawnTests: XCTestCase {
     }
 
     func testSingleShipsAreTheBackboneAndFleetsStayCapped() {
-        // Regression for "I only ever see the same couple of fleets and barely any
-        // lone ships": fleets used to top the head-count up to maxPopulation on
-        // their own timer while the single-ship trickle only filled to the smaller
-        // ambient target, so a fleet or two crowded lone ships out. Single ships
-        // must now be the maintained backbone, with fleets a capped accent.
+        // Regression: fleets crowded out lone ships.
         var col = ResourceCollection()
         col.add(ship(128, name: "Hull"))
         col.add(govt(128))
@@ -121,8 +103,6 @@ final class MissionAndFleetSpawnTests: XCTestCase {
         world.galaxy = galaxy
         world.diplomacy = galaxy.makeDiplomacy()
         spawner.populate(world)
-        // A stretch of ambient updates (no world.step, so nothing departs) — the
-        // population settles at its fill targets and the fleet cadence keeps firing.
         for _ in 0..<2000 { spawner.update(1.0 / 30.0, world: world) }
 
         let fleetShips = world.npcs.filter { $0.brain?.isFleetMember == true }.count
@@ -137,8 +117,7 @@ final class MissionAndFleetSpawnTests: XCTestCase {
                              "single ships should be the bulk of traffic, not fleets (singles \(singles) vs fleet ships \(fleetShips))")
     }
 
-    /// A `gövt` with `MaxOdds` set (@22, needed for the reinforcement-outmatched
-    /// check) in addition to the plain class list `govt(_:)` above provides.
+    /// `MaxOdds` at offset 22.
     private func govtWithMaxOdds(_ id: Int, classes: [Int] = [1], maxOdds: Int) -> Resource {
         var b = [UInt8](repeating: 0, count: 200)
         put16(&b, 22, maxOdds)
@@ -180,12 +159,6 @@ final class MissionAndFleetSpawnTests: XCTestCase {
 
     // MARK: Reactive reinforcement provocation (independent of legal-record threshold)
 
-    /// Attacking one ship of a government must make reinforcement calls
-    /// eligible immediately, purely from `World.provokedGovernments` — no
-    /// `Diplomacy.isHostileToPlayer` legal-record threshold need be crossed.
-    /// This exercises `Spawner.governmentUnderAttackAndOutmatched`'s
-    /// `isFoe` OR against `world.provokedGovernments`, wired alongside
-    /// `World.applyHit`'s propagation (covered directly in `CombatTests`).
     func testReinforcementTriggersFromProvocationAloneWithoutLegalRecordThreshold() {
         var col = ResourceCollection()
         col.add(ship(128, name: "Hull"))
@@ -212,14 +185,9 @@ final class MissionAndFleetSpawnTests: XCTestCase {
         patrol.government = 128
         let patrolID = world.addNPC(patrol)
 
-        // Not legally hostile: no legal record accumulated, and the govt's
-        // own diplomacy check agrees.
         XCTAssertFalse(world.diplomacy!.isHostileToPlayer(128))
 
-        // Player targets the patrol (a real fight, not a bare UI selection —
-        // `friendUnderFire` requires the foe's `currentTargetID` to point at
-        // the friend) and the world marks the government provoked, exactly as
-        // `World.applyHit` does on a landed hit.
+        // `friendUnderFire` needs the foe targeting the friend.
         player.currentTargetID = patrolID
         world.provokedGovernments.insert(128)
 
@@ -234,12 +202,10 @@ final class MissionAndFleetSpawnTests: XCTestCase {
     func testAppearOnGatedFleetSuppressedByDefaultAndEnabledByHost() {
         var col = ResourceCollection()
         col.add(ship(128)); col.add(govt(128))
-        // Non-blank AppearOn: a story control-bit test the engine can't evaluate.
         col.add(fleet(129, lead: 128, govt: 128, linkSyst: 10000, appearOn: "b1000"))
         let galaxy = Galaxy(game: NovaGame(col))
         let table = SpawnTable(dudes: [], fleets: [], averageShips: 4, systemGovt: 128, systemID: 500)
 
-        // Default host gate returns false → the gated fleet is suppressed.
         let spawner1 = Spawner(galaxy: galaxy, table: table)
         spawner1.model = .port   // the port's traffic model (System Aliveness presets)
         let world1 = World(player: Ship(name: "P", stats: stats()))
@@ -248,12 +214,10 @@ final class MissionAndFleetSpawnTests: XCTestCase {
         XCTAssertFalse(world1.npcs.contains { $0.shipTypeID == 128 },
                        "a fleet with a non-blank AppearOn must not spawn while the host gate says no")
 
-        // Host says the story bit is set → the fleet becomes eligible.
         let spawner2 = Spawner(galaxy: galaxy, table: table)
         spawner2.model = .port   // the port's traffic model (System Aliveness presets)
         let world2 = World(player: Ship(name: "P", stats: stats()))
         world2.galaxy = galaxy
-        // Inhabited system so fleet slots aren't zeroed by `applyHabitation`.
         world2.systemContext.bodies = [StellarBody(id: 1, position: Vec2(0, 800), radius: 90, canLand: true)]
         world2.fleetSpawnEligible = { _ in true }
         spawner2.populate(world2)
@@ -329,7 +293,6 @@ final class MissionAndFleetSpawnTests: XCTestCase {
         world.galaxy = galaxy
         let ids = world.spawnMissionShips(missionID: 3, dudeID: 200, count: 1, goal: .destroy)
         _ = world.drainEvents()
-        // Zero the ship's armor and let the despawn pass finalize the kill.
         let target = try! XCTUnwrap(world.ship(id: ids[0]))
         target.armor = 0
         world.step(1.0 / 30.0)
@@ -341,8 +304,7 @@ final class MissionAndFleetSpawnTests: XCTestCase {
         }, "destroying a destroy-goal mission ship reports the objective reached")
     }
 
-    /// MS-11: the story counts every lost disable/escort/board mission ship, so
-    /// a destroyed one reports a loss whatever its goal.
+    /// MS-11.
     func testDestroyedDisableGoalShipReportsALoss() {
         let galaxy = missionGalaxy()
         let world = World(player: Ship(name: "P", stats: stats()))
@@ -391,7 +353,7 @@ final class MissionAndFleetSpawnTests: XCTestCase {
         let player = Ship(name: "Player", stats: stats(), position: Vec2(0, 400))
         player.maxShield = 100; player.shield = 100; player.maxArmor = 100; player.armor = 100
         let world = World(player: player)
-        // Govt 300 is flagged "always attacks player" — but the protect override wins.
+        // Govt flags1 0x0004 always attacks; protect overrides it.
         var gd = [UInt8](repeating: 0, count: 200); gd[3] = 0x04   // flags1 0x0004 alwaysAttacksPlayer
         world.diplomacy = Diplomacy(govts: [GovtRes(Resource(type: NovaType.govt, id: 300, name: "G", data: Data(gd)))])
         let ship = armedShip("Guardian", govt: 300, at: Vec2())

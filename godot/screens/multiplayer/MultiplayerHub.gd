@@ -1,25 +1,5 @@
-# NOVA Swift -- the Multiplayer hub (NovaSwift UI kit; mouse, keyboard and gamepad via Godot focus + PadCursor).
-# The Godot counterpart of the Apple MultiplayerHubView / MultiplayerLobbyViews, for the ENet transport
-# (net/NetService.gd): LAN, direct IP:port and player-run dedicated servers. No Game Center here.
-#
-# Tabs:  Browse   (default) ONE list of every server you can reach: Saved (pinned on top, filled star), LAN games and the
-#                 public directory, merged by address, each row tagged with its sources. Search + chips (All / Saved / LAN /
-#                 Public, Compatible only, Has players, No password, region). Quick Connect (header button, X on a pad) is
-#                 a small dialog: address, password, "Save this server".
-#        Host     name - port - max players - rules (Safe / Full stakes / Custom toggles) - password - LAN visible - Encrypt;
-#                 a pointer to the standalone Dedicated Server for always-on hosting
-#        Session  (only while in a game: status, players with Trade / Kick / Ban, rules, chat, Leave)
-# Errors (refused, wrong password, full, version / plug-in mismatch, timeout, kicked) show in a banner on top;
-# a connect in flight shows a progress banner with Cancel.
-#
-# Controls: B / Esc = close, LB / RB = previous / next tab, Y = refresh (Browse), X = the page's main
-# action (Quick Connect / Start hosting). The live lists rebuild only when their content changes and put focus back on the
-# same Join button, so a pad is never thrown off a row by the one-second refresh.
-#
-# Reach it with MultiplayerHub.new() + add_child + setup(nova); it emits `closed`. Main menu, Classic main menu
-# and the pause menu open it through Shell._open_multiplayer.
-#
-# Loaded with preload() (no class_name), like Controls.gd.
+# Multiplayer hub (counterpart of MultiplayerHubView) for ENet: Browse, Host, Session. No Game Center.
+# Lists rebuild only on content change and keep focus. B close, LB/RB tabs, Y refresh, X main action.
 extends CanvasLayer
 
 const T = preload("res://ui/novaswift/NovaTheme.gd")
@@ -39,7 +19,7 @@ const TAB_ICONS := {"Session": "person.2.fill", "Browse": "magnifyingglass", "Ho
 const MAX_W := 940.0
 const INK := Color(0.06, 0.05, 0.03)   # text on an amber fill
 
-## Glyphs this screen needs on top of the kit set (registered once into NovaSVG; 24 x 24 grid, stroke "C").
+## 24x24, stroke "C".
 const GLYPHS := {
 	"wifi": "<path d='M2.5 9a15 15 0 0119 0'/><path d='M5.8 12.6a10 10 0 0112.4 0'/><path d='M9 16a5 5 0 016 0'/><circle cx='12' cy='19.3' r='1.3' fill='C' stroke='none'/>",
 	"server.rack": "<rect x='3.5' y='4' width='17' height='6.5' rx='2'/><rect x='3.5' y='13.5' width='17' height='6.5' rx='2'/><circle cx='7.5' cy='7.25' r='.9' fill='C' stroke='none'/><circle cx='7.5' cy='16.75' r='.9' fill='C' stroke='none'/><path d='M12 7.25h5M12 16.75h5'/>",
@@ -73,7 +53,7 @@ var _dyns: Dictionary = {}       # name -> VBoxContainer rebuilt by _refresh_dyn
 var _dyn_sigs: Dictionary = {}   # name -> content signature of what is on screen
 var _form: Dictionary = {}
 var _join_pw: String = ""
-## Browse filters: source (All | Saved | LAN | Public), search text, the three toggles and a region ("" = any).
+## region "" = any.
 var _br: Dictionary = {"search": "", "source": "All", "compat": false, "players": false, "nopw": false, "region": ""}
 var _quick_btn: Button = null
 var _name_edit: LineEdit
@@ -171,7 +151,6 @@ func _set_tab(t: String) -> void:
 		_scroll.scroll_vertical = 0
 
 
-## Y: re-query the server list. Returns true when the tab has something to refresh.
 func _refresh_action() -> bool:
 	if _svc == null or tab != "Browse":
 		return false
@@ -182,7 +161,6 @@ func _refresh_action() -> bool:
 	return true
 
 
-## X: the page's main action (Browse: Quick Connect; Host: Start hosting). Returns true when it did something.
 func _main_action() -> bool:
 	if _svc == null or _svc.is_active():
 		return false
@@ -199,7 +177,6 @@ func _main_action() -> bool:
 	return false
 
 
-## A label in the system font (same helper shape as the Plug-ins hub).
 func _t(parent: Control, text: String, size: int = 14, weight: String = "regular", color: Color = T.WHITE, wrap: bool = false) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -244,7 +221,6 @@ func _flow(parent: Control, h_sep: int = 6, v_sep: int = 4) -> HFlowContainer:
 	return f
 
 
-## A kit glyph as a crisp TextureRect drawn at `px`.
 func _svg(parent: Control, glyph: String, px: int = 16, color: Color = T.WHITE) -> TextureRect:
 	var tr := TextureRect.new()
 	tr.texture = T.icon(glyph, int(ceil(px * _scale)), color)
@@ -258,7 +234,6 @@ func _svg(parent: Control, glyph: String, px: int = 16, color: Color = T.WHITE) 
 	return tr
 
 
-## A glyph on a Button's icon slot at `px`.
 func _hi_icon(b: Button, glyph: String, px: int = 16, color: Color = T.WHITE) -> void:
 	b.icon = T.icon(glyph, int(ceil(px * _scale)), color)
 	b.expand_icon = false
@@ -310,7 +285,7 @@ func _badge(parent: Control, text: String, color: Color = T.SECONDARY, glyph: St
 	return p
 
 
-## Latency pill: a coloured dot + "42 ms" (green under 80, amber under 160, red above); "no ping" when unknown.
+## Green under 80 ms, amber under 160, else red.
 func _ping_pill(parent: Control, ms: int) -> PanelContainer:
 	var col: Color = T.SECONDARY
 	var txt: String = "no ping"
@@ -329,7 +304,6 @@ func _ping_pill(parent: Control, ms: int) -> PanelContainer:
 	return p
 
 
-## A rounded tinted square with a glyph (header, server rows, empty cards).
 func _icon_tile(parent: Control, size: int, tint: Color, glyph: String, bg_alpha: float = 0.18) -> Control:
 	var p := PanelContainer.new()
 	p.custom_minimum_size = Vector2(size, size)
@@ -369,7 +343,7 @@ func _note(parent: Control, text: String, size: int = 13) -> Label:
 	return _t(m, text, size, "regular", T.SECONDARY, true)
 
 
-## Remove children right away (queue_free alone leaves them in the tree for a frame, which confuses focus lookups).
+## queue_free alone leaves children a frame, confusing focus lookups.
 func _clear(n: Node) -> void:
 	for c in n.get_children():
 		n.remove_child(c)
@@ -387,7 +361,6 @@ func _gutter(m: MarginContainer, top: int = 0, bottom: int = 0) -> MarginContain
 	return m
 
 
-## Centre the content column: side margins grow once the window is wider than MAX_W (+ 40 px gutters).
 func _fit_gutters() -> void:
 	if _root == null:
 		return
@@ -424,7 +397,6 @@ func _build_frame() -> void:
 	box.add_theme_constant_override("separation", 0)
 	_root.add_child(box)
 
-	# Header: [icon tile] Multiplayer / subtitle ........ [connection pill] Done
 	var top := _gutter(MarginContainer.new(), 14, 12)
 	box.add_child(top)
 	var head := _hbox(top, 12)
@@ -464,7 +436,6 @@ func _build_frame() -> void:
 	_page.add_theme_constant_override("separation", 8)
 	m.add_child(_page)
 
-	# Pad hint bar (shown once a pad is attached / touched)
 	var hb := _gutter(MarginContainer.new(), 4, 10)
 	box.add_child(hb)
 	_hint_bar = _hbox(hb, 18)
@@ -503,7 +474,6 @@ func _tab_list() -> Array:
 	return out
 
 
-## The icon segmented picker (same pill as the Plug-ins hub). Rebuilt only when the tab set changes.
 func _build_tabs(list: Array) -> void:
 	if _tab_wrap != null:
 		_tabs_host.remove_child(_tab_wrap)
@@ -616,8 +586,7 @@ func _render() -> void:
 	restore.call_deferred()
 
 
-## Where focus lands after a render when nothing on the page had it: the current tab (never a text field, which would
-## pop a pad's on-screen keyboard open, and never a button far down the page, which would scroll it).
+## Never a text field (pops the pad keyboard) or a button far down (scrolls).
 func _first_page_focus() -> Control:
 	var fo: Control = get_viewport().gui_get_focus_owner()
 	if fo != null and self.is_ancestor_of(fo):
@@ -734,7 +703,6 @@ func _on_net_event(ev: Dictionary) -> void:
 				_refresh_dynamic()
 
 
-## The join was refused over GAMEPLAY plug-ins: offer to install / enable them (cosmetic plug-ins never get here).
 func _open_plugin_gate(ev: Dictionary) -> void:
 	_svc.last_error = ""
 	_svc.last_error_code = ""
@@ -759,7 +727,6 @@ func _tick() -> void:
 		_refresh_dynamic()
 
 
-## Illustration + title + body + action buttons ([{text, kind, glyph, cb}]), centred in a soft card.
 func _empty(parent: Control, glyph: String, tint: Color, title: String, body: String, actions: Array) -> Control:
 	var card: PanelContainer = NC.card(parent, 16, 18, true)
 	var v := _vbox(card, 6)
@@ -959,9 +926,7 @@ func _begin_join(host: String, port: int, pw: String) -> void:
 	_render_banner()
 
 
-## One server as a kit card. `d`: name, host, port, kind ("lan" | "public" | "saved"), state ("online" | "checking" | "offline"),
-## pw, dedicated, rules, region, ver, mismatch (version differs), players (-1 unknown), max, ping (-1 unknown),
-## description, plugins [names], saved_pw, joinable (default true).
+## `d`: name, host, port, kind, state, pw, dedicated, rules, region, ver, mismatch, players, max, ping (-1 unknown), description, plugins, saved_pw, joinable.
 func _server_card(parent: Control, d: Dictionary) -> void:
 	var host: String = str(d["host"])
 	var port: int = int(d["port"])
@@ -989,7 +954,7 @@ func _server_card(parent: Control, d: Dictionary) -> void:
 	var col := _vbox(row, 4)
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	# The name gets its own full-width line: inside the badge flow it was squeezed to its minimum width.
+	# Own line: in the badge flow the name was squeezed to minimum width.
 	var nl: Label = _t(col, str(d["name"]), 16, "semibold")
 	nl.clip_text = true
 	nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -1204,7 +1169,6 @@ func _page_browse() -> void:
 	_query_saved(true)
 
 
-## "Run your own": the standalone Dedicated Server for always-on hosting, and how to list it.
 func _dedicated_card(parent: Control) -> void:
 	var own: PanelContainer = NC.card(parent, 14, 14, true)
 	var oh := _hbox(own, 14)
@@ -1275,7 +1239,7 @@ static func _empty_val(v: Variant) -> bool:
 	return v == null or (v is String and (v as String) == "") or (v is Array and (v as Array).is_empty()) or (v is int and (v as int) == -1)
 
 
-## Fold row `r` into `m` (same host:port): union the sources, fill what `m` lacks, OR the flags, prefer a live state.
+## Union sources, fill gaps, OR flags, prefer a live state.
 static func _merge_row(m: Dictionary, r: Dictionary) -> void:
 	for src in (r["sources"] as Array):
 		if not (m["sources"] as Array).has(src):
@@ -1367,7 +1331,6 @@ func _dyn_browse(into: Control) -> void:
 		_server_card(into, r)
 
 
-## A small kit dialog: address (host or host:port), optional password, "Save this server" (+ a name), recent addresses as chips.
 func _quick_connect() -> void:
 	if _svc == null or _svc.is_active() or _has_alert():
 		return
@@ -1521,7 +1484,6 @@ func _send_chat() -> void:
 		_refresh_dynamic()
 
 
-## A coloured circle with the player's initial.
 func _avatar(parent: Control, nm: String, size: int, tint: Color) -> Control:
 	var p := PanelContainer.new()
 	p.custom_minimum_size = Vector2(size, size)
@@ -1641,7 +1603,7 @@ func _make_dyn(dyn_name: String, sep: int) -> VBoxContainer:
 	return v
 
 
-## A cheap fingerprint of a built (off-tree) subtree: its texts, disabled flags and tooltips.
+## Cheap fingerprint of an off-tree subtree.
 static func _signature(n: Node, out: PackedStringArray) -> void:
 	if n is Label:
 		out.append((n as Label).text)
@@ -1656,8 +1618,7 @@ static func _signature(n: Node, out: PackedStringArray) -> void:
 
 
 func _refresh_dynamic() -> void:
-	# Rebuilding between press and release frees the button and loses the click.
-	# The 1 s tick picks up whatever this skips.
+	# Rebuilding between press and release loses the click; the 1 s tick catches up.
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_action_pressed("ui_accept"):
 		return
 	for k in _dyns.keys():

@@ -2,9 +2,7 @@ import XCTest
 @testable import NovaSwiftEngine
 @testable import NovaSwiftKit
 
-/// WP-17: direct shot contact reads the hull's opaque pixels
-/// (`Ship_HandleSpritePairCollision` 0x004374f0), with the strict bounding
-/// circle for hulls 32 px wide or less.
+/// WP-17 (0x004374f0): pixel test; circle for hulls <= 32 px wide.
 final class SpriteCollisionTests: XCTestCase {
 
     // MARK: Pure geometry
@@ -25,7 +23,6 @@ final class SpriteCollisionTests: XCTestCase {
         XCTAssertEqual(SpriteFrames.headingFrame(degrees: -1, frames: 36), 35)
     }
 
-    /// A hull frame ≤ 32 px wide uses the circle even where it is transparent.
     func testNarrowHullUsesTheCircle() {
         let ship = ContactSprite.hull(solid(32, 32, opaque: false), frame: 0, at: Vec2())
         let shot = ContactSprite.shot(nil, frame: 0, at: Vec2(3, 3))
@@ -34,7 +31,6 @@ final class SpriteCollisionTests: XCTestCase {
         XCTAssertFalse(SpriteContact.shotTouchesShip(ship: wide, shot: shot))
     }
 
-    /// The circle is strict: centres exactly the summed radii apart miss.
     func testCircleIsStrict() {
         let a = ContactSprite(mask: solid(20, 20, opaque: true), frame: 0, left: 0, top: 0)
         let touching = ContactSprite(mask: solid(20, 20, opaque: true), frame: 0, left: 20, top: 0)
@@ -53,8 +49,6 @@ final class SpriteCollisionTests: XCTestCase {
         return Galaxy(game: NovaGame(try GameLibrary.merge(baseFiles: files)))
     }
 
-    /// A stock hull wider than 32 px whose heading-0 frame has an opaque
-    /// centre and a transparent pixel well inside its old round outline.
     private func cornerHull(_ galaxy: Galaxy) throws -> (id: Int, hull: Galaxy.HullCollisionMask, x: Int, y: Int) {
         for s in galaxy.game.ships() {
             guard let hull = galaxy.hullCollisionMask(s.id), hull.mask.width > 40 else { continue }
@@ -69,8 +63,6 @@ final class SpriteCollisionTests: XCTestCase {
         throw XCTSkip("no suitable stock hull")
     }
 
-    /// The world point a single-pixel shot needs to land on hull pixel (x, y)
-    /// of a ship at the origin.
     private func point(x: Int, y: Int, in m: SpriteMaskSet) -> Vec2 {
         Vec2(Double(x - m.width / 2) + 0.5, -(Double(y - m.height / 2) + 0.5))
     }
@@ -115,7 +107,6 @@ final class SpriteCollisionTests: XCTestCase {
         XCTAssertTrue(corner.alive, "hull \(id)")
     }
 
-    /// A real shot graphic overlaps by its own opaque pixels too.
     func testRealShotSpriteHitsTheHull() throws {
         let galaxy = try stockGalaxy()
         let (id, hull, cx, cy) = try cornerHull(galaxy)
@@ -131,8 +122,6 @@ final class SpriteCollisionTests: XCTestCase {
         XCTAssertNil(w.spriteContact(far, from: far.position, rawCalls: 1))
     }
 
-    /// Mask contact cost: one broad-phase pass plus one pixel test per hit
-    /// candidate, against a real hull with a real shot.
     func testMaskContactPerformance() throws {
         let galaxy = try stockGalaxy()
         let (_, hull, _, _) = try cornerHull(galaxy)

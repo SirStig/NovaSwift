@@ -1,134 +1,100 @@
 import Foundation
 import NovaSwiftKit
 
-/// A stellar as the original AI sees it: its nav slot, map position and the
-/// flags the travel picker reads.
 struct OriginalAIStellar {
     let id: Int
-    /// Engine position (+y up).
+    /// +y up.
     let position: Vec2
-    /// `spöb` X/Y as stored (+y down), for the picker's literal `< 1000` test.
+    /// +y down, for the picker's literal `< 1000` test.
     let mapX: Int
     let mapY: Int
     /// `spöb` Flags 0x20.
     let uninhabited: Bool
-    /// `spöb` Flags2 0x1000 / 0x2000.
     let hypergate: Bool
     let wormhole: Bool
     let government: Int
     var isGate: Bool { hypergate || wormhole }
 }
 
-/// The hull fields the AI reads, decoded once per ship.
 struct OriginalAIHull {
     var flags = 0
     var flags2 = 0
     var flags3 = 0
     var mass = 0
-    /// `shïp.Speed`, the class base top speed.
+    /// `shïp.Speed`
     var speed = 0
     var crew = 0
     var strength = 0
-    /// `shïp.InherentAI`, the class default behavior.
     var inherentAI = 1
-    /// `EscortType` as the loader stores it: 0 fighter, 1 medium, 2 warship, 3 freighter.
+    /// 0 fighter, 1 medium, 2 warship, 3 freighter.
     var escortClass = 0
     var inherentCombatGovt = -1
-    /// The attribute (voice, jamming) government, −1 for none.
     var attributesGovt = -1
     var fuelCapacity = 0
 }
 
-/// Everything the original AI needs from the simulation, kept narrow so the
-/// pieces other fidelity batches are still building can be rewired in one
-/// place. Each remaining `TODO(batch N)` names the batch whose work replaces
-/// the interim answer.
+/// Narrow seam between the original AI and the simulation.
 protocol OriginalAIHost {
-    /// Every live ship in slot order: the player first, then NPCs by entity id.
     var ships: [Ship] { get }
     var player: Ship { get }
     func ship(_ id: Int) -> Ship?
-    /// `NovaRandom_Range(n)` on the game's one generator.
     func random(_ n: Int) -> Int
     var stellars: [OriginalAIStellar] { get }
     func hull(of ship: Ship) -> OriginalAIHull
     func govt(_ id: Int) -> GovtRes?
-    /// `Government_AreGovtsAllied` 0x0046bc90 (`GovtRelations.allied`): the
-    /// same government, or either lists one of the other's classes as an ally.
+    /// 0x0046bc90
     func areAllied(_ a: Int, _ b: Int) -> Bool
-    /// `Government_AreGovtsHostileOrXenophobic` 0x0046bdf0
-    /// (`GovtRelations.hostileOrXenophobic`).
+    /// 0x0046bdf0
     func areHostile(_ a: Int, _ b: Int) -> Bool
-    /// `Ship_CanShipEngageTargetUnderCloakRules` (0x00464a90) without the
-    /// state-0x15 arm, which the AI applies itself.
+    /// 0x00464a90 minus the state-0x15 arm, which the AI applies itself.
     func canDetect(_ subject: Ship, by observer: Ship) -> Bool
-    /// Rank privilege "won't auto-attack" for this government.
     func rankForbidsAutoAttack(_ govt: Int) -> Bool
-    /// The player's IFF scrambler fools this government.
     func iffScrambled(_ govt: Int) -> Bool
-    /// The near-player reputation ladder of 0x0040e020 (AI-05) on the
-    /// player's reputation in the current system.
     func reputationFlagsPlayer(govt: Int) -> Bool
-    /// `system_reputation[player_system]` (EC-02).
     var playerReputationHere: Int { get }
-    /// The current system's owning government, −1 independent.
     var systemGovernment: Int { get }
-    /// pêrs Flags 0x0001 with its grudge latched (AI-07).
+    /// AI-07
     func holdsGrudge(_ ship: Ship) -> Bool
-    /// `Weapon_HasAnyFireableNonSecondaryWeapon` (0x00415c10): a MassDmg > 0
-    /// weapon without wëap Flags2 0x1000.
+    /// 0x00415c10: MassDmg > 0 without wëap Flags2 0x1000.
     func hasLethalWeapon(_ ship: Ship) -> Bool
-    /// `Weapon_ClassifyShipWeaponAmmoReadiness`: 0 all ready, 1 some ammo out,
-    /// 2 nothing can fire.
+    /// 0 all ready, 1 some ammo out, 2 nothing can fire.
     func ammoReadiness(_ ship: Ship) -> Int
-    /// `Weapon_GetShipMaxWeaponRange` (0x0046cec0), px.
+    /// 0x0046cec0, px.
     func maxWeaponRange(_ ship: Ship) -> Double
-    /// `Weapon_IsShipWithinWeaponRangeOfTarget(ship, target, −1)` (0x00411600):
-    /// the class's stock weapons' envelope.
+    /// 0x00411600, bank -1: stock weapons' envelope.
     func withinStockWeaponRange(_ ship: Ship, of target: Ship) -> Bool
-    /// No chatter is queued or playing (`DAT_007353fe == −1 && DAT_00591a8c == 0`).
+    /// `DAT_007353fe`, `DAT_00591a8c`
     var chatterIdle: Bool { get }
-    /// `Frame_QueueCombatChatter` (0x00426ce0).
+    /// 0x00426ce0
     func queueChatter(category: Int, govt: Int, voice: Int)
-    /// Whether any of `ship`'s guided weapons can intercept `target` from here
-    /// (the bank walk inside 0x00410f20).
+    /// The bank walk in 0x00410f20.
     func hasInterceptingGuidedBank(_ ship: Ship, against target: Ship) -> Bool
-    /// The wëap 0x81 envelope `Ship_IssueEscortOrders` probes (range + 32).
+    /// wëap 0x81 range + 32.
     var escortProbeRange: Double { get }
-    /// Jump spin-up length in 60 Hz ticks, and the hull's duration multiplier
-    /// (FL-04).
+    /// FL-04. Cue length in 60 Hz ticks.
     var jumpCueTicks60: Double { get }
-    /// The world's simulation-speed multiplier N (1 = the original's normal speed).
     var timeScale: Double { get }
     func jumpMultiplier(_ ship: Ship) -> Double
     func canJump(_ ship: Ship) -> Bool
-    /// `Ship_CheckSpecialLoadoutCapability` (0x0046d080): skips the brake.
+    /// 0x0046d080: skips the brake.
     func fastJump(_ ship: Ship) -> Bool
     var playerJumpTimer: Double { get }
     var playerCombatRating: Int { get }
     var classZeroStrength: Int { get }
-    /// The player's hull's inherent combat government.
     var playerInherentGovt: Int { get }
-    /// The asteroid the miners chase (`g_asteroid_states[0]`).
+    /// `g_asteroid_states[0]`
     var firstAsteroid: (position: Vec2, velocity: Vec2)? { get }
-    /// AI-31: live freeflight boxes (DAT_0073548b and the 64-entry scan).
+    /// AI-31 (`DAT_0073548b`, 64 entries).
     var freeflightPositions: [Vec2] { get }
     func isMissionAttacker(_ ship: Ship) -> Bool
-    /// The ship flies the port's driftless formation model (the
-    /// `formationFlying` enhancement), which reads `ControlIntent.thrust`.
+    /// `formationFlying` enhancement; reads `ControlIntent.thrust`.
     func fliesPortFormationModel(_ ship: Ship) -> Bool
 
-    /// The heading (degrees) the pursuit / strafe modes aim along:
-    /// `Ship_AimWeaponPredictive` (0x0043b740) with `bank`, which leads only a
-    /// projectile bank (unguided, turret, rocket, quadrant); otherwise the
-    /// straight bearing.
+    /// Degrees. 0x0043b740 leads only projectile banks.
     func leadBearingDeg(_ ship: Ship, target: Ship, bank: Int?) -> Double
-    /// An allied reinforcement countdown is running in this system (AI-13).
     func reinforcementInbound(alliedWith govt: Int) -> Bool
 
-    // Effects.
-    /// Pull the trigger for the banks the AI-02 selectors arm for `fire`;
-    /// returns the forward bank armed, if any.
+    // Returns the forward bank armed, if any (AI-02).
     func steerFire(_ ship: Ship, _ fire: OriginalAIFire, intent: inout ControlIntent) -> Int?
     func scanPlayer(by ship: Ship)
     func board(_ victim: Ship, by ship: Ship)
@@ -136,11 +102,10 @@ protocol OriginalAIHost {
     func tryAssistanceEncounter(_ ship: Ship, odds: Double)
     func transferFuel(to ship: Ship, amount: Double)
     func repairAboveDisable(_ ship: Ship)
-    /// A destroyable stellar (Strength > 0) still standing (0x0046e3c0 false).
+    /// Strength > 0 and still standing (0x0046e3c0).
     func stellarAttackable(_ id: Int) -> Bool
 }
 
-/// The original AI's view of a live `World`.
 struct WorldAIHost: OriginalAIHost {
     unowned let world: World
     let ai: OriginalAI
@@ -182,9 +147,7 @@ struct WorldAIHost: OriginalAIHost {
         return !scrambled.isDisjoint(with: classes)
     }
 
-    /// AI-05: Batch 3's ladder (`Diplomacy.reputationLadderFlagsPlayer`) on
-    /// the player's reputation in the current system. The caller applies
-    /// Flags 0x0040, rank privilege and the IFF scrambler itself.
+    /// AI-05. The caller applies Flags 0x0040, rank privilege and IFF scrambler.
     func reputationFlagsPlayer(govt id: Int) -> Bool {
         guard govt(id) != nil else { return false }
         return world.diplomacy?.reputationLadderFlagsPlayer(id) ?? false
@@ -193,14 +156,12 @@ struct WorldAIHost: OriginalAIHost {
     var playerReputationHere: Int { world.diplomacy?.reputationHere ?? 0 }
     var systemGovernment: Int { world.diplomacy?.currentSystemGovernment ?? world.systemContext.systemGovt }
 
-    /// AI-07: `World.applyHit` latches the grudge on any player hit on a
-    /// përs with Flags 0x0001; only such a përs honours it.
+    /// AI-07: only përs with Flags 0x0001 honour it.
     func holdsGrudge(_ ship: Ship) -> Bool {
         guard let pid = ship.personID, ship.personFlags & 0x0001 != 0 else { return false }
         return world.playerPersGrudges.contains(pid)
     }
 
-    /// `Weapon_HasAnyFireableNonSecondaryWeapon` as Batch 2/3 ported it.
     func hasLethalWeapon(_ ship: Ship) -> Bool { AIBrain.hasLethalWeapon(ship) }
 
     func ammoReadiness(_ ship: Ship) -> Int { world.ammoReadiness(ship) }
@@ -235,15 +196,13 @@ struct WorldAIHost: OriginalAIHost {
         PlayerHyperjump.durationMultiplier(hullFlags: hull(of: ship).flags)
     }
 
-    /// Fuel for a jump, and no tractor-beam lock on another ship
-    /// (`Stellar_CanShipInitiateJumpSequence` 0x00415b80).
+    /// 0x00415b80: jump fuel and no tractor lock on another ship.
     func canJump(_ ship: Ship) -> Bool {
         ship.fuel >= ShipFuel.perJump
             && (ship.velocityMatchTargetID == nil || ship.velocityMatchTargetID == ship.entityID)
     }
 
-    /// shïp Flags2 0x0020 or a ModType-37 outfit, the hull's DefaultItems
-    /// included for an NPC (`ShipLoadout.instantJump`).
+    /// NPCs include DefaultItems (`ShipLoadout.instantJump`).
     func fastJump(_ ship: Ship) -> Bool { ship.instantJump || ship.hullFlags2 & 0x0020 != 0 }
 
     var playerJumpTimer: Double {
@@ -268,11 +227,7 @@ struct WorldAIHost: OriginalAIHost {
         !ship.inertialess && ship.fliesInertialess(world.tuning)
     }
 
-    /// AI-02: each request runs its selector (`NPCWeaponSelection`); the
-    /// original keeps one active forward bank, so guided beats direct beats
-    /// unguided beats the general fallback, and the turret selector arms its
-    /// own bank beside it. `World.fireWeapons` then serves exactly those
-    /// mounts.
+    /// AI-02: one forward bank, guided > direct > unguided > general; turrets arm their own.
     func steerFire(_ ship: Ship, _ fire: OriginalAIFire, intent: inout ControlIntent) -> Int? {
         guard !fire.isEmpty else { return nil }
         let target = ship.currentTargetID.flatMap { world.ship(id: $0) }
@@ -313,17 +268,14 @@ struct WorldAIHost: OriginalAIHost {
         world.spawner?.reinforcementInbound(alliedWith: govt, world: world) ?? false
     }
 
-    /// `Ship_ScanPlayerForContraband` (0x00401800): EC-15's trigger
-    /// (`Contraband.scanFires`: SmugPenalty ≠ 0, then `Rand(100) ≤ 75`). The
-    /// findings, fine and SmugPenalty flood are `ContrabandScan` (EC-15), run
-    /// by the host on the `.shipScanned` event.
+    /// EC-15 (0x00401800). Findings and fines are run by the host on `.shipScanned`.
     func scanPlayer(by ship: Ship) {
         guard let g = govt(ship.government),
               Contraband.scanFires(smugglePenalty: g.smugglePenalty, rand100: { random(100) }) else { return }
         world.reportScan(scannerID: ship.entityID, targetID: World.playerEntityID, at: ship.position)
     }
 
-    /// AI-29: `Boarding_BoardShipAndTransferCargo` 0x00412550 (`World.npcBoard`).
+    /// AI-29 (0x00412550)
     func board(_ victim: Ship, by ship: Ship) {
         world.npcBoard(victim, by: ship)
     }
@@ -334,16 +286,14 @@ struct WorldAIHost: OriginalAIHost {
         ship.brain?.departViaGateID = gateID
     }
 
-    /// AI-13: `Government_TryTriggerGovtAssistanceEncounter` (0x00413610) on
-    /// the system's reinforcement fleet (`Spawner.requestAssistance`).
+    /// AI-13 (0x00413610)
     func tryAssistanceEncounter(_ ship: Ship, odds: Double) {
         world.spawner?.requestAssistance(govt: ship.government, odds: odds, forced: false, world: world)
     }
 
     func transferFuel(to ship: Ship, amount: Double) { ship.fuel += amount }
 
-    /// The mode-0xf repair arm adds 1 armor at a time until the ship is no
-    /// longer disabled, all in one frame.
+    /// The original adds 1 armor at a time until not disabled, all in one frame.
     func repairAboveDisable(_ ship: Ship) {
         guard ship.isAlive, !ship.heldDisabled else { return }
         while ship.disabled { ship.armor += 1 }

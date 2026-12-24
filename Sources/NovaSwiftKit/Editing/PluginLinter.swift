@@ -7,28 +7,19 @@ public struct LintIssue: Hashable, Sendable, Identifiable {
     }
     public var id: String { "\(code)|\(key)|\(fieldKey ?? "")|\(message)" }
     public let severity: Severity
-    /// Stable machine name of the rule, e.g. `dangling-ref`.
     public let code: String
-    /// The plug-in resource the problem is in.
     public let key: ResourceKey
-    /// Schema field key, when the problem is in one field.
     public let fieldKey: String?
-    /// Plain-language explanation.
     public let message: String
 }
 
-/// Validation of a plug-in against the rules the original game applies
-/// (slot ranges and padding from the scenario loader, id references, field
-/// sizes, control-bit syntax). Only the plug-in's own resources are reported;
-/// references are resolved against the full effective set so a plug-in that
-/// depends on the base game isn't flagged for it.
+/// Original-game rules; only plug-in resources are reported, refs resolve against the full set.
 public enum PluginLinter {
 
     public static func lint(_ document: PluginDocument) -> [LintIssue] {
         lint(layer: document.layer, effective: document.effective, base: document.base)
     }
 
-    /// `base` (optional) enables the "identical to what it overrides" hint.
     public static func lint(layer: ResourceCollection, effective: ResourceCollection,
                             base: ResourceCollection? = nil) -> [LintIssue] {
         var issues: [LintIssue] = []
@@ -68,9 +59,8 @@ public enum PluginLinter {
 
     private struct Context {
         let effective: ResourceCollection
-        /// stellar id → systems listing it
         let stellarsInSystems: Set<Int>
-        /// weapon ids some outfit grants (modType 1 or 3)
+        /// modType 1 or 3.
         let weaponsWithOutfit: Set<Int>
 
         init(effective: ResourceCollection) {
@@ -162,12 +152,10 @@ public enum PluginLinter {
     }
 
 
-    /// Targets whose absence costs the player a picture, sound or line of text
-    /// rather than breaking a gameplay link.
+    /// Missing targets cost art or text, not gameplay.
     private static let softTypes: Set<FourCharCode> = [NovaType.desc, NovaType.strList, NovaType.pict, NovaType.snd]
 
-    /// Mask PICTs only matter for PICT-based sprites (the Bible: "ignored if the
-    /// base image is an rleD/rle8 resource").
+    /// Mask PICTs only matter for PICT sprites.
     private static let maskSprite: [String: String] = [
         "baseMask": "baseSprite", "altMask": "altSprite", "glowMask": "glowSprite", "lightMask": "lightSprite",
         "weapMask": "weapSprite", "shieldMask": "shieldSprite", "maskID": "spriteID",

@@ -1,15 +1,4 @@
-# NOVA Swift — the loading screen (port of the Apple app's LoadingView + Branding art): the launch
-# key art drifting behind three depths of parallax stars, the NOVA SWIFT wordmark with its fire
-# flickering, amber targeting brackets in the corners, and a ship's-computer readout (phase, count,
-# percent, a cockpit-gauge bar, a tip).
-#
-# Driven by Shell (`show_loading` / `set_loading_progress` / `hide_loading`, see screens/Shell.gd):
-# this node only draws. Progress is real when the caller reports it (`set_progress`); otherwise the
-# bar sweeps (`set_indeterminate`). The bar follows the presentation mode like the Apple view:
-# the original's flat cölr ProgressBar in Classic (ProgOutline frame, ProgBright fill, 198-px
-# span), the amber segmented gauge in Nova Swift.
-#
-# Loaded with preload() (no class_name), like Controls.gd. Layer 200: above every shell screen.
+# Loading screen, draws only; Shell drives it. Classic mode uses the original's flat bar. Layer 200.
 extends CanvasLayer
 
 const Prefs = preload("res://Prefs.gd")
@@ -32,7 +21,7 @@ const TIPS := [
 	"New to the cockpit? Replay Flight Training any time from the main menu.",
 ]
 const CELLS := 36
-## The original's bar: fill span 198 px (LoadingProgressBar.fillSpan) inside a 204x10 rect.
+## Original fill span 198 px inside 204x10.
 const CLASSIC_W := 204
 const CLASSIC_H := 10
 const CLASSIC_SCALE := 2
@@ -77,7 +66,7 @@ static func _texture(file: String) -> Texture2D:
 		var t = load(path)
 		if t is Texture2D:
 			return t
-	# Not imported (a bare checkout never opened in the editor): read the PNG directly.
+	# A checkout never opened in the editor has no import: read the PNG.
 	var img := Image.load_from_file(ProjectSettings.globalize_path(path))
 	return ImageTexture.create_from_image(img) if img != null else null
 
@@ -108,7 +97,6 @@ func _build() -> void:
 	_stars.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_stars)
 
-	# Darken toward the bottom so the readout stays legible.
 	var shade := TextureRect.new()
 	var grad := Gradient.new()
 	grad.set_color(0, Color(0, 0, 0, 0))
@@ -222,7 +210,6 @@ func _label(parent: Control, text: String, size: int, color: Color) -> Label:
 
 
 func _seed_stars() -> void:
-	# A fixed, seeded field at three depths: nearer stars move faster and shine brighter.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	for i in 170:
@@ -231,7 +218,7 @@ func _seed_stars() -> void:
 			"size": 0.8 + depth * 1.8, "alpha": 0.25 + depth * 0.6})
 
 
-## Real progress: `frac` in 0...1 (monotonic -- the bar never steps back), optional "12 / 40".
+## Monotonic.
 func set_progress(new_phase: String, frac: float, count := "") -> void:
 	phase = new_phase
 	count_text = count
@@ -240,7 +227,6 @@ func set_progress(new_phase: String, frac: float, count := "") -> void:
 	_refresh_labels()
 
 
-## No measurable progress: the bar sweeps until the caller hides the screen.
 func set_indeterminate(new_phase: String) -> void:
 	phase = new_phase
 	count_text = ""
@@ -263,7 +249,6 @@ func _refresh_labels() -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	shown_seconds += delta
-	# The bar eases toward the reported value rather than jumping.
 	fraction = move_toward(fraction, _target, delta * 1.5)
 	if not indeterminate:
 		_pct_label.text = "%d%%" % percent()
@@ -274,7 +259,6 @@ func _process(delta: float) -> void:
 		_backdrop.scale = Vector2(z, z)
 		_backdrop.position = Vector2(14.0 * sin(_t / 31.0), 8.0 * cos(_t / 37.0))
 	if _flames != null:
-		# A few unrelated sines read as irregular flicker, not a pulse.
 		var lift := 1.0 + 0.035 * sin(_t * 7.1) + 0.022 * sin(_t * 12.7 + 1.3) + 0.012 * sin(_t * 23.3 + 0.4)
 		var glow := 0.86 + 0.08 * sin(_t * 9.3 + 2.1) + 0.06 * sin(_t * 15.9)
 		_flames.pivot_offset = Vector2(_flames.size.x * 0.5, _flames.size.y)
@@ -331,7 +315,6 @@ class _Bar extends Control:
 		var lit := int(floor(clampf(_value(), 0.0, 1.0) * CELLS))
 		var sweep := -1
 		if owner_screen.indeterminate:
-			# A short lit run travelling along the gauge.
 			sweep = int(owner_screen._t * 18.0) % (CELLS + 6) - 3
 		for i in CELLS:
 			var on := (i >= sweep and i < sweep + 4) if owner_screen.indeterminate else (i < lit)
@@ -345,8 +328,7 @@ class _Bar extends Control:
 				draw_rect(r, Color(AMBER.r, AMBER.g, AMBER.b, 0.28), false, 1.0)
 
 	func _draw_classic() -> void:
-		# NovaUi_RedrawProgressBar 0x004ab3d0: ProgOutline frame, ProgBright fill, ProgDim frame,
-		# black beyond; the outline opens from the middle row one pixel per 2 ticks.
+		# 0x004ab3d0: outline opens from the middle row, 1 px per 2 ticks.
 		var s := float(CLASSIC_SCALE)
 		var out := ClassicTheme.color("progOutline")
 		var bright := ClassicTheme.color("progBright")

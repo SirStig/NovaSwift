@@ -1,13 +1,4 @@
-// Plain-Swift backend for the bridge's `// MARK: Classic UI` section in
-// NovaWorld.swift (same split as Navigation.swift / Interactions.swift: `@Godot`
-// registers only what is declared in the class body, so the callables there are
-// one-line forwards into this file).
-//
-// This is the data side of godot/ui/classic/ — the authentic EV Nova UI kit:
-// DLOG/DITL layouts, three-state button art, cölr palette, ïntf status-bar
-// definition, STR# strings. Decoding and compositing are the shared NovaSwiftKit
-// types the Apple app uses (DialogModels, ColorModels, InterfaceModels,
-// ThreeStateButton, ClassicUIGeometry); this file only marshals them.
+// Data side of godot/ui/classic/; marshals the shared NovaSwiftKit decoders.
 
 import Foundation
 import NovaSwiftKit
@@ -40,10 +31,7 @@ enum ClassicUIBackend {
         }
     }
 
-    /// `{id, itemsID, hasDlog, title, w, h, designW, designH, focus, items:[{i, kind,
-    /// l,t,r,b, text, res, enabled}]}`, or `{}` when neither a DLOG nor a DITL
-    /// exists. w/h is the DLOG window size (the window the original centres);
-    /// designW/H unions item overflow (DialogModels.designSize).
+    /// JSON {id, itemsID, hasDlog, title, w, h, designW, designH, focus, items}, or {}. w/h is the DLOG size; designW/H unions overflow.
     static func dialog(_ game: NovaGame, _ id: Int) -> String {
         guard let d = game.dialog(id) else { return "{}" }
         let size = DITLLayout(id: id, dialog: d).windowSize(fallback: d.designSize)
@@ -58,8 +46,7 @@ enum ClassicUIBackend {
                      "focus": d.items.initialFocusIndex ?? -1, "items": items])
     }
 
-    /// Per-rect `[up, down, left, right]` neighbour indices (-1 none) for a
-    /// flat `[l,t,r,b, …]` array.
+    /// `[up, down, left, right]`, -1 none; input is flat [l,t,r,b, ...].
     static func focusNeighbours(_ flat: [Int32]) -> [Int32] {
         let rects = stride(from: 0, to: flat.count - 3, by: 4).map {
             ClassicUIGeometry.FocusRect(left: Int(flat[$0]), top: Int(flat[$0 + 1]),
@@ -83,18 +70,15 @@ enum ClassicUIBackend {
                               masked: Bool) -> ThreeStateButtonRaster.Image? {
         guard let art = image(game, ThreeStateButton.artID(state: state, slice: n)) else { return nil }
         guard masked else { return art }
-        // a missing mask PICT leaves the slot opaque
         guard let mask = image(game, ThreeStateButton.maskID(state: state, slice: n)) else { return art }
         return ThreeStateButtonRaster.applyMask(mask, to: art)
     }
 
-    /// The button PICT height (the middle slice), 25 in the stock data.
     static func buttonHeight(_ game: NovaGame) -> Int {
         image(game, ThreeStateButton.artID(state: .normal, slice: 1))?.height ?? 25
     }
 
-    /// A finished `width`-wide button for `state` (0 normal, 1 pressed, 2 grey),
-    /// RGBA8, `width * buttonHeight * 4` bytes. Labels are drawn by the frontend.
+    /// State 0 normal, 1 pressed, 2 grey; RGBA8, no label.
     static func buttonRGBA(_ game: NovaGame, width: Int, state: Int) -> [UInt8] {
         let st = ThreeStateButton.State(rawValue: max(0, min(2, state))) ?? .normal
         let h = buttonHeight(game)
@@ -106,9 +90,7 @@ enum ClassicUIBackend {
     }
 
 
-    /// The `cölr` palette as JSON (`"#rrggbb"` colours). Pure-black decodes are
-    /// reported as-is; the frontend applies the same "black means fallback"
-    /// rule `NovaUITheme` does.
+    /// Pure black is passed through; the frontend applies the fallback.
     static func colors(_ game: NovaGame) -> String {
         guard let c = game.colr() else { return "{}" }
         return json([
@@ -126,7 +108,6 @@ enum ClassicUIBackend {
         ])
     }
 
-    /// The `ïntf` id for a hull: its inherent govt's interface (Bible), else 128.
     static func interfaceID(_ game: NovaGame, shipType: Int) -> Int {
         guard let ship = game.ship(shipType) else { return 128 }
         let govtID = ship.inherentAttributesGovt >= 128 ? ship.inherentAttributesGovt : ship.inherentCombatGovt
@@ -134,11 +115,7 @@ enum ClassicUIBackend {
         return game.interface(iid) != nil ? iid : 128
     }
 
-    /// `{id, name, bgPict, bgW, bgH, bright, dim, radar, radarBright, radarDim, shield,
-    /// shieldColor, armor, armorColor, fuel, fuelFull, fuelPartial, nav, weapon, target,
-    /// cargo, font, fontSize, subtitleSize}`. Rects are `[l,t,r,b]` in the backdrop
-    /// PICT's pixel space; the backdrop clamps to >= 128 and falls back to PICT 128
-    /// (0x004cda50).
+    /// Rects are [l,t,r,b] in backdrop PICT pixels; the backdrop falls back to PICT 128 (0x004cda50).
     static func interface(_ game: NovaGame, _ id: Int) -> String {
         guard let i = game.interface(id) ?? game.interface() else { return "{}" }
         var bg = max(128, i.backgroundPictID)
@@ -158,20 +135,17 @@ enum ClassicUIBackend {
         ])
     }
 
-    /// All strings of `STR#` `id` in order (entry n is index n-1), empty if absent.
+    /// Entry n is index n-1.
     static func strings(_ game: NovaGame, _ id: Int) -> [String] {
         game.stringList(id)?.strings ?? []
     }
 
 
-    /// cölr #128's fallbacks, as the Apple view's (the base game's real values).
     private static let fallbackButtons: [(Int, Int)] = [(349, 400), (344, 464), (345, 528), (555, 401), (581, 464), (580, 528)]
     private static let fallbackSlides: [(Int, Int)] = [(343, 399), (337, 462), (337, 526)]
     private static let menuActions = ["new_pilot", "open_pilot", "quit", "enter_ship", "prefs", "about"]
 
-    /// One frame of a `spïn` as its own RGBA tile. `mode` 0: the spïn's sheet (rlëD, or PICT +
-    /// mask grid) -- the buttons and the rollover; 1: the spïn's sprite as an rlëD, else its PICT cut
-    /// into `tilesDown` stacked tiles -- the logo and the shutter strips (kept RAW, as Apple does).
+    /// Mode 0: spïn sheet (buttons, rollover). Mode 1: rlëD, else PICT cut into `tilesDown` tiles (logo, shutters; kept raw).
     static func spinTile(_ game: NovaGame, spin id: Int, frame: Int, mode: Int) -> (w: Int, h: Int, rgba: [UInt8])? {
         guard let spin = game.spin(id) else { return nil }
         if mode == 0 {
@@ -196,7 +170,7 @@ enum ClassicUIBackend {
         return (w, h, out)
     }
 
-    /// `[frameW, frameH, frameCount]` for a spïn in `mode` (see `spinTile`), or empty.
+    /// [frameW, frameH, frameCount] or empty.
     static func spinInfo(_ game: NovaGame, spin id: Int, mode: Int) -> [Int32] {
         guard let spin = game.spin(id) else { return [] }
         if mode == 0 {
@@ -215,9 +189,7 @@ enum ClassicUIBackend {
         return [Int32(w), Int32(h), Int32(count)]
     }
 
-    /// The main menu's layout as JSON: `{bg, font, fontSize, color1, color2, buttons:[{action, x, y, w, h,
-    /// spin}], logo:{x,y,spin}|null, slides:[{x,y,spin}], rollover:{x,y,w,h,spin}}` -- positions in the
-    /// 1024x768 design space from cölr #128 (fallbacks = the base game's values).
+    /// Positions in the 1024x768 space from cölr #128.
     static func mainMenu(_ game: NovaGame) -> String {
         let colr = game.colr()
         let pos: [(Int, Int)] = colr.map { $0.buttonPositions.map { (Int($0.x), Int($0.y)) } } ?? fallbackButtons
@@ -252,7 +224,7 @@ enum ClassicUIBackend {
                      "buttons": buttons, "logo": logo, "slides": slides, "rollover": rollover])
     }
 
-    /// The targeting PICT of hull `id` (3000 + class, or the earlier class sharing its sprite), or -1.
+    /// 3000 + class, or the earlier class sharing its sprite; -1 if none.
     static func targetingPict(_ game: NovaGame, shipType id: Int) -> Int {
         if game.resources.resource(NovaType.pict, 3000 + id - 128) != nil { return 3000 + id - 128 }
         guard let base = game.shan(id)?.baseSpriteID,
@@ -261,13 +233,9 @@ enum ClassicUIBackend {
         return 3000 + donor - 128
     }
 
-    /// The loaded-pilot readout as JSON `{lines:[{text, dx, baseline, label}], pict, centred}` for `save`
-    /// (offsets from the menu centre, baselines too -- `MainMenuReadout`), or the single
-    /// centred line for the no-pilot state when `save` is nil.
     static func menuReadout(_ game: NovaGame, save: PilotSave?, state: String = "") -> String {
         let s2002 = game.stringList(2002)
         func misc(_ i: Int) -> String { s2002?.string(at: i) ?? "" }
-        // The two single-line states of the menu redraw (AuthenticMainMenuView.pilotStatus).
         if state == "creating" {
             return json(["lines": [], "pict": -1, "centred": misc(MainMenuReadout.creatingPilotString)])
         }
@@ -310,8 +278,7 @@ enum ClassicUIBackend {
 
     // MARK: Galaxy map frame (GalaxyMapView.classicSidePanel / originalStatusBar)
 
-    /// The original map's text for system `id`: `{level, name, usable, government, legal, goods[], services[],
-    /// ports[], hazards, date, known}`; the strings are the game's (STR# 2002), `known` = visited or charted.
+    /// `known` = visited or charted.
     static func mapInfo(_ game: NovaGame, pilot: PlayerState, system id: Int) -> String {
         guard let sys = game.system(id) else { return "{}" }
         let text = OriginalText(game: game)

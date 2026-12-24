@@ -1,31 +1,21 @@
 import SwiftUI
 import NovaSwiftStory
 
-/// A one-time, contextual in-game hint — an inline, highlighted, dismissible tip
-/// shown the first time the player reaches a moment that benefits from a nudge
-/// (their first landing, first look at the Mission BBS, and so on). Every hint is
-/// gated by the "Tutorial hints" setting and shown at most once, so it stays
-/// helpful without becoming noise.
 typealias GameHint = NovaHint
 
-/// Remembers which contextual hints the player has already dismissed. Backed by
-/// `UserDefaults` so a hint fires only once per install (independent of pilots).
+/// Once per install, not per pilot.
 enum HintTracker {
     private static func key(_ id: String) -> String { NovaHints.storageKey(id) }
 
     static func seen(_ id: String) -> Bool { UserDefaults.standard.bool(forKey: key(id)) }
     static func markSeen(_ id: String) { UserDefaults.standard.set(true, forKey: key(id)) }
 
-    /// Clear every hint's seen-state so they all show again — wired to a
-    /// "Reset hints" affordance in Settings.
     static func resetAll() {
         for hint in GameHints.all { UserDefaults.standard.removeObject(forKey: key(hint.id)) }
     }
 }
 
-/// The catalog of contextual hints (shared with the Godot frontend as
-/// `NovaHints`, NovaSwiftStory). Keeping them in one place makes it easy to add
-/// more and to reset them all at once.
+/// Shared with the Godot frontend as `NovaHints`.
 enum GameHints {
     static let spaceportServices = NovaHints.spaceportServices
     static let missionBBS = NovaHints.missionBBS
@@ -33,8 +23,6 @@ enum GameHints {
     static let all: [GameHint] = NovaHints.all
 }
 
-/// The inline hint card itself: an amber-accented, dismissible banner in the EV
-/// Nova HUD idiom. Deliberately quiet — it explains, then gets out of the way.
 struct HintBanner: View {
     let hint: GameHint
     var onDismiss: () -> Void
@@ -71,10 +59,7 @@ struct HintBanner: View {
 }
 
 extension View {
-    /// Presents `hint` as a top banner over this view when `active` is true and
-    /// the hint hasn't been dismissed before. Dismissal (tap ✕ or "Got it")
-    /// records it as seen so it never returns. `active` should already fold in
-    /// the "Tutorial hints" setting and any context gate (e.g. "on the hub").
+    /// `active` must already include the "Tutorial hints" setting.
     func gameHint(_ hint: GameHint, active: Bool,
                   dismissed: Binding<Bool>) -> some View {
         overlay(alignment: .top) {

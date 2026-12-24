@@ -1,28 +1,7 @@
-# Live 3D hulls for ships whose graphics pack says `kind: model` and `live`.
-#
-# The Apple app's live hull, rebuilt in Godot (Sources/NovaSwiftHD/LiveHull.swift, LiveHullLayer, and
-# ModelStage.swift; GameScene.syncLiveHull and LiveHullBudget). Every hull is posed the way the classic
-# frames were shot: a fixed orthographic camera looking down at 38 degrees (the pack's `pitch`), a key
-# light at the upper left, a cool fill, a rim light from behind and a dark environment for metal
-# reflections, all fixed to the screen. The ship turns under the camera and banks with its turns. As in
-# LiveHullLayer, one scene draws every hull: each sits at its ship's screen offset on the camera's plane,
-# spaced in depth by draw order, so ten ships cost one 3D pass.
-#
-# Where a model comes from:
-# - USDZ and the other SceneKit formats (macOS): the bridge prepares it with the Apple app's own code
-#   (load, fit and light level from HDAssetPipeline.liveCalibration, MeshSimplifier and texture cap for
-#   the model-detail setting) and hands over the posed geometry with materials, textures and effect-layer
-#   tags ("NVM2", HDFlight.swift). The Linux bridge has no SceneKit, so those ships stay on their sprite.
-# - glTF/glb (every platform): Godot opens it; this file normalises, poses, fits, simplifies and caps
-#   textures the same way.
-#
-# Effect layers (ModelStage.setPass(.hull(baked:))): parts named for a layer (engine / lights / weapons) and
-# the pack's emitters glow always, unless the hull has a classic overlay for that layer. Then they are dark
-# on the hull and light with that overlay's own alpha (engine glow, running lights, weapon glow), which is
-# what the Apple app's baked overlay sheet shows; the classic overlay sprite for that layer is not drawn.
-#
-# The 2D hull is hidden for a ship while its mesh is on screen. Launch grow stays on the sprite, because
-# the mesh has no shrink animation.
+# Live 3D hulls (port of LiveHull.swift / LiveHullLayer). One scene, orthographic camera at the pack's 38 degree pitch, lights fixed to the screen.
+# SceneKit formats are prepared by the bridge on macOS (NVM2); Linux leaves them as sprites. glTF/glb works everywhere.
+# Engine/light/weapon parts glow always unless a classic overlay exists; then they follow its alpha and the overlay isn't drawn.
+# Launch grow stays on the sprite.
 extends Node
 
 const Prefs = preload("res://Prefs.gd")
@@ -36,21 +15,18 @@ const KEY_LIGHT := Vector3(-0.75, 0.85, 0.65)
 const FIT_POINT_BUDGET := 20000           # vertices sampled when fitting a model to its classic footprint
 const BUILDS_PER_FRAME := 2               # GameScene.liveBuildsPerFrame
 const PENDING_RETRY := 0.5                # GameScene.syncLiveHull: ask again for a model still loading
-# HDAssetPipeline.matchBrightness: passes, and the clamp on the total light scale.
 const MATCH_PASSES := 2
 const MATCH_MIN := 0.6
 const MATCH_MAX := 3.0
 const MATCH_FRAMES := 2                   # frames between asking for a render and reading it back
 const LAYERS := ["engine", "lights", "weapons"]
-# Render layers: 1-16 are light rigs (a light lights a hull sharing its bit), 17-20 the four z bands
-# (each band's camera sees only its own hulls). See ShipDrawer.bands.
+# Render layers: 1-16 light rigs, 17-20 the four z bands (see ShipDrawer.bands).
 const RIG_LAYERS := 16
 const BAND_BIT := 16
 const BANDS := 4
-# GameSettings.ModelDetail per menu index: [grid cells for the simplifier (0 = untouched), texture cap].
+# Per menu index: [simplifier grid cells (0 = off), texture cap].
 const MODEL_DETAIL := [[0, 1024], [96, 1024], [56, 512], [32, 512]]
 
-# ShipDrawer layer-row columns this file reads.
 const STRIDE := 26
 const C_FPS := 2
 const C_LIGHT := 4
@@ -61,8 +37,7 @@ const C_BANK := 9
 const C_GATE_HIDDEN := 19
 
 
-## LiveHullBudget (Sources/NovaSwiftKit/LiveHullBudget.swift): how many live hulls draw right now,
-## shed when frames run slow and grown back one at a time while they're steady.
+## Port of LiveHullBudget.swift: shed when frames run slow, regrow one at a time.
 class Budget:
 	const WINDOW := 1.0
 	const SLOW_RATIO := 1.2
@@ -91,7 +66,6 @@ class Budget:
 		_frames = 0
 		if average > goal * SLOW_RATIO:
 			_steady = 0
-			# Shed a quarter of what's drawing (at least one), from what's in use.
 			if in_use > 0:
 				allowed = maxi(0, mini(allowed, in_use) - maxi(1, in_use / 4))
 		elif average <= goal * STEADY_RATIO:
@@ -125,8 +99,6 @@ var _simple := false
 var _glow_tex: Texture2D
 var _plume_tex: Texture2D
 var _env: Environment
-# Light matching (HDAssetPipeline.calibrateLive): ship type -> template waiting for its measurement,
-# the queue of those types, and the one being measured.
 var _matching := {}
 var _match_queue: Array = []
 var _match: Dictionary = {}
@@ -139,8 +111,7 @@ func setup(renderer) -> void:
 	r = renderer
 
 
-## Graphics settings the templates are built with (apple/model_detail, apple/live_lighting). A change
-## drops every template, as HDGraphics does when the model detail changes.
+## apple/model_detail, apple/live_lighting; a change drops every template.
 func configure(model_detail: int, simple_lighting: bool) -> void:
 	var d := clampi(model_detail, 0, MODEL_DETAIL.size() - 1)
 	if d != _model_detail or simple_lighting != _simple:
@@ -173,22 +144,18 @@ func covers(index: int) -> bool:
 	return bool(_shown.get(index, false))
 
 
-## Whether a drawn mesh replaces this ship's classic overlay for `layer` ("engine", "lights",
-## "weapons"): the model has parts or emitters for it. A layer the model says nothing about keeps its
-## classic overlay over the mesh.
+## A layer the model says nothing about keeps its classic overlay.
 func hides_layer(ship_type: int, layer: String) -> bool:
 	var t = _templates.get(ship_type)
 	return t != null and (t["present"] as Dictionary).has(layer)
 
 
-## The alt (animated) overlay is the hull's own art, so a pack that hides classic overlays hides it.
+## The alt overlay is hull art, so packs that hide classic overlays hide it.
 func hides_alt(ship_type: int) -> bool:
 	var t = _templates.get(ship_type)
 	return t != null and bool(t.get("hides", false))
 
 
-## Pose this frame's ships. `frame_dt` is the real frame time (the budget's input); `running` false
-## while the sim is paused (banks hold still).
 func sync(frame_dt: float = 0.0, running: bool = true) -> void:
 	_shown.clear()
 	_band_shown.clear()
@@ -205,7 +172,7 @@ func sync(frame_dt: float = 0.0, running: bool = true) -> void:
 		budget = Budget.new(_ceiling())
 	for t in _retry.keys():
 		_retry[t] = float(_retry[t]) - frame_dt
-	# GameScene.liveViewPitch: the chase view lays the camera back by half its tilt.
+	# GameScene.liveViewPitch: chase lays the camera back by half the tilt.
 	_set_view_pitch(STAGE_PITCH - rad_to_deg(r.cam.tilt) * 0.5)
 	var view: Vector2 = r.get_viewport_rect().size
 	var cb: Basis = cam.transform.basis
@@ -220,7 +187,7 @@ func sync(frame_dt: float = 0.0, running: bool = true) -> void:
 	var in_use := 0
 	var built := 0
 	var ease_k := clampf(frame_dt * 12.0, 0.0, 1.0) if running else 0.0
-	# Player first (index 0), so a full budget doesn't trade hulls back and forth between frames.
+	# Player first, so a full budget doesn't swap hulls every frame.
 	for i in n:
 		var type: int = r.ship_sf[i * 2] if i * 2 < r.ship_sf.size() else -1
 		if type < 0:
@@ -228,7 +195,6 @@ func sync(frame_dt: float = 0.0, running: bool = true) -> void:
 		var xf := i * 4
 		var row := i * STRIDE
 		var has_row: bool = row + STRIDE <= r.ship_layers.size()
-		# A ship inside a gate draws neither sprite nor mesh.
 		if has_row and r.ship_layers[row + C_GATE_HIDDEN] > 0.5:
 			continue
 		var launch: Vector2 = r.ships._launch(i) if r.ships != null else Vector2.ONE
@@ -257,30 +223,23 @@ func sync(frame_dt: float = 0.0, running: bool = true) -> void:
 		var tpl: Dictionary = _templates[type]
 		seen[id] = true
 		in_use += 1
-		# Bank: banking hulls only, never a hulk (GameScene.liveBank), eased over ~0.1 s.
 		var target := 0.0
 		if bool(tpl["banks"]) and has_row and r.ship_layers[row + C_DISABLED] < 0.5:
 			target = clampf(r.ship_layers[row + C_BANK], -1.0, 1.0)
 		hull["bank"] = float(hull["bank"]) + (target - float(hull["bank"])) * ease_k
-		# ModelStage.pose: yaw = pi - heading, where heading is the on-screen heading (world heading plus
-		# the view's turn), clockwise from screen-up; roll = -bank * bankRoll.
+		# yaw = pi - on-screen heading (clockwise from screen-up); roll = -bank * bankRoll.
 		var heading: float = r.ship_xf[xf + 2] + r.cam.rotation
 		(hull["pivot"] as Node3D).rotation = Vector3(0.0, PI - heading, 0.0)
 		(hull["roll"] as Node3D).rotation = Vector3(0.0, 0.0, -float(hull["bank"]) * deg_to_rad(float(tpl["bank_deg"])))
-		# LiveHullLayer.place: at the ship's screen offset on the camera's plane, a depth slot per draw
-		# position, scaled so the model covers the classic frame's points.
-		# Drawn (pre-tilt) position: the hull layer is warped with the rest of the world.
+		# Pre-tilt position: the hull layer is warped with the world.
 		var s: Vector2 = r.world_to_render(Vector2(r.ship_xf[xf], r.ship_xf[xf + 1]))
-		# GameScene.liveViewStretch: under the chase tilt the layer is stretched by 1/cos(tilt) so the
-		# perspective doesn't flatten the hulls; positions are divided back so they stay put.
+		# Stretched by 1/cos(tilt) so chase doesn't flatten hulls; positions are divided back.
 		var off := Vector2(s.x - view.x * 0.5, (view.y * 0.5 - s.y) / stretch)
 		var slot := float(clampi(int(depth.get(i, 0)), 0, MAX_DEPTH_SLOTS))
 		var holder: Node3D = hull["holder"]
 		holder.position = cb.x * off.x + cb.y * off.y + cb.z * (slot * DEPTH_SPACING)
 		var k: float = float(tpl["frame_h"]) / (2.0 * float(tpl["ortho"])) / maxf(0.05, r.render_zoom)
-		# A hull with its own stage (its own pitch) keeps that pitch whatever the shared camera does:
-		# under an orthographic camera, leaning the model by the difference about the screen's
-		# horizontal axis is the same picture.
+		# A hull with its own pitch: lean the model by the difference (same picture under ortho).
 		var lean := 0.0
 		if not bool(tpl["shared"]):
 			lean = deg_to_rad(float(tpl["pitch"]) - _view_pitch)
@@ -297,7 +256,6 @@ func sync(frame_dt: float = 0.0, running: bool = true) -> void:
 		_shown[i] = true
 	for id in _hulls.keys():
 		if not seen.has(id):
-			# LiveHullLayer.endFrame: a hull not placed this frame leaves the layer.
 			(_hulls[id]["holder"] as Node).queue_free()
 			_hulls.erase(id)
 	budget.frame(frame_dt, _frame_target(), in_use)
@@ -306,7 +264,6 @@ func sync(frame_dt: float = 0.0, running: bool = true) -> void:
 				else SubViewport.UPDATE_DISABLED
 
 
-## Draw one z band's hulls (ShipDrawer calls this just before that band's sprites).
 func draw_band(ci: CanvasItem, band: int) -> void:
 	if not _band_shown.has(band) or band >= _vps.size():
 		return
@@ -315,14 +272,12 @@ func draw_band(ci: CanvasItem, band: int) -> void:
 		return
 	var size: Vector2 = r.get_viewport_rect().size
 	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
-	# Stretched about the view's centre by liveViewStretch (1 when flat).
 	var h := size.y * _stretch
 	ci.draw_texture_rect(tex, Rect2(Vector2(0.0, (size.y - h) * 0.5), Vector2(size.x, h)), false)
 	ci.draw_set_transform_matrix(r.base_xf)
 
 
-## HDGraphics.liveCeiling: the bridge answers on a Mac (Apple GPU or not, memory); elsewhere the
-## LiveHullBudget.ceiling rule for a non-Apple GPU: 2 on an integrated one, 6 on a discrete one.
+## Bridge answers on a Mac; else 2 integrated, 6 discrete.
 func _ceiling() -> int:
 	if r.nova.has_method("live_hull_ceiling"):
 		var c := int(r.nova.live_hull_ceiling())
@@ -333,9 +288,7 @@ func _ceiling() -> int:
 		return 6
 	if t == RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU or t == RenderingDevice.DEVICE_TYPE_CPU:
 		return 2
-	# The Compatibility (OpenGL) renderer can't tell, so go by the adapter's name: discrete GeForce /
-	# Radeon RX / Arc cards get 6; Intel graphics, AMD APUs (the Steam Deck's "AMD Custom GPU"),
-	# software renderers and anything unrecognised get 2, and the budget grows from there if it can.
+	# OpenGL can't tell, so go by adapter name: discrete 6, Intel/APU (Steam Deck)/unknown 2.
 	var name := RenderingServer.get_video_adapter_name().to_lower()
 	for k in ["geforce", "quadro", "rtx", "radeon rx", "radeon pro", "arc a", "arc b"]:
 		if name.contains(k):
@@ -343,7 +296,6 @@ func _ceiling() -> int:
 	return 2
 
 
-## The frame time the player asked for (graphics/frame_rate_cap), or 0 when uncapped (then 1/60).
 func _frame_target() -> float:
 	var cap := str(Prefs.get_value("graphics", "frame_rate_cap"))
 	if cap.begins_with("fps"):
@@ -353,8 +305,6 @@ func _frame_target() -> float:
 	return 0.0
 
 
-## ModelStage.setPass(.hull(baked:)) plus the overlay sheets on top: a layer with a classic overlay
-## lights with that overlay's alpha this frame; every other layer stays as the template built it.
 func _apply_layers(hull: Dictionary, row: int, has_row: bool) -> void:
 	var glows: Array = hull["glows"]
 	if glows.is_empty():
@@ -429,7 +379,6 @@ func _set_view_pitch(p: float) -> void:
 	_aim_camera()
 
 
-## LiveHullLayer.aimCamera: back along the pitch, looking at the origin.
 func _aim_camera() -> void:
 	var p := deg_to_rad(_view_pitch)
 	var pos := Vector3(0.0, sin(p), cos(p)) * CAMERA_DISTANCE
@@ -437,8 +386,7 @@ func _aim_camera() -> void:
 		(c as Camera3D).transform = Transform3D(_look_basis(-pos), pos)
 
 
-## ModelStage.world: a screen-space direction (x right, y up, z toward the viewer) in stage space. The
-## lights use the stage's own pitch, so they stay put while a chase view lowers the camera.
+## Screen direction (x right, y up, z to viewer). Uses the stage pitch so lights stay put in chase view.
 static func _screen_dir(v: Vector3, pitch_deg: float) -> Vector3:
 	var p := deg_to_rad(pitch_deg)
 	var right := Vector3(1, 0, 0)
@@ -453,11 +401,7 @@ static func _look_basis(dir: Vector3) -> Basis:
 	return Basis.looking_at(d, up)
 
 
-## ModelStage.addLights for one key-light direction: key (warm, upper left), fill (cool, lower right),
-## rim (from behind), on its own render layer so it lights only its own hulls. The light level (exposure
-## times LiveHullCalibration.lightScale) rides on each hull's materials instead, as LiveHullLayer does
-## with its per-material `novaLight`, so rigs only differ by direction. Godot draws at most 8
-## directional lights, so there are two rigs at most (6 lights); a third direction uses the default.
+## Light level rides on materials, so rigs differ only by direction. Godot allows 8 directional lights, so 2 rigs.
 const MAX_RIGS := 2
 
 
@@ -473,8 +417,6 @@ func _rig(key: Vector3) -> int:
 	return layer
 
 
-## ModelStage.addLights: key, fill and rim at fixed screen directions. SceneKit intensity 1000 is a
-## light of energy 1.
 static func _add_lights(parent: Node3D, key: Vector3, mask: int) -> void:
 	var specs := [
 		[key, 2.1, Color(1.0, 0.97, 0.92)],
@@ -492,9 +434,7 @@ static func _add_lights(parent: Node3D, key: Vector3, mask: int) -> void:
 		parent.add_child(l)
 
 
-## Dim ambient and the stage's reflection map (ModelStage.environmentImage): near-black space with a soft
-## warm glow toward the key light and a faint cool band, enough for metals to read as metal. Simple
-## lighting turns the reflections off (HDGraphics simpleLighting: lightingEnvironment.intensity = 0).
+## Simple lighting turns reflections off.
 func _environment() -> Environment:
 	var e := Environment.new()
 	e.background_mode = Environment.BG_CLEAR_COLOR
@@ -531,7 +471,6 @@ static func _space_panorama() -> Image:
 	return img
 
 
-## ModelStage.glowImage: a soft round glow (white, multiplied by the emitter colour).
 static func _glow_image() -> Image:
 	var size := 64
 	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
@@ -547,8 +486,7 @@ static func _glow_image() -> Image:
 	return img
 
 
-## ModelStage.plumeImage: an exhaust flame, brightest at the nozzle end (bottom row), tapering toward
-## the tail (top).
+## Brightest at the nozzle (bottom row).
 static func _plume_image() -> Image:
 	var w := 32
 	var h := 128
@@ -565,8 +503,7 @@ static func _plume_image() -> Image:
 	return img
 
 
-## holder (place, scale) -> pivot (heading) -> roll (bank) -> the template's model in roll space.
-## Parts and emitters whose layer has a classic overlay get their own material, lit per frame.
+## holder (place, scale) -> pivot (heading) -> roll (bank) -> model.
 func _hull_for(id: int, type: int, info: Dictionary) -> Dictionary:
 	var holder := Node3D.new()
 	var pivot := Node3D.new()
@@ -605,9 +542,6 @@ func _collect_glows(node: Node, overlay: Dictionary, out: Array) -> void:
 		_collect_glows(c, overlay, out)
 
 
-## A part of an overlaid layer: the hull's material with its glow switched off at rest
-## (ModelStage.unlit), and as its glow the part's emission or, failing that, its colour
-## (ModelStage.glowOnly), turned up by the overlay's alpha each frame.
 static func _glow_material(src: StandardMaterial3D) -> StandardMaterial3D:
 	var m := src.duplicate() as StandardMaterial3D
 	var has_emission := src.emission_enabled and (src.emission.r + src.emission.g + src.emission.b > 0.01 \
@@ -638,7 +572,6 @@ func _template(type: int, index: int):
 	_retry.erase(type)
 	var t = _load_template(type, index, parsed)
 	if t != null and bool(t["match"]):
-		# Drawn as the classic sprite until its light is matched (a few frames).
 		_matching[type] = t
 		_match_queue.append(type)
 		return null
@@ -661,8 +594,7 @@ func _load_template(type: int, index: int, parsed):
 	for l in parsed.get("layersPresent", []):
 		present[str(l)] = true
 	if ext == "nvm":
-		# Prepared by the bridge with the Apple pipeline: already posed in roll space, fitted and
-		# light-matched (LiveHullCalibration).
+		# Bridge models arrive posed, fitted and light-matched.
 		model = _model_from_nvm2(r.nova.ship_model_mesh(type))
 		ortho = float(parsed.get("ortho", 0.0))
 		light_scale = float(parsed.get("lightScale", 1.0))
@@ -683,19 +615,17 @@ func _load_template(type: int, index: int, parsed):
 	var light: Array = parsed.get("light", [])
 	var has_light := light.size() == 3
 	var key := Vector3(float(light[0]), float(light[1]), float(light[2])) if has_light else KEY_LIGHT
-	# LiveHullLayer.canShare: the default pitch, key light and exposure, and no atmosphere.
+	# LiveHullLayer.canShare: default pitch, light, exposure, no atmosphere.
 	var shared := absf(pitch - STAGE_PITCH) < 0.001 and not has_light and absf(exposure - 1.0) < 0.0001 \
 			and not bool(parsed.get("atmosphere", false))
 	var mask := 1 << (_rig(key) - 1)
 	_set_layers(model, mask)
-	# A model the pack doesn't give its own exposure is light-matched to its classic art here, in the
-	# renderer that draws it (the bridge's lightScale was measured in SceneKit); headless can't render.
+	# Light-matched here: the bridge's lightScale was measured in SceneKit. Headless can't render.
 	var light_match := bool(parsed.get("matchLight", false)) and DisplayServer.get_name() != "headless"
 	_scale_light(model, exposure * (1.0 if light_match else light_scale))
 	var overlay := {}
 	for l in parsed.get("overlayLayers", []):
 		overlay[str(l)] = true
-	# Layers the model draws itself while the hull has a classic overlay for them.
 	var replaced := {}
 	for l in present:
 		if overlay.has(l):
@@ -718,9 +648,7 @@ func _load_template(type: int, index: int, parsed):
 	}
 
 
-## HDAssetPipeline.matchBrightness, in Godot: the hull at the classic sheet's eight sampled headings,
-## under its own rig, measured like ClassicFootprint.tones and its light scaled until the median and
-## upper-quartile tones match the classic art. One hull type at a time, a render every MATCH_FRAMES.
+## HDAssetPipeline.matchBrightness: scale light until median and upper-quartile tones match the classic art.
 func _match_step() -> void:
 	if _match.is_empty():
 		while not _match_queue.is_empty() and _match.is_empty():
@@ -744,7 +672,6 @@ func _match_step() -> void:
 			_match["total"] = total * k
 		_finish_match()
 		return
-	# The copies share the template's meshes (Node.duplicate), so scaling one scales the template too.
 	if _match_root.get_child_count() > 0:
 		_scale_light(_match_root.get_child(_match_root.get_child_count() - 1), k)
 	_match["total"] = total * k
@@ -769,7 +696,7 @@ func _begin_match(type: int) -> void:
 	var fw := maxf(1.0, float(tpl["frame_w"]))
 	var fh := maxf(1.0, float(tpl["frame_h"]))
 	var ortho := float(tpl["ortho"])
-	# HDAssetPipeline measures at 2x; a small hull keeps that, a big one is measured at 1x.
+	# Small hulls at 2x as Apple does, big ones at 1x.
 	var sc := 2.0 if fh <= 64.0 else 1.0
 	_match_vp.size = Vector2i(int(fw * sc) * headings.size(), int(fh * sc))
 	_match_cam.size = 2.0 * ortho
@@ -813,7 +740,6 @@ func _ensure_match_view() -> void:
 	_match_vp.add_child(_match_root)
 
 
-## The hull pass (ModelStage.setPass(.hull)): emitters are their overlay's, not the hull's tones.
 static func _hide_emitters(node: Node) -> void:
 	if node.has_meta("nova_emitter") and node is Node3D:
 		(node as Node3D).visible = false
@@ -821,7 +747,7 @@ static func _hide_emitters(node: Node) -> void:
 		_hide_emitters(c)
 
 
-## ClassicFootprint.tones over the readback: luma of every pixel more than 200/255 opaque.
+## Pixels more than 200/255 opaque.
 func _rendered_tones() -> Dictionary:
 	var tex := _match_vp.get_texture() if _match_vp != null else null
 	var img: Image = tex.get_image() if tex != null else null
@@ -852,7 +778,6 @@ static func _percentile(hist: PackedInt32Array, total: int, q: float) -> float:
 	return 1.0
 
 
-## The template's meshes already carry the scale (shared with the measured copies).
 func _finish_match() -> void:
 	var type := int(_match["type"])
 	var tpl = _matching.get(type)
@@ -887,8 +812,7 @@ func _load_gltf(path: String) -> Node3D:
 	return doc.generate_scene(state) as Node3D
 
 
-## ModelLoader.normalized, then ModelStage's `upright` inside `yawed`, so the result is in roll space like
-## the bridge's models; then the model-detail and lighting passes HDGraphics applies to a live model.
+## Result is in roll space, like bridge models.
 func _posed_gltf(visual: Node3D, parsed: Dictionary, present: Dictionary) -> Node3D:
 	var norm := _normalized(visual)
 	if norm == null:
@@ -908,9 +832,7 @@ func _posed_gltf(visual: Node3D, parsed: Dictionary, present: Dictionary) -> Nod
 	return yawed
 
 
-## A pack's glTF may only reference files beside it: its buffer and image URIs must be embedded
-## (data:) or plain relative names with no "..", no absolute path and no URL scheme. Otherwise Godot
-## would read whatever local file the model names.
+## Security: glTF URIs must be data: or plain relative names, else Godot reads any local file named.
 static func _gltf_refs_contained(path: String) -> bool:
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
@@ -949,7 +871,7 @@ static func _gltf_refs_contained(path: String) -> bool:
 	return true
 
 
-## ModelLoader.normalized: centred on its bounds, scaled so its widest horizontal (XZ) extent is 2 units.
+## Widest XZ extent = 2 units.
 func _normalized(visual: Node3D) -> Node3D:
 	var found := _merge(visual, visual.transform)
 	if found.is_empty():
@@ -967,8 +889,7 @@ func _normalized(visual: Node3D) -> Node3D:
 	return holder
 
 
-## ModelStage: the 3x3 `orientation` (rows map model axes; Basis takes columns), else the Euler `rotate`
-## (X applied first, then Y, then Z), else a tilt about X.
+## `orientation` 3x3 (rows = model axes; Basis takes columns), else Euler `rotate` X, Y, Z, else X tilt.
 func _upright(parsed: Dictionary) -> Basis:
 	var o: Array = parsed.get("orientation", [])
 	var rot: Array = parsed.get("rotate", [])
@@ -984,9 +905,7 @@ func _upright(parsed: Dictionary) -> Basis:
 	return Basis(Vector3.RIGHT, deg_to_rad(float(parsed.get("tilt", 0.0))))
 
 
-## ModelStage.prepareEffects' classify: a part belongs to the first layer whose name substrings
-## (the pack's `layers`, else engine/thruster/exhaust, light/beacon/nav_, weapon/muzzle) appear in its
-## material or node names up to the model root.
+## Layer = first whose name substrings match a material or node name up to the root.
 func _classify(node: Node, root: Node, names: Dictionary, present: Dictionary) -> void:
 	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
 		var found: Array = []
@@ -1014,9 +933,7 @@ func _classify(node: Node, root: Node, names: Dictionary, present: Dictionary) -
 		_classify(c, root, names, present)
 
 
-## MeshSimplifier (vertex clustering): the model's space is cut into `cells` cubes across its widest
-## side; corners in one cube that face the same octant and sit in the same patch of their texture merge
-## into their average, and triangles that collapse go. Materials are kept per surface.
+## Vertex clustering; only same octant and texture patch merge.
 func _simplify(root: Node3D, cells: int) -> void:
 	var found := _merge(root, Transform3D.IDENTITY)
 	if found.is_empty():
@@ -1095,7 +1012,6 @@ static func _cluster(a: Array, xf: Transform3D, cell: float, uv_cells: float) ->
 				acc_uv.append(uvs[vi] if has_uv else Vector2.ZERO)
 				members.append(1.0)
 			tri[v] = id
-		# Triangles that collapsed to a line or a point go.
 		if tri[0] != tri[1] and tri[1] != tri[2] and tri[0] != tri[2]:
 			out_idx.append(tri[0])
 			out_idx.append(tri[1])
@@ -1119,7 +1035,6 @@ static func _cluster(a: Array, xf: Transform3D, cell: float, uv_cells: float) ->
 	return arrays
 
 
-## LiveModelCache.capTextures at the model-detail size, and simple lighting's Lambert materials.
 func _prepare_materials(root: Node, max_pixels: int) -> void:
 	if root is MeshInstance3D and (root as MeshInstance3D).mesh != null:
 		var mi := root as MeshInstance3D
@@ -1151,10 +1066,7 @@ func _prepare_materials(root: Node, max_pixels: int) -> void:
 		_prepare_materials(c, max_pixels)
 
 
-# MARK: Bridge models (NVM2)
-
-## HDFlight.swift LiveModelExport: textures, then geometries in roll space with per-element materials
-## and effect-layer tags.
+## Matches HDFlight.swift LiveModelExport: textures, then roll-space geometries.
 func _model_from_nvm2(bytes: PackedByteArray) -> Node3D:
 	if bytes.size() < 12 or bytes.decode_u32(0) != NVM2:
 		return null
@@ -1254,9 +1166,7 @@ func _model_from_nvm2(bytes: PackedByteArray) -> Node3D:
 	return root if root.get_child_count() > 0 else null
 
 
-## One LiveModelExport material block (76 bytes): diffuse rgba, diffuse tex, metalness, metal tex,
-## roughness, rough tex, emission rgb, emission tex, normal tex, lighting model, double sided, opacity,
-## then which channel of the metal and rough textures holds the value (packed ORM maps: blue, green).
+## 76-byte block: diffuse rgba, diffuse tex, metalness, metal tex, roughness, rough tex, emission rgb, emission tex, normal tex, lighting model, double sided, opacity, metal and rough channel (ORM: blue, green).
 static func _nvm2_material(b: PackedByteArray, o: int, textures: Array) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(b.decode_float(o), b.decode_float(o + 4), b.decode_float(o + 8), b.decode_float(o + 12))
@@ -1298,8 +1208,7 @@ static func _tex(textures: Array, i: int) -> Texture2D:
 	return textures[i] if i >= 0 and i < textures.size() else null
 
 
-## ModelStage.addEmitters: a soft billboard glow at each point (radius `r`, colour), and for engines an
-## exhaust plume lying flat behind the nozzle along the ship's tail (-Z). Coordinates are roll space.
+## Roll space; plume runs along -Z.
 func _add_emitters(model: Node3D, effects: Array, present: Dictionary) -> void:
 	for fx in effects:
 		if typeof(fx) != TYPE_DICTIONARY:
@@ -1348,12 +1257,8 @@ static func _emitter_mesh(size: Vector2, tex: Texture2D, col: Color, billboard: 
 	return mi
 
 
-# MARK: Fit (glTF; bridge models arrive fitted)
-
-## ModelBaker.fit: the orthographic scale at which the model's silhouette, seen from the hull's stage
-## camera at a few headings of the level set, covers the classic frames' opaque extents (times `fit`).
-## Frame height H shows 2 * ortho units, so a silhouette of `units` covers units * H / (2 * ortho) pixels.
-## Emitters (additive glow) are not part of the silhouette.
+## ModelBaker.fit: ortho scale at which the silhouette covers the classic opaque extents.
+## Frame height H shows 2*ortho units. Emitters excluded.
 func _fit(model: Node3D, type: int, info: PackedInt32Array, fps: int, pitch: float, fit: float,
 		frame_w: float, frame_h: float) -> float:
 	var frames := int(info[2]) if info.size() > 2 else fps
@@ -1398,7 +1303,7 @@ func _fit(model: Node3D, type: int, info: PackedInt32Array, fps: int, pitch: flo
 	return total / float(scales.size())
 
 
-## ClassicFootprint.extents: per frame, the larger side of the opaque pixels' bounding box.
+## Larger side of the opaque bounding box per frame.
 func _classic_extents(type: int, info: PackedInt32Array, frames: Array) -> Dictionary:
 	var out := {}
 	if info.size() < 7:
@@ -1446,7 +1351,6 @@ func _vertex_count(node: Node) -> int:
 	return n
 
 
-## Vertices in `root` space, every `stride`-th one; emitters left out.
 func _collect_points(node: Node, parent: Transform3D, out: PackedVector3Array, stride: int, root: Node) -> void:
 	var xf := parent
 	if node is Node3D and node != root:
@@ -1463,8 +1367,7 @@ func _collect_points(node: Node, parent: Transform3D, out: PackedVector3Array, s
 		_collect_points(c, xf, out, stride, root)
 
 
-## The hull's light level on its lit materials (LiveHull.sharedFragment's `novaLight`): the lit colour is
-## scaled, emission is not (Apple divides emission back out of the same multiply).
+## Scales lit colour only, not emission.
 func _scale_light(node: Node, k: float, seen: Dictionary = {}) -> void:
 	if absf(k - 1.0) < 0.001:
 		return
@@ -1477,8 +1380,7 @@ func _scale_light(node: Node, k: float, seen: Dictionary = {}) -> void:
 			if src == null or src.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
 				continue
 			var m := src.duplicate() as BaseMaterial3D
-			# A light scale is linear; albedo_color is sRGB, so scale it in linear space (for a
-			# diffuse surface, and a metal's reflectance, that is the same as brightening the lights).
+			# Scale in linear space; albedo_color is sRGB.
 			var c := m.albedo_color
 			var l := c.srgb_to_linear()
 			m.albedo_color = Color(l.r * k, l.g * k, l.b * k, c.a).linear_to_srgb()
@@ -1495,7 +1397,6 @@ func _set_layers(node: Node, mask: int) -> void:
 		_set_layers(c, mask)
 
 
-## AABB is a value, so the walk returns the merged box instead of writing through a parameter.
 func _merge(node: Node, xform: Transform3D) -> Dictionary:
 	var box := AABB()
 	var any := false

@@ -1,12 +1,9 @@
 import XCTest
 @testable import NovaSwiftKit
 
-/// Byte-level decode tests for the outfit (`oütf`) and the expanded ship (`shïp`)
-/// resources — the data half of the ship system. Offsets are asserted against the
-/// novaparse reference layout.
+/// Offsets follow the novaparse reference layout.
 final class OutfitModelTests: XCTestCase {
 
-    /// Write a signed 16-bit big-endian value into a byte buffer.
     private func put16(_ buf: inout [UInt8], _ off: Int, _ val: Int) {
         let v = UInt16(bitPattern: Int16(truncatingIfNeeded: val))
         buf[off] = UInt8(v >> 8); buf[off + 1] = UInt8(v & 0xff)
@@ -63,7 +60,6 @@ final class OutfitModelTests: XCTestCase {
         put16(&b, 44, 2)    // max turrets
         put16(&b, 62, 25)   // mass
         put16(&b, 68, 3)    // crew
-        // Stock weapon 128 ×2, and preinstalled outfit 200 ×1.
         put16(&b, 18, 128); put16(&b, 26, 2)
         put16(&b, 78, 200); put16(&b, 86, 1)
         let s = ShipRes(Resource(type: NovaType.ship, id: 128, name: "Testship", data: Data(b)))

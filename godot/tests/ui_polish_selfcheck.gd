@@ -1,7 +1,4 @@
-# Headless check of the UI-polish pass: list highlight geometry, no focus outline for the
-# mouse (indicator only after keyboard / pad input), original STR# message lines, the shared
-# dësc dialog (About) on DITL 3003 geometry, and the HUD message / prompt placement.
-#   NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/ui_polish_selfcheck.gd
+# Run: NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/ui_polish_selfcheck.gd
 extends SceneTree
 
 const Prefs = preload("res://Prefs.gd")
@@ -20,7 +17,6 @@ var fails := 0
 var script_errors := 0
 
 
-## Counts every engine / script error printed while the check runs.
 class ErrCounter extends Logger:
 	var owner_check
 	func _log_error(function: String, file: String, line: int, code: String, rationale: String, editor_notify: bool,
@@ -48,8 +44,6 @@ func _init() -> void:
 	_run()
 
 
-## Row highlight must cover exactly the row rect, and the row's text line box must sit
-## centred in it (font metrics: the cell Label is vertically centred).
 func _check_row(row: Control, what: String) -> void:
 	var hi: ColorRect = row.hi
 	var cell: Label = null
@@ -112,7 +106,6 @@ func _run() -> void:
 		nova.story_text_dismiss()
 	await _frames()
 
-	# hub description pane: long text must scroll inside its DITL rect
 	var hd = sp._c.hub_dlg
 	var pane = null
 	for sc2 in hd.find_children("*", "ScrollContainer", true, false):
@@ -193,7 +186,6 @@ func _run() -> void:
 	sp._show_hub()
 	await _frames()
 
-	# --- 3. message strings equal the STR# 2002 values ----------------------------------------------
 	var s2002: PackedStringArray = nova.classic_strings(2002)
 	_ok(s2002.size() > 290 and s2002[286] != "", "STR# 2002 #287 present", s2002[286] if s2002.size() > 286 else "")
 	_ok(nova.hud_message_seconds(0) > 4.0 and nova.hud_message_seconds(0) < 6.5, "default message lasts ~5 s", str(nova.hud_message_seconds(0)))
@@ -232,7 +224,6 @@ func _run() -> void:
 	_ok(sc.size.y <= float(d.window_size.y), "text pane inside the dialog")
 	Compose.compose(d, VIEW, OUT + "polish_about.png")
 	d.queue_free()
-	# short text shrinks, with picture variant keeps 3004
 	var d2 = CD.desc_dialog(nova, "Short.\rText.")
 	_ok(d2.get_meta("desc").shrink != 0 and d2.window_size.y < int(ditl.h) + 20, "short text shrinks the dialog", str(d2.get_meta("desc").shrink))
 	root.add_child(d2)
@@ -277,7 +268,7 @@ func _run() -> void:
 					me.global_position = gp
 					root.push_input(me)
 				await _frames(2)
-				# (a headless window has no hover, so the pushed press may not reach the button)
+				# A headless window has no hover, so the pushed press may miss.
 				if mm_scr._about != null:
 					b.pressed.emit()
 		await _frames(4)

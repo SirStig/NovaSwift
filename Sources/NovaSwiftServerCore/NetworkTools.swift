@@ -9,7 +9,6 @@ import Darwin
 import Glibc
 #endif
 
-/// "Can players reach me?" helpers: this machine's addresses, the public IP, and a UPnP port-forward attempt.
 public enum NetworkTools {
 
     public struct LocalAddress: Equatable {
@@ -18,11 +17,10 @@ public enum NetworkTools {
         public var kind: String   // "lan", "tailscale", "other"
     }
 
-    /// IPv4 addresses of this machine (loopback skipped).
     public static func localAddresses() -> [LocalAddress] {
         var out: [LocalAddress] = []
         #if os(Windows)
-        // Per-interface names aren't enumerated on Windows; list the addresses the host name resolves to.
+        // Windows: no interface names, so list what the host name resolves to.
         for ip in Sock.localIPv4() { out.append(LocalAddress(interface: "network", ip: ip, kind: classify(ip: ip, interface: "network"))) }
         return out
         #else
@@ -52,7 +50,7 @@ public enum NetworkTools {
         return "other"
     }
 
-    /// A valid IPv4 or IPv6 address, or an IPv6 `/64` group written `prefix::/64` (how IPv6 bans are stored).
+    /// IPv4, IPv6, or an IPv6 `prefix::/64` (how IPv6 bans are stored).
     public static func isIP(_ text: String) -> Bool {
         var t = text.trimmingCharacters(in: .whitespaces)
         if t.hasSuffix("/64") { t.removeLast(3) }
@@ -69,14 +67,14 @@ public enum NetworkTools {
         return o[0] == 10 || (o[0] == 172 && (16...31).contains(o[1])) || (o[0] == 192 && o[1] == 168) || (o[0] == 169 && o[1] == 254)
     }
 
-    /// 100.64.0.0/10: shared address space used by carrier-grade NAT (and by Tailscale).
+    /// 100.64.0.0/10: carrier-grade NAT, also Tailscale.
     public static func isCGNAT(_ ip: String) -> Bool {
         guard let o = octets(ip) else { return false }
         return o[0] == 100 && (64...127).contains(o[1])
     }
 
 
-    /// The address the internet sees, via a plain HTTPS text lookup. nil when offline. Blocking (<= ~6 s).
+    /// Blocking, up to ~6 s. nil offline.
     public static func publicIP(timeout: TimeInterval = 4) -> String? {
         for url in ["https://api.ipify.org", "https://icanhazip.com", "https://ifconfig.me/ip"] {
             if let data = httpGet(URL(string: url)!, timeout: timeout),
@@ -93,12 +91,10 @@ public enum NetworkTools {
         return send(req, timeout: timeout)
     }
 
-    /// One long-lived session. On Linux, deallocating a URLSession (swift-corelibs-foundation) can trip
-    /// "_MultiHandle deallocated with non-zero retain count" and abort the process, so never make one per request.
+    /// One shared session: on Linux, deallocating a URLSession can abort ("_MultiHandle deallocated with non-zero retain count").
     private static let session = URLSession(configuration: .ephemeral, delegate: NoRedirects(), delegateQueue: nil)
 
-    /// UPnP descriptions and SOAP calls go to whatever a LAN device names; a redirect could point them at
-    /// localhost or the internet after `isRouterURL` approved the first hop, so redirects are never followed.
+    /// Never follow redirects: one could bypass `isRouterURL` to localhost or the internet.
     private final class NoRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
@@ -128,8 +124,7 @@ public enum NetworkTools {
         public var routerBehindNAT: Bool
     }
 
-    /// Ask the router to forward `ports` (UDP) to this machine. Many routers have UPnP off and some ISPs put you behind
-    /// carrier-grade NAT, where forwarding is impossible; the message says which. Blocking (a few seconds).
+    /// Blocking. UPnP is often off, and CGNAT makes forwarding impossible.
     public static func tryUPnP(ports: [Int], description: String = "NovaSwift Server") -> UPnPResult {
         guard let local = localAddresses().first(where: { $0.kind == "lan" || $0.kind == "other" }) else {
             return UPnPResult(ok: false, message: "No network connection found on this computer.", externalIP: nil, routerBehindNAT: false)
@@ -186,8 +181,7 @@ public enum NetworkTools {
         return nil
     }
 
-    /// Any device on the LAN can answer the SSDP search, and the server then fetches the URL it names. Only follow plain
-    /// http:// URLs at a private IPv4 address (where a home router lives), never a public host or a local file.
+    /// Any LAN device can answer SSDP, so only follow http:// at a private IPv4 address.
     static func isRouterURL(_ u: URL) -> Bool {
         guard u.scheme?.lowercased() == "http", let host = u.host, octets(host) != nil else { return false }
         return isPrivate(host)

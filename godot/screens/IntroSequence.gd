@@ -1,17 +1,5 @@
-# NOVA Swift — the story intro shown when a new pilot is created.
-#
-# Port of the Apple app's IntroSequenceView: the scenario's `chär` intro PICTs as a timed slideshow
-# (each shown IntroPictDelay x 60 ms, `duration` from the bridge's `pilot_intro`), then the intro
-# `dësc` text on a final page that waits for the player. Click / Enter / Space / pad A advances to
-# the next page early (Apple: tap, or the controller cursor's Menu); Esc / pad B skips the whole
-# thing (Apple: Ⓑ and the Skip button); the button in the corner reads "Skip" and "Begin" on the
-# last page. Pages cross-fade (0.4 s). A missing / undecodable PICT keeps the sequence moving with
-# a black page.
-#
-# `finished` fires once, when the sequence completes or is skipped. `setup` returns false when the
-# scenario has no intro at all (the host goes straight to the next step).
-#
-# Loaded with preload() (no class_name), like the other screens.
+# New-pilot intro slideshow (port of IntroSequenceView): `chär` PICTs (delay x 60 ms) then the intro `dësc`.
+# `finished` fires once; `setup` returns false when there is no intro.
 extends CanvasLayer
 
 const Controls = preload("res://Controls.gd")
@@ -126,8 +114,7 @@ func _show_page(fade: bool) -> void:
 			r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			content.add_child(r)
 	if bool(page.get("text", false)) and not _movie_shown:
-		# IntroCinematic_Run 0x0048adc0 shows this dësc through the generic text dialog, which plays its
-		# movie before the text unless the Flags put it after.
+		# 0x0048adc0: the movie plays before the text unless the Flags put it after.
 		_movie_shown = true
 		var clip: Dictionary = DescMovie.lookup(intro_desc)
 		if not clip.is_empty() and not bool(clip.get("after", false)):
@@ -172,7 +159,7 @@ func _process(delta: float) -> void:
 	if _done:
 		return
 	var page := current_page()
-	# Picture pages advance on their own after their delay; the text page waits for the player.
+	# The text page waits for the player.
 	if int(page.get("pict", -1)) >= 0 or not bool(page.get("text", false)):
 		var d := float(page.get("delay", 0.0))
 		if d > 0.0:
@@ -181,7 +168,6 @@ func _process(delta: float) -> void:
 				advance(false)
 
 
-## Next page (a tap / the delay running out); past the last page the sequence finishes.
 func advance(beep := true) -> void:
 	if _done or _movie_up:
 		return
@@ -194,7 +180,6 @@ func advance(beep := true) -> void:
 	_show_page(true)
 
 
-## Skip the rest (Ⓑ / Esc / the corner button).
 func skip() -> void:
 	if _done or _movie_up:
 		return
@@ -202,7 +187,6 @@ func skip() -> void:
 	_leave()
 
 
-## Finish, after the text's movie when the dësc Flags put it last.
 func _leave() -> void:
 	if bool(current_page().get("text", false)):
 		var clip: Dictionary = DescMovie.lookup(intro_desc)
@@ -227,7 +211,6 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		skip()
 		return
-	# Text page: the arrows / pad stick scroll, Enter / A continue.
 	if _scroll != null and (event.is_action_pressed("ui_down") or event.is_action_pressed("ui_up")):
 		get_viewport().set_input_as_handled()
 		_scroll.scroll_vertical += 60 * (1 if event.is_action_pressed("ui_down") else -1)

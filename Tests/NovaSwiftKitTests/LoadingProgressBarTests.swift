@@ -1,14 +1,13 @@
 import XCTest
 @testable import NovaSwiftKit
 
-/// Pins `NovaUi_RedrawProgressBar` 0x004ab3d0 / `FUN_004ab1b0`.
+/// 0x004ab3d0 / 0x004ab1b0.
 final class LoadingProgressBarTests: XCTestCase {
 
     func testFillUsesTheConstant198() {
-        // A 300-wide rect still fills only 198 px at completion.
+        // The original fills at most 198 px.
         XCTAssertEqual(LoadingProgressBar.fillRight(left: 0, right: 300, done: 1, total: 1), 199)
         XCTAssertEqual(LoadingProgressBar.fillRight(left: 10, right: 300, done: 0, total: 50), 11)
-        // Floor, not round: 1/3 of 198 = 66.
         XCTAssertEqual(LoadingProgressBar.fillRight(left: 0, right: 300, done: 1, total: 3), 67)
         XCTAssertEqual(LoadingProgressBar.fillRight(left: 0, right: 300, done: 0.999, total: 1), 198)
     }

@@ -1,10 +1,6 @@
 import Foundation
 
-/// Moves an HD pack between its two shipping forms: a `.nsx` sidecar folder
-/// and resources inside the plug-in file itself (`NSgx` descriptors +
-/// `NSbl` blobs, which the original game ignores). This is how a mod author
-/// adds HD art to an existing plug-in — Arpia 2, say — and repacks it as one
-/// file that still loads unchanged in the original.
+/// Converts between `.nsx` folders and in-file `NSgx`/`NSbl`, which the original ignores.
 public enum GraphicsPackEmbedding {
     public enum EmbedError: Error, CustomStringConvertible {
         case noManifest(String)
@@ -25,13 +21,9 @@ public enum GraphicsPackEmbedding {
         }
     }
 
-    /// Lowest id used for new `NSbl` blobs (the usual first free id in a
-    /// classic resource file).
     static let firstBlobID = 128
 
-    /// `collection` with every enhancement of the `.nsx` folder at `pack`
-    /// added as in-file resources. An existing descriptor for the same sprite
-    /// is replaced (and its blob removed if nothing else uses it).
+    /// Replaces existing descriptors and their unused blobs.
     public static func embed(pack: URL, into collection: ResourceCollection) throws -> ResourceCollection {
         let manifestURL = pack.appendingPathComponent(GraphicsPackManifest.fileName)
         guard let mdata = try? Data(contentsOf: manifestURL) else { throw EmbedError.noManifest(pack.lastPathComponent) }
@@ -48,7 +40,7 @@ public enum GraphicsPackEmbedding {
             usedBlobIDs.insert(nextBlob)
             return nextBlob
         }
-        // The same file shared by several sprites is stored once.
+        // Shared files are stored once.
         var blobForFile: [String: Int] = [:]
 
         for (i, entry) in manifest.graphics.enumerated() {
@@ -61,7 +53,6 @@ public enum GraphicsPackEmbedding {
                 throw EmbedError.unsupportedInFile(sprite: sprite, file: file)
             }
 
-            // Replace an earlier descriptor for this sprite.
             if let old = out.resource(GraphicsEnhancementType.descriptor, sprite) {
                 out.remove(GraphicsEnhancementType.descriptor, sprite)
                 if let oldBlob = (try? JSONDecoder().decode(GraphicsEnhancement.self, from: old.data))?.blob {
@@ -90,9 +81,7 @@ public enum GraphicsPackEmbedding {
         return out
     }
 
-    /// Write the in-file enhancements of `collection` out as a `.nsx` folder
-    /// at `pack` (created; existing files with the same names are replaced).
-    /// Returns the number of enhancements written.
+    /// Replaces same-named files; returns the count.
     @discardableResult
     public static func extract(from collection: ResourceCollection, to pack: URL, name: String? = nil) throws -> Int {
         let fm = FileManager.default

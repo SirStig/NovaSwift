@@ -1,8 +1,6 @@
 import SwiftUI
 
-/// The keyboard sizes the editor can draw. Layouts are tables of keys in
-/// "units" (1u = a standard key), so every preset scales to whatever space the
-/// editor has.
+/// 1u = a standard key.
 enum KeyboardSize: String, Codable, CaseIterable, Identifiable {
     case full, tenkeyless, compact
 
@@ -16,7 +14,6 @@ enum KeyboardSize: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// Compact (laptop-style) on a Mac, Full elsewhere.
     static var automatic: KeyboardSize {
         #if os(macOS)
         return .compact
@@ -26,13 +23,10 @@ enum KeyboardSize: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-/// Which stored form of a key's binding the board is showing.
 enum KeyLayer: String, CaseIterable, Identifiable {
     case base = "Base", shift = "Shift", alt = "Alt (⌥)"
     var id: String { rawValue }
 
-    /// The layer a stored token lives on — so selecting an action can flip the
-    /// board to where its key is.
     static func of(token: String) -> KeyLayer {
         if token.hasPrefix("opt+") { return .alt }
         if KeyboardLayouts.unshifted[token] != nil { return .shift }
@@ -40,22 +34,17 @@ enum KeyLayer: String, CaseIterable, Identifiable {
     }
 }
 
-/// One physical key on the drawn board.
 struct KeyCap: Identifiable, Equatable {
 
     let id: String
-    /// The base `KeyToken` this key produces; empty = decorative (Print Screen,
-    /// the numpad, fn…) — drawn, but not bindable.
+    /// Empty = drawn but not bindable.
     let token: String
     let legend: String
     var frame: CGRect
 
     var isBindable: Bool { !token.isEmpty }
 
-    /// The stored token this key writes on `layer`, or nil when that layer
-    /// can't bind it (modifiers have no Alt/Shift form; Shift only exists as
-    /// the shifted glyph of digit/punctuation keys, since `KeyToken` folds
-    /// Shift into the produced character).
+    /// Shift exists only as shifted digit/punctuation glyphs, since `KeyToken` folds it in.
     func token(on layer: KeyLayer) -> String? {
         guard isBindable else { return nil }
         switch layer {
@@ -70,14 +59,12 @@ struct KeyboardLayout {
     var keys: [KeyCap]
     var size: CGSize
 
-    /// Every base token a key on this board can produce.
     var boardTokens: Set<String> { Set(keys.filter(\.isBindable).map(\.token)) }
 }
 
 enum KeyboardLayouts {
     static let modifierTokens: Set<String> = ["control", "option", "command", "shift"]
 
-    /// Shifted glyph (as stored) for each base key that has one.
     static let shifted: [String: String] = {
         var m: [String: String] = ["`": "~", "-": "_", "=": "+", "[": "{", "]": "}", "\\": "|",
                                    ";": ":", "'": "\"", ",": "<", ".": ">", "/": "?"]
@@ -86,14 +73,13 @@ enum KeyboardLayouts {
     }()
     static let unshifted: [String: String] = Dictionary(uniqueKeysWithValues: shifted.map { ($0.value, $0.key) })
 
-    /// The physical key a stored token lives on (strips Alt, folds shifted glyphs).
     static func baseToken(of stored: String) -> String {
         var t = stored
         if t.hasPrefix("opt+") { t.removeFirst(4) }
         return unshifted[t] ?? t
     }
 
-    // AppKit function-key characters, which is what `KeyPress.key.character` yields.
+    // AppKit function-key characters, as `KeyPress.key.character` yields.
     static func fKey(_ n: Int) -> String { String(UnicodeScalar(UInt32(0xF703 + n))!) }
     static let forwardDelete = "\u{F728}", home = "\u{F729}", end = "\u{F72B}"
     static let pageUp = "\u{F72C}", pageDown = "\u{F72D}"
@@ -147,7 +133,6 @@ enum KeyboardLayouts {
             width = max(width, x + w); height = max(height, y + h)
         }
 
-        /// Lay `items` left to right from `x`; returns the x after the last one.
         @discardableResult
         mutating func row(_ items: [Item], x: CGFloat, y: CGFloat, h: CGFloat = 1) -> CGFloat {
             var cx = x
@@ -211,8 +196,7 @@ enum KeyboardLayouts {
             b.row([k(KeyboardLayouts.forwardDelete), k(KeyboardLayouts.end), k(KeyboardLayouts.pageDown)], x: 15.5, y: 2.5)
             arrowKeys(&b, x: 15.5, y: 4.5)
             if size == .full {
-                // The numpad shares its characters with the main block — a key
-                // press can't tell them apart — so it is drawn but not bindable.
+                // Numpad keys produce the same characters as the main block, so they aren't bindable.
                 b.row([d("num"), d("/"), d("*"), d("−")], x: 19, y: 1.5)
                 b.row([d("7"), d("8"), d("9")], x: 19, y: 2.5)
                 b.add("", "+", x: 22, y: 2.5, h: 2)
@@ -223,8 +207,6 @@ enum KeyboardLayouts {
                 b.add("", ".", x: 21, y: 5.5)
             }
         case .compact:
-            // Laptop style: half-height F-row, arrows squeezed into the bottom
-            // row (inverted T, half-height up/down), no nav cluster or numpad.
             b.row([k("escape", 1.5)] + (1...12).map { k(fKey($0)) } + [d("⏻", 1.5)], x: 0, y: 0, h: 0.65)
             numberRow(&b, x: 0, y: 0.75)
             mainRows(&b, x: 0, y: 1.75)

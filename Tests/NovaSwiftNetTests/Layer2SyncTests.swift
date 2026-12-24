@@ -1,10 +1,6 @@
 import XCTest
 @testable import NovaSwiftNet
 
-/// Layer 2 (per-system sim sync) transport plumbing: a client streams its
-/// `InputFrame` to the authority, and the authority streams `WorldSnapshot`s
-/// back. `NetSession` only carries these on the wire and fires callbacks with the
-/// sending peer — the World↔wire mapping and authority selection live app-side.
 final class Layer2SyncTests: XCTestCase {
 
     private func makeSessions(_ ids: [String]) -> [NetSession] {
@@ -81,8 +77,6 @@ final class Layer2SyncTests: XCTestCase {
     }
 
     func testNCBBitsReachTargetedPeerOnly() {
-        // Co-op story bits are sent per-participant (not broadcast) on the reliable
-        // channel, tagged with the sender.
         let s = makeSessions(["authority", "client", "bystander"])
         let authority = s[0]
 
@@ -91,7 +85,7 @@ final class Layer2SyncTests: XCTestCase {
         s[1].onNCB = { bits, peer in clientGot.append((bits, peer)) }
         s[2].onNCB = { bits, peer in bystanderGot.append((bits, peer)) }
 
-        // Receivers only accept story bits from the authority of a system they share.
+        // Story bits are accepted only from the authority of a shared system.
         for (i, x) in s.enumerated() { x.updateLocalPresence(name: "P\(i)", systemID: 1) }
         authority.sendNCB([100, 205, 3000], to: "client")
 
@@ -110,8 +104,6 @@ final class Layer2SyncTests: XCTestCase {
     }
 
     func testInputAndSnapshotRoundTripStream() {
-        // A short bidirectional exchange: client sends 3 inputs, authority replies
-        // with a snapshot after each — the basic Layer-2 loop shape.
         let s = makeSessions(["authority", "client"])
         let authority = s[0], client = s[1]
 

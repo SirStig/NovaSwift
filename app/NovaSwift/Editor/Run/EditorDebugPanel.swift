@@ -8,7 +8,6 @@ import NovaSwiftStory
 private let panelBG = Color(red: 0.06, green: 0.06, blue: 0.07)
 private let cardBG = Color.white.opacity(0.045)
 
-/// A collapsible titled section.
 private struct PanelSection<Content: View>: View {
     let title: String
     let symbol: String
@@ -43,7 +42,6 @@ private struct PanelSection<Content: View>: View {
     }
 }
 
-/// Filter field + scrolling single-selection list.
 private struct PickList: View {
     let items: [EditorPick]
     @Binding var selection: Int?
@@ -494,9 +492,6 @@ private struct EditorPerfReadout: View {
 }
 
 
-/// A compact console bound to the session's `ConsoleController`. Same command
-/// registry and scrollback store as the in-game dev console; its own small UI
-/// because `DevConsoleView` is a full-screen overlay wired to the play session.
 private struct EditorConsoleView: View {
     @ObservedObject var console: ConsoleController
     @ObservedObject private var log: ConsoleLogStore

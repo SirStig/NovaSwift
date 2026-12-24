@@ -1,7 +1,7 @@
 import XCTest
 @testable import NovaSwiftEngine
 
-/// S-8: the original Find's matching rules (0x004aab30).
+/// S-8 (0x004aab30).
 final class StarMapFindTests: XCTestCase {
     func testFindNormalisesAndPrefersTheLongestPrefix() {
         let systems = [(id: 1, name: "New Ireland"), (id: 2, name: "New Kansas"), (id: 3, name: "Sol")]

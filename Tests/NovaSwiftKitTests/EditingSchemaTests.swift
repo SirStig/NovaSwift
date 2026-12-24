@@ -1,11 +1,7 @@
 import XCTest
 @testable import NovaSwiftKit
 
-/// Schema integrity (always runs) and schema-vs-decoder agreement on the real
-/// base data under `data/base` (skipped when the user-supplied game data isn't
-/// present). The real-data tests are the spec for the field layouts: every
-/// schema field must read what the typed decoders read, and reading then
-/// writing every field must reproduce the record byte for byte.
+/// Real-data tests (`data/base`) are the spec for field layouts: schema reads must match the typed decoders and round-trip byte for byte.
 final class EditingSchemaTests: XCTestCase {
 
     // MARK: Integrity
@@ -38,7 +34,6 @@ final class EditingSchemaTests: XCTestCase {
                 XCTAssertFalse(f.label.isEmpty)
                 XCTAssertFalse(f.group.isEmpty)
             }
-            // Byte ownership: only bit-slices of one container may share bytes.
             var owner: [Int: String] = [:]
             for f in s.fields {
                 var isSlice = false
@@ -74,24 +69,20 @@ final class EditingSchemaTests: XCTestCase {
         FieldCodec.writeUInt(&d, 4, 4, UInt64(bitPattern: -50_000))
         XCTAssertEqual(FieldCodec.readInt(d, 4, 4, signed: true), -50_000)
 
-        // Bit slices share a container and don't disturb neighbours.
         var flags = Data([0x12, 0x34, 0x56, 0x78])
         let food = FieldKind.bits(.w32, shift: 28, width: 4)
         XCTAssertEqual(FieldCodec.readElement(food, from: flags, at: 0), .int(1))
         FieldCodec.writeElement(.int(4), kind: food, into: &flags, at: 0)
         XCTAssertEqual(flags, Data([0x42, 0x34, 0x56, 0x78]))
 
-        // Strings: only owned bytes change; garbage after the NUL survives.
         var s = Data([0x41, 0x42, 0x00, 0x99, 0x99, 0x99])
         FieldCodec.writeElement(.string("ABC"), kind: .cString(6), into: &s, at: 0)
         XCTAssertEqual(s, Data([0x41, 0x42, 0x43, 0x00, 0x99, 0x99]))
         FieldCodec.writeElement(.string("A"), kind: .cString(6), into: &s, at: 0)
         XCTAssertEqual(Array(s.prefix(4)), [0x41, 0x00, 0x00, 0x00])
-        // Overlong text is clipped to leave room for the terminator.
         FieldCodec.writeElement(.string("HELLOWORLD"), kind: .cString(4), into: &s, at: 0)
         XCTAssertEqual(FieldCodec.readCString(s, 0, 4), "HEL")
 
-        // Mac Roman text and colours keep their high byte.
         var m = Data(count: 16)
         FieldCodec.writeElement(.string("Mïsn"), kind: .cString(8), into: &m, at: 0)
         XCTAssertEqual(m[1], 0x95)
@@ -100,7 +91,6 @@ final class EditingSchemaTests: XCTestCase {
         FieldCodec.writeElement(.color(r: 9, g: 8, b: 7), kind: .color, into: &c, at: 0)
         XCTAssertEqual(c, Data([0xAB, 9, 8, 7]))
 
-        // Reads past the end are zeros; writes grow the record.
         XCTAssertEqual(FieldCodec.readInt(Data([1]), 0, 4, signed: true), 0x01000000)
         var short = Data()
         FieldCodec.writeElement(.int(7), kind: .i16, into: &short, at: 10)
@@ -110,22 +100,21 @@ final class EditingSchemaTests: XCTestCase {
     func testRangeEncodedReferences() throws {
         let m = try XCTUnwrap(ResourceSchemas.schema(for: NovaType.mission))
         let f = try XCTUnwrap(m.field("availStel"))
-        // 10005 = stellar of govt (10005 - 10000 + 128) = govt 133
+        // 10005 = stellar of govt 133.
         let r = try XCTUnwrap(f.reference(for: 10005))
         XCTAssertEqual(r.type, NovaType.govt); XCTAssertEqual(r.id, 133)
         XCTAssertEqual(f.reference(for: 250)?.type, NovaType.spob)
         XCTAssertNil(f.reference(for: -1))        // "any inhabited stellar"
-        // Descending range: sÿst dude slot -130 = flët 130.
+        // sÿst dude slot -130 = flët 130.
         let sy = try XCTUnwrap(ResourceSchemas.schema(for: NovaType.syst))
         let dt = try XCTUnwrap(sy.field("dudeTypes"))
         let fl = try XCTUnwrap(dt.reference(for: -130))
         XCTAssertEqual(fl.type, NovaType.fleet); XCTAssertEqual(fl.id, 130)
         XCTAssertEqual(dt.reference(for: 140)?.type, NovaType.dude)
-        // Index-style ref: bööm sound 0 → snd 300.
+        // bööm sound 0 → snd 300.
         let b = try XCTUnwrap(ResourceSchemas.schema(for: NovaType.boom)?.field("soundIndex"))
         XCTAssertEqual(b.reference(for: 0)?.id, 300)
         XCTAssertNil(b.reference(for: -1))
-        // Option round trip.
         let opt = try XCTUnwrap(f.option(for: 10005))
         XCTAssertEqual(opt.value(forPayload: opt.payload(for: 10005)), 10005)
     }
@@ -155,8 +144,6 @@ final class EditingSchemaTests: XCTestCase {
     }
 
 
-    /// Reads every stock resource of `type` through both the schema and the
-    /// typed decoder and requires the named fields to agree.
     private func verify<T>(_ type: NovaSwiftKit.FourCharCode, in coll: ResourceCollection,
                            decode: (Resource) -> T, _ probes: Probes<T>,
                            file: StaticString = #filePath, line: UInt = #line) throws {
@@ -224,7 +211,6 @@ final class EditingSchemaTests: XCTestCase {
             p.i("escortType") { $0.escortCategory }
             try verify(NovaType.ship, in: coll, decode: ShipRes.init, p)
         }
-        // Stock weapon/outfit tables (the decoder drops unused slots; compare the used ones).
         let shipSchema = try XCTUnwrap(ResourceSchemas.schema(for: NovaType.ship))
         for r in coll.resources(of: NovaType.ship) {
             let m = ShipRes(r)
@@ -346,7 +332,6 @@ final class EditingSchemaTests: XCTestCase {
             p.i("reinfInterval") { $0.reinforcementRegen }
             try verify(NovaType.syst, in: coll, decode: SystRes.init, p)
         }
-        // Link / stellar lists and asteroid bits (the decoder filters unused slots).
         let sys = try XCTUnwrap(ResourceSchemas.schema(for: NovaType.syst))
         for r in coll.resources(of: NovaType.syst) {
             let m = SystRes(r)
@@ -639,7 +624,6 @@ final class EditingSchemaTests: XCTestCase {
         XCTAssertGreaterThan(checked, 1000)
     }
 
-    /// A non-zero byte no schema field covers is a field the schema forgot.
     func testSchemasCoverEveryNonZeroStockByte() throws {
         let coll = try stockCollection()
         for s in ResourceSchemas.all where s.editorKind == .form {
@@ -660,7 +644,6 @@ final class EditingSchemaTests: XCTestCase {
         var lists = 0, descs = 0
         for r in coll.resources(of: NovaType.strList) {
             let decoded = TextResourceCodec.decodeStringList(r.data)
-            // Exact for well-formed lists (no stray bytes after the last string).
             let encoded = TextResourceCodec.encodeStringList(decoded)
             if encoded == r.data { lists += 1 } else {
                 XCTAssertEqual(TextResourceCodec.decodeStringList(encoded), decoded, "STR# #\(r.id)")
@@ -680,8 +663,7 @@ final class EditingSchemaTests: XCTestCase {
 }
 
 
-/// Statement-per-probe table of (schema key → decoder expression), kept out of
-/// array literals so the type checker stays fast.
+/// Kept out of array literals so the type checker stays fast.
 final class Probes<T> {
     var items: [(String, (T) -> FieldValue)] = []
     func i(_ k: String, _ f: @escaping (T) -> Int) { items.append((k, { .int(f($0)) })) }

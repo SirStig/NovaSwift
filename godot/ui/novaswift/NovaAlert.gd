@@ -1,22 +1,5 @@
-# NOVA Swift — NovaSwift UI kit: alert / confirm, the Godot form of NovaAlert.swift (`.novaAlert`).
-#
-# The same choice SwiftUI's alert makes, drawn as a NovaDialog (Chrome.dialog) so a pad can operate
-# it: amber title, white body message, optional text field, footer buttons — cancel first
-# (leftmost), then the rest in order; the default (Return / pad confirm) is the last non-cancel,
-# non-destructive button, never a delete; Esc / pad B = the cancel button. Every button runs its
-# callback and then dismisses the alert.
-#
-#   Alert.show(self, {"title": "Delete pilot?", "message": "...", "buttons": [
-#       {"title": "Cancel", "role": "cancel"},
-#       {"title": "Delete", "role": "destructive", "cb": func(): ...}]})
-#   Alert.show(self, {"title": "Rename Pilot", "text": "TEster3", "buttons": [
-#       {"title": "Cancel", "role": "cancel"}, {"title": "Save", "cb": func(text): ...}]})
-#
-# With `text` set, button callbacks that accept one argument receive the field's text. With no
-# buttons, a single OK. `host` is any Node; the alert lives on its own CanvasLayer (layer 200) so
-# it covers whatever screen raised it. Returns {layer, dialog, field}.
-#
-# Loaded with preload() (no class_name), like Controls.gd.
+# NovaAlert.swift as a NovaDialog. Cancel first; default is the last non-destructive button, never a delete.
+# With `text` set, one-argument callbacks get the field text. Returns {layer, dialog, field}.
 extends RefCounted
 
 const T = preload("res://ui/novaswift/NovaTheme.gd")

@@ -18,7 +18,7 @@
 #   var p = ClassicDialog.panel(nova, {title: "Paused", body_buttons: [...]})  # dësc frame
 #
 # Item indices are 0-based DITL indices, as the game (and the Apple app) address
-# them. See docs/GODOT_LAYER.md "Classic UI kit" for the full option list.
+# them. See godot/README.md "Classic UI kit" for the full option list.
 #
 # Loaded with preload() (no class_name), like Controls.gd.
 extends Control
@@ -33,11 +33,8 @@ enum Chrome {
 	NONE,     ## transparent: items only (caller draws behind)
 }
 
-## A button / picture item was activated (any item with an action).
 signal activated(index: int)
-## The default item (Return) was activated.
 signal accepted
-## The cancel item (Esc / pad B) was activated.
 signal cancelled
 
 var nova: Object
@@ -49,12 +46,8 @@ var default_item := -1
 var cancel_item := -1
 var fit_to_viewport := true
 var text_color := Color.BLACK
-## Confirm beep (snd 150) on a button press. Off by default: the original's own windows (the
-## spaceport hub, trade, outfitter, shipyard, bar, Preferences, story text) press silently; the
-## generic dialogs the Apple app builds as NovaDialog (confirm, text prompt, panel, the port-only
-## pilot screens) turn it on (`GameAudio.uiSelect`).
+## snd 150. Off by default: the original's own windows press silently.
 var beep := false
-## DITL index -> Callable() bound by the caller.
 var actions := {}
 
 var _focusables: Array[Dictionary] = []   # {index, ctrl, rect: Rect2i}
@@ -75,20 +68,7 @@ static func _make(nova_obj: Object, size: Vector2i, chrome_kind: int) -> Control
 	return d
 
 
-## Build a dialog from DLOG/DITL `id`. opts (all optional):
-##   chrome        Chrome.*  (default: PICT if frame_pict >= 0 else NATIVE)
-##   frame_pict    backdrop PICT id (the window becomes the PICT's size)
-##   fallback_size Vector2i used when the data has no such DLOG/DITL (340x140)
-##   texts         {index: String}   static text / edit initial text overrides
-##   labels        {index: String}   button / checkbox label overrides
-##   hidden        Array[int]        items not built
-##   disabled      Array[int]        buttons greyed
-##   actions       {index: Callable} bound to buttons and clickable pictures
-##   default_item  index answering Return (default: 0 when it is a button)
-##   cancel_item   index answering Esc / pad B
-##   custom        {index: Callable(parent: Control, rect: Rect2i) -> void} for user items
-##   text_color    Color for static text (black on NATIVE, cölr listText otherwise)
-##   fit           false = leave scale 1 (the caller scales)
+## opts: chrome, frame_pict, fallback_size, texts, labels, hidden, disabled, actions {index: Callable}, default_item, cancel_item, custom {index: Callable(parent, rect)}, text_color, fit.
 static func from_ditl(nova_obj: Object, id: int, opts := {}) -> Control:
 	var info: Dictionary = {}
 	if nova_obj != null and Theme_.has_data():
@@ -121,7 +101,7 @@ static func from_ditl(nova_obj: Object, id: int, opts := {}) -> Control:
 	for it in items_arr:
 		var idx := int(it["i"])
 		var rect := Rect2i(int(it["l"]), int(it["t"]), int(it["r"]) - int(it["l"]), int(it["b"]) - int(it["t"]))
-		# The DITLs park unused items off-window; the original never draws them.
+		# DITLs park unused items off-window.
 		if idx in hidden or rect.position.x >= size.x or rect.position.y >= size.y:
 			continue
 		match str(it["kind"]):
@@ -143,8 +123,7 @@ static func from_ditl(nova_obj: Object, id: int, opts := {}) -> Control:
 	return d
 
 
-## The original's yes/no prompt (DLOG/DITL 3002, `classicConfirm`): prompt text,
-## OK (default) / Cancel. `ok` / `cancel` override the button labels.
+## DLOG 3002.
 static func confirm(nova_obj: Object, prompt: String, opts := {}) -> Control:
 	var o := {"texts": {2: prompt}, "default_item": 0, "cancel_item": 4, "beep": true,
 		"fallback_size": Vector2i(354, 140)}
@@ -157,22 +136,16 @@ static func confirm(nova_obj: Object, prompt: String, opts := {}) -> Control:
 	return from_ditl(nova_obj, 3002, o)
 
 
-## The original's text prompt (DLOG/DITL 3001, `classicTextPrompt`): prompt, edit
-## field (item 4, `edit_text()`), OK / Cancel. Answers are limited to 64 bytes and
-## a leading "the " is dropped by `prompt_answer()`.
+## DLOG 3001, edit is item 4; answers max 64 bytes, leading "the " dropped by `prompt_answer()`.
 static func text_prompt(nova_obj: Object, prompt: String, initial := "") -> Control:
 	return from_ditl(nova_obj, 3001, {"texts": {2: prompt, 4: initial}, "default_item": 0, "cancel_item": 5,
 		"beep": true, "fallback_size": Vector2i(354, 140)})
 
 
-## A stretchable dësc-frame dialog (the app's own NovaDialog look: metal border,
-## black interior, grey control strip). opts: title, text, width (441), body_buttons
-## and footer_buttons (Arrays of {label, action: Callable, default, cancel,
-## disabled}), body_buttons_width (200).
+## opts: title, text, width, body_buttons, footer_buttons ({label, action, default, cancel, disabled}), body_buttons_width.
 static func panel(nova_obj: Object, opts := {}) -> Control:
 	var top_tex = Theme_.pict(8524)
 	var bot_tex = Theme_.pict(8526)
-	# The frame art is a fixed width; the strip is the bottom piece's height.
 	var width := int(opts.get("width", top_tex.get_width() if top_tex != null else 441))
 	var strip := bot_tex.get_height() if bot_tex != null else 40
 	var top_h := top_tex.get_height() if top_tex != null else 9
@@ -188,7 +161,7 @@ static func panel(nova_obj: Object, opts := {}) -> Control:
 		plan.append(["title", title, Rect2i(24, y, width - 56, 26)])
 		y += 36
 	if text != "":
-		# The frame art's metal border eats ~12 px on the right: keep the wrap width clear of it.
+		# The frame border eats ~12 px on the right.
 		var lines := maxi(1, int(ceil(float(text.length()) * 7.0 / float(width - 56))))
 		var th := lines * 16
 		plan.append(["text", text, Rect2i(24, y, width - 56, th)])
@@ -224,13 +197,8 @@ static func panel(nova_obj: Object, opts := {}) -> Control:
 	return d
 
 
-## The original's generic `dësc` reader (Ui_RunTravelSelectionDialog 0x004982a0; Apple
-## DescTextDialog): text only = DLOG/DITL 3003 on PICT 8524 / 8525 / 8526 that SHRINKS to the
-## measured text (shared DescDialogLayout.shrink, via the bridge); with a graphic (>= 128) =
-## 3004 on backdrop PICT 8527 with the dësc picture in item 1. OK = item 0, text = item 2
-## (white 12 pt Geneva stand-in on black, wrapped, scrolls when it overflows: wheel, Up/Down,
-## PgUp/PgDn, right stick). `<REG>` and `\r` are resolved by the bridge. opts: fit.
-## `d.get_meta("desc")` = {shrink, text_height, text_rect, scroll, with_picture, size}.
+## 0x004982a0: text only = DITL 3003 shrunk to the text; with a graphic >= 128 = 3004 on PICT 8527. Item 0 OK, 2 text.
+## meta "desc" = {shrink, text_height, text_rect, scroll, with_picture, size}.
 static func desc_dialog(nova_obj: Object, text: String, graphic_id := -1, opts := {}) -> Control:
 	var info = JSON.parse_string(nova_obj.desc_dialog_info()) if nova_obj != null else null
 	if not (info is Dictionary):
@@ -252,13 +220,12 @@ static func desc_dialog(nova_obj: Object, text: String, graphic_id := -1, opts :
 	var back_tex: Texture2D = Theme_.pict(int(info["backdrop"])) if with_pic else null
 	if with_pic and back_tex != null:
 		size = Vector2i(back_tex.get_size())
-	# Measure the wrapped text at the item's width with the very Label that will show it.
 	var fs := 12
 	var font: Font = Theme_.body_font()
 	var l := Label.new()
 	l.text = body
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	# The pane's (hidden) scroll bar still takes its width from the wrap width.
+	# The hidden scroll bar still takes wrap width.
 	var wrap_w := txt_r.size.x - int(VScrollBar.new().get_minimum_size().x)
 	l.custom_minimum_size = Vector2(wrap_w, 0)
 	l.add_theme_font_override("font", font)
@@ -266,8 +233,7 @@ static func desc_dialog(nova_obj: Object, text: String, graphic_id := -1, opts :
 	l.add_theme_color_override("font_color", Color.WHITE)
 	l.add_theme_constant_override("line_spacing", 0)
 	l.mouse_filter = Control.MOUSE_FILTER_PASS
-	# (a wrapping Label's minimum height needs its width applied, so shape the paragraph
-	# with the very break flags AUTOWRAP_WORD_SMART uses)
+	# A wrapping Label's min height needs its width applied, so shape with the same break flags.
 	var th := int(ceil(font.get_multiline_string_size(body, HORIZONTAL_ALIGNMENT_LEFT, float(wrap_w), fs, -1,
 		TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE).y))
 	var shrink := 0
@@ -312,7 +278,6 @@ static func desc_dialog(nova_obj: Object, text: String, graphic_id := -1, opts :
 	return d
 
 
-## The dësc text pane: clipped, scrolls with the wheel, Up/Down, PgUp/PgDn and the right stick.
 class DescScroll extends ScrollContainer:
 	var label: Label
 
@@ -353,8 +318,7 @@ func _add_spec_button(spec: Dictionary, rect: Rect2i, idx: int) -> void:
 		cancel_item = idx
 
 
-## Show `dialog` over `parent` (a CanvasLayer / full-rect Control) on a dimmed,
-## input-blocking scrim; returns the host. `dialog.close()` frees it again.
+## `dialog.close()` frees the returned host.
 static func modal(parent: Node, dialog: Control, dim := 0.55) -> Control:
 	var host := Control.new()
 	host.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -408,10 +372,7 @@ func _add_background(frame_tex: Texture2D) -> void:
 			if top == null or mid == null or bot == null:
 				_dark_fallback()
 				return
-			# Exactly as the original / Apple DescTextDialog: every piece at its
-			# NATIVE size (never stretched) — body under the top piece, top over
-			# it, bottom aligned to the dialog's bottom edge — clipped to the
-			# dialog. Stretching them is what tore the frame apart.
+			# Pieces at native size, clipped; stretching tore the frame apart.
 			clip_contents = true
 			var h := float(window_size.y)
 			for part in [[mid, float(top.get_height())], [top, 0.0], [bot, h - float(bot.get_height())]]:
@@ -440,8 +401,7 @@ func _register(index: int, c: Control, rect: Rect2i, focusable: bool) -> void:
 		_dirty_focus = true
 
 
-## A push button at DITL `rect` (art buttons are drawn at the art's 25 px height,
-## centred on the rect, spanning its width; native buttons fill the rect).
+## Art buttons are 25 px high, centred on the rect.
 func add_button(label: String, rect: Rect2i, index := -1) -> TextureButton:
 	var native := chrome == Chrome.NATIVE
 	var b = ButtonScript.make(label, rect.size.x, ButtonScript.Style.NATIVE if native else ButtonScript.Style.ART, rect.size.y)
@@ -452,8 +412,7 @@ func add_button(label: String, rect: Rect2i, index := -1) -> TextureButton:
 	add_child(b)
 	b.is_default = (index == default_item and index >= 0)
 	b.pressed.connect(_activate.bind(index))
-	# A greyed button is silent: only the original's specific refusals (shipyard Buy Ship, mission
-	# Abort with nothing picked, plunder, the sell that would overdraw mass) wire `refused` -> snd 153.
+	# Greyed buttons are silent except the original's specific refusals.
 	_register(index, b, rect, true)
 	return b
 
@@ -467,7 +426,6 @@ func add_check(label: String, rect: Rect2i, index := -1) -> TextureButton:
 	return b
 
 
-## Static text (wrapped, clipped to the rect). Returns the Label.
 func add_label(text: String, rect: Rect2i, index := -1, font_size := 12, color := Color(), chrome_font := false) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -488,7 +446,6 @@ func add_label(text: String, rect: Rect2i, index := -1, font_size := 12, color :
 	return l
 
 
-## A single-line edit field (item text = initial value).
 func add_edit(initial: String, rect: Rect2i, index := -1) -> LineEdit:
 	var e := LineEdit.new()
 	e.text = initial
@@ -509,9 +466,7 @@ func add_edit(initial: String, rect: Rect2i, index := -1) -> LineEdit:
 	e.add_theme_stylebox_override("normal", sb)
 	e.add_theme_stylebox_override("focus", sb)   # the caret is the only focus cue (no outline)
 	e.size = Vector2(rect.size)
-	# A LineEdit can't be shorter than its font line + borders (22 px here vs the DITL's 16 px rows):
-	# keep the box centred on the DITL rect (as the original / Apple's centred TextField) instead of
-	# growing downward over the next row, so the text sits mid-box.
+	# A LineEdit can't go below 22 px (DITL rows are 16), so centre it on the rect.
 	var fit := func():
 		var h: float = maxf(float(rect.size.y), e.get_combined_minimum_size().y)
 		e.size = Vector2(float(rect.size.x), h)
@@ -525,10 +480,7 @@ func add_edit(initial: String, rect: Rect2i, index := -1) -> LineEdit:
 	return e
 
 
-## A pop-up-menu stand-in (the DITLs' `control` items on CNTL 500 / 501): a native button at `rect`
-## that shows the current entry and steps to the next on every press (a real pop-up would open an
-## unscaled OS-style window, and cycling is what the gamepad wants anyway). Read `selected_of(index)`;
-## `cycled(index, selected)` fires on change.
+## CNTL 500/501 stand-in that cycles on press; a real pop-up would open unscaled.
 signal cycled(index: int, selected: int)
 var _cycle := {}      # DITL index -> {labels, selected}
 
@@ -558,7 +510,6 @@ func selected_of(index: int) -> int:
 	return int(_cycle[index]["selected"]) if _cycle.has(index) else 0
 
 
-## A PICT / icon item; clickable when `actions[index]` is bound.
 func add_picture(pict_id: int, rect: Rect2i, index := -1) -> TextureRect:
 	var tr := TextureRect.new()
 	tr.texture = Theme_.pict(pict_id)
@@ -589,8 +540,7 @@ func edit_text(index := 4) -> String:
 	return e.text if e is LineEdit else ""
 
 
-## What the original stores for a text prompt: a leading "the " removed. Null-ish
-## empty string when over the 64-byte limit (the original beeps and stays open).
+## "" when over 64 bytes (the original beeps and stays open).
 static func prompt_answer(s: String) -> String:
 	var t := s
 	if t.to_lower().begins_with("the "):
@@ -613,9 +563,7 @@ func _activate(index: int) -> void:
 	if beep and nova != null and nova.has_method("sound_beep") and items.get(index) is BaseButton:
 		nova.sound_beep(1)
 	if actions.has(index):
-		# The action's owner can already be gone (a press that closed the screen,
-		# then a second press/accept in the same frame) — skip a dead Callable
-		# instead of erroring.
+		# The action's owner may already be freed by an earlier press this frame.
 		var action: Callable = actions[index]
 		if action.is_valid():
 			action.call()
@@ -638,8 +586,7 @@ func _ready() -> void:
 	focus_first.call_deferred()
 
 
-## The full-rect Control the dialog is placed in (its modal host, or the spaceport root), or null
-## to use the whole viewport. The spaceport narrows its root to keep the status bar visible.
+## The spaceport narrows its root to keep the status bar visible.
 func _fit_area() -> Control:
 	var p := get_parent() as Control
 	if p != null and p.anchor_left == 0.0 and p.anchor_top == 0.0 and p.anchor_right == 1.0 and p.anchor_bottom == 1.0:
@@ -647,7 +594,6 @@ func _fit_area() -> Control:
 	return null
 
 
-## Scale crisply and centre in the area it sits in (call again after changing the window).
 func fit() -> void:
 	if not is_inside_tree():
 		return
@@ -658,10 +604,7 @@ func fit() -> void:
 		vp = area.size
 	var s := 1.0
 	if fit_to_viewport and nova != null and nova.has_method("classic_crisp_scale"):
-		# The scale step comes from the whole screen (the original laid its dialogs out against
-		# the full 1024x768 screen, status bar included); the area only caps it when the window
-		# wouldn't fit there, so the status bar's share of the width doesn't cost the spaceport a
-		# whole scale step.
+		# The scale step comes from the whole screen (original 1024x768 layout); the area only caps it.
 		s = float(nova.classic_crisp_scale(window_size.x, window_size.y, screen.x, screen.y))
 		var fit := minf(vp.x / float(window_size.x), vp.y / float(window_size.y))
 		if fit < s:
@@ -670,7 +613,6 @@ func fit() -> void:
 	position = ((vp - Vector2(window_size) * s) / 2.0).round()
 
 
-## Focus neighbours from the DITL geometry (up/down/left/right).
 func _wire_focus() -> void:
 	if not _dirty_focus or _focusables.size() < 2 or nova == null:
 		return
@@ -687,7 +629,6 @@ func _wire_focus() -> void:
 			var j := nb[i * 4 + d]
 			if j >= 0:
 				c.set_focus_neighbor(sides[d], c.get_path_to(_focusables[j]["ctrl"]))
-	# Tab order follows reading order.
 
 
 func _input(event: InputEvent) -> void:

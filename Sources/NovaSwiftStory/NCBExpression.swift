@@ -1,34 +1,19 @@
 import Foundation
 
-// Nova Control Bit (NCB) expressions — the scripting language that drives EV
-// Nova's entire story layer. Two dialects, both stored as short strings inside
-// mïsn / crön / përs resources:
-//
-//   • TEST expressions  gate availability, e.g.  "!(b511 | b515) & !b350"
-//   • SET expressions   apply side effects,  e.g.  "b350 b6666 S781"
-//
-// TEST behavior recovered from the EV Nova CE Windows executable at 0x447F20,
-// 0x448BE0, and 0x449020, including its cursor and accumulator quirks. SET
-// grammar remains cross-checked against ResForge NovaTools. Bit references are
-// case-insensitive. This file is pure logic (no game state), so it is trivially
-// unit-testable. State access is provided via `NCBTestContext`; SET effects are
-// handed back to the caller as a list of `NCBSetOp` to apply.
+// NCB scripting: TEST expressions gate availability, SET expressions apply effects.
+// TEST behaviour is from the EV Nova CE exe (0x447F20, 0x448BE0, 0x449020), quirks included; SET grammar cross-checked against ResForge NovaTools.
 
 
-/// What a TEST expression can read. `PlayerState` conforms to this.
 public protocol NCBTestContext {
     func isBitSet(_ n: Int) -> Bool
     func hasOutfit(_ id: Int) -> Bool
     func isSystemExplored(_ id: Int) -> Bool
     var playerIsMale: Bool { get }
-    /// Days the player has been "unregistered" (shareware gauge). For a fully
-    /// owned install this is 0, so `pNNN` ("unregistered at most N days") passes.
+    /// 0 on a full install, so `pNNN` passes.
     var unregisteredDays: Int { get }
 }
 
-/// A parsed control-bit test, using the original evaluator's accumulator rules.
-/// Parentheses group expressions; square brackets count true operands. Mixed
-/// `&`/`|` deliberately do not use conventional operator precedence.
+/// Mixed `&`/`|` deliberately don't follow precedence; [..] counts true operands.
 public struct NCBTest: Sendable {
     private let chars: [Character]
     public let source: String
@@ -37,15 +22,13 @@ public struct NCBTest: Sendable {
 
     public init(_ text: String) {
         source = text
-        // 0x00447f20: only an empty string is always true, and the raw first
-        // character must open a test — a string starting with a space or a
-        // line break is false.
+        // 0x00447f20: only an empty string is always true; a leading space or newline is false.
         isAlwaysTrue = text.isEmpty
         hasValidStart = text.first.map { "bB(!pPgGoOeE".contains($0) } ?? true
         var prepared: [Character] = []
         var previous: Character?
         for ch in text {
-            // 0x447F20 inserts a space between adjacent opening parentheses.
+            // As 0x447F20 does.
             if ch == "(", previous == "(" { prepared.append(" ") }
             prepared.append(ch)
             previous = ch
@@ -56,18 +39,14 @@ public struct NCBTest: Sendable {
     public func evaluate(_ ctx: NCBTestContext) -> Bool {
         if isAlwaysTrue { return true }
         guard hasValidStart else { return false }
-        // The original wrapper accepts only a result of exactly one, including
-        // when the inner evaluator returns a count rather than a boolean.
+        // Only a result of exactly one passes.
         var interpreter = Interpreter(chars: chars, ctx: ctx)
         var position = 0
         let result = interpreter.evaluate(&position)
         return !interpreter.failed && result == 1
     }
 
-    /// Syntactically referenced bits and their pending negation, including
-    /// counted sets. Identifiers use the evaluator's number decoding. Polarity
-    /// follows grouping and pending `!`; it does not simplify comparisons or
-    /// account for operands skipped by the original evaluator's cursor quirks.
+    /// Ignores comparisons and the evaluator's cursor quirks.
     public var referencedBits: [(bit: Int, negated: Bool)] {
         var out: [(Int, Bool)] = []
         var cursor = 0
@@ -98,8 +77,7 @@ public struct NCBTest: Sendable {
         }
     }
 
-    /// Original identifiers consume only adjacent ASCII digits and wrap as
-    /// signed 16-bit values. Share this rule with explanation metadata.
+    /// Adjacent ASCII digits only, wrapping as int16.
     private static func readNumber(_ chars: [Character], cursor: inout Int) -> Int {
         var value: Int16 = 0
         while cursor < chars.count, let digit = chars[cursor].asciiValue, (48...57).contains(digit) {
@@ -109,15 +87,11 @@ public struct NCBTest: Sendable {
         return Int(value)
     }
 
-    // 0x449020 in the EV Nova CE Windows executable scans each group's end
-    // before consuming tokens, then restores the caller's cursor to that
-    // boundary. Keep the cursor behavior: simply building a conventional
-    // expression tree loses counted-set quirks.
+    // 0x449020 finds each group's end first and restores the cursor there; a plain expression tree loses counted-set quirks.
     private struct Interpreter {
         let chars: [Character]
         let ctx: NCBTestContext
         var number = 0
-        /// Set when the input cannot be tokenized; the whole TEST fails closed.
         var failed = false
 
         private enum Token { case symbol(Character), truth(Bool), number(Int), invalid }
@@ -145,8 +119,6 @@ public struct NCBTest: Sendable {
                 if chars[cursor] == " " { cursor += 1; continue }
                 let before = cursor
                 let token = nextToken(&cursor)
-                // Every token must consume input. Fail closed rather than spin
-                // if a malformed string ever stops the cursor advancing.
                 if case .invalid = token { failed = true }
                 guard !failed, cursor > before else {
                     failed = true
@@ -204,15 +176,11 @@ public struct NCBTest: Sendable {
 
         private mutating func nextToken(_ cursor: inout Int) -> Token {
             let ch = chars[cursor]
-            // Match digits by ASCII value: a Character range like "0"..."9"
-            // also matches grapheme clusters such as "1\u{FE0F}\u{20E3}", which
-            // readNumber would then refuse to consume.
+            // Match ASCII digits: a Character range also matches clusters like keycap emoji, which `readNumber` won't consume.
             if let ascii = ch.asciiValue, (48...57).contains(ascii) {
                 return .number(NCBTest.readNumber(chars, cursor: &cursor))
             }
             cursor += 1
-            // A digit-led cluster that is not a plain ASCII digit cannot occur
-            // in the original single-byte strings; treat it as malformed.
             if ch.asciiValue == nil, let first = ch.unicodeScalars.first,
                ("0"..."9").contains(first) {
                 return .invalid
@@ -235,9 +203,6 @@ public struct NCBTest: Sendable {
 }
 
 
-/// One side-effect operation from a SET expression. The story engine applies
-/// these — some mutate `PlayerState` directly (bits, missions, ranks, outfits),
-/// others need the outside world and are forwarded to `GameServices`.
 public enum NCBSetOp: Equatable, Sendable {
     case setBit(Int)
     case clearBit(Int)
@@ -257,50 +222,25 @@ public enum NCBSetOp: Equatable, Sendable {
     case exploreSystem(Int)
     case changeShipTitle(Int)      // STR# id
     case leaveStellar(messageStr: Int?)
-    /// An op that only runs on some of an `R(…)` coin flips. Produced only by
-    /// the static `NCBSet.parse`; `NCBSet.resolve` has already flipped the coin.
+    /// Only from `NCBSet.parse`; `resolve` flips the coin.
     case random([NCBSetOp])
 }
 
-/// How a SET expression writes a control bit.
 public enum NCBBitEffect: Equatable, Sendable { case set, clear, toggle }
 
-/// Which outfits carry over when a SET expression swaps the player's ship.
 public enum ChangeShipMode: Equatable, Sendable {
     case keepOutfits       // C
     case addDefaultOutfits // E
     case defaultOutfits    // H
 }
 
-/// SET expressions, executed the way the original interpreter does
-/// (`Mission_ExecuteMisnScriptEngine`, 0x00449370). It is a single pass over the
-/// bytes, not a tokenizer:
-///
-/// - Every byte is upper-cased, so `k148` and `K148` are the same op.
-/// - An opcode letter (`! A C D E F G H K L M N P Q S T U X Y ^`) arms a
-///   pending command and zeroes the operand; `B` arms "set bit" only when
-///   nothing is pending, so `!b12`/`^b12` keep their `!`/`^`.
-/// - Digits accumulate the operand.
-/// - Any other byte — space, parenthesis, an unknown letter, the terminating
-///   NUL — executes the pending command. A second opcode before a delimiter
-///   re-arms without executing: `S862S863` runs only `S863`.
-/// - `R` flips a coin. On 0 the byte right after it (normally `(`) is a
-///   delimiter that skips the following byte, so the first op loses its opcode
-///   and does nothing; on 1 the delimiter ending the second op is swallowed.
-///   Spacing therefore matters, exactly as in the original: `R( g1 g2)` can run
-///   both ops, and a lone `R(b5)` that fires leaves the *next* op suppressed.
-/// - Each command ignores operands outside its resource range.
+/// SET as the original runs it (0x00449370): one byte pass, upper-cased. Letters arm a command, digits build the operand, any other byte executes it; `B` arms only if nothing is pending.
+/// `R` flips a coin and eats a delimiter, so spacing matters. Out-of-range operands are ignored.
 public enum NCBSet {
-    /// The ops this expression executes, in order, with each `R`'s coin flip
-    /// (0 or 1) drawn from `pick`.
     public static func resolve(_ text: String, pick: () -> Int) -> [NCBSetOp] {
         run(text, pick: pick).map(\.op)
     }
 
-    /// Every op the expression *can* execute, for static analysis. Ops that only
-    /// run on some coin flips are wrapped in `.random`. Covers each `R` taken
-    /// both ways (all-0 and all-1 flips), which reaches every op of a well-formed
-    /// `R(a b)`.
     public static func parse(_ text: String) -> [NCBSetOp] {
         let heads = run(text, pick: { 0 }), tails = run(text, pick: { 1 })
         let both = Set(heads.map(\.offset)).intersection(tails.map(\.offset))
@@ -311,13 +251,7 @@ public enum NCBSet {
         }
     }
 
-    /// Every control bit this SET expression can write, and how — the SET-side
-    /// counterpart of `NCBTest.referencedBits`, for building "what changes this
-    /// bit" indexes.
-    ///
-    /// Includes writes that only happen on some `R` coin flips: anything asking
-    /// "what could turn this on" has to count them, or a bit that's only ever
-    /// set inside a random choice looks like nothing sets it at all.
+    /// Includes writes behind `R`, or random-only bits look never set.
     public static func referencedBits(_ text: String) -> [(bit: Int, effect: NCBBitEffect)] {
         bitEffects(in: parse(text))
     }
@@ -340,8 +274,6 @@ public enum NCBSet {
     private static let idle = UInt8(ascii: "?")
     private static let setBitCommand = UInt8(ascii: " ")
 
-    /// The interpreter loop. `offset` is the byte that armed each op, so the two
-    /// coin-flip passes in `parse` can be lined up.
     private static func run(_ text: String, pick: () -> Int) -> [(offset: Int, op: NCBSetOp)] {
         let bytes = Array(text.utf8) + [0]
         var out: [(offset: Int, op: NCBSetOp)] = []
@@ -375,7 +307,7 @@ public enum NCBSet {
                 command = idle
             }
             if execute, command != idle {
-                // The original stores the operand in a 16-bit short.
+                // The original's operand is a 16-bit short.
                 if let op = makeOp(command, Int(Int16(truncatingIfNeeded: operand))) {
                     out.append((armedAt, op))
                 }

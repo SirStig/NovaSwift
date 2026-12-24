@@ -2,15 +2,11 @@ import XCTest
 @testable import NovaSwiftEngine
 import NovaSwiftKit
 
-/// The player's target-lock hotkeys: "closest ship" and "closest hostile".
-/// Closest-ship also finds boardable hulks; closest-hostile finds combatants.
-/// Neither picks a ship out of the player's own fleet — an escort flies in
-/// formation and is almost always the nearest ship to you.
 final class TargetingTests: XCTestCase {
 
     private func stats() -> ShipStats { ShipStats(maxSpeed: 300, acceleration: 200, turnRate: 3) }
 
-    /// A minimal `gövt`: `flags1` 0x0004 is "always attacks the player".
+    /// `flags1` 0x0004 always attacks the player.
     private func govt(_ id: Int, flags1: UInt16 = 0) -> GovtRes {
         var d = [UInt8](repeating: 0, count: 60)
         func putW(_ off: Int, _ v: Int) {
@@ -31,7 +27,6 @@ final class TargetingTests: XCTestCase {
         return world
     }
 
-    /// An NPC of `govt` at `distance` px north of the player.
     @discardableResult
     private func addShip(_ world: World, name: String, govt: Int, distance: Double,
                          escortingPlayer: Bool = false) -> Ship {
@@ -62,8 +57,6 @@ final class TargetingTests: XCTestCase {
         XCTAssertNil(world.player.currentTargetID, "flying with only your wing = nothing to shoot")
     }
 
-    /// A fighter off one of your escort carriers is yours too — the fleet test
-    /// follows the whole chain of command, not just the first link.
     func testTargetNearestSkipsFightersFlyingOffYourEscortCarrier() {
         let world = makeWorld()
         let carrier = addShip(world, name: "Carrier", govt: 128, distance: 400, escortingPlayer: true)
@@ -78,9 +71,7 @@ final class TargetingTests: XCTestCase {
         let world = makeWorld()
         world.diplomacy = Diplomacy(govts: [govt(128), govt(200), govt(201, flags1: 0x0004)])
 
-        // A hostile-government mercenary flying for you is not a target...
         addShip(world, name: "Merc", govt: 201, distance: 80, escortingPlayer: true)
-        // ...nor is a neutral bystander, however close.
         addShip(world, name: "Neutral", govt: 200, distance: 200)
         let enemy = addShip(world, name: "Enemy", govt: 201, distance: 700)
 

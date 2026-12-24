@@ -1,9 +1,7 @@
 import SwiftUI
 import NovaSwiftStory
 
-// Shared look + small pure helpers for the Story Guide (kept in one place so the
-// sidebar, hero, timeline and cards read as one system — mirrors the Godot
-// Story Guide's palette and wording).
+// Palette and wording mirror the Godot Story Guide.
 
 extension EVTheme {
     static let card = Color(white: 0.105)
@@ -19,7 +17,6 @@ extension EVTheme {
 }
 
 
-/// A storyline's overall state for the sidebar / hero badge.
 enum StoryLaneState {
     case complete, active, available, locked
 
@@ -50,7 +47,6 @@ enum StoryLaneState {
 }
 
 extension StoryGuideModel {
-    /// The lane's "you are here" node (first not-completed step), nil once finished.
     func currentNode(forKey key: String) -> StoryMapNode? {
         guard let id = currentStepID(forKey: key) else { return nil }
         return storyMap.nodes.first { $0.id == id }
@@ -66,9 +62,7 @@ extension StoryGuideModel {
 }
 
 
-/// Mission-text wildcards (`<RST>`, `<DST>`, …) shown as small amber token chips
-/// with a readable name instead of raw angle brackets. Same table as the Godot
-/// Story Guide (MissionTextResolver's tag list).
+/// Same tag table as MissionTextResolver.
 enum StoryTokens {
     static let names: [String: String] = [
         "DST": "destination", "DSY": "destination system", "RST": "return planet",
@@ -85,7 +79,6 @@ enum StoryTokens {
         return names[tag] ?? tag.lowercased()
     }
 
-    /// Plain-text version for chips / tooltips: wildcards as "(return planet)".
     static func plain(_ text: String) -> String {
         guard let re = try? NSRegularExpression(pattern: pattern) else { return text }
         let ns = text as NSString
@@ -100,7 +93,6 @@ enum StoryTokens {
         return out
     }
 
-    /// Styled version: each wildcard becomes an amber chip run.
     static func attributed(_ text: String, tint: Color = EVTheme.accent) -> AttributedString {
         guard let re = try? NSRegularExpression(pattern: pattern) else { return AttributedString(text) }
         let ns = text as NSString
@@ -121,7 +113,6 @@ enum StoryTokens {
     }
 }
 
-/// Text that renders mission-text wildcards as chips.
 struct TokenText: View {
     let text: String
     init(_ text: String) { self.text = text }
@@ -129,7 +120,6 @@ struct TokenText: View {
 }
 
 
-/// A static tinted capsule: optional icon + text.
 struct StoryPill: View {
     let text: String
     let tint: Color
@@ -145,7 +135,6 @@ struct StoryPill: View {
     }
 }
 
-/// A capsule progress bar (track + rounded fill).
 struct StoryCapsuleBar: View {
     let fraction: Double
     let tint: Color
@@ -164,7 +153,6 @@ struct StoryCapsuleBar: View {
     }
 }
 
-/// A circular progress ring with the percentage (or a check) in the middle.
 struct StoryProgressRing: View {
     let fraction: Double
     let tint: Color
@@ -190,7 +178,6 @@ struct StoryProgressRing: View {
     }
 }
 
-/// A soft pulsing halo behind the "you are here" node.
 struct StoryPulseHalo: View {
     let tint: Color
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

@@ -1,7 +1,6 @@
 import XCTest
 @testable import NovaSwiftKit
 
-/// Multi-file plug-ins and `.nsx` packs in the editor's document (source tracking + folder save).
 final class EditingBundleTests: XCTestCase {
 
     private let ship = NovaType.ship, outfit = NovaType.outfit
@@ -45,7 +44,6 @@ final class EditingBundleTests: XCTestCase {
         XCTAssertEqual(doc.sourceFile(of: ResourceKey(ship, 129)), "P 2.rez")
         XCTAssertEqual(doc.fileFormats["P 1.rez"], .rez)
 
-        // Editing one resource rewrites only its file; the other stays byte-identical.
         let before1 = try Data(contentsOf: p1)
         doc.put(res(ship, 129, "B129 edited", [9]))
         XCTAssertTrue(doc.isDirty)
@@ -57,7 +55,6 @@ final class EditingBundleTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: p1), before1)
         XCTAssertEqual(try ResourceFile.read(contentsOf: p2).resource(ship, 129)?.name, "B129 edited")
 
-        // A new resource defaults to the primary (first) file; that file keeps what B shadowed.
         doc.put(res(outfit, 500, "New", [5]))
         XCTAssertEqual(doc.sourceFile(of: ResourceKey(outfit, 500)), "P 1.rez")
         let plan2 = doc.makeSavePlan()
@@ -114,7 +111,6 @@ final class EditingBundleTests: XCTestCase {
         XCTAssertEqual(doc.layer.resources(of: GraphicsEnhancementType.blob).count, 1)   // shared file, one blob
         XCTAssertEqual(doc.sourceFile(of: ResourceKey(GraphicsEnhancementType.descriptor, 130)), "pack:Look.nsx")
 
-        // Untouched: nothing to write. Touched: the pack is rewritten as a pack, no .rez appears.
         XCTAssertTrue(doc.makeSavePlan().isEmpty)
         doc.put(res(GraphicsEnhancementType.descriptor, 130, "x", Array((try JSONEncoder().encode(
             GraphicsEnhancement(kind: .sprite, blob: doc.layer.resources(of: GraphicsEnhancementType.blob)[0].id))))))
@@ -128,7 +124,6 @@ final class EditingBundleTests: XCTestCase {
         XCTAssertEqual(written.graphics.compactMap(\.sprite).sorted(), [130, 131])
         XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("Look.rez").path))
 
-        // "Embed HD in plug-in file": NSgx/NSbl go to a data file, the pack isn't written.
         let embedded = doc.makeSavePlan(embedPacksInFile: true)
         XCTAssertTrue(embedded.packs.isEmpty)
         XCTAssertEqual(embedded.dataFiles.count, 1)

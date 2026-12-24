@@ -1,20 +1,12 @@
 #!/bin/sh
-# Launcher for the Linux / Steam Deck build. Needs no steam_appid and no Steam.
-# The Swift runtime libs next to the executable are found through $ORIGIN rpath;
-# this only makes the working directory deterministic (Steam launches Non-Steam
-# games from odd cwds) and passes arguments through.
+# Fixes the working directory: Steam launches Non-Steam games from odd cwds.
 here="$(dirname "$(readlink -f "$0")")"
 cd "$here" || exit 1
 
-# Desktop entry with absolute paths. A .desktop file cannot point next to itself
-# portably: the shipped one relied on %k, which only a desktop launcher expands,
-# so adding it to Steam ("Add a Non-Steam Game") produced a shortcut that did
-# nothing. Rewrite it here, in the game folder and in ~/.local/share/applications
-# (which is also what Steam's Non-Steam Game list reads), whenever the install
-# path changes. Best effort: never blocks the game from starting.
+# A .desktop file can't point next to itself (%k only expands in desktop launchers, so Steam shortcuts did nothing).
+# Rewrite with absolute paths when the install moves; best effort.
 write_desktop() {
-  # Exec quoting (desktop entry spec): " ` $ \ need a backslash, which the string
-  # escape layer then doubles; % is a field code, so %%.
+  # Exec quoting: " ` $ \ need a backslash, doubled by string escaping; % is a field code.
   esc=$(printf '%s' "$here" | sed -e 's/\\/\\\\\\\\/g' -e 's/["`$]/\\\\&/g' -e 's/%/%%/g')
   pesc=$(printf '%s' "$here" | sed 's/\\/\\\\/g')   # Path=/Icon= are plain strings: \ only
   entry="[Desktop Entry]

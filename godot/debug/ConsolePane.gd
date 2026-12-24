@@ -1,15 +1,4 @@
-# NOVA Swift — Console tab (port of DevConsoleView's ConsolePane + ConsoleLogStore).
-#
-# The scrollback is the Swift ring buffer (NovaDebug.log_*): the engine's `Logging` output
-# ("[AI] ..."), Godot's own log ("[Godot] ..."), and the console's echoes / results / errors,
-# with Apple's filters -- five severity chips (Debug/Info/Notice/Warning/Critical, each with a
-# coloured dot and a live count), category chips built from what has been seen, free-text
-# search -- plus Copy and Clear. Rows are a timestamp column, a coloured level badge and the
-# message, with an alternating tint; tagged ships and stellars (`«ship:id:name»`) render as
-# clickable chips that run `select ship|spob <id>`; clicking a row selects it and offers Copy /
-# Run again / Edit. The command line has shell-style up/down history, Tab completion, a usage
-# hint for the command being typed, command-name suggestions, and quick chips so a pad can drive
-# it without typing (a Steam Deck's on-screen keyboard works for the rest).
+# Console tab over the Swift log ring buffer. `«ship:id:name»` tags render as clickable chips.
 extends VBoxContainer
 
 const DevUI = preload("res://debug/DevUI.gd")
@@ -72,7 +61,6 @@ func setup(tools: Node) -> void:
 	pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var col := DevUI.vbox(pad, 7)
 
-	# --- toolbar: search + actions, then the severity / category filter chips
 	var bar := DevUI.hbox(col, 6)
 	_search = DevUI.search_field(bar, "Filter log…", func(_t): _rebuild())
 	_search.get_meta("panel").custom_minimum_size = Vector2(150, 0)
@@ -90,7 +78,6 @@ func setup(tools: Node) -> void:
 		_level_buttons.append(b)
 	_cats = DevUI.flow(col, 5)
 
-	# --- log
 	var log_box := PanelContainer.new()
 	log_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	log_box.clip_contents = true
@@ -110,7 +97,6 @@ func setup(tools: Node) -> void:
 	_empty.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_empty.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
-	# --- selected-row action bar
 	_sel_bar = PanelContainer.new()
 	_sel_bar.add_theme_stylebox_override("panel", DevUI.panel_style(Color(DevUI.GREEN.r, DevUI.GREEN.g, DevUI.GREEN.b, 0.08), Color(DevUI.GREEN.r, DevUI.GREEN.g, DevUI.GREEN.b, 0.3), 9))
 	_sel_bar.visible = false
@@ -124,7 +110,6 @@ func setup(tools: Node) -> void:
 	DevUI.button(sb, "Edit", _edit_selected, DevUI.BLUE, false, "pencil")
 	DevUI.icon_button(sb, "xmark", "Dismiss", _deselect, DevUI.DIM, 12)
 
-	# --- suggestions / usage hint / command line
 	_suggest = DevUI.flow(col, 5)
 	_hint = DevUI.label(col, "", 11, DevUI.AMBER, true)
 	_input_box = PanelContainer.new()
@@ -222,7 +207,6 @@ func _on_input_key(event: InputEvent) -> void:
 			_input.accept_event()
 
 
-## Shell-style recall; walking past the newest entry returns to an empty prompt.
 func _walk_history(delta: int) -> void:
 	var hist = JSON.parse_string(_tools.dbg.console_history())
 	if not (hist is Array) or hist.is_empty():
@@ -328,7 +312,6 @@ func _rebuild() -> void:
 
 
 func _update_counts() -> void:
-	# Unfiltered tally so each severity chip shows how many lines it would reveal.
 	var res = JSON.parse_string(_tools.dbg.log_query(_cnt_last, "{}", 4000))
 	if not (res is Dictionary):
 		return

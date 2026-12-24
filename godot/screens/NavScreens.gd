@@ -1,12 +1,5 @@
-# NOVA Swift — navigation glue (Godot): owns the galaxy map screen and the
-# hyperjump visual, and turns the M / J actions into bridge calls. Kept out of
-# Main.gd so the flight script only needs a handful of hook lines.
-#
-# All routing, fog-of-war, fuel and jump rules are the Swift core's (the bridge's
-# `nav_*` / `begin_hyperjump` calls) — this file contains none of them.
-#
-# NOVA_SELFTEST=nav makes the app plot a 2-hop route from the start system, fly
-# the real jump twice and print the system names, then quit (headless-friendly).
+# Owns the map and hyperjump visual; all routing and jump rules are the bridge's.
+# NOVA_SELFTEST=nav flies a 2-hop route and quits.
 
 extends Node
 
@@ -42,24 +35,20 @@ func setup(world) -> void:
 	_mini.setup(nova)
 
 
-# While the map is up the flight sim is paused and Main skips its flight pass.
 func blocks_flight() -> bool:
 	return _map != null and _map.is_open()
 
 
-# The map's chart cursor handed the pad to the UI pointer (to reach the frame's buttons).
 func map_pad_outside() -> bool:
 	return _map != null and _map.pad_outside()
 
 
-# Flight-time hotkeys: M / Back opens the map, J / D-pad up engages the hyperdrive.
 func process_hotkeys() -> void:
 	if Input.is_action_just_pressed("galaxy_map"):
 		_map.open()
 	elif Input.is_action_just_pressed("hyperjump"):
 		engage_hyperjump()
-	# `\` / Shift-`\` step the armed hyperspace link (snd 152, raised by the bridge) and
-	# raise the route mini map; H (Main.gd arms the route) raises it too; - / = zoom it.
+	# snd 152 comes from the bridge.
 	if Input.is_action_just_pressed("cycle_hyperspace_link_prev"):
 		if nova.cycle_hyperspace_link(false):
 			_mini.show_map()
@@ -79,12 +68,10 @@ func process_hotkeys() -> void:
 		log_message.emit(m)
 
 
-## Map opened over the docked BBS or an offer (0x0043c470 / 0x00442510); see GalaxyMap.open_docked.
 func open_docked(system_id: int) -> void:
 	_map.open_docked(system_id)
 
 
-# Landing on a hypergate the pilot may use: the map in gate mode (pick a destination).
 func open_gate_picker() -> void:
 	_map.open_gate()
 
@@ -92,13 +79,11 @@ func open_gate_picker() -> void:
 func engage_hyperjump() -> void:
 	if nova.hyperjump_active():
 		return
-	# "" = engaged (or a silent refusal); otherwise the original's status text:
-	# #29 no course, #10 out of fuel, #42 too close to the system centre.
+	# "" = engaged or silent refusal; else status text #29, #10 or #42.
 	var refusal: String = nova.begin_hyperjump()
 	if refusal == "" and nova.hyperjump_active():
 		return
-	# The `autoRoutePlotting` enhancement turns a refused J into the map, silently (Apple
-	# GameContainerView .hyperjump: `if !attemptJump() { if autoRoutePlotting { showingMap = true } ... }`).
+	# autoRoutePlotting turns a refused J into the map, silently.
 	if auto_route_enabled():
 		_map.open(true)
 		return
@@ -107,7 +92,6 @@ func engage_hyperjump() -> void:
 		log_message.emit(refusal)
 
 
-## The Settings > Gameplay "Automatic route plotting" enhancement (off by default).
 static func auto_route_enabled() -> bool:
 	return bool(Prefs.get_value("gameplay", "auto_route_plotting"))
 
@@ -115,7 +99,6 @@ static func auto_route_enabled() -> bool:
 func _on_arrived(system_name: String) -> void:
 	if nova.nav_route().size() > 0:   # the jump sequence redraws the route map when a route remains
 		_mini.show_map()
-	# The arrival status line (buoy / "Arriving in the X system on <date>.") is the bridge's now (B1).
 	arrived.emit(system_name)
 
 
@@ -124,8 +107,7 @@ var _map_test_frames := -1
 
 func run_selftest_if_requested() -> void:
 	if OS.get_environment("NOVA_SELFTEST") == "map":
-		# Open the real map screen and click a neighbouring system with a synthetic
-		# mouse event, so the drawing and input paths run (needs a few frames).
+		# A synthetic click exercises drawing and input (needs a few frames).
 		nova.nav_refresh()
 		_map.open()
 		_map_test_frames = 0
@@ -142,8 +124,6 @@ func _sys_name(id: int) -> String:
 	return n if n != "" else "#%d" % id
 
 
-# Fly the real jump: thrust clear of the no-jump zone, engage, step until the
-# engine fires it and the bridge rebuilds the world.
 func _jump_once() -> bool:
 	var tries := 0
 	var refusal := ""
@@ -181,7 +161,6 @@ func _selftest() -> bool:
 		seen += 1
 	print("  drawable systems: ", seen, "  links: ", nova.nav_links().size() / 2)
 
-	# Hop 1: a system linked to the start. Hop 2: one linked to hop 1, not the start.
 	var links: PackedInt32Array = nova.nav_links()
 	var first := -1
 	for i in range(0, links.size(), 2):
@@ -220,7 +199,6 @@ func _selftest() -> bool:
 	if route.size() != 2:
 		return false
 
-	# Refusals print the original's text.
 	nova.nav_clear_route()
 	print("  no-route refusal: '", nova.begin_hyperjump(), "'")
 	nova.nav_click(first)

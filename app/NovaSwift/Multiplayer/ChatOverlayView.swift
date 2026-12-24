@@ -1,27 +1,15 @@
 import SwiftUI
 import NovaSwiftNet
 
-/// In-flight chat cluster — a chat button + collapsible panel.
-/// Shown **only while a multiplayer session is live**; renders nothing in
-/// single-player so no multiplayer chrome clutters the solo HUD. A session is
-/// started from the in-game menu ("Host Local Co-op"), not from here.
-///
-/// The empty regions of the enclosing `VStack` have no background, so they don't
-/// intercept the tap/drag-to-fly steering underneath — only the button and panel
-/// are hit-testable.
+/// Renders nothing in single-player. Empty areas don't intercept tap-to-fly.
 struct MultiplayerChatCluster: View {
     @ObservedObject var session: MultiplayerSession
-    /// True while the on-screen touch controls own the bottom of the screen.
-    /// Their turn cluster sits bottom-left at the same inset this cluster
-    /// normally uses, so the chat moves up beside the Menu button instead.
     var touchControlsVisible = false
     @State private var showChat = false
 
     var body: some View {
         if session.isActive {
             if touchControlsVisible {
-                // Top-left, to the right of the hamburger Menu button; the panel
-                // hangs down from the button.
                 VStack(alignment: .leading, spacing: 8) {
                     ChatButton(session: session, showChat: $showChat)
                     if showChat {
@@ -45,13 +33,10 @@ struct MultiplayerChatCluster: View {
         }
     }
 
-    /// Leading inset that clears `GameContainerView`'s top-left menu button
-    /// (14pt leading + a ~44pt cap) plus a gap.
+    /// 14 pt leading + ~44 pt cap + gap.
     private static let menuButtonClearance: CGFloat = 68
 }
 
-/// Small non-blocking banner at the top of the flight view: "Connection lost, reconnecting… (Cancel)" while the
-/// auto-reconnect runs, then "Reconnect / Dismiss" if it ran out of retries. Renders nothing otherwise.
 struct MultiplayerConnectionBanner: View {
     @ObservedObject var session: MultiplayerSession
     @EnvironmentObject private var model: AppModel
@@ -96,7 +81,6 @@ struct MultiplayerConnectionBanner: View {
     }
 }
 
-/// Round chat toggle with an unread badge.
 struct ChatButton: View {
     @ObservedObject var session: MultiplayerSession
     @Binding var showChat: Bool
@@ -123,7 +107,6 @@ struct ChatButton: View {
     }
 }
 
-/// The chat panel: scrolling message feed + input bar.
 struct ChatOverlayView: View {
     @ObservedObject var session: MultiplayerSession
     @Binding var isPresented: Bool
@@ -211,8 +194,6 @@ struct ChatOverlayView: View {
     private var inputBar: some View {
         HStack(spacing: 6) {
             #if os(tvOS)
-            // Cursor-clickable stand-in: opens the fullscreen keyboard and
-            // sends straight from its commit (see TVTextEntry.swift).
             TVCursorTextField(placeholder: "Message…", text: $draft, onCommit: send)
             #else
             TextField("Message…", text: $draft)

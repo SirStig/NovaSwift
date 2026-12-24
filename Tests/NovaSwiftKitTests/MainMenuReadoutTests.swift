@@ -1,7 +1,7 @@
 import XCTest
 @testable import NovaSwiftKit
 
-/// Pins the main-menu pilot readout of `FUN_004873b0` and its helpers.
+/// 0x004873b0.
 final class MainMenuReadoutTests: XCTestCase {
 
     func testLayoutOffsets() {
@@ -20,7 +20,7 @@ final class MainMenuReadoutTests: XCTestCase {
                        "Ash has been killed")
         XCTAssertEqual(MainMenuReadout.killedLine(pilotName: "Kenny", killedText: "x"),
                        "Oh my God! They killed Kenny!")
-        // Only the first five bytes are compared.
+        // Only five bytes are compared.
         XCTAssertEqual(MainMenuReadout.killedLine(pilotName: "Kennyboy", killedText: "x"),
                        "Oh my God! They killed Kenny!")
     }
@@ -29,7 +29,6 @@ final class MainMenuReadoutTests: XCTestCase {
         XCTAssertEqual((0..<6).map(MainMenuReadout.slideIndex(forButton:)), [0, 1, 2, 0, 1, 2])
     }
 
-    /// STR# 134 entry for a record against crime tolerance 10.
     func testLegalRecordEntries() {
         let t = 10
         XCTAssertEqual(MainMenuReadout.legalRecordEntry(record: 0, tolerance: t), 2)     // No Record

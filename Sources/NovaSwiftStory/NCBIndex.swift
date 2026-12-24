@@ -1,28 +1,18 @@
 import Foundation
 import NovaSwiftKit
 
-/// One place a single control bit is referenced in the loaded game data.
-///
-/// A raw bit number means nothing on its own — "bit 1042" is only meaningful
-/// once you know that finishing *Ambush at Kania* sets it and that three later
-/// missions gate on it. Every such relationship is already declared in the
-/// data (mïsn `OnSuccess`, `AvailBits`, crön `EnableOn`, …); this type is one
-/// edge of that graph, inverted so it can be looked up bit-first.
 public struct NCBReference: Sendable, Identifiable {
     public enum Role: Sendable, Equatable {
         case set, clear, toggle
-        /// Read by an availability/visibility expression. `negated` means the
-        /// expression wants the bit **clear** (it appeared under a `!`).
+        /// `negated`: the expression wants the bit clear.
         case test(negated: Bool)
     }
 
     public let id = UUID()
     public let role: Role
-    /// The resource type's Nova four-char label, e.g. `mïsn`.
     public let kind: String
     public let resourceID: Int
     public let resourceName: String
-    /// Which field the expression came from, e.g. `OnSuccess`.
     public let field: String
 
     public var isTest: Bool {
@@ -31,25 +21,15 @@ public struct NCBReference: Sendable, Identifiable {
     }
 }
 
-/// A bit-first cross-reference over every NCB expression in the data set.
-///
-/// Built once per data set and cached; see `DevBitBrowser`. Construction walks
-/// every mission, cron, ship, outfit, stellar, system, person, fleet, öops and
-/// junk resource, so it runs off the main thread.
 public struct NCBIndex: Sendable {
-    /// bit number → every reference to it.
     public let references: [Int: [NCBReference]]
-    /// Every bit referenced anywhere, ascending.
     public let bits: [Int]
-    /// bit → lowercased names of the resources referencing it, so the browser
-    /// can search by storyline name instead of only by number.
     public let searchText: [Int: String]
 
     public static let empty = NCBIndex(references: [:], bits: [], searchText: [:])
 
     public func references(for bit: Int) -> [NCBReference] { references[bit] ?? [] }
 
-    /// Builds the index. Pure and self-contained so it can run on any thread.
     public static func build(from game: NovaGame) -> NCBIndex {
         var refs: [Int: [NCBReference]] = [:]
         var names: [Int: Set<String>] = [:]
@@ -142,8 +122,6 @@ public struct NCBIndex: Sendable {
             searchText: names.mapValues { $0.joined(separator: " ") })
     }
 
-    /// Plain-text rendering of one reference — "sets — mïsn #128 Name · OnSuccess" — shared by
-    /// the `bit info` console command and the bit browsers.
     public static func describe(_ ref: NCBReference) -> String {
         let role: String
         switch ref.role {
@@ -155,7 +133,6 @@ public struct NCBIndex: Sendable {
         return "\(role) — \(ref.kind) #\(ref.resourceID) \(ref.resourceName) · \(ref.field)"
     }
 
-    /// The `bit info <n>` text: state header plus one line per reference.
     public func explain(bit: Int, isSet: Bool) -> String {
         let state = isSet ? "SET" : "clear"
         let refs = references(for: bit)

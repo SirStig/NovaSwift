@@ -1,10 +1,5 @@
-# NOVA Swift — State tab (port of DebugGameStateView.swift): live pilot / ship / world state with
-# editors. Sections as on Apple: Pilot (credits + quick adds, combat rating), Ship (hull, opens the
-# Ships tab), Ship Health (shield / armor / fuel sliders on the live ship + Full heal · Refuel ·
-# Damage), Cheats, Fleet (escorts, hostiles), Time (day / month / year + quick advances), Relations
-# (legal record here), Mission control bits (set / clear / toggle + the held list), Outfits
-# (grant all / clear, per-outfit +/-), Spawn enemies. Every action submits a console command.
-# The labels refresh twice a second; the layout is built once (so focus is never disturbed).
+# State tab: live pilot/ship/world editors. Every action submits a console command.
+# Layout is built once so focus is kept; labels refresh twice a second.
 extends ScrollContainer
 
 const DevUI = preload("res://debug/DevUI.gd")
@@ -99,7 +94,7 @@ func _slider(parent: Node, key: String, title: String, stat: String) -> void:
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	s.focus_mode = Control.FOCUS_ALL
-	# Apply when the value settles (drag released, or a key / pad step), not on every pixel.
+	# Apply when the value settles, not on every pixel.
 	s.drag_ended.connect(func(changed: bool):
 		if changed:
 			_run("set %s %d" % [stat, int(s.value)]))
@@ -305,8 +300,6 @@ func _set_slider(key: String, cur: float, mx: float) -> void:
 	_w[key + "_l"].text = "%d / %d" % [int(cur), int(mx)]
 
 
-## `GameDate.description` is "DD Mon YYYY"-ish text; the spinboxes show the numeric parts the
-## console accepts, taken from the state when available.
 func _set_date_spins(text: String) -> void:
 	var nums := []
 	var cur := ""
@@ -318,7 +311,6 @@ func _set_date_spins(text: String) -> void:
 			cur = ""
 	if cur != "":
 		nums.append(int(cur))
-	# Only trust a clean three-number date; otherwise leave the spinboxes alone.
 	if nums.size() == 3:
 		for pair in [["date_day", nums[0]], ["date_month", nums[1]], ["date_year", nums[2]]]:
 			_set_spin(pair[0], pair[1])

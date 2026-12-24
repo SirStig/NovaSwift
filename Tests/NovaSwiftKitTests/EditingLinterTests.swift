@@ -23,12 +23,10 @@ final class EditingLinterTests: XCTestCase {
         d.setValue(.int(9999), field: "baseSprite", of: NovaType.shan, shan)
         var issues = lint(d)
         XCTAssertTrue(has(issues, "dangling-ref", ResourceKey(NovaType.shan, shan)))
-        // Supplying the sprite (as a PICT sheet is also accepted) clears it.
         d.put(Resource(type: NovaType.pict, id: 9999, data: Data([0])))
         issues = lint(d)
         XCTAssertFalse(has(issues, "dangling-ref", ResourceKey(NovaType.shan, shan)))
 
-        // Range-encoded and contextual references dangle too.
         let m = try d.create(NovaType.mission)
         d.setValue(.int(10200), field: "availStel", of: NovaType.mission, m)         // govt 328
         XCTAssertTrue(lint(d).contains { $0.code == "dangling-ref" && $0.fieldKey == "availStel" })
@@ -117,9 +115,7 @@ final class EditingLinterTests: XCTestCase {
         XCTAssertTrue(lint(d).contains { $0.code == "value-range" && $0.fieldKey == "coward" })
     }
 
-    /// The shipped game is the reference for "valid": linting all of it must
-    /// raise no errors (warnings flag real oddities in the stock data, e.g.
-    /// one-way hyperlinks, but nothing the game itself rejects).
+    /// Stock data must lint with no errors.
     func testStockDataLintsWithoutErrors() throws {
         let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let files = GameLibrary.discoverResourceFiles(in: repo.appendingPathComponent("data/base"))

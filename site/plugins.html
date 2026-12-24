@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Saira+Semi+Condensed:wght@500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Saira+Semi+Condensed:wght@500;600;700&display=swap" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=22" />
+  <link rel="stylesheet" href="styles.css?v=23" />
 </head>
 <body data-page="plugins">
   <div class="space-bg" aria-hidden="true"></div>
@@ -51,59 +51,43 @@
   <!-- nav:end -->
 
   <main id="main">
-    <header class="page-hero" style="--hero-img:url(assets/screenshots/thumb/plugin-store.webp?v=2)">
-      <div class="wrap">
-        <span class="eyebrow">Community</span>
-        <h1>Twenty years of plug-ins.</h1>
-        <p class="lead">Total conversions, new ships, storylines and art made by the EV Nova community. Everything here installs with one tap from the Plug-ins screen in the game.</p>
+    <div class="wrap plugins-page" data-catalog>
+      <div class="plugins-head">
+        <h1>Plug-ins</h1>
         <div class="cta">
-          <a class="btn btn-primary" href="guide-plugins.html">How to install</a>
-          <a class="btn btn-ghost" href="guide-making-plugins.html">Make your own</a>
-          <a class="btn btn-ghost" href="https://github.com/SirStig/NovaSwift-Plugins" target="_blank" rel="noopener">Suggest a plug-in</a>
+          <a class="btn btn-primary" href="https://github.com/SirStig/NovaSwift-Plugins/issues/new?template=plugin-request.yml" target="_blank" rel="noopener">+ Add a plug-in</a>
+          <a class="btn btn-ghost" href="guide-plugins.html">How to install</a>
         </div>
       </div>
-    </header>
 
-    <section class="section">
-      <div class="wrap" data-catalog>
-        <div class="toolbar">
-          <input type="search" placeholder="Search by name, author or tag" aria-label="Search plug-ins" />
-          <select name="sort" aria-label="Sort">
-            <option value="popular">Most popular</option>
-            <option value="new">Newest</option>
-            <option value="name">Name</option>
-          </select>
-          <span class="spacer"></span>
-          <span class="note" data-count-shown></span>
-        </div>
-        <div class="chips" style="margin-bottom:var(--s3)" aria-label="Filter"></div>
-        <div class="plugin-grid" aria-live="polite">
-          <div class="empty"><p>Loading the catalog…</p></div>
-        </div>
+      <div class="toolbar">
+        <input type="search" placeholder="Search plug-ins" aria-label="Search plug-ins" />
+        <select name="sort" aria-label="Sort">
+          <option value="popular">Popular</option>
+          <option value="new">Newest</option>
+          <option value="name">Name</option>
+        </select>
       </div>
-    </section>
+      <div class="chips" role="group" aria-label="Filter"></div>
 
-    <section class="section alt">
-      <div class="wrap">
-        <div class="cards">
-          <div class="card">
-            <h3>Install in the game</h3>
-            <p>Open <b>Plug-ins</b> from the main menu, browse the catalog and press Get. Old Mac <code>.sit</code> and <code>.hqx</code> archives, <code>.rez</code> files and zips import too.</p>
-            <a class="more" href="guide-plugins.html">Installing plug-ins</a>
-          </div>
-          <div class="card">
-            <h3>Credit where it's due</h3>
-            <p>The catalog links to each author's own download. A plug-in is only re-hosted when its readme clearly allows it, and authors can ask for removal at any time.</p>
-            <a class="more" href="https://github.com/SirStig/NovaSwift-Plugins#readme" target="_blank" rel="noopener">Catalog rules</a>
-          </div>
-          <div class="card">
-            <h3>Add yours</h3>
-            <p>Made a plug-in, or know a classic that's missing? Add an entry to <code>catalog.json</code> with a pull request. Downloads must be direct HTTPS links.</p>
-            <a class="more" href="guide-making-plugins.html#share">Listing a plug-in</a>
-          </div>
-        </div>
+      <div data-featured hidden>
+        <h2>Featured</h2>
+        <div class="plugin-row"></div>
       </div>
-    </section>
+
+      <h2>All plug-ins <small data-count-shown></small></h2>
+      <div class="plugin-grid" aria-live="polite">
+        <div class="empty"><p>Loading…</p></div>
+      </div>
+
+      <div class="plugins-add">
+        <div>
+          <h2>Missing one?</h2>
+          <p>Send a download link and it gets added. Comfortable with JSON? <a href="https://github.com/SirStig/NovaSwift-Plugins#adding-a-plug-in" target="_blank" rel="noopener">Open a pull request</a>.</p>
+        </div>
+        <a class="btn btn-primary" href="https://github.com/SirStig/NovaSwift-Plugins/issues/new?template=plugin-request.yml" target="_blank" rel="noopener">+ Add a plug-in</a>
+      </div>
+    </div>
   </main>
 
   <!-- footer:start -->
@@ -144,7 +128,7 @@
           <a href="https://github.com/SirStig/NovaSwift" target="_blank" rel="noopener">GitHub</a>
           <a href="https://github.com/SirStig/NovaSwift/issues" target="_blank" rel="noopener">Report a bug</a>
           <a href="https://github.com/SirStig/NovaSwift/releases" target="_blank" rel="noopener">Releases</a>
-          <a href="https://github.com/SirStig/NovaSwift/blob/main/docs/CHARTER.md" target="_blank" rel="noopener">Charter</a>
+          <a href="https://github.com/SirStig/NovaSwift/blob/main/docs/development/CONTRIBUTING.md" target="_blank" rel="noopener">Contributing</a>
         </div>
       </div>
       <p class="legal">
@@ -158,6 +142,6 @@
 
   <script src="starfield.js?v=2" defer></script>
   <script src="js/site.js?v=2" defer></script>
-  <script src="js/live.js?v=2" defer></script>
+  <script src="js/live.js?v=3" defer></script>
 </body>
 </html>

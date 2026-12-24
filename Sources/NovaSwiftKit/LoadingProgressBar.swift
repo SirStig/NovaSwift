@@ -1,16 +1,6 @@
 import Foundation
 
-/// The original's data-loading bar (`FUN_004ab1b0` opens it,
-/// `NovaUi_RedrawProgressBar` 0x004ab3d0 redraws it). The bar's rect is cölr
-/// ProgressBar, offset from the window centre. Each redraw:
-/// - frames the rect in ProgOutline;
-/// - fills `(top+2, left+2, bottom−2, fillRight−1)` with ProgBright and frames
-///   `(top+1, left+1, bottom−1, fillRight)` in ProgDim;
-/// - paints `fillRight…right−1` black.
-/// `fillRight = floor(left + 1 + done/total · 198)` (198 is a constant, not
-/// the rect width; total = the number of shïp resources), capped at
-/// `right − 1`. The opening animation grows the outline from the middle row,
-/// one pixel up and down every 2 ticks.
+/// `FUN_004ab1b0` / 0x004ab3d0. Outline ProgOutline; fill ProgBright inset 2, ProgDim frame inset 1, rest black. `fillRight = floor(left + 1 + done/total · 198)` (constant, not rect width), capped at right - 1; total = shïp count. Opens 1 px each way per 2 ticks.
 public enum LoadingProgressBar {
     public static let fillSpan = 198.0
     public static let openingTicksPerStep = 2
@@ -21,8 +11,7 @@ public enum LoadingProgressBar {
         return min(f, right - 1)
     }
 
-    /// The outline's vertical extent `step` steps into the opening animation
-    /// for a bar whose rect runs `top…bottom`; nil once fully open.
+    /// nil once fully open.
     public static func openingExtent(top: Int, bottom: Int, step: Int) -> (top: Int, bottom: Int)? {
         let mid = top + (bottom - top) / 2
         let t = mid - step, b = mid + step

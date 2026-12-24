@@ -2,12 +2,6 @@ import XCTest
 import NovaSwiftKit
 @testable import NovaSwiftStory
 
-/// Coverage for the mission lifecycle points that surface a mission's
-/// intermediate `dësc` texts and fire `OnShipDone`:
-///   • `OnShipDone` bits + `ShipDoneText` when the last special-ship goal is met
-///   • `LoadCargoText` at cargo pickup (at-start and at-travel-stellar)
-///   • `DropCargoText` at the delivery drop-off (completion path only)
-/// plus once-only guards so none of them re-fire.
 final class MissionIntermediateTextTests: XCTestCase {
 
     private func engine(_ resources: [Resource],
@@ -19,7 +13,6 @@ final class MissionIntermediateTextTests: XCTestCase {
         return (eng, svc)
     }
 
-    /// How many logged `showStoryText` lines contain `needle`.
     private func storyTextCount(_ svc: LoggingGameServices, containing needle: String) -> Int {
         svc.log.filter { $0.hasPrefix("text[") && $0.contains(needle) }.count
     }
@@ -27,8 +20,6 @@ final class MissionIntermediateTextTests: XCTestCase {
     // MARK: - GAP 1: OnShipDone
 
     func testOnShipDoneFiresBitsAndTextWhenLastShipObjectiveMet() {
-        // Single destroy objective, no return leg → finishing the ship both fires
-        // OnShipDone and (because returnStellar == -1) completes the mission.
         let spec = MissionSpec(id: 200, returnStellar: -1,
                                shipCount: 1, shipGoal: 0,
                                shipDoneText: 5000, onShipDone: "b700").resource()
@@ -44,8 +35,6 @@ final class MissionIntermediateTextTests: XCTestCase {
     }
 
     func testOnShipDoneFiresOnlyOnTransitionToZeroWithMultipleShips() {
-        // Two-ship goal: OnShipDone must NOT fire on the first kill, only the
-        // second (the transition to 0). A return leg keeps the mission active.
         let spec = MissionSpec(id: 200, returnStellar: 300,
                                shipCount: 2, shipGoal: 0,
                                shipDoneText: 5000, onShipDone: "G500").resource()
@@ -63,8 +52,6 @@ final class MissionIntermediateTextTests: XCTestCase {
     }
 
     func testOnShipDoneDoesNotRefireOnStrayDecrementAfterZero() {
-        // Return leg so the mission stays active at 0; a stray destroy report
-        // must not re-run OnShipDone or re-show the text.
         let spec = MissionSpec(id: 200, returnStellar: 300,
                                shipCount: 1, shipGoal: 0,
                                shipDoneText: 5000, onShipDone: "G500").resource()
@@ -119,7 +106,6 @@ final class MissionIntermediateTextTests: XCTestCase {
         XCTAssertEqual(storyTextCount(svc, containing: "Freight taken on"), 1,
                        "LoadCargoText shown at the travel-stellar pickup")
 
-        // Land at the travel stellar again — already picked up, must not re-show.
         eng.playerLanded(onSpob: 300)
         XCTAssertEqual(eng.player.cargo[0], 5, "cargo not double-added")
         XCTAssertEqual(storyTextCount(svc, containing: "Freight taken on"), 1,
@@ -129,8 +115,6 @@ final class MissionIntermediateTextTests: XCTestCase {
     // MARK: - GAP 2: DropCargoText
 
     func testDropCargoTextShownAtDeliveryDropoff() {
-        // Pick up at start, deliver at the return stellar; completing there is
-        // the drop-off moment.
         let spec = MissionSpec(id: 200, returnStellar: 400,
                                cargoType: 0, cargoQty: 5,
                                cargoPickup: 0, cargoDropoff: 1,
@@ -160,9 +144,7 @@ final class MissionIntermediateTextTests: XCTestCase {
     }
 
     func testFailedMissionKeepsItsCargoUntilTheReturnLanding() {
-        // MS-07: a failed mission stays in its slot, cargo and all. The landing
-        // at its return stellar still unloads the cargo (DropCargoText shows,
-        // as in the original's landing pass) and then resolves the failure.
+        // MS-07: the return landing still unloads a failed mission's cargo.
         let spec = MissionSpec(id: 200, returnStellar: 400,
                                cargoType: 0, cargoQty: 5,
                                cargoPickup: 0, cargoDropoff: 1,

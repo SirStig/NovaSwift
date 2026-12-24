@@ -4,11 +4,8 @@ import Foundation
 
 final class RLEDTests: XCTestCase {
 
-    /// Hand-assemble a minimal but valid 2×2, single-frame rlëD sprite and assert
-    /// the decoder produces the exact RGBA we encoded — locking down the header
-    /// layout, opcode handling, and 1-5-5-5 colour unpacking with no game data.
     func testDecodeMinimalSprite() throws {
-        // 1-5-5-5 colours (top bit unused).
+        // 1-5-5-5, top bit unused.
         let red: [UInt8]   = [0x7C, 0x00] // r=31
         let blue: [UInt8]  = [0x00, 0x1F] // b=31
         let green: [UInt8] = [0x03, 0xE0] // g=31
@@ -20,15 +17,13 @@ final class RLEDTests: XCTestCase {
             bytes += [op, UInt8(count >> 16 & 0xFF), UInt8(count >> 8 & 0xFF), UInt8(count & 0xFF)]
         }
 
-        // Header: width, height, bpp, palette, frameCount, 6 reserved.
+        // width, height, bpp, palette, frameCount, 6 reserved.
         be16(2); be16(2); be16(16); be16(0); be16(1)
         bytes += [UInt8](repeating: 0, count: 6)
 
-        // Row 0: two pixels (red, blue).
         token(0x01, 0)      // line start
         token(0x02, 4)      // pixel data, 4 bytes
         bytes += red + blue
-        // Row 1: two pixels (green, white).
         token(0x01, 0)
         token(0x02, 4)
         bytes += green + white
@@ -58,7 +53,6 @@ final class RLEDTests: XCTestCase {
         func token(_ op: UInt8, _ count: Int) {
             bytes += [op, UInt8(count >> 16 & 0xFF), UInt8(count >> 8 & 0xFF), UInt8(count & 0xFF)]
         }
-        // 2×1 frame: transparent pixel then a red pixel.
         be16(2); be16(1); be16(16); be16(0); be16(1)
         bytes += [UInt8](repeating: 0, count: 6)
         token(0x01, 0)      // line start

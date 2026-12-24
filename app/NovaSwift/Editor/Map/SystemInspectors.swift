@@ -236,7 +236,7 @@ struct SystemPanel: View {
         })
     }
 
-    // Dude / fleet spawn table (8 rows): negative ids are flët.
+    // 8 rows; negative ids are flët.
     private func spawnTable(_ key: ResourceKey) -> some View {
         let types = padded(model.arrayField("dudeTypes", key), 8, -1)
         let probs = padded(model.arrayField("dudeProbs", key), 8, 0)

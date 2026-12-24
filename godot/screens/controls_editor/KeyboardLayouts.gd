@@ -1,12 +1,4 @@
-# NOVA Swift — Controls Editor keyboard layout table.
-#
-# build(preset) -> {"keys": [ {code, label, x, y, w, h, ext?: Rect2, locked?: bool} ], "size": Vector2}
-# in key units (1u = a standard key). `code` is the Godot physical keycode (Controls.gd's
-# currency); -1 is a decorative key nothing can bind (Mac fn). `ext` is a second rectangle of an
-# L-shaped key (unused now). Presets: full (ANSI 104) · tkl (no numpad) · compact (laptop style:
-# F-row + arrows squeezed in, no nav cluster / numpad).
-#
-# Loaded with preload() (no class_name), like Controls.gd.
+# build(preset) -> {keys, size} in key units (1u). `code` = physical keycode, -1 = unbindable.
 extends RefCounted
 
 const FKEYS := [KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7, KEY_F8, KEY_F9, KEY_F10, KEY_F11, KEY_F12]
@@ -24,7 +16,7 @@ static func _k(keys: Array, code: int, label: String, x: float, y: float, w := 1
 	keys.append({"code": code, "label": label, "x": x, "y": y, "w": w, "h": h})
 
 
-## A run of letter-ish keys starting at x; returns the x after the run.
+## Returns the x after the run.
 static func _run(keys: Array, row: Array, x: float, y: float, h := 1.0) -> float:
 	for e in row:
 		_k(keys, int(e[0]), str(e[1]), x, y, 1.0, h)
@@ -36,14 +28,13 @@ static func _fn_label(i: int) -> String:
 	return "F%d" % (i + 1)
 
 
-## Esc + F1..F12 with the TKL gaps.
 static func _frow_gapped(keys: Array, y: float) -> void:
 	_k(keys, KEY_ESCAPE, "Esc", 0, y)
 	for i in 12:
 		_k(keys, FKEYS[i], _fn_label(i), 2.0 + float(i) + 0.5 * floorf(i / 4.0), y)
 
 
-## The ANSI/ISO alphanumeric block of Full/TKL/75%: rows y..y+4 (number row first). Width 15.
+## Width 15.
 static func _main_block(keys: Array, y0: float) -> void:
 	var x := _run(keys, NUMBER_ROW, 0, y0)
 	_k(keys, KEY_BACKSPACE, "Backspace", x, y0, 2.0)
@@ -77,7 +68,6 @@ static func _arrows_inline(keys: Array, x: float, y_up: float) -> void:
 
 
 static func _nav_cluster(keys: Array, x: float, y0: float) -> void:
-	# y0 = the number row's y.
 	for i in 3:
 		_k(keys, [KEY_PRINT, KEY_SCROLLLOCK, KEY_PAUSE][i], ["Prt", "ScrLk", "Pause"][i], x + i, y0 - 1.5)
 		_k(keys, [KEY_INSERT, KEY_HOME, KEY_PAGEUP][i], ["Ins", "Home", "PgUp"][i], x + i, y0)
@@ -155,7 +145,6 @@ static func build(preset: String) -> Dictionary:
 	return {"keys": keys, "size": Vector2(w, h)}
 
 
-## Every key code the preset draws.
 static func codes(preset: String) -> Dictionary:
 	var out: Dictionary = {}
 	for k in build(preset).keys:

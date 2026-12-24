@@ -1,7 +1,5 @@
-# Headless self-check for pilot create -> save -> list -> load -> delete through
-# the bridge. Run:
-#   NOVA_DATA_DIR=data/base godot --headless --path godot -s res://tests/pilot_selfcheck.gd
-# Optional PILOT_CHECK_DIR picks the pilot directory (default: a temp dir).
+# Run: NOVA_DATA_DIR=data/base godot --headless --path godot -s res://tests/pilot_selfcheck.gd
+# PILOT_CHECK_DIR optional.
 extends SceneTree
 
 
@@ -30,7 +28,6 @@ func _init() -> void:
 	print("list: ", list)
 	ok = _check("listed", list.size() >= 1 and list[0].name == name_) and ok
 
-	# Fresh world instance = a relaunch: load the pilot from disk.
 	var nova2 = ClassDB.instantiate("NovaWorld")
 	nova2.load_game(data)
 	ok = _check("load", nova2.pilot_load(dir, id)) and ok

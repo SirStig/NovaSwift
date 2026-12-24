@@ -5,8 +5,7 @@ import NovaSwiftPluginStore
 import AppKit
 #endif
 
-/// Everything about one catalog entry, and the controls to install, update,
-/// enable, disable or delete it.
+/// Frame is fixed before the image loads so a wide screenshot can't widen the card.
 struct PluginDetailView: View {
     let entry: PluginCatalogEntry
     var onOpenImage: (PluginImageViewerItem) -> Void = { _ in }
@@ -219,7 +218,6 @@ struct PluginDetailView: View {
         }
     }
 
-    /// Get / Update, or the running download with Cancel, or a failure with Try again.
     @ViewBuilder private func primaryAction(trailing: Bool) -> some View {
         if let transfer = model.store.transfer(for: entry) {
             switch transfer {
@@ -268,7 +266,6 @@ struct PluginDetailView: View {
         #endif
     }
 
-    /// Show files, Show in Finder, Delete, Website, Source.
     @ViewBuilder private var secondaryActions: some View {
         let manage = status.isInstalled && model.store.transfer(for: entry) == nil
         if manage || hasLinks {
@@ -370,7 +367,6 @@ struct PluginDetailView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// A short "we only link to it" note, unless the license text already says so.
     private var hostingNote: String? {
         let license = entry.license?.lowercased() ?? ""
         if license.contains("host") || license.contains("redistribut") { return nil }
@@ -448,7 +444,6 @@ struct PluginDetailView: View {
     }
 }
 
-/// The files an installed plug-in put on disk.
 struct PluginFilesView: View {
     let entry: PluginCatalogEntry
     @EnvironmentObject private var model: AppModel

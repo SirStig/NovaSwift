@@ -1,8 +1,6 @@
 import SwiftUI
 
 extension KeyboardLayouts {
-    /// Display text for a stored token — `KeyToken.label` plus the AppKit
-    /// function-key characters it would print as private-use boxes.
     static func label(_ token: String) -> String {
         if token.hasPrefix("opt+") { return "⌥" + label(String(token.dropFirst(4))) }
         let special = legend(for: token)
@@ -12,8 +10,6 @@ extension KeyboardLayouts {
     }
 }
 
-/// Board + action list on a split canvas: wide windows put the list at the
-/// right, narrow ones (iPhone, split view) stack it under the device.
 struct EditorSplit<Device: View, Side: View>: View {
     @ViewBuilder var device: () -> Device
     @ViewBuilder var side: () -> Side
@@ -35,13 +31,10 @@ struct EditorSplit<Device: View, Side: View>: View {
     }
 }
 
-/// The Keyboard tab: a drawn keyboard (size preset + modifier layer) next
-/// to the shared action list.
 struct KeyboardTab: View {
     let keys: KeyBindings
     @Binding var prefs: ControlsEditorPrefs
     @Binding var layer: KeyLayer
-    /// The action armed for capture.
     let capturing: GameAction?
     @Binding var selectedKey: String?
     @Binding var hoveredAction: GameAction?
@@ -96,8 +89,6 @@ struct KeyboardTab: View {
         }
     }
 
-    /// One button reading "Size: Compact ⌄" — a native menu where there is one;
-    /// the cursor (and tvOS) cycles through the presets instead.
     private var sizeMenu: some View {
         let chip = HStack(spacing: 6) {
             Text("Size: \(size.title)").novaFont(.caption, weight: .semibold).foregroundStyle(.white)
@@ -129,7 +120,6 @@ struct KeyboardTab: View {
         #endif
     }
 
-    /// The side panel's top: what to do now, or the selected key's bindings.
     @ViewBuilder
     private func inspector(layout: KeyboardLayout, holders: [String: [GameAction]]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -160,8 +150,6 @@ struct KeyboardTab: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Bindings whose key isn't on this board (arrows on a 60%, F-keys on a
-    /// 65%…) so nothing is hidden by a small layout.
     @ViewBuilder
     private func offKeyboardStrip(layout: KeyboardLayout) -> some View {
         let onBoard = layout.boardTokens

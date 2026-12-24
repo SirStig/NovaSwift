@@ -3,8 +3,6 @@ import XCTest
 
 final class SoundResourceTests: XCTestCase {
 
-    /// Build a minimal `snd ` (format 1, one immediate bufferCmd, standard 8-bit
-    /// PCM header) wrapping the given unsigned-8-bit samples at `rate` Hz.
     private func makeSnd(rate: Int, pcm: [UInt8]) -> Data {
         var d = Data()
         func u16(_ v: Int) { d.append(UInt8((v >> 8) & 0xFF)); d.append(UInt8(v & 0xFF)) }
@@ -12,16 +10,14 @@ final class SoundResourceTests: XCTestCase {
             d.append(UInt8((v >> 24) & 0xFF)); d.append(UInt8((v >> 16) & 0xFF))
             d.append(UInt8((v >> 8) & 0xFF));  d.append(UInt8(v & 0xFF))
         }
-        // Resource header + command list.
         u16(1)                       // format 1
         u16(0)                       // numberOfDataFormats = 0
         u16(1)                       // numCommands = 1
         u16(0x8000 | 81)             // bufferCmd with dataOffset bit
         u16(0)                       // param1
-        // Sound header begins at byte 14 (after the 8-byte command's param2 too).
+        // Sound header starts at byte 14.
         u32(14)                      // param2 = offset to sound header
 
-        // Sampled Sound Header (standard).
         u32(0)                       // samplePtr = 0 (immediate)
         u32(UInt32(pcm.count))       // length (num samples)
         u32(UInt32(rate) << 16)      // sampleRate, 16.16 fixed
@@ -45,8 +41,6 @@ final class SoundResourceTests: XCTestCase {
 
     // MARK: D-7 the original's acceptance rules (0x004d6d30 / 0x004d6e60)
 
-    /// A format-1 snd with `mods` modifiers, one command `cmd`, and `header`
-    /// (a sampled-sound header + data) right after the command list.
     private func makeSnd(mods: Int, cmd: Int, header: [UInt8]) -> Data {
         var d = Data()
         func u16(_ v: Int) { d.append(UInt8((v >> 8) & 0xFF)); d.append(UInt8(v & 0xFF)) }
@@ -127,7 +121,6 @@ final class SoundResourceTests: XCTestCase {
         let snd = makeSnd(rate: 11025, pcm: Array(repeating: 200, count: 100))
         let sound = try SndDecoder.decode(snd)
         let wav = sound.wavData()
-        // 44-byte header + 2 bytes/sample.
         XCTAssertEqual(wav.count, 44 + 100 * 2)
         XCTAssertEqual(Array(wav.prefix(4)), Array("RIFF".utf8))
     }

@@ -1,24 +1,12 @@
-// Plain-Swift state for the bridge's "Flight visuals" section (`// MARK: Flight visuals`
-// in NovaWorld.swift); same split as Flight.swift / Gaps.swift -- `@Godot` registers only what
-// is declared in the class body, so the callables live in NovaWorld and this is the data they
-// share.
-//
-// No renderer here and no invented numbers: every frame pick, blink phase, flare decay, glow
-// flicker, fog level and stellar frame step is the Apple Classic path's own rule, taken from
-// `HullAnimConfig` / `ShieldFlare` (Sources/NovaSwiftEngine/HullAnimator.swift, the SpriteKit-free
-// port of `HullAnimation.swift`), `StellarAnimator`, `MurkFog` and `OriginalRendering`. This type
-// only advances the per-ship clocks once per display frame (as `GameScene.syncNPCs` does with
-// `frameDT`) and packs the result for GDScript.
+// Data for the flight-visuals callables; every rule is the Apple Classic path's. Advances per-ship clocks once per display frame.
 
 import Foundation
 import NovaSwiftEngine
 import NovaSwiftKit
 
 final class FlightVisuals {
-    /// Floats per ship in `shipLayers()`. Column meanings are documented there.
     static let layerStride = 26
 
-    // Options pushed by the frontend (Classic preferences / accessibility).
     var shipAnimations = true
     var reduceFlashing = false
 
@@ -29,21 +17,17 @@ final class FlightVisuals {
     private var usesShipSprite: [Int: Bool] = [:]
     private var animators: [Int: StellarAnimator] = [:]
     private var animatorSystem: Int = Int.min
-    /// Per body (same order as `bodyTransforms`): [frame, destroyed, fog].
+    /// Same order as `bodyTransforms`: [frame, destroyed, fog].
     private(set) var stellarRows: [Float] = []
-    /// Last drawn type / heading frame / position per ship, so a landing ship (already removed from the world
-    /// when its event arrives) can still be drawn shrinking into the stellar.
+    /// Kept so a landing ship, already removed when its event arrives, can be drawn shrinking.
     private var lastInfo: [Int: (type: Int, frame: Int, pos: Vec2)] = [:]
-    /// Effect rows raised by `note` (landing ghosts), drained into `pendingEffects` by the caller.
     var extraEffects: [Float] = []
 
-    /// A new world was built: drop every per-entity clock.
     func reset() {
         layers.removeAll(); rows.removeAll(); lastInfo.removeAll(); extraEffects.removeAll(); animators.removeAll(); stellarRows.removeAll()
         animatorSystem = Int.min
     }
 
-    /// Hull configs are cached per `shïp` id; changing "Ship Animations" invalidates them.
     func setShipAnimations(_ on: Bool) {
         if on != shipAnimations { configs.removeAll() }
         shipAnimations = on
@@ -65,7 +49,7 @@ final class FlightVisuals {
     }
 
 
-    /// `GameScene`: firing a weapon whose `Flags2` has 0x0200 flashes the shooter's weapon glow.
+    /// `wëap` Flags2 0x0200 flashes the weapon glow.
     var bodies: [StellarBody]?
     func note(event: WorldEvent, game: NovaGame?) {
         switch event {
@@ -87,12 +71,11 @@ final class FlightVisuals {
     }
 
 
-    /// Advance every ship's clocks and flares by one display frame and rebuild the rows.
     func advance(world: World, game: NovaGame?, dt: Double, playerThrusting: Bool,
                  renderAngle: (Ship) -> Double, renderPosition: (Ship) -> Vec2) {
         let dt = max(0, min(dt, 0.1))
         world.shipAnimations = shipAnimations   // folding hulls read the same preference (no-op when unchanged)
-        // A continuous (or co-op echoed) beam holds the glow on for as long as it is live.
+        // Also covers co-op echoed beams.
         for b in world.activeBeams where (b.continuous || b.visualOnly) && usesShipWeaponSprite(b.weaponID, game: game) {
             layers[b.shooterID, default: ShipLayerState()].weaponGlowFlare = 1
         }
@@ -112,7 +95,7 @@ final class FlightVisuals {
             let angle = renderAngle(ship)
             let pos = renderPosition(ship)
 
-            // shän Flags 0x0010 / 0x0020: a disabled hull's animation timer / alt layer stop.
+            // shän Flags 0x0010 / 0x0020: disabled stops the animation timer / alt layer.
             if cfg.animClockAdvances(disabled: disabled) { st.animClock += dt }
             if cfg.altUpdates(disabled: disabled) { st.altClock += dt }
             st.blinkClock += dt
@@ -121,7 +104,7 @@ final class FlightVisuals {
             let set = cfg.baseSet(turnSign: turn, animClock: st.animClock, disabled: disabled,
                                   carriesKeyShip: ship.carriesKeyShip, foldSet: ship.fold.currentSet)
 
-            // Murk (0x00438db0): the hull mixes toward the backdrop by distance from the player.
+            // Murk (0x00438db0).
             let fog = isPlayer ? 0 : MurkFog.level(murk: murk, dx: pos.x - origin.x, dy: pos.y - origin.y)
 
             st.weaponGlowFlare = cfg.weaponGlowAfter(st.weaponGlowFlare, dt: dt)
@@ -150,7 +133,6 @@ final class FlightVisuals {
             st.lastShield = ship.shield
             let shieldAlpha = st.shieldFlare <= 0.02 ? 0 : st.shieldFlare * ShieldFlare.maxAlpha
 
-            // Engine glow: the player's comes from live intent, an NPC's from moving forward fast.
             var thrust = 0.0   // 0 none, 1 thrust, 2 afterburner
             if isPlayer {
                 if playerThrusting || ship.afterburnerActive { thrust = ship.afterburnerActive ? 2 : 1 }
@@ -171,13 +153,13 @@ final class FlightVisuals {
                 st.thrusterAlpha = st.thrusterAlpha * 0.85 + target * 0.15
                 glowAlpha = st.thrusterAlpha
                 if !isPlayer {
-                    // Murk caps an NPC's glow at trunc(32 - fog*1.5)/32 and dims it by its fog.
+                    // Murk caps NPC glow at trunc(32 - fog*1.5)/32.
                     let cap = Double(Int(32 - Double(fog) * 1.5)) / 32
                     glowAlpha = max(0, min(glowAlpha, cap)) * (1 - Double(fog) / 32)
                 }
             }
 
-            // Tint (0x0046e470): the player gets only the oütf paint, an NPC its përs colour.
+            // 0x0046e470: player gets only the oütf paint, NPC its përs colour.
             var paint555: Int?
             if isPlayer, let p = ship.paintColor {
                 func c5(_ v: Double) -> Int { max(0, min(31, Int((v * 31).rounded()))) }
@@ -194,7 +176,7 @@ final class FlightVisuals {
             let m = OriginalRendering.shipTint(isPlayer: isPlayer, paint555: paint555, persColor555: pers555,
                                                govtShipColor: nil).multipliers
 
-            // The hull's one blend slot: murk, overwritten by ionization when that is stronger.
+            // One blend slot: ionization overwrites murk when stronger.
             var blend: (r: Double, g: Double, b: Double, f: Double) = (0, 0, 0, 0)
             if fog > 0 { blend = (Double(bg.r) / 255, Double(bg.g) / 255, Double(bg.b) / 255, Double(fog) / 32) }
             var ionIntensity = 0.0
@@ -210,7 +192,6 @@ final class FlightVisuals {
                     }
                 }
             }
-            // Gate emergence / entry wash (white over the hull, hidden while invisible).
             var gateHidden = 0.0, gateWhite = 0.0
             if !isPlayer, let fade = world.originalAI.record(for: id)?.gateFade {
                 gateHidden = fade.hidden ? 1 : 0
@@ -229,8 +210,7 @@ final class FlightVisuals {
                 Float(fog), Float(blend.f), Float(blend.r), Float(blend.g), Float(blend.b),
                 Float(gateHidden), Float(gateWhite), Float(ionIntensity), Float(thrust),
                 Float(st.shieldFlare),
-                // 24: hyperspace jump-in over-speed still braking (px/s; the engine's own arrival kinematics),
-                // 25: gate emergence in progress (1) -- the AI record's fade is already in 19/20.
+                // 24: jump-in over-speed still braking (px/s); 25: gate emergence (1).
                 Float(ship.entryOverspeed), Float(world.originalAI.record(for: id)?.gateFade != nil ? 1 : 0),
             ]
         }
@@ -243,7 +223,7 @@ final class FlightVisuals {
         }
     }
 
-    /// Rows for the live ships in `shipTransforms()` order (player first).
+    /// Player first, matching `shipTransforms()`.
     func shipLayerRows(world: World) -> [Float] {
         var out: [Float] = []
         out.reserveCapacity((1 + world.npcs.count) * Self.layerStride)
@@ -258,8 +238,7 @@ final class FlightVisuals {
     }
 
 
-    /// Step every animated `spöb` (`GameScene.updateAnimatedStellars`) and publish `[frame, destroyed, fog]`
-    /// per body. Also feeds `World.stellarFrames` so contact masks use the frame on screen.
+    /// Also feeds `World.stellarFrames` so contact masks match the screen.
     func advanceStellars(world: World, game: NovaGame?, systemID: Int?, dt: Double, destroyed: Set<Int>) {
         guard let game else { stellarRows = []; return }
         let bodies = world.systemContext.bodies
@@ -284,7 +263,7 @@ final class FlightVisuals {
             let isDestroyed = destroyed.contains(b.id)
             if var a = animators[b.id], let spob = game.spob(b.id) {
                 let sheetCount = isDestroyed ? (game.spobDestroyedSprite(b.id)?.frameCount ?? 1) : (game.spobSprite(b.id)?.frameCount ?? 1)
-                // Animate iff destroyed == Flags2 0x0080; otherwise rest on frame 0.
+                // Animate iff destroyed == Flags2 0x0080, else rest on frame 0.
                 if isDestroyed == spob.animatesOnlyWhenDestroyed, sheetCount > 1 {
                     frame = a.step(ticks: ticks, engaged: a.isGate && gateEngaged(b, a, world: world)) { Int.random(in: 0..<max(1, $0)) }
                     animators[b.id] = a
@@ -297,8 +276,7 @@ final class FlightVisuals {
         stellarRows = out
     }
 
-    /// A gate is "engaged" while an enabled ship leaves it (AI state 0x15 aimed at it) or heads to it
-    /// within twice the sheet width on both axes (`GameScene.gateIsEngaged`).
+    /// Engaged: an enabled ship leaving (AI state 0x15) or approaching within twice the sheet width.
     private func gateEngaged(_ b: StellarBody, _ a: StellarAnimator, world: World) -> Bool {
         let past = a.current >= a.transitionFrame
         let reach = b.radius * 4 * (past ? 1.1 : 1)
@@ -315,7 +293,6 @@ final class FlightVisuals {
 
     private var cicnCache: [Int: SpriteSheet?] = [:]
 
-    /// A decoded `cicn` (reticle corners, nav cursor, smoke puffs), cached; nil when absent.
     func cicn(_ id: Int, game: NovaGame?) -> SpriteSheet? {
         if let c = cicnCache[id] { return c }
         var sheet: SpriteSheet?
@@ -325,8 +302,7 @@ final class FlightVisuals {
     }
 
 
-    /// Per `wëap`: `[usesShipSprite, smoke, bigSmoke, trailActive, trailR, trailG, trailB, hitCount, hitVel,
-    /// hitLifeMax, hitR, hitG, hitB, lightningDensity, lightningAmplitude, smokeSet, graphicSpinID]` (colours 0…1).
+    /// [usesShipSprite, smoke, bigSmoke, trailActive, trailR/G/B, hitCount, hitVel, hitLifeMax, hitR/G/B, lightningDensity, lightningAmplitude, smokeSet, graphicSpinID]; colours 0-1.
     func weaponVisual(_ id: Int, game: NovaGame?) -> [Float] {
         guard id >= 128, let w = game?.weapon(id) else { return [] }
         let t = w.trailParticles.color, h = w.hitParticles.color

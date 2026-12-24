@@ -1,6 +1,4 @@
-# Host-close selfcheck: a player in this process joins a host running in a separate process, the host closes the game,
-# and the player must be told why ("The host closed the game.") rather than just losing the connection.
-#   godot --headless --path godot -s res://tests/net_host_close_selfcheck.gd
+# Run: godot --headless --path godot -s res://tests/net_host_close_selfcheck.gd
 extends SceneTree
 
 const Prefs = preload("res://Prefs.gd")

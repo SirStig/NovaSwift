@@ -2,10 +2,7 @@ import SwiftUI
 import NovaSwiftKit
 import NovaSwiftStory
 
-/// Every backup across every save slot of one pilot, newest first — the
-/// full-screen "Backups" browser reached from `PilotGroupDetailView`,
-/// replacing the old "Load Earlier Save" long-press submenu. Restoring a
-/// backup rolls that specific slot back to that point and plays it.
+/// See `AppModel.pendingIntro`: presented at RootView level, outside this sheet.
 struct PilotBackupsView: View {
     @EnvironmentObject private var model: AppModel
     let group: PilotRoster.PilotGroup
@@ -13,7 +10,6 @@ struct PilotBackupsView: View {
     var onPlay: () -> Void = {}
 
     private var entries: [PilotRoster.GroupHistoryEntry] { model.roster.groupHistory(for: group.id) }
-    /// slot id → "Slot N" (position in `group.slots`, oldest-first).
     private var slotLabels: [UUID: String] {
         Dictionary(uniqueKeysWithValues: group.slots.enumerated().map { ($1.id, "Slot \($0 + 1)") })
     }

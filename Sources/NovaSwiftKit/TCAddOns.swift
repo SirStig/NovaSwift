@@ -1,30 +1,14 @@
 import Foundation
 
-/// Per-total-conversion add-on lists (an enhancement beyond the original).
-///
-/// The original runs a total conversion with its OWN `Nova Files` + `Plug-Ins`
-/// folders and ignores the user's global plug-ins (`nv_WinMain` 0x004d2a80 /
-/// `Resource_ValidateInstallFolders` 0x004bd160: the data root `9:` is the TC's
-/// folder; `nv_LoadFilesInFolder` 0x0046f500 loads its top-level `.rez` files;
-/// only `Nova.rez` is shared). A player adds an add-on to a conversion (EVO
-/// Facelift -> EV Override) by copying files into that conversion's `Plug-Ins`
-/// folder. This type is the "without copying files" equivalent: each conversion
-/// keeps an ordered list of installed plug-ins that load *after* the
-/// conversion's own `Plug-Ins` files, exactly as if they sat in that folder.
-///
-/// Persisted as `[tcID: [PluginEnableState]]` (array order = load order). The
-/// Apple app stores it in UserDefaults, Godot in `plugins-state.json` under
-/// `tcAddOns`; the JSON is identical.
+/// Per-total-conversion add-ons (not in the original). The original loads only the TC's own `Nova Files` and `Plug-Ins` (0x004d2a80, 0x0046f500); add-ons load after those.
+/// Persisted as [tcID: [PluginEnableState]] in load order; the Apple and Godot JSON are identical (`tcAddOns`).
 public enum TCAddOns {
     public typealias Lists = [String: [PluginEnableState]]
 
-    /// The conversion that is in effect (what `GameLibrary.resolveLayers` picks).
     public static func selectedTC(_ plugins: [PluginBundle]) -> PluginBundle? {
         plugins.last { $0.isEnabled && $0.isTotalConversion }
     }
 
-    /// Folds the persisted lists into the conversions: sets each TC's `addOnIDs`
-    /// to its enabled, still-installed, non-conversion entries (de-duplicated).
     public static func apply(_ lists: Lists, to plugins: inout [PluginBundle]) {
         let installed = Set(plugins.filter { !$0.isTotalConversion }.map(\.id))
         for i in plugins.indices where plugins[i].isTotalConversion {
@@ -72,11 +56,8 @@ public enum TCAddOns {
 
 
     public enum Compatibility: Equatable, Sendable {
-        /// Made for this conversion (name, folder, read-me or record overlap says so).
         case recommended(String)
-        /// Nothing says either way.
         case neutral
-        /// Looks made for the base game (or another conversion): warn, but allow.
         case unlikely(String)
 
         public var key: String {
@@ -90,13 +71,12 @@ public enum TCAddOns {
     private static let stop: Set<String> = ["for", "nova", "the", "of", "a", "an", "and", "plug", "ins", "plugins",
                                             "plug-ins", "total", "conversion", "play", "rez", "ndat", "files", "file", "ev"]
 
-    /// Words that name a conversion: "EV Override for Nova" -> ["evo", "override"].
     public static func aliases(of tc: PluginBundle) -> [String] {
         var out: [String] = []
         let words = (tc.id + " " + tc.name).lowercased()
             .components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
         for w in words where w.count >= 4 && !stop.contains(w) && !out.contains(w) { out.append(w) }
-        // Acronym of the id's meaningful words, keeping a leading "EV": EV Override -> EVO.
+        // Acronym keeps a leading "EV": EV Override -> EVO.
         let idWords = tc.id.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
         let keep = idWords.filter { !["for", "nova", "the", "of", "and"].contains($0) }
         if keep.count >= 2 {
@@ -110,7 +90,6 @@ public enum TCAddOns {
         return out
     }
 
-    /// The folder a plug-in lives in (a loose `.rez` has none of its own).
     static func folder(of plugin: PluginBundle) -> URL? {
         if let f = plugin.folderURL { return f }
         guard let first = plugin.fileURLs.first else { return nil }
@@ -125,8 +104,6 @@ public enum TCAddOns {
         return nil
     }
 
-    /// Lower-cased searchable text of a plug-in: id, name, file names and the head
-    /// of any read-me in its folder. Cheap (one small read), no resource parsing.
     public static func descriptiveText(of plugin: PluginBundle) -> String {
         var parts = [plugin.id, plugin.name] + plugin.fileURLs.map { $0.deletingPathExtension().lastPathComponent }
         if let dir = folder(of: plugin) {
@@ -154,8 +131,6 @@ public enum TCAddOns {
         return false
     }
 
-    /// Name/folder/read-me heuristic. `others` are the other installed conversions (a plug-in that
-    /// names one of those and not this one is made for it). Offline, no resource parsing.
     public static func compatibility(of plugin: PluginBundle, with tc: PluginBundle,
                                      others: [PluginBundle] = []) -> Compatibility {
         guard !plugin.isTotalConversion else { return .unlikely("A total conversion cannot be an add-on") }
@@ -172,11 +147,7 @@ public enum TCAddOns {
         return .neutral
     }
 
-    /// Record-overlap check against the conversion's own resources: of the plug-in's records of the
-    /// core types that also exist in the conversion, how many carry the SAME name (it replaces a
-    /// conversion record) vs a DIFFERENT name (it was written for other data, i.e. the base game).
-    /// Additive plug-ins (new ids) and unnamed records are ignored, so this stays `neutral` unless
-    /// it is clear. `plugin` is parsed here; `tcResources` is the conversion alone (Nova.rez + its Nova Files).
+    /// Same record name means the plug-in replaces conversion data; different names mean it targets the base game. Additive or unnamed records are ignored.
     public static func overlap(of plugin: PluginBundle, in tcResources: ResourceCollection) -> Compatibility {
         let types: [FourCharCode] = [NovaType.ship, NovaType.weapon, NovaType.outfit, NovaType.spob, NovaType.syst]
         var same = 0, different = 0
@@ -196,8 +167,7 @@ public enum TCAddOns {
         return .neutral
     }
 
-    /// Combines the cheap and the deep verdicts: a name match always wins, an explicit "unlikely"
-    /// from either stays, otherwise whichever is informative.
+    /// A name match wins, then an explicit "unlikely".
     public static func combine(_ a: Compatibility, _ b: Compatibility) -> Compatibility {
         if case .recommended = a { return a }
         if case .unlikely = a { return a }
@@ -205,10 +175,7 @@ public enum TCAddOns {
     }
 
 
-    /// Where loose media (title music, `dësc` movies, fonts) is looked up, in priority order.
-    /// The original asks "Nova Plug-ins" first, then "Nova Files" (`Ui_PlayMovieFileModal` 0x0049db00,
-    /// `FUN_004ab5d0`); under a total conversion both are the conversion's own folders (the data root
-    /// is its folder) plus, as an enhancement, the folders of the add-ons the user put on it.
+    /// Lookup order for loose media: Plug-ins before Nova Files (0x0049db00, 0x004ab5d0). Under a TC these are the TC's folders plus add-on folders.
     public struct MediaDirectories: Equatable, Sendable {
         public var plugIns: [URL]
         public var novaFiles: [URL]
@@ -249,8 +216,7 @@ public enum TCAddOns {
         return MediaDirectories(plugIns: plugIns, novaFiles: novaFiles)
     }
 
-    /// The first file called `name` (case-insensitive) in the media folders, searched flat in order
-    /// like the original, then one level of subfolders as an enhancement (imported data may be nested).
+    /// Flat search in order as the original does, then one subfolder level.
     public static func findMedia(named name: String, in dirs: MediaDirectories) -> URL? {
         let fm = FileManager.default
         for dir in dirs.all {
@@ -267,16 +233,13 @@ public enum TCAddOns {
     }
 
 
-    /// Font files (`.ttf`/`.otf`) a total conversion ships next to its `Nova Files` (EV Classic / EV
-    /// Override: `Sillycon.ttf` in the conversion's root), its Plug-Ins, and its add-ons' folders; a
-    /// frontend registers them so the data's `ïntf` status font resolves. Nothing outside a
-    /// conversion: the base game's own fonts (Charcoal, Geneva) are handled by the import step.
+    /// Fonts a total conversion ships, for its `ïntf` status font. None for the base game.
     public static func fontFiles(in dirs: MediaDirectories) -> [URL] {
         let fm = FileManager.default
         var roots: [URL] = []
         for d in dirs.all {
             roots.append(d)
-            // The conversion's root (the folder holding `Nova Files/`) is where its font sits.
+            // The conversion root (holding `Nova Files/`) is where its font sits.
             if ["nova files", "plug-ins", "nova plug-ins"].contains(d.lastPathComponent.lowercased()) {
                 roots.append(d.deletingLastPathComponent())
             }

@@ -1,15 +1,10 @@
-# NOVA Swift updater -- HTTPS transport. A Node (it owns HTTPRequest children and awaits them).
-#
-# * HTTPS + allow-listed hosts only (UpdateConfig.url_allowed), checked on the first URL AND on every redirect
-#   hop: HTTPRequest's own redirect following is turned off (max_redirects = 0) and redirects are followed here.
-# * get_bytes(): small bodies (release JSON, manifest, signature).
-# * download(): big files with progress, a stall watchdog, retry with backoff and resume (Range) from a .part file.
-# * cancel(): aborts whatever is in flight; the .part file stays so a later attempt resumes.
+# HTTPS to allow-listed hosts, checked on every hop: redirects are followed here, not by HTTPRequest.
+# download() resumes from .part.
 extends Node
 
 const UpdateConfig = preload("res://updater/UpdateConfig.gd")
 
-## (bytes received so far, total expected or 0)
+## total 0 = unknown.
 signal progress(done: int, total: int)
 
 const MAX_HOPS := 6
@@ -37,7 +32,6 @@ static func user_agent() -> String:
 	return "NovaSwift-Updater/%s (%s)" % [UpdateConfig.current_version(), UpdateConfig.platform_key()]
 
 
-## GET `url` into memory. {ok, code, body, error}. `max_bytes` bounds the body.
 func get_bytes(url: String, accept: String, max_bytes: int) -> Dictionary:
 	var headers: PackedStringArray = PackedStringArray(["User-Agent: " + user_agent(), "Accept: " + accept])
 	if url.begins_with("https://api.github.com/"):
@@ -45,7 +39,6 @@ func get_bytes(url: String, accept: String, max_bytes: int) -> Dictionary:
 	return await _fetch(url, headers, "", max_bytes, 0)
 
 
-## Download `url` to `dest` (an absolute path), resuming `dest + ".part"`. {ok, error, cancelled}.
 func download(url: String, dest: String, expected_size: int, attempts: int = 4) -> Dictionary:
 	var part: String = dest + ".part"
 	var chunk: String = dest + ".chunk"
@@ -170,8 +163,7 @@ func _once(url: String, headers: PackedStringArray, file_path: String, max_bytes
 		return {"ok": false, "code": 0, "error": "Cancelled."}
 	req.queue_free()
 	_req = null
-	# max_redirects = 0 reports a redirect as RESULT_REDIRECT_LIMIT_REACHED with the code + headers intact
-	# (verified on Godot 4.7.2); _fetch follows it after checking the destination.
+	# max_redirects = 0 reports a redirect as RESULT_REDIRECT_LIMIT_REACHED with code and headers (Godot 4.7.2).
 	var is_redirect: bool = int(st["result"]) == HTTPRequest.RESULT_REDIRECT_LIMIT_REACHED \
 		and int(st["code"]) in [301, 302, 303, 307, 308]
 	if int(st["result"]) != HTTPRequest.RESULT_SUCCESS and not is_redirect:
@@ -210,7 +202,6 @@ static func _file_size(path: String) -> int:
 	return n
 
 
-## Append `src` to `dst` in 1 MiB steps.
 static func _append(src: String, dst: String) -> bool:
 	var a: FileAccess = FileAccess.open(src, FileAccess.READ)
 	var b: FileAccess = FileAccess.open(dst, FileAccess.READ_WRITE)

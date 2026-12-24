@@ -2,10 +2,7 @@ import XCTest
 @testable import NovaSwiftKit
 @testable import NovaSwiftEngine
 
-/// Play-test report (1.0.0 build 462): "when being scanned the ship uses the
-/// pilot name, not the ship name like the OG game" — the screenshot read
-/// "Abomination:  Aurelian, prepare to be scanned." with Aurelian the pilot.
-/// The interceptor's warning (0x00403de0) hails the player's ship by name.
+/// 0x00403de0 hails the player's ship name, not the pilot's.
 final class ScanWarningNameTests: XCTestCase {
     private func put16(_ b: inout [UInt8], _ off: Int, _ v: Int) {
         let u = UInt16(bitPattern: Int16(truncatingIfNeeded: v))
@@ -17,7 +14,7 @@ final class ScanWarningNameTests: XCTestCase {
         var g = [UInt8](repeating: 0, count: 192)
         put16(&g, 50, 0x8000)                                   // ScanMask
         col.add(Resource(type: NovaType.govt, id: 128, name: "Patrol", data: Data(g)))
-        // STR# 2002 up to #383; #381–#383 are the warning's tail.
+        // #381-#383 are the warning's tail.
         var items = (1...383).map { "#\($0)" }
         for i in 381...383 { items[i - 1] = "prepare to be scanned" }
         var s: [UInt8] = [UInt8(items.count >> 8), UInt8(items.count & 0xff)]

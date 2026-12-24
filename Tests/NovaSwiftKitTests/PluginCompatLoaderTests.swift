@@ -2,14 +2,12 @@ import XCTest
 import Foundation
 @testable import NovaSwiftKit
 
-/// Plug-in compat R4, R8, R10, R11, R13 with synthetic resources only.
 final class PluginCompatLoaderTests: XCTestCase {
 
     private func be16(_ v: Int) -> [UInt8] { [UInt8((v >> 8) & 0xFF), UInt8(v & 0xFF)] }
     private func be32(_ v: Int) -> [UInt8] { be16(v >> 16) + be16(v & 0xFFFF) }
     private func le32(_ v: Int) -> [UInt8] { be32(v).reversed() }
 
-    /// A one-resource BRGR file: type "TEST" id 128, one payload byte.
     private func brgr() -> Data {
         var d = [UInt8]()
         d += Array("BRGR".utf8) + le32(1) + le32(48) + le32(1) + le32(0) + le32(2)
@@ -72,7 +70,7 @@ final class PluginCompatLoaderTests: XCTestCase {
     }
 
     func testPixPatDecodes() throws {
-        // patType 1, PixMap at 28, pixel data at 120 (4x2 pixels, 2 bits, rowBytes 1), clut at 90.
+        // patType 1: PixMap at 28, pixels at 120 (rowBytes 1), clut at 90.
         var d = [UInt8](repeating: 0, count: 140)
         func put(_ at: Int, _ bytes: [UInt8]) { for (i, v) in bytes.enumerated() { d[at + i] = v } }
         put(0, be16(1)); put(2, be32(28)); put(6, be32(120))

@@ -1,20 +1,10 @@
 import SwiftUI
 import NovaSwiftKit
 
-/// The original's Preferences window: `Menu_RunSettingsDialog` 0x00488650,
-/// DLOG/DITL 4003, drawn with the native controls at the DITL's own rects.
-/// Item map (DITL index → preference), from the dialog's event loop:
-/// 1 Share Processor Time, 4 sound-volume label (STR# 136) with the PICT
-/// 135/134 down/up arrows at 5/6, 7 Intro Music, 8 QuickTime Movies,
-/// 9 Smoke Trails, 10 Run in a window, 11 Ship Animations, 12 Engine Glows,
-/// 13 Running Lights, 14 Weapon Effects, 15 Key Settings, 17 Parallax
-/// Starfield, 19 Ambient Sounds, 20 Hyperspace Effects, 21 Check For Updates,
-/// 23 brightness label (STR# 139) with arrows 24/25, 0 OK. Defaults are
-/// `NovaPrefs_ResetToDefaults` (volume 5, brightness 3, all on but updates).
+/// 0x00488650, DLOG 4003. Item numbers are DITL indices; defaults from `NovaPrefs_ResetToDefaults`.
 struct ClassicPreferencesView: View {
     @EnvironmentObject private var model: AppModel
     var onClose: () -> Void
-    /// Returns to the NovaSwift settings it was opened from.
     var onPortOptions: () -> Void
 
     @State private var showKeys = false
@@ -25,7 +15,7 @@ struct ClassicPreferencesView: View {
                 set: { model.settings[keyPath: kp] = $0; model.commitSettings() })
     }
 
-    /// The preference stored inverted in the exe (hyperspace effects).
+    /// Stored inverted in the exe.
     private var hyperspace: Binding<Bool> {
         Binding(get: { !model.settings.noHyperspaceEffects },
                 set: { model.settings.noHyperspaceEffects = !$0; model.commitSettings() })
@@ -55,13 +45,12 @@ struct ClassicPreferencesView: View {
                          17: flag(\.parallaxStarfield), 19: flag(\.ambientSounds),
                          20: hyperspace, 21: flag(\.checkForUpdates)],
                 actions: [0: onClose, 15: { showKeys = true },
-                          // Menu_RunSettingsDialog 0x00488650: each volume arrow
-                          // sounds snd 154 once the new level applies.
+                          // 0x00488650: snd 154.
                           5: { step(\.soundVolumeStep, by: -1, max: 8); model.audio.play(.beep5) },
                           6: { step(\.soundVolumeStep, by: 1, max: 8); model.audio.play(.beep5) },
                           24: { step(\.brightnessStep, by: -1, max: 6) },
                           25: { step(\.brightnessStep, by: 1, max: 6) }],
-                // "Run in a window" has no meaning outside the Windows build.
+                // Item 10 "Run in a window" is Windows only.
                 hidden: [10],
                 defaultItem: 0, cancelItem: 0)
             VStack {

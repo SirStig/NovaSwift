@@ -4,7 +4,7 @@ import AppKit
 import NovaSwiftKit
 
 /// The Plugin Editor's root screen. Replaces the whole game UI while open
-/// (`AppModel.Screen.editor`); see docs/PLUGIN_EDITOR.md.
+/// (`AppModel.Screen.editor`).
 ///
 /// Layout: sidebar (project + tools + types) · tool area. The resources tool is
 /// list · inspector; other tools fill the area. Test runs swap the whole editor
@@ -38,8 +38,6 @@ struct PluginEditorView: View {
                               ship: r.ship, request: r)
         }
         .onAppear {
-            // Cheap: swaps in a document over the already-loaded base. The merged view and
-            // the reference graph are assembled off-main (see `EditorModel.prepare`).
             store.configure(data: app.data)
         }
     }
@@ -100,7 +98,6 @@ struct PluginEditorView: View {
         store.guardDirty("Close the Plugin Editor?") { store.clearRecovery(); onClose() }
     }
 
-    /// Save (prompting for a path if needed), then run `then` only if it went through.
     private func saveThen(_ then: @escaping () -> Void) {
         store.save()
         if !store.model.document.isDirty { then() }
@@ -115,7 +112,6 @@ struct PluginEditorView: View {
         testRun = TestRun(collection: model.effective, base: model.base, system: system, ship: ship)
     }
 
-    /// Hidden buttons carry the keyboard shortcuts so they work wherever focus is.
     private var shortcuts: some View {
         let model = store.model
         return ZStack {
@@ -135,9 +131,7 @@ struct PluginEditorView: View {
     }
 }
 
-/// The main area under the toolbar. Observes the model so it can hold every tool back
-/// (skeleton + "Preparing data…") until the merged view exists, instead of letting a tool
-/// build it on the main thread inside its first `body`.
+/// Holds tools back until the merged view exists, so none builds it on the main thread in `body`.
 struct EditorToolArea: View {
     @ObservedObject var model: EditorModel
     @ObservedObject var store: EditorProjectStore
@@ -188,8 +182,6 @@ struct EditorToolArea: View {
     }
 }
 
-/// Re-lints (debounced, off-main) when resource data changes or the merged view becomes
-/// ready. Lives in its own observing view because `PluginEditorView` doesn't observe the model.
 private struct EditorLintTrigger: View {
     @ObservedObject var model: EditorModel
     @ObservedObject var lint: EditorLintModel
@@ -207,7 +199,6 @@ private struct EditorLintTrigger: View {
 
 struct EditorKeyItem: Identifiable { let key: ResourceKey; var id: String { "\(key.type.rawValue)/\(key.id)" } }
 
-/// Top bar: close, file menu, save, undo/redo, validate, test run.
 struct EditorTopBar: View {
     @ObservedObject var model: EditorModel
     @ObservedObject var store: EditorProjectStore
@@ -286,8 +277,7 @@ struct EditorTopBar: View {
 import AppKit
 
 extension PluginEditorView {
-    /// ⌘Z / ⇧⌘Z: while a text field is being edited, its own undo wins (so a
-    /// typo fix doesn't roll back a document change); otherwise the document's.
+    /// A focused text field's undo wins over the document's.
     @MainActor
     static func undoShortcut(_ model: EditorModel, redo: Bool) {
         if let text = NSApp.keyWindow?.firstResponder as? NSTextView,

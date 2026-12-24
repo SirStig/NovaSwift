@@ -1,11 +1,6 @@
 import Foundation
 import NovaSwiftKit
 
-// `PerfPhase` and `FrameProfiler` moved to NovaSwiftKit/FrameProfiler.swift (shared with the
-// Godot debug suite); only the Apple-specific memory probe stays here.
-
-/// Resident memory of this process in megabytes, or 0 if the kernel query
-/// fails. Sampled on the throttled report tick — cheap, but not per-frame.
 func residentMemoryMB() -> Double {
     var info = mach_task_basic_info()
     var count = mach_msg_type_number_t(MemoryLayout<mach_task_basic_info>.size / MemoryLayout<natural_t>.size)

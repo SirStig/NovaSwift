@@ -4,8 +4,6 @@ import NovaSwiftKit
 
 final class StorylineAnalyzerTests: XCTestCase {
 
-    /// Two tagged missions forming a "Test" storyline where step 1's OnSuccess
-    /// sets the bit that step 2's AvailBits requires.
     private func chainGame() -> NovaGame {
         let m1 = MissionSpec(id: 500, name: "Do the first thing; Test1",
                              returnStellar: 128, pay: 1000,
@@ -25,11 +23,7 @@ final class StorylineAnalyzerTests: XCTestCase {
         XCTAssertEqual(line.totalCount, 2)
     }
 
-    /// Regression: step 1 sets the gating bit only inside a random `R( … )` op.
-    /// The bit-source index used to fold SET ops by hand without descending into
-    /// `.random`, so step 2 reported *no* unlock source — the guide told the
-    /// player nothing could unlock it, when completing step 1 does (just not
-    /// every time).
+    /// Regression: bits set only inside `R()` had no unlock source.
     func testLockedStepPointsAtMissionThatSetsBitRandomly() {
         let m1 = MissionSpec(id: 500, name: "Do the first thing; Test1",
                              returnStellar: 128, pay: 1000,
@@ -48,13 +42,11 @@ final class StorylineAnalyzerTests: XCTestCase {
 
     func testLockedStepPointsAtUnlockingMission() {
         let a = StorylineAnalyzer(game: chainGame())
-        // Fresh pilot: step 1 available, step 2 locked on b800.
         let lines = a.storylines(for: PlayerState())
         let step2 = try! XCTUnwrap(lines.first?.steps.first { $0.missionID == 501 })
         XCTAssertEqual(step2.status, .locked)
         let blocker = try! XCTUnwrap(step2.blockers.first { $0.bit == 800 })
         XCTAssertTrue(blocker.needsSet)
-        // The unlock source is the first mission's completion.
         XCTAssertEqual(blocker.unlockedBy.first?.id, 500)
         XCTAssertEqual(blocker.unlockedBy.first?.kind, .mission)
     }
@@ -62,7 +54,6 @@ final class StorylineAnalyzerTests: XCTestCase {
     func testProgressAfterCompletingFirstStep() {
         let a = StorylineAnalyzer(game: chainGame())
         var player = PlayerState()
-        // Simulate having completed step 1: bit set + recorded complete.
         player.setBit(800)
         player.completedMissions.insert(500)
         let lines = a.storylines(for: player)
@@ -88,22 +79,18 @@ final class StorylineAnalyzerTests: XCTestCase {
         XCTAssertEqual(map.lanes.count, 1)
         XCTAssertEqual(map.lanes.first?.key, "Test")
         XCTAssertEqual(map.nodes.count, 2)
-        // Both nodes share lane 0, laid out in step order.
         XCTAssertEqual(map.nodes.map(\.laneIndex), [0, 0])
         XCTAssertEqual(map.nodes.map(\.rowIndex), [0, 1])
-        // Step 1 sets b800 which step 2 requires → an unlocks edge 500 → 501.
         let edge = try! XCTUnwrap(map.edges.first { $0.from == 500 && $0.to == 501 })
         XCTAssertEqual(edge.kind, .unlocks)
     }
 
     func testStoryMapStartsEdgeFromScript() {
-        // m1 directly starts m2 via an S-op; both tagged into one storyline.
         let m1 = MissionSpec(id: 510, name: "Kickoff; Chain1", onSuccess: "S511").resource()
         let m2 = MissionSpec(id: 511, name: "Payoff; Chain2", availBits: "b900").resource()
         let a = StorylineAnalyzer(game: makeGame([m1, m2, spobResource(id: 128, govt: 128)]))
         let map = a.storyMap(for: PlayerState())
         let edge = try! XCTUnwrap(map.edges.first { $0.from == 510 && $0.to == 511 })
-        // A direct start beats an incidental bit dependency for the same pair.
         XCTAssertEqual(edge.kind, .starts)
     }
 
@@ -118,8 +105,6 @@ final class StorylineAnalyzerTests: XCTestCase {
     // MARK: Branching (outcome-tagged edges, random choices, dead ends)
 
     func testStoryMapBranchesBySuccessAndFailureOutcome() {
-        // Same mission's onSuccess and onFailure each start a *different*
-        // follow-up — two distinct `.starts` edges, not collapsed into one.
         let m1 = MissionSpec(id: 510, name: "Kickoff; Branch1",
                              onSuccess: "S511", onFailure: "S512").resource()
         let m2 = MissionSpec(id: 511, name: "Success path; Branch2").resource()
@@ -135,7 +120,6 @@ final class StorylineAnalyzerTests: XCTestCase {
     }
 
     func testStoryMapRandomStartIsFlagged() {
-        // R(...) 50/50 choice: both arms are real edges, both flagged random.
         let m1 = MissionSpec(id: 520, name: "Coinflip; Rand1",
                              onSuccess: "R(S521 S522)").resource()
         let m2 = MissionSpec(id: 521, name: "Heads; Rand2").resource()
@@ -149,9 +133,6 @@ final class StorylineAnalyzerTests: XCTestCase {
     }
 
     func testStoryMapRandomDeadEndIsRecorded() {
-        // R(continue, abort): the continuing arm is a real edge; the abort
-        // arm should still surface as a dead end for that outcome instead of
-        // silently vanishing.
         let m1 = MissionSpec(id: 530, name: "Risky; Dead1",
                              onSuccess: "R(S531 A999)").resource()
         let m2 = MissionSpec(id: 531, name: "Continues; Dead2").resource()
@@ -201,7 +182,6 @@ final class StorylineAnalyzerTests: XCTestCase {
         let m = MissionSpec(id: 700, name: "Haul; Job1", returnStellar: 128,
                             cargoType: 1, cargoQty: 8, cargoPickup: 0, cargoDropoff: 1,
                             pay: 5000).resource()
-        // (single tagged step won't form a storyline, so test via brief())
         let a = StorylineAnalyzer(game: makeGame([m, spobResource(id: 128, govt: 128)]))
         let step = try! XCTUnwrap(a.brief(forMission: 700, player: PlayerState()))
         XCTAssertTrue(step.objective.contains("8t"))
@@ -210,8 +190,6 @@ final class StorylineAnalyzerTests: XCTestCase {
 
     // MARK: Requirements and unlock path (how to reach a campaign's first step)
 
-    /// A campaign whose first step is gated only by combat rating used to show "Prerequisites
-    /// not yet met." with nothing else: no bit blocks it. The rating is now a requirement.
     func testRatingGatedFirstStepExplainsRating() {
         let p1 = MissionSpec(id: 500, name: "Join up; Polaris1", availRating: 400).resource()
         let p2 = MissionSpec(id: 501, name: "Next; Polaris2", availBits: "b800").resource()
@@ -224,8 +202,6 @@ final class StorylineAnalyzerTests: XCTestCase {
         XCTAssertTrue(rating.text.contains("Combat rating"))
     }
 
-    /// The path walks back through missions outside the campaign: Polaris1 needs b900, set by an
-    /// untagged job that itself needs b901, set by a job available right now.
     func testUnlockPathWalksBackToSomethingDoableNow() {
         let p1 = MissionSpec(id: 500, name: "Join up; Polaris1", availBits: "b900").resource()
         let p2 = MissionSpec(id: 501, name: "Next; Polaris2", availBits: "b902").resource()
@@ -239,7 +215,6 @@ final class StorylineAnalyzerTests: XCTestCase {
         XCTAssertTrue(step1.unlockPath[1].offeredAt.contains("Spaceport Bar"))
     }
 
-    /// An available source wins over a locked one for the same bit, and the others are counted.
     func testUnlockPathPrefersDoableSourceAndCountsAlternatives() {
         let p1 = MissionSpec(id: 500, name: "Join up; Polaris1", availBits: "b900").resource()
         let p2 = MissionSpec(id: 501, name: "Next; Polaris2").resource()
@@ -252,7 +227,6 @@ final class StorylineAnalyzerTests: XCTestCase {
         XCTAssertEqual(step1.unlockPath.count, 1)   // nothing to walk past an available source
     }
 
-    /// A background event as the source: the path says when it can happen and walks its EnableOn.
     func testUnlockPathThroughCronEnableOn() {
         let p1 = MissionSpec(id: 500, name: "Join up; Polaris1", availBits: "b900").resource()
         let p2 = MissionSpec(id: 501, name: "Next; Polaris2").resource()
@@ -265,7 +239,6 @@ final class StorylineAnalyzerTests: XCTestCase {
         XCTAssertEqual(step1.unlockPath.last?.id, 600)
     }
 
-    /// A bit nothing sets is reported, not silently dropped; a cycle terminates.
     func testUnlockPathReportsUnreachableBitAndSurvivesCycles() {
         let p1 = MissionSpec(id: 500, name: "Join up; Polaris1", availBits: "b900 & b950").resource()
         let p2 = MissionSpec(id: 501, name: "Next; Polaris2").resource()
@@ -277,8 +250,6 @@ final class StorylineAnalyzerTests: XCTestCase {
         XCTAssertLessThan(step1.unlockPath.count, 10)
     }
 
-    /// Ship type, outfit and gender gates become requirements; failing one keeps the step locked
-    /// even though its bits pass.
     func testShipAndOutfitRequirements() {
         let p1 = MissionSpec(id: 500, name: "Join up; Polaris1", availShipType: 130, availBits: "o140 & g").resource()
         let p2 = MissionSpec(id: 501, name: "Next; Polaris2").resource()

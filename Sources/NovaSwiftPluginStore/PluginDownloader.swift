@@ -1,9 +1,6 @@
 import Foundation
 import Crypto
-// URLSession and friends live in a separate module in corelibs-Foundation, so a
-// bare `import Foundation` leaves them undeclared on Linux/Windows — which is
-// what took the full-package CI job down with a wall of "'URLSession' is
-// unavailable: This type has moved to the FoundationNetworking module".
+// URLSession is in FoundationNetworking on Linux/Windows.
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -32,22 +29,14 @@ public enum PluginDownloadError: Error, LocalizedError {
     }
 }
 
-/// Downloads a plug-in archive from its original host, streaming to a temp
-/// file with progress. Never mirrors/redistributes the file itself — the URL
-/// always points at the source the plug-in author actually published to.
+/// Downloads from the author's original host; never mirrors.
 public enum PluginDownloader {
-    /// Below this size a "download" is almost certainly a broken link or (for
-    /// the GitHub-Pages/LFS-backed host) an LFS pointer stub rather than the
-    /// real archive — same guard `scripts/fetch-plugins.sh` uses.
+    /// Smaller files are broken links or LFS pointer stubs; same guard as scripts/fetch-plugins.sh.
     public static let minimumValidBytes = 1000
-    /// Largest catalog download the clients accept (the biggest classic total
-    /// conversions are ~400 MB). Matches the dedicated server's cap.
+    /// Largest total conversions are ~400 MB; matches the dedicated server's cap.
     public static let maxCatalogDownloadBytes: Int64 = 800 * 1_000_000
 
-    /// Downloads `url` to a new temp file via a `URLSessionDownloadTask`,
-    /// reporting fractional progress (0...1, or `nil` if the server didn't
-    /// send a size). Returns the temp file URL on success; throws and cleans
-    /// up on failure. `onProgress` may be called from a background queue.
+    /// `onProgress` gets nil without a size and may run on a background queue.
     public static func download(
         from url: URL,
         maxBytes: Int64? = nil,
@@ -87,9 +76,7 @@ public enum PluginDownloader {
                 ? Double(totalBytesWritten) / Double(totalBytesExpectedToWrite) : nil)
         }
 
-        // An HTTPS link must not be able to hand the download to plain HTTP,
-        // where it could be swapped in transit (ATS already stops this on Apple
-        // platforms; the Godot builds and the server rely on this check).
+        // Don't let HTTPS redirect to HTTP; off Apple nothing else stops it.
         func urlSession(_ session: URLSession, task: URLSessionTask,
                         willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest,
@@ -125,7 +112,7 @@ public enum PluginDownloader {
                 continuation.resume(throwing: PluginDownloadError.tooSmall(size ?? 0))
                 return
             }
-            // `location` is deleted as soon as this method returns — move it now.
+            // `location` is deleted when this returns; move it now.
             let ext = downloadTask.response?.url?.pathExtension ?? ""
             let dest = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString)
@@ -151,7 +138,6 @@ public enum PluginDownloader {
         }
     }
 
-    /// Hex SHA-256 of a file, streamed.
     public static func sha256Hex(of url: URL) throws -> String {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
@@ -162,7 +148,6 @@ public enum PluginDownloader {
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Downloads the first working URL of `urls`, and checks `sha256` if given.
     public static func download(
         from urls: [URL], sha256: String?,
         httpsOnly: Bool = false, maxBytes: Int64? = nil,

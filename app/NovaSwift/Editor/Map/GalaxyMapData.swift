@@ -3,9 +3,6 @@ import SwiftUI
 import CoreGraphics
 import NovaSwiftKit
 
-// Derived, cached geometry for the galaxy editor. Rebuilt only when the
-// document revision changed AND the change touched a type the map shows.
-
 struct MapSystem: Identifiable {
     let id: Int
     var name: String
@@ -39,9 +36,6 @@ struct MapLinkPair: Hashable {
     let oneWay: Bool
 }
 
-/// Everything the galaxy canvas and inspector derive from the effective
-/// collection. Built off the main actor (or patched in place for small
-/// edits) and published as a whole.
 struct MapSnapshot: @unchecked Sendable {
     var systems: [MapSystem] = []
     var index: [Int: Int] = [:]
@@ -52,8 +46,6 @@ struct MapSnapshot: @unchecked Sendable {
     var bounds = CGRect(x: -200, y: -200, width: 400, height: 400)
     var touchedCount = 0
     var oneWayCount = 0
-    // Raw resources the snapshot was decoded from; diffed against the next
-    // effective collection to find what an edit actually changed.
     var systRes: [Int: Resource] = [:]
     var govtRes: [Int: Resource] = [:]
     var nebuRes: [Int: Resource] = [:]
@@ -61,8 +53,6 @@ struct MapSnapshot: @unchecked Sendable {
 
 @MainActor
 final class GalaxyMapData: ObservableObject {
-    /// One instance per editor session so re-opening the Galaxy tool is instant
-    /// (the snapshot is revalidated against the document revision).
     static let shared = GalaxyMapData()
 
     private(set) var systems: [MapSystem] = []
@@ -76,9 +66,7 @@ final class GalaxyMapData: ObservableObject {
     private(set) var oneWayCount = 0
     @Published private(set) var nebulaImages: [Int: CGImage] = [:]
     @Published private(set) var version = 0
-    /// True once a snapshot for the current document has been published.
     @Published private(set) var hasLoaded = false
-    /// True while a full off-main rebuild is in flight.
     @Published private(set) var isBuilding = false
 
     private var snapshot = MapSnapshot()
@@ -89,7 +77,6 @@ final class GalaxyMapData: ObservableObject {
     private var imageKeys: [Int: Int] = [:]   // nebula id → pict byte count it was decoded from
 
     static let relevant: Set<NovaSwiftKit.FourCharCode> = [NovaType.syst, NovaType.nebula, NovaType.govt, NovaType.pict]
-    /// Edits to more systems than this at once are rebuilt off-main instead of patched.
     private static let patchLimit = 48
 
     static let independent = Color(white: 0.62)
@@ -100,10 +87,7 @@ final class GalaxyMapData: ObservableObject {
         id < 128 ? "Independent" : (govts.first { $0.id == id }?.name ?? "Govt \(id)")
     }
 
-    /// Bring the map up to date with the model. Never blocks: small edits are
-    /// patched synchronously (a handful of `sÿst` decodes); anything bigger
-    /// (first open, government edits, bulk changes) is rebuilt off-main while
-    /// the previous geometry stays on screen.
+    /// Never blocks: small edits patch synchronously, larger ones rebuild off-main.
     func refresh(_ model: EditorModel, force: Bool = false) {
         let doc = model.document
         let id = ObjectIdentifier(doc)
@@ -117,7 +101,6 @@ final class GalaxyMapData: ObservableObject {
         }
         lastRevision = rev
         if !sameDoc {
-            // New document: drop everything and show the loading state.
             buildTask?.cancel()
             docID = id
             snapshot = MapSnapshot()
@@ -136,7 +119,6 @@ final class GalaxyMapData: ObservableObject {
         buildTask = Task { [weak self] in
             if delay > .zero { try? await Task.sleep(for: delay) }
             if Task.isCancelled { return }
-            // Snapshot on main (value types), decode elsewhere.
             let eff = doc.effective, layer = doc.layer, base = doc.base
             let snap = await Task.detached(priority: .userInitiated) {
                 Self.build(eff: eff, layer: layer, base: base)
@@ -174,14 +156,13 @@ final class GalaxyMapData: ObservableObject {
                             provenance: provenance(NovaType.nebula, r.id, layer: layer, base: base))
     }
 
-    /// Pure function of the three collections; safe to run on any thread.
+    /// Pure; safe on any thread.
     nonisolated private static func build(eff: ResourceCollection, layer: ResourceCollection, base: ResourceCollection) -> MapSnapshot {
         var snap = MapSnapshot()
         snap.systRes = eff.byType[NovaType.syst] ?? [:]
         snap.govtRes = eff.byType[NovaType.govt] ?? [:]
         snap.nebuRes = eff.byType[NovaType.nebula] ?? [:]
 
-        // Governments + colours (authentic mapColor via GovernmentPalette).
         let game = NovaGame(eff)
         let palette = GovernmentPalette(game: game)
         var gl: [MapGovt] = []
@@ -205,7 +186,6 @@ final class GalaxyMapData: ObservableObject {
         return snap
     }
 
-    /// Recompute everything derived from `systems` (index, link pairs, counts, bounds).
     nonisolated private static func finish(_ snap: inout MapSnapshot) {
         let out = snap.systems
         var idx: [Int: Int] = [:]
@@ -222,7 +202,6 @@ final class GalaxyMapData: ObservableObject {
         for i in snap.govts.indices { snap.govts[i].count = counts[snap.govts[i].id] ?? 0 }
         snap.touchedCount = touched
 
-        // Deduped link pairs; mark one-way links.
         var seen: Set<Int> = []
         var pr: [MapLinkPair] = []
         pr.reserveCapacity(out.count * 3)
@@ -255,9 +234,7 @@ final class GalaxyMapData: ObservableObject {
     }
 
 
-    /// Diff the effective collection against what the snapshot was decoded
-    /// from and patch just the changed systems / nebulae. Returns false when
-    /// the change needs the full off-main rebuild (government edits, bulk edits).
+    /// False when a full rebuild is needed.
     private func patch(_ doc: PluginDocument) -> Bool {
         let eff = doc.effective
         let govtNow = eff.byType[NovaType.govt] ?? [:]
@@ -314,13 +291,11 @@ final class GalaxyMapData: ObservableObject {
             version &+= 1
             objectWillChange.send()
         }
-        // Cheap lookups only; PICT decodes happen detached.
         refreshNebulaImages(eff)
     }
 
 
-    /// Nebula `n` (id − 128) draws PICT `9502 + 7n`, falling back to the next
-    /// two lower ids. Lookups are dictionary hits; decoding runs off-main.
+    /// Nebula n (id − 128) draws PICT 9502 + 7n, falling back to the next two lower ids.
     private func refreshNebulaImages(_ eff: ResourceCollection) {
         for n in nebulae {
             let base = 9502 + 7 * (n.id - 128)
@@ -388,7 +363,6 @@ final class GalaxyMapData: ObservableObject {
 
     func nearest(to id: Int, count: Int, excluding: Set<Int>) -> [MapSystem] {
         guard let s = system(id) else { return [] }
-        // Squared distances computed once (no per-comparison hypot), then ranked.
         var scored: [(d: CGFloat, i: Int)] = []
         scored.reserveCapacity(systems.count)
         for (i, o) in systems.enumerated() where o.id != id && !excluding.contains(o.id) {

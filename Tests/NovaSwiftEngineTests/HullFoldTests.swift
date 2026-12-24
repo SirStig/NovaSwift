@@ -2,8 +2,7 @@ import XCTest
 @testable import NovaSwiftEngine
 import NovaSwiftKit
 
-/// shän Flags 0x0002: hulls unfold and fold (`Ship_UpdateVisualState` 0x00428340 and the trigger
-/// sites named on each `HullFoldState` method).
+/// shän Flags 0x0002 (0x00428340).
 final class HullFoldTests: XCTestCase {
 
     private func config(weaponsFold: Bool = false, sets: Int = 4, delay: Double = 2) -> HullFoldConfig {
@@ -22,7 +21,6 @@ final class HullFoldTests: XCTestCase {
         return s
     }
 
-    /// Step in whole 1/30 s ticks until `done` or `limit` ticks pass.
     private func run(_ s: inout HullFoldState, limit: Int = 200, until done: (HullFoldState) -> Bool) -> Int {
         var ticks = 0
         while !done(s), ticks < limit { s.step(ticks: 1); ticks += 1 }
@@ -46,7 +44,7 @@ final class HullFoldTests: XCTestCase {
         }
         XCTAssertEqual(seen, [0, 1, 2, 3], "one set per AnimDelay, never skipping")
         XCTAssertEqual(s.direction, 0, "the direction clears after the last set")
-        // The original wraps past the last set before clearing: one extra period.
+        // The original wraps past the last set: one extra period.
         var t = state(config(delay: 2))
         t.beginLaunch()
         let toLast = run(&t) { $0.currentSet == 3 }  // 9 ticks
@@ -81,12 +79,11 @@ final class HullFoldTests: XCTestCase {
 
     func testWeaponsFoldHullUnfoldsBeforeFiringThenRefoldsAfter45Ticks() {
         var s = state(config(weaponsFold: true, delay: 1))
-        // At its last set the first shot is refused and starts the move toward set 0.
         XCTAssertTrue(s.noteFireAttempt())
         XCTAssertEqual(s.direction, -1)
         _ = run(&s) { $0.currentSet == 0 }
         XCTAssertFalse(s.noteFireAttempt(), "at set 0 it fires")
-        // 45 ticks of the 60 Hz clock (22.5 of the 30 Hz ticks) after the last attempt it extends again.
+        // 45 ticks at 60 Hz.
         var ticks = 0
         while s.direction == 0, ticks < 100 { s.step(ticks: 1); ticks += 1 }
         XCTAssertEqual(s.direction, 1)

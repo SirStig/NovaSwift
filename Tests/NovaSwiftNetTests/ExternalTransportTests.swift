@@ -1,8 +1,7 @@
 import XCTest
 @testable import NovaSwiftNet
 
-/// `ExternalTransport` is pumped by a host frontend (Godot/ENet). These tests play the
-/// frontend: drain each node's outgoing queue and feed it to the destination's `receive`.
+/// The tests play the Godot frontend that pumps `ExternalTransport`.
 final class ExternalTransportTests: XCTestCase {
 
     final class Node {
@@ -16,14 +15,12 @@ final class ExternalTransportTests: XCTestCase {
         }
     }
 
-    /// Fully connect every pair (what Godot's relayed multiplayer peer reports).
     static func connect(_ nodes: [Node]) {
         for a in nodes { for b in nodes where a.id != b.id {
             a.transport.peerConnected(id: b.id, name: "p\(b.id)")
         } }
     }
 
-    /// One frontend frame: deliver everything queued, repeat until quiescent.
     static func pump(_ nodes: [Node], alive: Set<Int>? = nil) {
         let live = alive ?? Set(nodes.map(\.id))
         for _ in 0..<10 {

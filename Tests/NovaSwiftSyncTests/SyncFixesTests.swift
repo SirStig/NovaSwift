@@ -3,8 +3,6 @@ import XCTest
 @testable import NovaSwiftEngine
 import NovaSwiftNet
 
-/// Layer-2 sync fixes: faithful client loadouts, death/landing/launch handling, world-swap detection, escort survival,
-/// authority-owned NPC health, kill credit, stale input and per-peer snapshots.
 final class SyncFixesTests: XCTestCase {
 
     private func combatStats() -> ShipStats { ShipStats(maxSpeed: 100, acceleration: 50, turnRate: .pi) }
@@ -93,7 +91,6 @@ final class SyncFixesTests: XCTestCase {
         XCTAssertEqual(second.position.x, 50); XCTAssertEqual(second.position.y, 60); XCTAssertEqual(second.angle, 1)
         coord.applyInputs(to: world)
         XCTAssertEqual(second.maxShield, 500)
-        // Same type again: left alone.
         XCTAssertTrue(coord.syncClients([(id: "B", name: "Bo")], into: world, makeShip: make).injected.isEmpty)
     }
 
@@ -160,7 +157,6 @@ final class SyncFixesTests: XCTestCase {
         fresh.spawnNetworkMirror(Ship(name: "stale", stats: combatStats()))
         client.driver.syncPreStep(world: fresh)
         XCTAssertTrue(fresh.npcs.isEmpty, "stale mirrors of the new world were torn down")
-        // Control: the same world again is not resynced.
         fresh.spawnNetworkMirror(Ship(name: "kept", stats: combatStats()))
         client.driver.syncPreStep(world: fresh)
         XCTAssertEqual(fresh.npcs.count, 1)
@@ -217,7 +213,6 @@ final class SyncFixesTests: XCTestCase {
         XCTAssertEqual(forB.credits?.first?.disabled, false)
         XCTAssertNil(coord.snapshot(for: "C", from: base).credits, "other players get no credit")
 
-        // The client replays it once, as the engine's own "destroy" goal event.
         let coordB = SystemSyncCoordinator(localPlayerID: "B")
         let wb = World(player: Ship(name: "Bo", stats: combatStats()))
         coordB.apply(forB, to: wb, authorityPeer: "A")
@@ -230,7 +225,6 @@ final class SyncFixesTests: XCTestCase {
         }
         XCTAssertEqual(goals.count, 1)
 
-        // Acked credits stop being resent.
         let ack = coordB.input(from: ControlIntent(), tick: 1, seq: 1, ship: wb.player).ackCreditSeq
         XCTAssertEqual(ack, 1)
         coord.receiveInput(frame(1, ack: ack), from: "B")
@@ -342,7 +336,6 @@ final class SyncFixesTests: XCTestCase {
         XCTAssertNil(snap.credits); XCTAssertNil(snap.ackLoadoutRev); XCTAssertNil(snap.ships[0].destroyed)
         XCTAssertNil(snap.ships[0].life)
 
-        // New fields round-trip.
         let full = InputFrame(tick: 1, seq: 1, intent: NetIntent(), loadout: loadout(), landed: true, lifeID: 4, ackCreditSeq: 2)
         guard case let .input(back) = try NetCodec.decode(try NetCodec.encode(.input(full))) else { return XCTFail() }
         XCTAssertEqual(back, full)

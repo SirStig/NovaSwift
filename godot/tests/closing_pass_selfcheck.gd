@@ -1,11 +1,5 @@
-# Headless check of the 2026-10-13 closing pass on the Godot side:
-#   A. the quickHyperjump presentation (screens/HyperjumpFx.gd) and its snd 128 charge loop
-#      (audio/GameAudio.gd), driven by a fake bridge so it needs no rebuilt library;
-#   B. when the bridge has the new methods, the real maneuver: with Prefs gameplay/quick_hyperjump on, an armed
-#      route and a begin_hyperjump, the shared QuickHyperjump flies align -> accelerate -> flash, the charge loop
-#      sound is 128 until the commit and -1 after, and the arrival reports a 0.35 s fade. Skipped (not failed)
-#      when the build predates the methods or no jump can be armed without a pilot.
-#   NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/closing_pass_selfcheck.gd
+# Checks quickHyperjump presentation (fake bridge) and the real maneuver (skipped on older builds).
+# Run: NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/closing_pass_selfcheck.gd
 extends SceneTree
 
 const Prefs = preload("res://Prefs.gd")
@@ -85,33 +79,28 @@ func _part_a() -> void:
 	root.add_child(fx)
 	fx.setup(fake)
 
-	# Phase 5 (accelerate): streaks build, no white yet.
 	fake.state = PackedFloat32Array([5, 0, 0, 1.0, 0.0, 0.5, 4.0])
 	fx._process(0.016)
 	_check("accelerate draws streaks", is_equal_approx(float(fx._quick_streak), 0.5) and is_equal_approx(float(fx._quick_stretch), 4.0))
 	_check("accelerate has no white", is_equal_approx(float(fx._fade), 0.0))
 
-	# Phase 6 (flash): the white ramp is the frame's, streaks full.
 	fake.state = PackedFloat32Array([6, 0, 0, 1.0, 0.6, 1.0, 9.0])
 	fx._process(0.016)
 	_check("flash ramps the white from the frame", is_equal_approx(float(fx._fade), 0.6))
 	_check("flash streaks full", is_equal_approx(float(fx._quick_streak), 1.0) and is_equal_approx(float(fx._quick_stretch), 9.0))
 	_check("the layer is visible during the maneuver", fx._canvas.visible)
 
-	# Reduce flashing caps the white at 0.45.
 	Prefs.set_value("graphics", "reduce_flashing", true)
 	fake.state = PackedFloat32Array([6, 0, 0, 1.0, 1.0, 1.0, 9.0])
 	fx._process(0.016)
 	_check("Reduce Flashing caps the white at 0.45", is_equal_approx(float(fx._fade), 0.45))
 	Prefs.set_value("graphics", "reduce_flashing", false)
 
-	# Hyperspace Fx off: black flash, no streaks.
 	Prefs.set_value("classic", "hyperspace_effects", false)
 	fx._process(0.016)
 	_check("Hyperspace Fx off draws no streaks", is_equal_approx(float(fx._quick_streak), 0.0))
 	Prefs.set_value("classic", "hyperspace_effects", true)
 
-	# Arrival: the bridge's 0.35 s fade replaces the Mac's 1.5 s.
 	fake.state = PackedFloat32Array([0, 0, 0, 0])
 	fake.arrival = "Sol"
 	fake.arrive_fade = 0.35
@@ -171,7 +160,6 @@ func _part_b() -> void:
 		plumb.apply_now()
 	_check("charge loop idle before the jump", int(nova.hyperspace_charge_loop_sound()) == -1)
 
-	# Arm a one-hop route from the start system.
 	nova.nav_refresh()
 	var start: int = int(nova.nav_current_system())
 	var links: PackedInt32Array = nova.nav_links()
@@ -187,7 +175,6 @@ func _part_b() -> void:
 		print("  SKIP could not arm a route (no pilot)")
 		nova.queue_free()
 		return
-	# Thrust clear of the no-jump zone and engage.
 	var engaged: bool = false
 	var refusal: String = ""
 	for tries in 3000:

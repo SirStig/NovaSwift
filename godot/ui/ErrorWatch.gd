@@ -1,4 +1,4 @@
-# NOVA Swift -- runtime error watcher (docs/GODOT_LAYER.md "Errors and crash reporting").
+# NOVA Swift -- runtime error watcher (godot/README.md "Errors and crash reporting").
 #
 # Boot.gd adds one of these to the scene-tree root (it survives scene changes). Each frame, on the main thread,
 # it asks CrashLogger (which collects from any thread) for:
@@ -24,9 +24,9 @@ var _toast: PanelContainer = null
 var _toast_until: int = 0
 var _last_toast: int = -100000
 var _last_event: Dictionary = {}
-## Set false by tests so a headless run doesn't pause the whole tree.
+## False in tests so the tree isn't paused.
 var pause_on_storm: bool = true
-## Boot's own failure screen is up: no toasts / storm overlays on top of it.
+## Boot's failure screen is up.
 var suppressed: bool = false
 
 
@@ -97,8 +97,7 @@ func show_storm(storm: Dictionary) -> void:
 	})
 
 
-## A non-recoverable failure (Main.gd's _ready didn't finish): pause and show the screen with Retry / Quit / Report.
-## opts as ErrorScreen.setup; `errors: true` appends the recent error lines as the technical detail.
+## Non-recoverable: Retry / Quit / Report. `errors: true` appends recent errors.
 func show_fatal(opts: Dictionary) -> void:
 	_storm = {}
 	_hide_toast()

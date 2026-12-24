@@ -1,6 +1,6 @@
 import Foundation
 
-/// A 2D vector in world space (+x right, +y up). Doubles for simulation stability.
+/// +x right, +y up.
 public struct Vec2: Equatable {
     public var x: Double
     public var y: Double
@@ -14,6 +14,6 @@ public struct Vec2: Equatable {
     public var length: Double { (x * x + y * y).squareRoot() }
     public var normalized: Vec2 { let l = length; return l > 0 ? Vec2(x / l, y / l) : Vec2() }
 
-    /// Unit vector pointing along a compass angle: 0 = up (north), increasing clockwise.
+    /// 0 = up, clockwise.
     public static func heading(_ angle: Double) -> Vec2 { Vec2(sin(angle), cos(angle)) }
 }

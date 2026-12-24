@@ -1,12 +1,8 @@
 import SwiftUI
 import GameController
 
-/// The radial menu drawn while an action wheel is held open (see
-/// `GameControllerInput`). Purely a display of `ActionWheelState`: it is never
-/// hit-testable and registers no cursor targets — the right stick picks the
-/// slot and releasing the trigger fires it. The game keeps running behind it.
+/// Display only: never hit-testable, no cursor targets. The game keeps running behind it.
 struct ActionWheelOverlay: View {
-    /// True while flight owns the pad; the wheel never shows over a menu.
     let isFlying: Bool
 
     @ObservedObject private var state = ActionWheelState.shared
@@ -16,7 +12,6 @@ struct ActionWheelOverlay: View {
     var body: some View {
         GeometryReader { geo in
             if isFlying, let wheel = state.openWheel {
-                // Low on the trigger's side, clear of the ship at screen centre.
                 let d = min(320, min(geo.size.width, geo.size.height) * 0.52)
                 let margin = max(24, min(geo.size.width, geo.size.height) * 0.05)
                 let x = wheel.opensOnRight ? geo.size.width - margin - d / 2 : margin + d / 2
@@ -33,7 +28,6 @@ struct ActionWheelOverlay: View {
         .allowsHitTesting(false)
     }
 
-    /// The connected pad's own symbol for Ⓑ, else its name.
     private var cancelGlyph: AnyView {
         let pad = padState.pad
         if let name = PadButton.buttonB.symbolName(on: pad) {
@@ -92,7 +86,6 @@ private struct WheelFace: View {
         .offset(x: CGFloat(sin(a)) * r, y: -CGFloat(cos(a)) * r)
     }
 
-    /// Centre hub: wheel name, what releasing will do, and the controls hint.
     private var hub: some View {
         let picked = highlighted.flatMap { wheel.slots.indices.contains($0) ? wheel.slots[$0] : nil }
         return VStack(spacing: 3) {
@@ -116,9 +109,7 @@ private struct WheelFace: View {
     }
 }
 
-/// An annular sector centred on slot `index` (slot 0 at the top, clockwise),
-/// sized to fill the wheel's square frame. Flattened to line segments so the
-/// y-down arc-direction quirks of `addArc` never come into it.
+/// Slot 0 at top, clockwise. Line segments avoid `addArc`'s y-down direction quirks.
 private struct WedgeShape: Shape {
     let index: Int, count: Int
     let inner: CGFloat, outer: CGFloat

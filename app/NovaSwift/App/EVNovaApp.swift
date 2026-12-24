@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// Application entry point. One multiplatform SwiftUI app for iOS, iPadOS and
-/// macOS. The launcher is the root; the game scene is presented from it.
 @main
 struct NovaSwiftApp: App {
     @StateObject private var model = AppModel()
@@ -22,8 +20,6 @@ struct NovaSwiftApp: App {
         }
         #if os(macOS) && DEBUG
         .commands {
-            // Layout crash hunt: usable from any screen (launcher, menus,
-            // editor), not just the in-game console's `winstress`.
             CommandMenu("Debug") {
                 Button("Toggle Window Stress (60 s)") {
                     if WindowStress.isRunning { WindowStress.stop() } else { WindowStress.start(seconds: 60) }
@@ -33,8 +29,7 @@ struct NovaSwiftApp: App {
         }
         #endif
         #if !os(tvOS)
-        // Keep the standard title bar on macOS so the window's close / minimize /
-        // zoom controls live in the title bar and never overlay the game or HUD.
+        // Standard macOS title bar so window controls never overlay the HUD.
         .windowResizability(.contentMinSize)
         #endif
     }

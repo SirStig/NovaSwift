@@ -1,6 +1,6 @@
 #if canImport(SceneKit) && canImport(Metal)
 // novaswift-hd — build, bake, compare and benchmark NovaSwift graphics packs
-// (HD sprites and 3D models; see docs/HD_PIPELINE.md).
+// (HD sprites and 3D models; see docs/development/HD_PACKS.md).
 import Foundation
 import NovaSwiftKit
 import NovaSwiftHD
@@ -23,8 +23,7 @@ func usage() -> Never {
     exit(2)
 }
 
-/// Export a scene as USDZ. Apple's exporter needs one material per geometry
-/// element (it crashes on primitives that share one), so expand first.
+/// Apple's USDZ exporter crashes on primitives sharing a material, so expand first.
 func exportUSDZ(_ scene: SCNScene, to url: URL) -> Bool {
     scene.rootNode.enumerateHierarchy { node, _ in
         guard let g = node.geometry, g.elementCount > g.materials.count else { return }
@@ -49,7 +48,7 @@ case "probe":
     let game = loadGame(args[1])
     let out = URL(fileURLWithPath: args[2]); try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
     guard let classic = game.shipSprite(128) else { fail("no Shuttle sprite") }
-    // An arrow: nose +Z, red marker on the left (+X) wing, green on the right.
+    // Nose +Z, red on left (+X), green on right.
     let root = SCNNode()
     let cone = SCNNode(geometry: SCNCone(topRadius: 0, bottomRadius: 0.5, height: 2))
     cone.eulerAngles.x = .pi / 2
@@ -78,13 +77,10 @@ case "probe":
     }
 
 case "preview":
-    // preview <Nova Files> <plug-ins dir> <out dir> [scale] — the app's own path:
-    // discover packs, build the catalog, resolve every entry through
-    // HDAssetPipeline with a bake cache, twice (cold, then warm).
+    // preview <Nova Files> <plug-ins dir> <out dir> [scale]: runs the app's pipeline cold then warm.
     guard args.count >= 4 else { usage() }
     let pluginsDir = URL(fileURLWithPath: args[2])
-    // Load the plug-ins the way the original does (all of them, by name), so
-    // HD art embedded in a plug-in file (NSgx/NSbl) is found too.
+    // Load all plug-ins so in-file HD art (NSgx/NSbl) is found.
     let plugins = GameLibrary.originalPluginOrder(GameLibrary.discoverPlugins(in: pluginsDir))
     let game: NovaGame = {
         let files = GameLibrary.discoverResourceFiles(in: URL(fileURLWithPath: args[1]))
@@ -96,7 +92,6 @@ case "preview":
     let packs = GameLibrary.discoverGraphicsPacks(in: [pluginsDir])
     let catalog = GameLibrary.graphicsCatalog(resources: game.resources, plugins: plugins, graphicsPacks: packs)
     print("packs: \(packs.map(\.lastPathComponent)), \(catalog.bySprite.count) enhanced sprite(s)")
-    // Where each upgraded graphic shows up in the galaxy (to know where to fly).
     for id in catalog.bySprite.keys.sorted() {
         let ships = game.ships().filter { game.shan($0.id)?.baseSpriteID == id }.map { "\($0.name) (\($0.id))" }
         let spobs = game.spobs().filter { game.spin($0.graphicSpinID)?.spriteID == id }
@@ -117,7 +112,6 @@ case "preview":
             guard let classic = game.spriteSheet(spriteID: e.spriteID, maskID: 0, frameWidth: 0, frameHeight: 0, frameCount: 0)
             else { print("  sprite \(e.spriteID): no classic sheet"); continue }
             let start = Date()
-            // The hull's classic overlays, as targets for the model's effect layers.
             let overlays: [HDAssetPipeline.OverlayTarget] = layouts.overlays(forBase: e.spriteID).compactMap { layer, id in
                 guard let sh = game.spriteSheet(spriteID: id, maskID: 0, frameWidth: 0, frameHeight: 0, frameCount: 0) else { return nil }
                 return .init(spriteID: id, target: .init(layer: layer, frameWidth: sh.frameWidth,
@@ -145,7 +139,6 @@ case "preview":
                     if let cmp = Preview.compareLayers(classic: classic, hd: atlas, layers: layerAtlases, frames: frames, displayScale: 3) {
                         Preview.write(cmp, to: out.appendingPathComponent("sprite_\(e.spriteID).png"))
                     }
-                    // A requested shield bubble, as its own sheet beside the hull's.
                     if let color = e.descriptor.shield, let sh = HDShield.make(from: atlas, frames: n, color: color) {
                         Preview.write(sh.image, to: out.appendingPathComponent("shield_\(e.spriteID).png"))
                         Preview.write(atlas.image, to: out.appendingPathComponent("hull_\(e.spriteID).png"))
@@ -158,8 +151,7 @@ case "preview":
     }
 
 case "stellars":
-    // stellars <Nova Files> — each stellar sprite and the spöbs that use it
-    // (flags: H = hypergate, W = wormhole, S = station-like / uninhabited).
+    // stellars <Nova Files> (H = hypergate, W = wormhole, S = station-like)
     guard args.count == 2 else { usage() }
     let game = loadGame(args[1])
     var bySprite: [Int: [SpobRes]] = [:]
@@ -173,8 +165,7 @@ case "stellars":
     }
 
 case "hulls":
-    // hulls <Nova Files> — every distinct hull sprite: its first ship, every
-    // ship that shares it, frame size and layout (what a remaster pass covers).
+    // hulls <Nova Files>
     guard args.count == 2 else { usage() }
     let game = loadGame(args[1])
     var bySprite: [Int: [ShipRes]] = [:]
@@ -190,8 +181,7 @@ case "hulls":
     }
 
 case "portrait":
-    // portrait <model.usdz> <out.png> [yaw°] [orientation] [classic.png] — the UI portrait render,
-    // over the classic shipyard picture's backdrop when one is given.
+    // portrait <model.usdz> <out.png> [yaw°] [orientation] [classic.png]
     guard args.count >= 3 else { usage() }
     let model: SCNNode
     do { model = try ModelLoader.load(.file(URL(fileURLWithPath: args[1]))) } catch { fail("\(error)") }
@@ -203,16 +193,13 @@ case "portrait":
     }
     let d = GraphicsEnhancement(kind: .model, bake: pb)
     guard var img = baker.portrait(model: model, descriptor: d, size: 512) else { fail("render failed") }
-    // An optional 6th argument: a classic shipyard picture whose backdrop goes behind it.
     if args.count > 5, let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: args[5]) as CFURL, nil),
        let classic = CGImageSourceCreateImageAtIndex(src, 0, nil),
        let shown = PortraitBackdrop.composite(img, over: classic) { img = shown }
     try? HDAtlas.encodePNG(img)?.write(to: URL(fileURLWithPath: args[2]))
 
 case "refsheet":
-    // refsheet <Nova Files> <ship id> <out.png> — four headings of the classic
-    // hull (0°, 40°, 90°, 270°), hard-pixel enlarged on black: the visual
-    // reference for a remaster.
+    // refsheet <Nova Files> <ship id> <out.png>
     guard args.count == 4, let shipID = Int(args[2]) else { usage() }
     let game = loadGame(args[1])
     guard let sheet = game.shipSprite(shipID), let classicImage = Preview.classicCGImage(sheet) else { fail("no sprite for ship \(shipID)") }
@@ -230,11 +217,8 @@ case "refsheet":
     print("ship \(shipID): sprite \(sheet.sourceSpriteID ?? -1) \(sheet.frameWidth)x\(sheet.frameHeight), \(n)/set")
 
 case "orient":
-    // orient <Nova Files> <model.usdz> <ship id> [concept.png] — the rotation
-    // whose top-down frames best match the classic sprite. A top view can't tell
-    // a ship from itself rolled or flipped, so when the concept picture the model
-    // was made from is given, near-ties are settled by matching three-quarter
-    // views against it (fixes portraits shown on their side or upside down).
+    // orient <Nova Files> <model.usdz> <ship id> [concept.png]: best rotation against the classic sprite.
+    // Top view can't detect rolls or flips, so the concept picture breaks ties.
     guard args.count == 4 || args.count == 5, let shipID = Int(args[3]) else { usage() }
     let game = loadGame(args[1])
     guard let classic = game.shipSprite(shipID) else { fail("no sprite for ship \(shipID)") }
@@ -242,8 +226,6 @@ case "orient":
     let full = SpriteLayouts(game: game).layout(for: classic)
     let n = full.framesPerSet
     let probe = [0, n / 8, n / 4, 3 * n / 8]
-    // Opaque mask of one frame, at the classic resolution.
-    // Per-pixel (opaque, r, g, b) of one frame at the classic resolution.
     func pixels(_ img: CGImage?, w: Int, h: Int) -> [(Bool, Double, Double, Double)] {
         guard let img, let ctx = HDAtlas.makeContext(width: w, height: h), let d = ctx.data else { return [] }
         ctx.interpolationQuality = .high
@@ -253,17 +235,14 @@ case "orient":
             let o = (i / w) * ctx.bytesPerRow + (i % w) * 4
             let a = Double(p[o + 3])
             guard a > 60 else { return (false, 0, 0, 0) }
-            // Un-premultiply, then normalise brightness so only hue/placement counts.
+            // Normalize brightness so only hue and placement count.
             let r = Double(p[o]) / a, g = Double(p[o + 1]) / a, b = Double(p[o + 2]) / a
             let m = max(0.05, (r + g + b) / 3)
             return (true, r / m, g / m, b / m)
         }
     }
     let classicCG = Preview.classicCGImage(classic)
-    // Principal axes: TRELLIS-style generators keep the input picture's
-    // angle, so a ship can come out diagonal. Align the model's own longest
-    // direction to the nose (z), shortest to height (y), middle to the wings
-    // (x), then score the four rotations that can still be flipped.
+    // TRELLIS-style models can come out diagonal: align longest axis to z, shortest to y, then score flips.
     let probeModel: SCNNode
     do { probeModel = try ModelLoader.load(.file(URL(fileURLWithPath: args[2]))) } catch { fail("\(error)") }
     var pts: [SIMD3<Double>] = []
@@ -285,7 +264,6 @@ case "orient":
     let mean = pts.reduce(SIMD3<Double>(0, 0, 0), +) / Double(pts.count)
     var cov = [[Double]](repeating: [0, 0, 0], count: 3)
     for p in pts { let d = p - mean; for r in 0..<3 { for c in 0..<3 { cov[r][c] += d[r] * d[c] } } }
-    // Jacobi eigen-decomposition of the symmetric 3×3.
     var a = cov, v: [[Double]] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
     for _ in 0..<50 {
         var (pI, qI, big) = (0, 1, 0.0)
@@ -311,7 +289,6 @@ case "orient":
     var ex = axis(order[1]), ey = axis(order[0]), ez = axis(order[2])
     if simd_dot(simd_cross(ex, ey), ez) < 0 { ex = -ex }          // keep it a rotation
     print(String(format: "variances %.4f %.4f %.4f", a[order[0]][order[0]], a[order[1]][order[1]], a[order[2]][order[2]]))
-    // Every right-angle rotation of the principal frame (24), scored top-down.
     let basis = [ex, ey, ez]
     var candidates: [[Double]] = []
     for perm in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
@@ -355,11 +332,9 @@ case "orient":
     print(String(format: "top-down: best %.3f, %d of 24 within 8%%", top.score, scored.filter { $0.score >= top.score * 0.92 }.count))
     var best = (m: top.m, score: top.score)
 
-    // Settle near-ties with the concept picture (a three-quarter view).
     if args.count == 5, let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: args[4]) as CFURL, nil),
        let concept = CGImageSourceCreateImageAtIndex(src, 0, nil) {
         let N = 96
-        /// Object mask and brightness, cropped to the object and centred in an N×N square.
         func signature(_ img: CGImage, alphaMask: Bool) -> [Double]? {
             let w = img.width, h = img.height
             guard let ctx = HDAtlas.makeContext(width: w, height: h), let d = ctx.data else { return nil }
@@ -369,7 +344,7 @@ case "orient":
                 let o = y * ctx.bytesPerRow + x * 4
                 return (Double(p[o]) / 255, Double(p[o + 1]) / 255, Double(p[o + 2]) / 255, Double(p[o + 3]) / 255)
             }
-            // Background: the border's median colour (concepts sit on a plain studio backdrop).
+            // Concepts have a plain backdrop, so the border median is background.
             var border: [(Double, Double, Double)] = []
             for x in Swift.stride(from: 0, to: w, by: 4) { let a = px(x, 0), b = px(x, h - 1); border += [(a.0, a.1, a.2), (b.0, b.1, b.2)] }
             func med(_ v: [Double]) -> Double { v.sorted()[v.count / 2] }
@@ -394,7 +369,6 @@ case "orient":
             } }
             return out
         }
-        /// Silhouette overlap, plus how well light and dark areas line up.
         func similarity(_ a: [Double], _ b: [Double]) -> Double {
             var inter = 0, union = 0
             var la: [Double] = [], lb: [Double] = []
@@ -434,10 +408,9 @@ case "orient":
     print("best orientation " + best.m.map { String(format: "%.5f", $0) }.joined(separator: ","))
 
 case "planet":
-    // planet <surface map.png (equirectangular)> <out.usdz> — a textured sphere.
+    // planet <equirectangular map.png> <out.usdz>
     guard args.count == 3 else { usage() }
-    // A UV sphere as a plain triangle list: the USDZ exporter mangles
-    // SCNSphere's strip-based element (most triangles are lost).
+    // The USDZ exporter drops most of SCNSphere's strip triangles.
     let rings = 96, segs = 192
     var pos: [SCNVector3] = [], uv: [CGPoint] = [], idx: [UInt32] = []
     for r in 0...rings {
@@ -468,8 +441,7 @@ case "planet":
     print("wrote \(args[2])")
 
 case "pict":
-    // pict <Nova Files> <out dir> <first id> [last id] — export PICT resources as PNG
-    // (e.g. 5000–5054, the shipyard renders: far more detailed than flight sprites).
+    // pict <Nova Files> <out dir> <first id> [last id]
     guard args.count == 4 || args.count == 5, let first = Int(args[3]) else { usage() }
     let last = args.count == 5 ? Int(args[4]) ?? first : first
     let game = loadGame(args[1])
@@ -482,8 +454,7 @@ case "pict":
     }
 
 case "factions":
-    // factions <Nova Files> — which governments field each ship (from the
-    // fleets that use it, weighted by their odds), for faction art styles.
+    // factions <Nova Files>
     guard args.count == 2 else { usage() }
     let game = loadGame(args[1])
     var use: [Int: [Int: Int]] = [:]   // ship → govt → weight
@@ -497,7 +468,7 @@ case "factions":
     }
 
 case "shields":
-    // shields <Nova Files> — hulls whose shän has a shield layer.
+    // shields <Nova Files>
     guard args.count == 2 else { usage() }
     let game = loadGame(args[1])
     let withShield = game.resources.resources(of: NovaType.shan).map(ShanRes.init).filter { $0.shieldSpriteID > 0 }
@@ -505,7 +476,7 @@ case "shields":
     for s in withShield.prefix(20) { print("  shän \(s.id): shield sprite \(s.shieldSpriteID)") }
 
 case "sheetinfo":
-    // sheetinfo <Nova Files> <sprite id>... — frame size and count of classic sheets.
+    // sheetinfo <Nova Files> <sprite id>...
     guard args.count >= 3 else { usage() }
     let game = loadGame(args[1])
     for a in args.dropFirst(2) {
@@ -515,8 +486,7 @@ case "sheetinfo":
     }
 
 case "embed":
-    // embed <plug-in .rez/.ndat> <pack.nsx> <out.rez> — repack a plug-in with
-    // an HD pack inside it (NSgx/NSbl, ignored by the original game).
+    // embed <plug-in .rez/.ndat> <pack.nsx> <out.rez> (NSgx/NSbl, ignored by the original)
     guard args.count == 4 else { usage() }
     do {
         let base = try ResourceFile.read(contentsOf: URL(fileURLWithPath: args[1]))
@@ -528,8 +498,7 @@ case "embed":
     } catch { fail(String(describing: error)) }
 
 case "unembed":
-    // unembed <plug-in .rez/.ndat> <out.nsx> — pull a plug-in's in-file HD art
-    // out into an editable pack folder.
+    // unembed <plug-in .rez/.ndat> <out.nsx>
     guard args.count == 3 else { usage() }
     do {
         let col = try ResourceFile.read(contentsOf: URL(fileURLWithPath: args[1]))
@@ -571,7 +540,7 @@ case "model":
     }
 
 case "bench":
-    // bench <model.usdz>… — time each stage a live hull goes through
+    // bench <model.usdz>…
     guard args.count >= 2 else { usage() }
     func ms(_ t: Date) -> Int { Int(Date().timeIntervalSince(t) * 1000) }
     for path in args.dropFirst() {
@@ -591,8 +560,6 @@ case "bench":
             line += ", simplify\(cells) \(ms(t)) ms → \(r.after)"
         }
         print(line)
-        // The live cache's copy: how fast it comes back, and whether it still
-        // renders like the original (mean per-channel difference, 0–255).
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("novaswift-bench-live")
         let cache = LiveModelCache(directory: dir)
         guard let baker = ModelBaker() else { continue }
@@ -613,8 +580,7 @@ case "bench":
     }
 
 case "shared":
-    // shared <model.usdz> — a hull drawn in a shared LiveHullLayer must match
-    // the same hull drawn on its own stage (mean difference, 0–255).
+    // shared <model.usdz>: shared LiveHullLayer must match a standalone stage.
     guard args.count >= 2 else { usage() }
     let src = GraphicsAssetSource.file(URL(fileURLWithPath: args[1]))
     guard let model = try? ModelLoader.load(src), let device = MTLCreateSystemDefaultDevice() else { fail("unreadable") }

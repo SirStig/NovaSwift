@@ -6,9 +6,7 @@ import UniformTypeIdentifiers
 #endif
 @testable import NovaSwiftKit
 
-/// Pins the Windows build's PICT reader (0x004fd0a0 / 0x004fcc00 / 0x004fcac0):
-/// indexed PixMaps and BitMaps, the default palette, the 32-bit alpha plane,
-/// opcode skipping, the frame/clip rule, v1 pictures and QuickTime JPEG.
+/// 0x004fd0a0 / 0x004fcc00 / 0x004fcac0 (Windows build).
 final class PICTDecoderTests: XCTestCase {
 
     // MARK: Builders
@@ -23,7 +21,6 @@ final class PICTDecoderTests: XCTestCase {
         mutating func align() { if d.count & 1 != 0 { u8(0) } }
     }
 
-    /// v2 header: size, frame, 0x0011 0x02FF, 0x0C00 + 24-byte header.
     private func v2(w: Int, h: Int) -> W {
         var p = W()
         p.u16(0); p.rect(0, 0, h, w)
@@ -50,7 +47,6 @@ final class PICTDecoderTests: XCTestCase {
         return Array(s.rgba[i..<i + 4])
     }
 
-    /// An 8-bit 0x98 PICT, 2x1, unpacked rows, with a 3-entry clut.
     private func indexed8(ctFlags: Int, entries: [(Int, Int, Int, Int)], pixels: [UInt8]) -> Data {
         let w = pixels.count
         var p = v2(w: w, h: 1)
@@ -90,7 +86,7 @@ final class PICTDecoderTests: XCTestCase {
     }
 
     func testFourBitPackedPixMap() throws {
-        // 16 px wide, 4 bpp → rowBytes 8 → packed with a 1-byte count.
+        // 16 px at 4 bpp: rowBytes 8, 1-byte count.
         var p = v2(w: 16, h: 1)
         p.u16(0x0098); p.u16(0x8000 | 8); p.rect(0, 0, 1, 16)
         pixMapFields(&p, pixelSize: 4, cmpCount: 1)
@@ -98,7 +94,6 @@ final class PICTDecoderTests: XCTestCase {
         p.u16(0); p.u16(0); p.u16(0); p.u16(0)                 // 0 → black
         p.u16(3); p.u16(0); p.u16(0); p.u16(0xFFFF)            // 3 → blue
         srcDstMode(&p, w: 16, h: 1)
-        // PackBits: repeat 0x30 eight times (flag 0xF9 = 257-0xF9 = 8 copies).
         p.u8(2); p.u8(0xF9); p.u8(0x30)
         p.align(); p.u16(0x00FF)
         let s = try PICT.decode(p.d)
@@ -137,9 +132,7 @@ final class PICTDecoderTests: XCTestCase {
     // MARK: Direct
 
     func testThirtyTwoBitSkipsTheAlphaPlaneAndIsOpaque() throws {
-        // 4 px, cmpCount 4, planes A R G B, packed (rowBytes 16), one repeat run
-        // per plane. (A packed row longer than 4·width bytes overruns the exe's
-        // buffer, so incompressible literals can't be used here.)
+        // Planes A R G B. A packed row over 4 × width bytes overruns the exe's buffer.
         var p = v2(w: 4, h: 1)
         p.u16(0x009A); p.u32(0xFF); p.u16(0x8000 | 16); p.rect(0, 0, 1, 4)
         pixMapFields(&p, pixelSize: 32, cmpCount: 4, packType: 4)
@@ -203,7 +196,6 @@ final class PICTDecoderTests: XCTestCase {
     }
 
     func testFrameComesFromPicFrameNotExtendedHeader() throws {
-        // A 144-dpi style ext header whose srcRect is twice the frame.
         var p = W()
         p.u16(0); p.rect(0, 0, 1, 8)
         p.u16(0x0011); p.u16(0x02FF)
@@ -245,7 +237,6 @@ final class PICTDecoderTests: XCTestCase {
 
     #if canImport(ImageIO)
     func testQuickTimeJPEGPict() throws {
-        // Encode a 4x2 solid red JPEG with ImageIO.
         let w = 4, h = 2
         var px = [UInt8](repeating: 0, count: w * h * 4)
         for i in 0..<(w * h) { px[i * 4] = 255; px[i * 4 + 3] = 255 }
@@ -267,7 +258,7 @@ final class PICTDecoderTests: XCTestCase {
         body.rect(0, 0, 0, 0)                                   // matteRect
         body.u16(0); body.rect(0, 0, h, w); body.u32(0)         // mode, srcRect, accuracy
         body.u32(0)                                             // maskSize
-        // ImageDescription (0x56 bytes)
+        // ImageDescription, 0x56 bytes.
         var desc = W()
         desc.u32(0x56); desc.bytes(Array("jpeg".utf8)); desc.u32(0); desc.u16(0); desc.u16(0)
         desc.u16(0); desc.u16(0); desc.u32(0); desc.u32(0); desc.u32(0)

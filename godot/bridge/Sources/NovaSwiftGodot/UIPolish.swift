@@ -1,7 +1,4 @@
-// Plain-Swift backend for the bridge's `// MARK: UI polish` section in NovaWorld.swift
-// (same split as ClassicUI.swift): the About Nova text and the generic `dësc` dialog
-// ids. The layout rule itself is the shared `DescDialogLayout`; the header mirrors
-// the Apple app's `AboutNovaText` (app/NovaSwift/Launcher/Branding.swift).
+// UI polish callables' backend: About text and `dësc` ids. Layout is the shared `DescDialogLayout`.
 
 import Foundation
 import NovaSwiftKit
@@ -9,15 +6,13 @@ import NovaSwiftKit
 enum UIPolishBackend {
     static let repoPath = "github.com/SirStig/NovaSwift"
 
-    /// Classic Mac `\r` line endings -> `\n`, and `<REG>` -> "EV Nova Community"
-    /// (NovaSwift has no registration; `FUN_004d45a0`).
+    /// `FUN_004d45a0`; NovaSwift has no registration.
     static func descText(_ raw: String) -> String {
         raw.replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
             .replacingOccurrences(of: "<REG>", with: "EV Nova Community")
     }
 
-    /// `AboutNovaText.text(game:)`.
     static func aboutText(descText raw: String, version: String) -> String {
         let header = """
         NovaSwift \(version)

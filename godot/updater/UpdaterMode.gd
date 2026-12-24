@@ -1,17 +1,5 @@
-# NOVA Swift updater -- "updater mode" detection and the hand-off to it.
-#
-# The same executable doubles as the installer. The running game copies its own executable + .pck into
-# user://update/run/ and starts that copy as
-#
-#   <copy> -- --updater --install-dir <dir> --staging <dir> --pid <game pid> --relaunch <launcher path>
-#             [--from <version>] [--to <version>] [--wait <seconds>]
-#
-# (everything after "--" is a user arg, so the engine never interprets it). Main.gd checks
-# UpdaterMode.requested() first thing and, in that case, shows the small updater window
-# (UpdaterScene.gd) INSTEAD of building any game: no NovaWorld, no bridge class is instantiated, and the
-# copy lives outside the install folder so nothing it needs is locked by the swap. The GDExtension libraries
-# are not beside the copy, so the engine logs a failed extension load there -- non-fatal by design.
-# Loaded with preload() (no class_name).
+# The running game copies itself and its .pck to user://update/run/ and starts that copy with `-- --updater ...` to do the swap.
+# The copy builds no game; its failed GDExtension load is non-fatal.
 extends RefCounted
 
 const UpdateConfig = preload("res://updater/UpdateConfig.gd")
@@ -20,7 +8,7 @@ const UpdateInstall = preload("res://updater/UpdateInstall.gd")
 const RUN_DIR := "user://update/run"
 
 
-## Parsed options when `args` ask for updater mode, else {}. Both --key value and --key=value are accepted.
+## Accepts --key value and --key=value.
 static func parse_args(args: PackedStringArray) -> Dictionary:
 	if not args.has("--updater"):
 		return {}
@@ -62,17 +50,16 @@ static func cmdline() -> PackedStringArray:
 	return OS.get_cmdline_user_args()
 
 
-## Options of this process if it was started in updater mode, else {}.
 static func requested() -> Dictionary:
 	return parse_args(cmdline())
 
 
-## Is process `pid` still running? (Godot can only poll its own children, so ask the OS.)
+## Godot can only poll its own children, so ask the OS.
 static func pid_alive(pid: int) -> bool:
 	if pid <= 0:
 		return false
 	if OS.get_name() == "Windows":
-		# System tools by absolute path, not whatever comes first on PATH.
+		# Absolute paths, not the first on PATH.
 		var root: String = OS.get_environment("SystemRoot")
 		if root == "":
 			root = "C:\\Windows"
@@ -103,8 +90,7 @@ static func pid_alive(pid: int) -> bool:
 	return OS.execute(kill_bin, ["-0", str(pid)], sink, true) == 0
 
 
-## Copy the running game into user://update/run and start it in updater mode. {ok, error, pid}.
-## The caller quits the game right after a successful return.
+## The caller quits right after success.
 static func launch(install_dir: String, staging: String, relaunch: String, from_v: String, to_v: String) -> Dictionary:
 	var run: String = ProjectSettings.globalize_path(RUN_DIR)
 	UpdateInstall.remove_tree(run)
@@ -128,7 +114,6 @@ static func launch(install_dir: String, staging: String, relaunch: String, from_
 	return {"ok": true, "error": "", "pid": pid}
 
 
-## The file the updater starts after the swap: the package's launcher script / exe inside the install dir.
 static func relaunch_target(install_dir: String, launcher_rel: String) -> String:
 	var p: String = install_dir.path_join(launcher_rel)
 	if FileAccess.file_exists(p):

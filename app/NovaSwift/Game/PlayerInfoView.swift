@@ -3,47 +3,27 @@ import NovaSwiftKit
 import NovaSwiftEngine
 import NovaSwiftStory
 
-/// EV Nova's player-info dialog — the four-tab panel the game opens on 'I':
-/// **General / Cargo / Extras / Honors** tab buttons across the top, a text
-/// pane below, "Jettison Cargo" bottom-left and Done bottom-right.
-///
-/// Layout straight from DLOG/DITL #1017 "Player Info" against its dedicated
-/// three-slice frame (PICTs 8518 "Player info (upper)" 413×40 / 8519 middle /
-/// 8520 lower 413×40, stretched to the DLOG's 413×227 — centre 206.5,113.5):
-///   items 1–4  (7,8)/(107,8)/(207,8)/(307,8)  99×25 — the four tabs
-///   item 5     (4,40)-(409,181)  405×141      — the text pane
-///   item 6     (60,195) 150×25                — Jettison Cargo
-///   item 0     (293,195) 99×25                — Done
-/// Tab labels are the game's own `STR# 150` entries 36–39; the pane text is
-/// `PlayerInfoPages`, the original's stat grid and lists (UI-13).
+/// DITL #1017; frame PICTs 8518-8520; tab labels STR# 150 36-39.
 struct PlayerInfoView: View {
     let graphics: SpaceportGraphics
     @ObservedObject var pilot: PilotStore
-    /// The live ship's figures for the stat grid (turn, thrust, speed, shield,
-    /// armor, energy); nil leaves those rows out.
+    /// nil leaves those rows out.
     var shipFigures: PlayerInfoPages.ShipFigures? = nil
-    /// Jettison the pilot's cargo (also clears the live ship's hold when the
-    /// caller can reach it). Nil hides nothing — the button just greys out.
     var onJettison: (() -> Void)?
     var onDone: () -> Void
-    /// The key token bound to "Player Info" (default P): the original closes the
-    /// window on it too (0x0049a3a0). Empty = no extra close key.
+    /// 0x0049a3a0. Empty = no extra close key.
     var closeToken: String = ""
 
     @State private var tab: Tab = .general
-    /// The window takes the keyboard from the flight scene while it is open, so
-    /// Tab / Shift-Tab cycle its pages and Return / Esc / P close it (dispatch
-    /// callback 0x0049a3a0, `NovaUi_RunPlayerSpecialInteractionWindow` 0x00499c10).
+    /// 0x0049a3a0 / 0x00499c10.
     @FocusState private var keyFocus: Bool
-    /// The original confirms a jettison first (STR# 2002 #291).
+    /// STR# 2002 #291.
     @State private var confirmingJettison = false
     enum Tab: CaseIterable { case general, cargo, extras, honors }
 
     private var game: NovaGame { graphics.game }
     private static let stockFrameSize = CGSize(width: 413, height: 227)
 
-    /// DLOG/DITL #1017 from the loaded data: the stretchable frame takes the
-    /// DLOG's size and every item its DITL rect (stock values as fallback).
     private var ditl: DITLPlacement {
         let stock = DITLPlacement(game, 1017, window: Self.stockFrameSize)
         return DITLPlacement(game, 1017, window: stock.windowSize)
@@ -80,8 +60,7 @@ struct PlayerInfoView: View {
             .clipped()
             .ditlPlace(space, d, paneRect)
 
-            // Drawn only on the Cargo page, and only with something to throw
-            // out (0x004a1c40, 0x0046f140).
+            // 0x004a1c40, 0x0046f140.
             if tab == .cargo, onJettison != nil, pages.canJettison {
                 NovaButton(graphics: graphics,
                            title: graphics.buttonLabel(SpaceportLabel.jettisonCargo, fallback: "Jettison Cargo"),
@@ -112,8 +91,6 @@ struct PlayerInfoView: View {
                                 cancelTitle: graphics.buttonLabel(51, fallback: "No"), fit: false) { onJettison?() }
     }
 
-    /// Tab steps to the next page, Shift-Tab the previous, wrapping through the four
-    /// pages; Return, Esc and the Player Info key close (0x0049a3a0).
     func cyclePage(reverse: Bool) {
         let all = Tab.allCases
         let i = all.firstIndex(of: tab) ?? 0
@@ -137,8 +114,6 @@ struct PlayerInfoView: View {
         }
     }
 
-    /// The dialog's own stretchable frame: fixed 40px caps, middle stretched to
-    /// the DLOG height (the caps carry the tab strip / control strip art).
     @ViewBuilder private var frameArt: some View {
         if let top = graphics.pict(8518), let mid = graphics.pict(8519), let bottom = graphics.pict(8520) {
             VStack(spacing: 0) {
@@ -153,8 +128,6 @@ struct PlayerInfoView: View {
         }
     }
 
-    /// One tab button at DITL row y=8. The active tab renders in the art's
-    /// clicked (depressed) state, exactly how the game marks the open tab.
     private func tabButton(_ t: Tab, _ labelIndex: Int, _ fallback: String, _ rect: CGRect) -> some View {
         InfoTabButton(graphics: graphics,
                       title: graphics.buttonLabel(labelIndex, fallback: fallback),
@@ -165,8 +138,7 @@ struct PlayerInfoView: View {
 
     private var pages: PlayerInfoPages { PlayerInfoPages(game: game, player: pilot.state) }
 
-    /// The pane: the original's two-column stat grid on page 1 (0x0049a540;
-    /// UI-13), text on the others.
+    /// 0x0049a540.
     @ViewBuilder private var pane: some View {
         switch tab {
         case .general:
@@ -205,8 +177,6 @@ struct PlayerInfoView: View {
     }
 }
 
-/// A player-info tab: the standard three-slice button, drawn in its clicked
-/// (depressed) art while its tab is the open one.
 private struct InfoTabButton: View {
     let graphics: SpaceportGraphics
     let title: String

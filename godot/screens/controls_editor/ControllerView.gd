@@ -1,12 +1,5 @@
-# NOVA Swift — Controls Editor controller: the procedurally drawn pad (ControllerArt, millimetres)
-# centred in the view with Steam-"controller configuration" style callouts: every control gets a label in
-# the left / right margin (side by the control's x, sorted by y, spread with a minimum spacing) joined by
-# an elbow leader — horizontal from the label to a column just outside the body, then one straight
-# segment to the control — so leaders never cross. Bound controls are tinted by their action's category
-# on their own shape; focus / selection are strokes on that same shape.
-#
-# Every bindable control has an invisible focusable Hit (Godot focus navigation reaches it; A activates;
-# the mouse hit-tests the control's real outline). Pressing a physical button lights it on the art.
+# Draws the pad with callout labels in the margins; leaders never cross.
+# Every bindable control has a focusable Hit.
 extends Control
 
 const T = preload("res://ui/novaswift/NovaTheme.gd")
@@ -17,7 +10,7 @@ const Controls = preload("res://Controls.gd")
 signal control_pressed(id: int)
 signal control_hover(id: int, on: bool)
 
-## The pad's body takes this share of the view width (the rest is callout margin).
+## Body share of view width.
 const PAD_SHARE := 0.60
 
 var style := "xbox"
@@ -117,7 +110,6 @@ func set_group(g: String) -> void:
 	refresh()
 
 
-## Re-read the group's pad bindings from Controls.
 func refresh() -> void:
 	_pad = Model.pad_map(group)
 	_apply()
@@ -182,7 +174,6 @@ func _layout() -> void:
 	queue_redraw()
 
 
-## The body's rectangle in view pixels.
 func pad_rect_px() -> Rect2:
 	var body: Rect2 = lay.body
 	return Rect2(_origin + body.position * _s, body.size * _s)
@@ -229,8 +220,7 @@ func _build_callouts() -> void:
 			for i in range(n - 2, -1, -1):
 				ys[i] = minf(float(ys[i]), float(ys[i + 1]) - slot)
 		var xc := pr.position.x - 16.0 if side == "L" else pr.end.x + 16.0
-		# Untangle: while two diagonal legs (label slot -> control) cross, swap their label slots. Swapping the
-		# endpoints of a crossing pair strictly shortens the total length, so this terminates with no crossings.
+		# Swapping a crossing pair shortens total length, so this terminates with no crossings.
 		var anchors: Array = []
 		for c in items:
 			anchors.append(_origin + (c.c as Vector2) * _s)
@@ -352,7 +342,6 @@ func _process(delta: float) -> void:
 		return
 	_poll_acc = 0.0
 	var devs := Input.get_connected_joypads()
-	# Pulse anim needs a steady redraw cadence; otherwise only redraw when a press state flips.
 	var changed_any := not _pulse.is_empty()
 	for id in hits:
 		var on := false

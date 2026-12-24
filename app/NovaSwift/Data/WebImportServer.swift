@@ -2,72 +2,40 @@ import Foundation
 import Network
 import NovaSwiftPluginStore
 
-/// A tiny local-Wi-Fi upload server for platforms with no file picker —
-/// tvOS first and foremost. While the Data Setup wizard's Apple TV import
-/// step is on screen, this serves a one-page uploader at
-/// `http://<device-ip>:8017/`; the player opens that address in any browser
-/// on their Mac/PC/phone (same network) and drops their **Nova Files** in.
-/// Each file is streamed straight into the destination directory (the app's
-/// base-data folder), then the wizard reloads the game data.
-///
-/// Scope is deliberately tiny: two routes (GET the page, POST a file), one
-/// request per connection (`Connection: close`), an allow-list of EV Nova
-/// file extensions, and it only runs while the import screen is up.
+/// Local Wi-Fi upload server on port 8017 for platforms with no file picker (tvOS).
 @MainActor
 final class WebImportServer: ObservableObject {
-    /// Files received this session (last path components), newest last.
     @Published private(set) var receivedFiles: [String] = []
     @Published private(set) var isRunning = false
-    /// Human-typeable address for the wizard to display, e.g.
-    /// "http://192.168.1.23:8017" — nil until the listener is up or when no
-    /// LAN address could be determined (then show the port + "your TV's IP").
     @Published private(set) var displayAddress: String?
-    /// Fires after every completed upload so the owner can reload game data.
     var onFileReceived: () -> Void = {}
-    /// Fires when the browser reports its whole batch is uploaded (`POST
-    /// /done`). The returned text goes back to the uploader's page — the
-    /// owner reloads the game data and answers with "all set" or what's
-    /// still missing, so the person at the computer sees the verdict too.
+    /// The returned text is shown on the uploader's page.
     var onBatchComplete: () async -> String = { "" }
 
-    /// Where uploads land. Set before `start()`.
     private var destinationDir: URL
-    /// Plug-in mode (Plugins screen): a .zip is one plug-in unpacked into its own
-    /// folder under `destinationDir`, instead of a whole game folder.
+    /// A .zip unpacks as one plug-in folder under `destinationDir`.
     var unpackZipsAsPlugins = false
     private var listener: NWListener?
-    /// Strong refs to in-flight connections (dropped on close).
     private var connections: [ObjectIdentifier: NWConnection] = [:]
-    /// `start()` has been called and `stop()` hasn't: a failed bind (port
-    /// briefly held by a predecessor — SwiftUI rebuild, quick app relaunch,
-    /// TIME_WAIT) keeps retrying while this is set, instead of dying with
-    /// "Starting the Wi-Fi receiver…" on screen forever.
+    /// A bind can fail while a predecessor still holds the port; keep retrying while set.
     private var wantsRunning = false
     private var retryTask: Task<Void, Never>?
 
     static let port: UInt16 = 8017
 
-    /// A fresh code per `start()`, shown on screen as part of the address
-    /// (`/?k=CODE`). Every request must carry it, so another device on the
-    /// network can't push files while the import screen is open. Checked from
-    /// the request line, before any body is read.
+    /// Every request must carry `?k=CODE`; checked from the request line before any body is read.
     @Published private(set) var accessCode = WebImportServer.makeAccessCode()
-    /// Wrong or missing codes this session; past the limit every request is
-    /// dropped until the screen is reopened (no brute-forcing the code).
+    /// Past the limit everything is dropped until the screen reopens (anti brute force).
     private var failedAttempts = 0
     private static let maxFailedAttempts = 20
 
-    /// 6 characters from an alphabet without look-alikes (0/O, 1/I/L): ~30 bits.
+    /// Alphabet without look-alikes; ~30 bits.
     nonisolated static func makeAccessCode() -> String {
         let alphabet = Array("ABCDEFGHJKMNPQRSTUVWXYZ23456789")
         var rng = SystemRandomNumberGenerator()
         return String((0..<6).map { _ in alphabet[Int(rng.next(upperBound: UInt64(alphabet.count)))] })
     }
 
-    /// Everything an EV Nova install legitimately ships that the importer
-    /// knows what to do with (resource files, soundtrack, fonts, videos) —
-    /// plus .zip, which unpacks into the same set (the whole game folder in
-    /// one drop).
     private static let allowedExtensions: Set<String> = [
         "ndat", "rez", "zip", "mp3", "m4a", "aiff", "wav", "ttf", "otf", "mov", "mp4", "m4v",
     ]
@@ -99,8 +67,7 @@ final class WebImportServer: ObservableObject {
             listener.stateUpdateHandler = { [weak self, weak listener] state in
                 Task { @MainActor in
                     guard let self, let listener,
-                          // A stale handler from a superseded listener must
-                          // not clobber the live one's published state.
+                          // Ignore stale handlers from a superseded listener.
                           self.listener === listener else { return }
                     switch state {
                     case .ready:
@@ -108,9 +75,7 @@ final class WebImportServer: ObservableObject {
                         let host = Self.localIPv4Address()
                         self.displayAddress = host.map { "http://\($0):\(Self.port)/?k=\(self.accessCode)" }
                     case .failed(let error):
-                        // Usually "address in use": the previous listener's
-                        // socket hasn't been released yet. Drop this one and
-                        // try again shortly — the port frees within a beat.
+                        // Usually "address in use": the old socket isn't released yet, so retry.
                         Log.data.notice("web import: listener failed (\(String(describing: error), privacy: .public)) — retrying")
                         self.isRunning = false
                         self.listener = nil
@@ -165,12 +130,7 @@ final class WebImportServer: ObservableObject {
         receive(on: connection, buffer: Data())
     }
 
-    /// Accumulate bytes until the full request (headers + Content-Length body)
-    /// has arrived, then route it. The header is located and its
-    /// Content-Length read exactly once (`expectedTotal` rides the recursion);
-    /// after that each chunk is a plain byte-count check — re-scanning the
-    /// whole growing buffer per 64 KB chunk was quadratic, real CPU pain on
-    /// an Apple TV receiving a 15 MB .rez.
+    /// Content-Length is parsed once (`expectedTotal`); rescanning per chunk was quadratic.
     private func receive(on connection: NWConnection, buffer: Data, expectedTotal: Int? = nil) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) { [weak self] data, _, isComplete, error in
             Task { @MainActor in
@@ -181,14 +141,11 @@ final class WebImportServer: ObservableObject {
 
                 var expectedTotal = expectedTotal
                 if expectedTotal == nil,
-                   // A real browser request's header block arrives in the first
-                   // chunk or two — no need to search beyond it.
                    let headerEnd = buffer.range(of: Data("\r\n\r\n".utf8),
                                                 in: 0..<min(buffer.count, 1 << 16)) {
                     let head = buffer[..<headerEnd.lowerBound]
                     guard self.isAuthorized(head) else {
-                        // Only a WRONG code counts toward the lock-out: a browser's own favicon / touch-icon
-                        // requests carry none, and must not lock out the player (or let a neighbour do so).
+                        // Only a wrong code counts toward lock-out: favicon requests carry none.
                         if Self.carriesCode(head) { self.failedAttempts += 1 }
                         if self.failedAttempts > Self.maxFailedAttempts { connection.cancel(); return }
                         self.send(status: "403 Forbidden",
@@ -211,7 +168,6 @@ final class WebImportServer: ObservableObject {
                 } else if isComplete {
                     connection.cancel()
                 } else if buffer.count > 600_000_000 {
-                    // Runaway request — nothing in an EV Nova install is this big.
                     self.send(status: "413 Payload Too Large", body: "Too large", on: connection)
                 } else {
                     self.receive(on: connection, buffer: buffer, expectedTotal: expectedTotal)
@@ -220,14 +176,12 @@ final class WebImportServer: ObservableObject {
         }
     }
 
-    /// Whether the request line has a `k=` at all (right or wrong).
     private static func carriesCode(_ head: Data) -> Bool {
         guard let text = String(data: head.prefix(4096), encoding: .utf8),
               let line = text.components(separatedBy: "\r\n").first else { return false }
         return line.contains("?k=") || line.contains("&k=")
     }
 
-    /// Whether the request line carries this session's access code (`k=`).
     private func isAuthorized(_ head: Data) -> Bool {
         guard failedAttempts <= Self.maxFailedAttempts,
               let text = String(data: head.prefix(4096), encoding: .utf8),
@@ -241,7 +195,6 @@ final class WebImportServer: ObservableObject {
         return false
     }
 
-    /// Content-Length from a raw header block (0 when absent).
     private static func contentLength(inHeader head: Data) -> Int {
         guard let text = String(data: head, encoding: .utf8) else { return 0 }
         for line in text.components(separatedBy: "\r\n").dropFirst() {
@@ -260,8 +213,6 @@ final class WebImportServer: ObservableObject {
         case ("POST", let path) where path.hasPrefix("/upload"):
             handleUpload(request, on: connection)
         case ("POST", let path) where path.hasPrefix("/done"):
-            // The uploader's page says its batch is finished — let the owner
-            // reload + validate, and relay the verdict to the browser.
             Task { @MainActor in
                 let verdict = await self.onBatchComplete()
                 self.send(status: "200 OK", body: verdict, on: connection)
@@ -277,7 +228,6 @@ final class WebImportServer: ObservableObject {
             send(status: "400 Bad Request", body: "Missing name", on: connection)
             return
         }
-        // Sanitize: last path component only, and only known EV Nova file types.
         let name = (decoded as NSString).lastPathComponent
         let ext = (name as NSString).pathExtension.lowercased()
         guard !name.isEmpty, !name.hasPrefix("."), Self.allowedExtensions.contains(ext) else {
@@ -329,10 +279,6 @@ final class WebImportServer: ObservableObject {
         }
     }
 
-    /// A .zip lands as a temp file and unpacks through the same
-    /// discover-and-copy path a picked folder uses (`DataImporter`), so the
-    /// player can drop one zipped game folder instead of hand-picking files.
-    /// The unzip runs off the main actor — a full install is ~100 MB.
     private func handleZipUpload(_ body: Data, name: String, on connection: NWConnection) {
         let dest = destinationDir
         Task { @MainActor in
@@ -376,7 +322,6 @@ final class WebImportServer: ObservableObject {
     }
 
 
-    /// The device's IPv4 address on Wi-Fi/Ethernet (en0/en1), for display.
     static func localIPv4Address() -> String? {
         var best: String?
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
@@ -400,15 +345,6 @@ final class WebImportServer: ObservableObject {
     }
 
 
-    /// The single-page uploader served at `/`. Plain HTML+JS, no dependencies:
-    /// pick files, pick (or drop) a whole folder, or drop a .zip — each file
-    /// is POSTed raw to `/upload?name=<file>`, and when the batch finishes
-    /// the page POSTs `/done` and shows the device's verdict (all set, or
-    /// which pieces are still missing). A sticky header carries an overall
-    /// progress bar; junk files are filtered client-side and reported as one
-    /// count, not a wall of rows; a network error retries once and then
-    /// aborts the batch with a clear "lost the connection" message instead of
-    /// marking every remaining file failed.
     private static let uploadPageHTML = """
     <!doctype html>
     <html><head><meta charset="utf-8">
@@ -593,9 +529,7 @@ final class WebImportServer: ObservableObject {
     """
 }
 
-/// Just enough HTTP/1.1 parsing for the two routes above: request line,
-/// headers (only Content-Length matters), and a fully buffered body.
-/// `init` returns nil until the complete request has arrived.
+/// nil until the complete request has arrived.
 private struct HTTPRequest {
     let method: String
     let path: String
@@ -631,7 +565,7 @@ private struct HTTPRequest {
         self.body = raw.subdata(in: bodyStart..<(bodyStart + contentLength))
     }
 
-    /// Value of a query item, still percent-encoded.
+    /// Still percent-encoded.
     func queryItem(_ name: String) -> String? {
         for pair in query.components(separatedBy: "&") {
             let kv = pair.split(separator: "=", maxSplits: 1)

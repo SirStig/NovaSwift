@@ -1,22 +1,13 @@
 import Foundation
 import NovaSwiftKit
 
-/// The original's legal-status label (UI-14, `NovaUi_DrawSystemFactionConflictStatus`
-/// 0x00468d90), shared by Player Info, the main menu and the star map.
-///
-/// The level comes from R, the player's reputation in a system, and T, that
-/// system government's CrimeTol (government table entry 0 when the system is
-/// ungoverned), in ×4 steps. Later tests override earlier ones. The label is
-/// STR# 134 entry `level + 1`; level 0 reads "N/A" (STR# 2002 #396).
+/// 0x00468d90. From system reputation R and govt CrimeTol T (govt 0 if ungoverned), ×4 steps, later tests override. Label is STR# 134 `level + 1`.
 public enum LegalStatus {
 
-    /// Level 0, "N/A": a xenophobic government, or (Player Info) a system with
-    /// no usable destination.
     public static let notApplicable = 0
     public static let militaryDictator = 16
     public static let militaryGovernor = 17
 
-    /// The record-driven level, 1…15.
     public static func level(reputation r: Int, crimeTolerance t: Int) -> Int {
         var level = 1                                  // R == 0: No Record
         if r < 0 {
@@ -39,12 +30,7 @@ public enum LegalStatus {
         return level
     }
 
-    /// The full level for `system`, with the domination and xenophobia
-    /// overrides. Only the system's **first three** nav stellars are looked at
-    /// for domination (an original quirk); of those that are usable (not
-    /// destroyed, not uninhabited), any dominated gives Military Dictator, all
-    /// of them Military Governor. `requireUsableDestination` is the Player Info
-    /// window's extra N/A for a system with nowhere to land.
+    /// Only the first three nav stellars count for domination (original quirk).
     public static func level(inSystem systemID: Int, player: PlayerState, game: NovaGame,
                              requireUsableDestination: Bool = false) -> Int {
         guard let system = game.system(systemID) else { return notApplicable }
@@ -65,7 +51,6 @@ public enum LegalStatus {
         return level
     }
 
-    /// The label for `level`, read from STR# 134 (N/A from STR# 2002 #396).
     public static func label(level: Int, game: NovaGame) -> String {
         if level == notApplicable { return game.stringList(2002)?.string(at: 396) ?? "N/A" }
         return game.stringList(134)?.string(at: level + 1) ?? ""
@@ -79,12 +64,8 @@ public enum LegalStatus {
 }
 
 extension PlayerState {
-    /// The player's reputation in `systemID`, the R the legal-status label is
-    /// computed from — the original's one record per system (EC-02).
     public func legalStatusReputation(inSystem systemID: Int, game: NovaGame) -> Int {
         if systemReputation != nil { return reputation(atSystem: systemID) }
-        // A pilot not yet migrated off the per-government record shows what its
-        // migration would seed (EC-02).
         guard let system = game.system(systemID), system.government >= 0 else { return 0 }
         return legacyStanding(govt: system.government, atSystem: systemID)
     }

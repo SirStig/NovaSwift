@@ -1,18 +1,7 @@
 import Foundation
 
-/// The 1-bit opaque masks of every frame in an `rlëD` sprite — what the
-/// original's collision tests read (WP-17).
-///
-/// `Sprite_TestPixelMaskOverlap` (0x00475c80) walks the prepared RLE command
-/// streams of two frames and reports a hit the moment both have an opaque run
-/// at the same pixel. A pixel is opaque exactly when the `rlëD` stream draws it
-/// (a pixel-data or pixel-run opcode); a transparent-run opcode or the unwritten
-/// remainder of a line is clear. The mask is built straight from the RLE
-/// stream, so collision never needs the decoded RGBA surface.
-///
-/// Bits are stored row-major per frame, `wordsPerRow` 64-bit words per row,
-/// pixel `x` at bit `x & 63` of word `x >> 6`. Bits past the frame width are
-/// always zero. A 100 px, 36-frame hull is about 57 KB.
+/// Per-frame 1-bit masks as the original's collision reads them (0x00475c80): opaque exactly where the `rlëD` stream draws.
+/// Row-major, `wordsPerRow` UInt64 per row, pixel x = bit x&63 of word x>>6, bits past width are zero.
 public struct SpriteMaskSet: Sendable {
     public let width: Int
     public let height: Int
@@ -20,9 +9,6 @@ public struct SpriteMaskSet: Sendable {
     public let wordsPerRow: Int
     public let bits: [UInt64]
 
-    /// Opaque pixels of a decoded sheet, one mask per frame. Used when the only
-    /// sprite is an `rlë8` (its alpha is 255 where the stream drew a pixel).
-    /// Called from `NovaGame.collisionMask`.
     public static func opaquePixels(of sheet: SpriteSheet) -> SpriteMaskSet {
         let wordsPerRow = (sheet.frameWidth + 63) >> 6
         var bits = [UInt64](repeating: 0, count: wordsPerRow * sheet.frameHeight * sheet.frameCount)
@@ -53,22 +39,18 @@ public struct SpriteMaskSet: Sendable {
         self.bits = bits
     }
 
-    /// Whether `frame` is opaque at (`x`, `y`), top-left origin. Out of range is clear.
     public func isOpaque(frame: Int, x: Int, y: Int) -> Bool {
         guard frame >= 0, frame < frameCount, x >= 0, x < width, y >= 0, y < height else { return false }
         let w = bits[(frame * height + y) * wordsPerRow + (x >> 6)]
         return (w >> UInt64(x & 63)) & 1 != 0
     }
 
-    /// Opaque pixels in `frame` (tests and diagnostics).
     public func opaqueCount(frame: Int) -> Int {
         guard frame >= 0, frame < frameCount else { return 0 }
         let start = frame * height * wordsPerRow
         return bits[start..<(start + height * wordsPerRow)].reduce(0) { $0 + $1.nonzeroBitCount }
     }
 
-    /// The 64 mask bits of `frame`, row `y`, starting at column `x` (which may
-    /// be negative or run past the width; those bits read clear).
     @inline(__always)
     func window(frame: Int, y: Int, x: Int) -> UInt64 {
         let base = (frame * height + y) * wordsPerRow
@@ -79,17 +61,12 @@ public struct SpriteMaskSet: Sendable {
             if sh != 0, wi + 1 < wordsPerRow { v |= bits[base + wi + 1] << (64 - sh) }
             return v
         }
-        // x < 0: the first −x bits are off the left edge.
         let lead = -x
         guard lead < 64 else { return 0 }
         return bits[base] << UInt64(lead)
     }
 
-    /// `Sprite_TestPixelMaskOverlap` (0x00475c80): place `frame` of this mask
-    /// with its top-left at (`left`, `top`) and `otherFrame` of `other` at
-    /// (`otherLeft`, `otherTop`) — integer screen pixels, y down — and report
-    /// whether any pixel is opaque in both. The two frame rectangles must
-    /// overlap with a strictly positive area.
+    /// 0x00475c80. Integer screen pixels, y down; frame rects must overlap with positive area.
     public func overlaps(frame: Int, left: Int, top: Int,
                          _ other: SpriteMaskSet, otherFrame: Int, otherLeft: Int, otherTop: Int) -> Bool {
         guard frame >= 0, frame < frameCount, otherFrame >= 0, otherFrame < other.frameCount else { return false }
@@ -113,11 +90,7 @@ public struct SpriteMaskSet: Sendable {
                                otherLeft: otherLeft, otherTop: otherTop, x0: x0, x1: x1, y0: y0, y1: y1)
     }
 
-    /// The original's run-walk quirk (`SpriteRleCommandStream_SkipToRowCount`
-    /// 0x00472190, confirmed with the oracle): where this sprite's opaque run
-    /// ends exactly where the other's next opaque run starts on the same row,
-    /// the walk reports a hit although the pixels only abut. The reverse
-    /// order is not a hit.
+    /// Original quirk (0x00472190, confirmed with the oracle): this sprite's run ending exactly where the other's next run starts counts as a hit; the reverse order does not.
     private func abutsAsOriginal(frame: Int, left: Int, top: Int,
                                  _ other: SpriteMaskSet, otherFrame: Int, otherLeft: Int, otherTop: Int,
                                  x0: Int, x1: Int, y0: Int, y1: Int) -> Bool {
@@ -130,7 +103,7 @@ public struct SpriteMaskSet: Sendable {
                 let wb = other.window(frame: otherFrame, y: y - otherTop, x: xs - 1 - otherLeft)
                 let n = min(x1 - xs, 63)
                 let keep: UInt64 = n >= 64 ? ~0 : (UInt64(1) << UInt64(n)) - 1
-                // A opaque at k and clear at k + 1; B clear at k and opaque at k + 1.
+                // A opaque at k, clear at k+1; B the reverse.
                 if (wa & ~(wa >> 1)) & ~wb & (wb >> 1) & keep != 0 { return true }
                 xs += 63
             }
@@ -141,8 +114,6 @@ public struct SpriteMaskSet: Sendable {
 }
 
 extension RLED {
-    /// Build the opaque mask of every frame in an `rlëD` resource, walking the
-    /// same opcode stream `decode` does without producing colour.
     public static func decodeMasks(_ data: Data) throws -> SpriteMaskSet {
         let reader = BinaryReader(data, bigEndian: true)
         let width = Int(try reader.readI16())
@@ -183,7 +154,7 @@ extension RLED {
                 line += 1
                 x = 0
             case 0x02:
-                // `count` bytes of 16-bit pixels, padded to a 4-byte boundary.
+                // `count` bytes of 16-bit pixels, padded to 4 bytes.
                 setOpaque((count + 1) / 2)
                 let padded = (count + 3) & ~3
                 try reader.advance(padded)

@@ -3,9 +3,6 @@ import NovaSwiftKit
 import NovaSwiftEngine
 @testable import NovaSwiftStory
 
-/// The shared (Foundation-only) core of the debug suite that both the Apple app and the Godot dev
-/// console drive: console registry, log buffer, pilot cheat ops, diagnostics battery, behavioural
-/// tests, NCB index and the bug-report text assembly.
 final class DebugSuiteTests: XCTestCase {
 
     private func stockGame() throws -> NovaGame {

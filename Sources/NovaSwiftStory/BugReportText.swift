@@ -1,13 +1,7 @@
 import Foundation
 import NovaSwiftKit
 
-/// Platform-free assembly of the bug-report bundle's text files (`report.txt`, `diagnostics.txt`,
-/// `console.log`, `pilot.json`). The Apple app (`BugReport`) and the Godot debug suite both build
-/// their zips from these; only the I/O (log source, zip, share/reveal) differs per platform.
-///
-/// What goes in — and what deliberately doesn't: pilot state, logs and diagnostics only. No
-/// decoded resources, no copy of the imported `Nova Files`: the BYO-data model means a bug report
-/// must never become a way to pass that data around. Plug-ins are listed by name and id only.
+/// Bug-report text files, shared by the Apple app and Godot. Never include decoded resources or `Nova Files` (bring-your-own-data).
 public enum BugReportText {
 
     public static let fileNames = ["report.txt", "pilot.json", "diagnostics.txt", "console.log"]
@@ -18,15 +12,13 @@ public enum BugReportText {
         return f.string(from: date)
     }
 
-    /// The pilot save, pretty-printed — "the single most useful file in the bundle: it's a repro".
     public static func pilotJSON(_ state: PlayerState) -> Data? {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         return try? encoder.encode(state)
     }
 
-    /// `report.txt`. `buildLines` are the already-indented rows under BUILD (app version, device,
-    /// OS); `dataSetLines` the rows under DATA SET before the counts (base data, plug-ins).
+    /// `buildLines` and `dataSetLines` arrive already indented.
     public static func summary(note: String, stamp: String,
                                buildLines: [String], dataSetLines: [String],
                                game: NovaGame?, state: PlayerState) -> String {
@@ -107,10 +99,7 @@ public enum BugReportText {
         }
         out.append("")
 
-        // Control bits are the single most common cause of "why is the game
-        // behaving like this?" and the hardest thing to ask a tester about, so
-        // the full set ships verbatim. `console.log` says who set each one (see
-        // `StoryEngine.apply(set:source:)`).
+        // Control bits ship verbatim; `console.log` says who set each.
         out.append("  control bits set (\(state.setBits.count))")
         out.append("    \(state.setBits.isEmpty ? "(none)" : state.setBits.sorted().map { "b\($0)" }.joined(separator: " "))")
         out.append("")
@@ -118,7 +107,6 @@ public enum BugReportText {
         return out.joined(separator: "\n")
     }
 
-    /// `diagnostics.txt`.
     public static func diagnostics(_ sections: [DiagnosticSection]) -> String {
         var out: [String] = ["NovaSwift self-test", String(repeating: "=", count: 60)]
         for section in sections {
@@ -131,7 +119,6 @@ public enum BugReportText {
         return out.joined(separator: "\n")
     }
 
-    /// `console.log`: "HH:mm:ss.SSS  text" per line.
     public static func log(_ lines: [(date: Date, text: String)]) -> String {
         guard !lines.isEmpty else {
             return "(no log entries — the process may have just started)"

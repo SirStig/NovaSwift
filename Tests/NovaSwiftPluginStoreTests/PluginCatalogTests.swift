@@ -136,14 +136,12 @@ final class PluginCatalogTests: XCTestCase {
 
     func testOfflinePathNeverBlocksOnNetwork() async throws {
         let cache = tmp().appendingPathComponent("c.json")
-        // Startup path: no fetch at all, returns instantly from the bundled copy.
         let p = PluginCatalogProvider(cacheFile: cache, bundled: PluginCatalogDocument(plugins: [entry("b")])) { _ in
             XCTFail("offline() must not touch the network"); throw URLError(.cancelled)
         }
         let start = p.offline()
         XCTAssertEqual(start.source, .bundled)
         XCTAssertFalse(start.isOffline)
-        // After a failed fetch the result is flagged offline but still has content.
         let down = PluginCatalogProvider(cacheFile: cache, bundled: PluginCatalogDocument(plugins: [entry("b")])) { _ in
             throw URLError(.notConnectedToInternet)
         }
@@ -198,7 +196,6 @@ final class PluginCatalogTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent("Loose.rez").path))
         XCTAssertEqual(PluginInstaller.info(id: "loose", in: root)?.version, "2.1")
         XCTAssertEqual(PluginInstaller.files(id: "loose", in: root).map(\.path), ["Loose.rez"])
-        // Metadata file must not be mistaken for a plug-in file.
         XCTAssertEqual(GameLibrary.discoverPlugins(in: root).count, 1)
     }
 
@@ -231,7 +228,6 @@ final class PluginCatalogTests: XCTestCase {
         let c1 = RemoteImageCache(directory: dir) { _ in counter.bump(); return Data([1, 2, 3]) }
         _ = try await c1.data(for: url)
         _ = try await c1.data(for: url)
-        // A fresh cache instance (new launch) reads from disk.
         let c2 = RemoteImageCache(directory: dir) { _ in counter.bump(); return Data([9]) }
         let d = try await c2.data(for: url)
         XCTAssertEqual(d, Data([1, 2, 3]))

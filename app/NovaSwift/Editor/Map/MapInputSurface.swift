@@ -2,10 +2,7 @@
 import SwiftUI
 import AppKit
 
-// Shared mouse/keyboard surface for the galaxy and system editors. SwiftUI's
-// gestures can't see scroll wheels, magnify, middle-drag or key-up, so an
-// AppKit view sits on top of the Canvas and reports everything in top-left
-// (flipped) view coordinates.
+// SwiftUI gestures miss scroll, magnify, middle-drag and key-up, so an AppKit view reports them (flipped coordinates).
 
 struct MapMenuItem {
     var title: String
@@ -32,13 +29,11 @@ struct MapInputSurface: NSViewRepresentable {
     var onDrag: (MapPointer) -> Void = { _ in }
     var onUp: (MapPointer) -> Void = { _ in }
     var onMove: (CGPoint) -> Void = { _ in }
-    /// `(cursor, scrollDelta, isTrackpad, ctrlOrCmd)`
     var onScroll: (CGPoint, CGSize, Bool, Bool) -> Void = { _, _, _, _ in }
     var onMagnify: (CGPoint, CGFloat) -> Void = { _, _ in }
-    /// Middle-button drag translation since last event.
     var onPan: (CGSize) -> Void = { _ in }
     var onSpace: (Bool) -> Void = { _ in }
-    /// Return true if handled. Keys: "delete", "escape", "return".
+    /// Keys: "delete", "escape", "return". True if handled.
     var onKey: (String) -> Bool = { _ in false }
     var menu: (CGPoint) -> [MapMenuItem] = { _ in [] }
     var cursor: NSCursor? = nil
@@ -164,8 +159,7 @@ struct MapInputSurface: NSViewRepresentable {
 }
 
 
-/// World↔screen transform shared by both canvases. World y is DOWN (map and
-/// system data coordinates); `center` is the world point at the view centre.
+/// World y is down.
 struct MapViewport: Equatable {
     var center = CGPoint.zero
     var zoom: CGFloat = 1
@@ -176,7 +170,6 @@ struct MapViewport: Equatable {
     func toWorld(_ s: CGPoint, _ size: CGSize) -> CGPoint {
         CGPoint(x: (s.x - size.width / 2) / zoom + center.x, y: (s.y - size.height / 2) / zoom + center.y)
     }
-    /// Zoom by `factor` keeping the world point under `cursor` fixed.
     mutating func zoom(by factor: CGFloat, around cursor: CGPoint, size: CGSize, range: ClosedRange<CGFloat>) {
         let before = toWorld(cursor, size)
         zoom = min(max(zoom * factor, range.lowerBound), range.upperBound)
@@ -191,7 +184,6 @@ struct MapViewport: Equatable {
 }
 
 
-/// Small floating palette button.
 struct MapToolButton: View {
     let symbol: String
     let label: String

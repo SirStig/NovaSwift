@@ -7,12 +7,10 @@ private enum SidebarItem: Hashable {
     case type(NovaSwiftKit.FourCharCode)
 }
 
-/// Left column: project header, tools, and the searchable resource-type list.
 struct EditorSidebar: View {
     @ObservedObject var model: EditorModel
     @ObservedObject var store: EditorProjectStore
     @ObservedObject var lint: EditorLintModel
-    /// Sidebar counts come from here (computed off-main; nil until the first result).
     @ObservedObject var cache: EditorBrowseCache
     @State private var search = ""
 
@@ -25,8 +23,7 @@ struct EditorSidebar: View {
             },
             set: { new in
                 guard let new else { return }
-                // List writes its selection during a view update; publishing model changes
-                // synchronously there is undefined behaviour, so apply them on the next turn.
+                // List writes selection during a view update; publish on the next turn (else undefined behaviour).
                 DispatchQueue.main.async {
                     switch new {
                     case let .tool(t):
@@ -59,7 +56,6 @@ struct EditorSidebar: View {
                     if let stats = filteredStats {
                         ForEach(stats) { s in typeRow(s) }
                     } else {
-                        // First computation still running: placeholder rows, never a blank list.
                         ForEach(0..<12, id: \.self) { i in
                             HStack(spacing: 8) {
                                 SkeletonBar(width: CGFloat(80 + (i * 29) % 70), height: 11)
@@ -82,11 +78,10 @@ struct EditorSidebar: View {
             searchField
         }
         .background(Color(white: 0.09))
-        // Recount once per data revision (debounced, off-main); not on metadata/Save refreshes.
         .task(id: StatsKey(rev: model.dataRevision, ready: model.dataReady)) { cache.refreshStats(model) }
     }
 
-    /// Resources this plug-in adds or overrides (NSbl asset payloads excluded — they ride with their NSgx).
+    /// Excludes NSbl payloads, which ride with their NSgx.
     private var changeCount: Int {
         (cache.stats ?? []).reduce(0) { $0 + ($1.type == GraphicsEnhancementType.blob || $1.type.stringValue == "NSmd" ? 0 : $1.new + $1.overridden) }
     }

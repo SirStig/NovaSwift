@@ -154,12 +154,7 @@ plug-in); unknown missions, escorts, crön events, ranks, junk, systems and
 stellars are dropped. Each case adds a line to the warnings shown before the
 pilot is created.
 
-## Verification and limits
+## Limits
 
-- The cipher matches the original executable's transform on two vectors taken
-  from the oracle emulator.
-- The writer (0x004c7dd0) was not run under the emulator: it reaches into the
-  file and resource layers, which the oracle does not model. The test encoder
-  follows the writer's layout from the decompilation and the loader's read order
-  instead, so a layout mistake shared by both would not be caught.
-- Classic Mac layout is the least certain part (see above).
+The cipher is checked against the original. The writer layout follows the decompilation and has
+not been run under emulation. The classic Mac layout is the least certain part.

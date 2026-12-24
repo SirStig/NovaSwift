@@ -1,10 +1,5 @@
-# Headless check of plug-in loading + the manager: discovery next to the data (the "Nova
-# Plug-ins" sibling folder), enable/disable (manual order), load order precedence, persisted state,
-# the user plug-in folder (import / install from a local archive / delete), catalog parsing from
-# a fixture (NO network), story-lane plug-in names, reload, and the Plugins screen itself.
-#   NOVA_PLUGIN_OFFLINE=1 NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/plugins_selfcheck.gd
-# Real plug-ins come from data/plugins (git-ignored); loose Collision Damage.rez is used as the fixture.
-# Prints PLUGINS CHECK: PASS / FAIL.
+# No network. Real plug-ins from data/plugins (git-ignored), fixture Collision Damage.rez.
+# Run: NOVA_PLUGIN_OFFLINE=1 NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/plugins_selfcheck.gd
 extends SceneTree
 
 const Prefs = preload("res://Prefs.gd")
@@ -130,7 +125,6 @@ func _run() -> void:
 	_check("reload restores the base data", pl.reload() and pl.loaded_resource_count() == base_count
 		and JSON.parse_string(pl.contribution_summary()).keys() == [""],
 		"%d vs %d" % [pl.loaded_resource_count(), base_count])
-	# persisted: a brand new facade reads the same file
 	pl.set_enabled("A.rez", true)
 	pl.reload()
 	var pl2 = ClassDB.instantiate("NovaPlugins")
@@ -153,7 +147,6 @@ func _run() -> void:
 	_check("delete the imported one", pl.delete("Collision Damage.rez"))
 	pl.rescan()
 	_check("gone after rescan", not _ids(JSON.parse_string(pl.list())).has("Collision Damage.rez"))
-	# zip -> real installer (unpack into <install>/<id>/) with version metadata
 	var zip_path := scratch + "/fixture.zip"
 	var zp := ZIPPacker.new()
 	zp.open(zip_path)
@@ -214,8 +207,7 @@ func _run() -> void:
 	var scr = PluginsScreen.new()
 	root.add_child(scr)
 	scr.setup(nova)
-	# setup() also starts a live catalog refresh (network); let it finish (or fail) first so a late
-	# reply can't replace the fixture catalog mid-check (this was the intermittent failure).
+	# setup() starts a live catalog refresh; wait so a late reply can't replace the fixture.
 	for i in 400:
 		if not bool(JSON.parse_string(pl.catalog_state()).get("refreshing", false)):
 			break

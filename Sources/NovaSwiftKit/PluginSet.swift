@@ -1,25 +1,15 @@
 import Foundation
 
-/// One plug-in's persisted enabled flag; the array order of a persisted list *is*
-/// the load order. Keyed by `PluginBundle.id` (stable folder / file name).
+/// Array order of the persisted list is the load order.
 public struct PluginEnableState: Codable, Equatable, Sendable {
     public let id: String
     public let isEnabled: Bool
     public init(id: String, isEnabled: Bool) { self.id = id; self.isEnabled = isEnabled }
 }
 
-/// Frontend-independent plug-in set management: how a freshly discovered plug-in
-/// list is combined with the persisted enable/order state, and how the manual
-/// enable switch / load-order move behave. Shared by the Apple app
-/// (`GameDataController`) and the Godot bridge so both load plug-ins identically.
 public enum PluginSet {
 
-    /// Folds persisted state (and `inMemoryEnabled`, the ids enabled earlier this
-    /// session) into `discovered`, restores load order and resolves the original
-    /// vs. manual-order rules (`GameLibrary.originalPluginOrder`).
-    ///
-    /// Persisted state wins for order (the only durable record of a reorder);
-    /// plug-ins never seen before fall after all known ones, alphabetically.
+    /// Persisted order wins; unseen plug-ins go last, alphabetically.
     public static func arrange(discovered: [PluginBundle], persisted: [PluginEnableState],
                                inMemoryEnabled: Set<String> = [], manual: Bool,
                                tcAddOns: TCAddOns.Lists = [:]) -> [PluginBundle] {
@@ -38,7 +28,7 @@ public enum PluginSet {
             }
         }
         if manual {
-            // A total conversion replaces the base scenario, so at most one is selected.
+            // Only one total conversion can be selected.
             var seenTC = false
             for i in discovered.indices.reversed() where discovered[i].isTotalConversion && discovered[i].isEnabled {
                 if seenTC { discovered[i].isEnabled = false }
@@ -50,9 +40,7 @@ public enum PluginSet {
         return result
     }
 
-    /// The enable switch. Only the manual-order enhancement may toggle ordinary
-    /// plug-ins; a total conversion may always be chosen (one at a time).
-    /// Returns false (nothing changed) when the request is not allowed.
+    /// Only manual order may toggle ordinary plug-ins; a total conversion can always be chosen. false = not allowed.
     @discardableResult
     public static func setEnabled(_ plugins: inout [PluginBundle], id: String, enabled: Bool, manual: Bool) -> Bool {
         guard let i = plugins.firstIndex(where: { $0.id == id }),
@@ -64,8 +52,7 @@ public enum PluginSet {
         return true
     }
 
-    /// Moves `id` by `offset` places (negative = earlier / lower priority). Only
-    /// meaningful with manual order; false when not applicable or it would run off an end.
+    /// Negative offset = earlier / lower priority. Manual order only.
     @discardableResult
     public static func move(_ plugins: inout [PluginBundle], id: String, by offset: Int, manual: Bool) -> Bool {
         guard manual, let i = plugins.firstIndex(where: { $0.id == id }) else { return false }

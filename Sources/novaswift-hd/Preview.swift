@@ -5,10 +5,7 @@ import NovaSwiftHD
 import CoreGraphics
 import ImageIO
 
-/// Side-by-side sheets for judging an HD asset against the art it replaces:
-/// each pair is one frame — the classic sprite blown up with hard pixels on
-/// the left, the HD frame at the same on-screen size on the right — over the
-/// game's black space.
+/// Classic vs HD side-by-side sheets at equal on-screen size.
 enum Preview {
     static func compare(classic: SpriteSheet, hd: HDAtlas, frames: [Int], displayScale: Int) -> CGImage? {
         let cw = classic.frameWidth * displayScale, ch = classic.frameHeight * displayScale
@@ -39,8 +36,7 @@ enum Preview {
         return ctx.makeImage()
     }
 
-    /// Classic frame | HD hull | HD hull with its effect layers added the
-    /// way the game draws them (additive, centred) — "thrusting, lights on".
+    /// Columns: classic, HD hull, hull plus additive effect layers.
     static func compareLayers(classic: SpriteSheet, hd: HDAtlas, layers: [HDAtlas], frames: [Int],
                               displayScale: Int) -> CGImage? {
         let cw = classic.frameWidth * displayScale, ch = classic.frameHeight * displayScale
@@ -67,7 +63,6 @@ enum Preview {
             ctx.setBlendMode(.plusLighter)
             for layer in layers where f < layer.frameCount {
                 guard let img = layer.frameImage(f) else { continue }
-                // Overlays are centred on the hull; scale by their own frame size.
                 let lw = Double(layer.frameWidth * displayScale), lh = Double(layer.frameHeight * displayScale)
                 let cx = Double(x + 2 * (cw + pad)) + Double(cw) / 2, cy = Double(y) + Double(ch) / 2
                 ctx.draw(img, in: CGRect(x: cx - lw / 2, y: cy - lh / 2, width: lw, height: lh))
@@ -85,7 +80,7 @@ enum Preview {
                        provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
 
-    /// Mean absolute difference per channel (0–255) of two same-size renders.
+    /// 0-255 per channel.
     static func meanDifference(_ a: CGImage?, _ b: CGImage?) -> Double? {
         guard let a, let b, a.width == b.width, a.height == b.height else { return nil }
         func pixels(_ img: CGImage) -> [UInt8]? {

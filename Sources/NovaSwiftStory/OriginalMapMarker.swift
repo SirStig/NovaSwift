@@ -1,13 +1,7 @@
 import Foundation
 import NovaSwiftKit
 
-/// The Classic star map's marker-ring colour class (`Stellar_ComputeStellarDisplayColor`
-/// 0x00466260), shared by the Apple `GalaxyMapView` rule and the Godot frontend.
-///
-/// Unvisited: dark grey. No usable port (gates, uninhabited and destroyed stellars do not
-/// count): light grey. Otherwise graded from the usable stellars: any dominated one green,
-/// else any the player may land on (MinStatus met, or an always-land rank) blue, else orange
-/// while the system's legal reputation is >= 0 and red below. There is no neutral yellow.
+/// 0x00466260: unvisited dark grey; no usable port light grey; dominated green; landable blue; else orange if rep >= 0, red if below.
 public enum OriginalMapMarker {
     public enum Kind: Int, Sendable {
         case unvisited = 0, noPort, dominated, landable, friendly, hostile
@@ -38,7 +32,6 @@ public enum OriginalMapMarker {
         return .noPort
     }
 
-    /// The ring colour as 0...1 RGB.
     public static func rgb(_ kind: Kind) -> (r: Double, g: Double, b: Double) {
         switch kind {
         case .unvisited: return (0.25, 0.25, 0.25)

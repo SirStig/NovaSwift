@@ -1,25 +1,18 @@
 import Foundation
 
-/// A decoded sprite sheet: all frames laid out in a grid (max 6 columns), stored
-/// as top-left-origin RGBA8. Unwritten pixels are fully transparent.
+/// Frames in a grid of max 6 columns, top-left origin RGBA8.
 public struct SpriteSheet {
     public let frameWidth: Int
     public let frameHeight: Int
     public let frameCount: Int
-    /// Columns / rows in the grid the frames are packed into.
     public let columns: Int
     public let rows: Int
     public let surfaceWidth: Int
     public let surfaceHeight: Int
-    /// surfaceWidth * surfaceHeight * 4 bytes, RGBA, row-major, top-left origin.
     public let rgba: [UInt8]
-    /// The sprite id this sheet was loaded as (`NovaGame.spriteSheet`), so a
-    /// presentation layer can find its HD/3D enhancement. nil for sheets not
-    /// loaded through the sprite loader (interface art, cicns, patterns).
+    /// For finding the HD/3D enhancement. nil for sheets not from the sprite loader.
     public var sourceSpriteID: Int? = nil
 
-    /// Frames are always packed 6-across in the source format (fewer if there are
-    /// fewer than 6 frames), so a frame's grid cell is (index % 6, index / 6).
     public static let framesPerRow = 6
 }
 
@@ -28,7 +21,7 @@ public struct SpriteSheet {
 ///
 /// Algorithm cross-checked against Graphite `quickdraw/rle.cpp` (opcodes,
 /// 1-5-5-5 unpack, 6-wide frame grid) and NovaJS `RledResource.ts`.
-/// See docs/DATA_FORMAT.md §3.2.
+/// See docs/reverse-engineering/DATA_FORMAT.md §3.2.
 public enum RLED {
     private enum Opcode: UInt32 {
         case eof = 0x00
@@ -41,7 +34,7 @@ public enum RLED {
     public static func decode(_ data: Data) throws -> SpriteSheet {
         let reader = BinaryReader(data, bigEndian: true)
 
-        // Header: width, height (PICT order), bpp, palette id, frame count, 6 reserved.
+        // width, height (PICT order), bpp, palette id, frame count, 6 reserved.
         let width = Int(try reader.readI16())
         let height = Int(try reader.readI16())
         let bpp = Int(try reader.readI16())
@@ -70,7 +63,6 @@ public enum RLED {
             let r5 = Int((p >> 10) & 0x1F)
             let g5 = Int((p >> 5) & 0x1F)
             let b5 = Int(p & 0x1F)
-            // Expand 5-bit channel to 8-bit, replicating the high bits into the low.
             rgba[idx]     = UInt8((r5 << 3) | (r5 >> 2))
             rgba[idx + 1] = UInt8((g5 << 3) | (g5 >> 2))
             rgba[idx + 2] = UInt8((b5 << 3) | (b5 >> 2))

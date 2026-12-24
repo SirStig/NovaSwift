@@ -1,18 +1,6 @@
 import SwiftUI
 
-/// Shared building blocks for the developer console's panes — the SwiftUI
-/// counterpart of the Godot `DevUI` helpers (cards with icon tiles, pills,
-/// chips, switches, sparklines and empty-state art). Everything is drawn with
-/// SF Symbols and plain shapes, so there are no image assets and it all scales
-/// with `devFontScale` (tvOS).
-///
-/// Interactive pieces go through `CursorButton`, the same wrapper the rest of
-/// the dev console uses, so the controller cursor can press them and tvOS keeps
-/// them out of the focus engine.
 
-
-/// A tinted rounded square holding one SF Symbol — the little coloured tile at
-/// the head of every card.
 struct DevIconTile: View {
     let symbol: String
     var tint: Color = devConsoleGreen
@@ -28,7 +16,6 @@ struct DevIconTile: View {
 }
 
 
-/// A coloured status capsule ("SET", "needs clear", "×3", "PASS" …).
 struct DevPill: View {
     let text: String
     var color: Color = devConsoleGreen
@@ -53,8 +40,6 @@ struct DevPill: View {
 }
 
 
-/// A titled card: icon tile + title (and optional trailing widgets) over a
-/// hairline, then the body. `highlight` tints it green (used for "Report ready").
 struct DevCard<Trailing: View, Content: View>: View {
     let title: String
     let symbol: String
@@ -106,8 +91,6 @@ extension DevCard where Trailing == EmptyView {
 let devHairline = Color.white.opacity(0.075)
 
 
-/// The look of a `DevChip`, without the button — so a `ShareLink` or `Menu`
-/// can wear the same chrome.
 struct DevChipLabel: View {
     let title: String
     var symbol: String?
@@ -135,8 +118,6 @@ struct DevChipLabel: View {
     }
 }
 
-/// A tinted, rounded action chip with an optional leading symbol. `filled`
-/// makes it the solid primary style.
 struct DevChip: View {
     let title: String
     var symbol: String?
@@ -152,7 +133,6 @@ struct DevChip: View {
     }
 }
 
-/// A square icon-only button.
 struct DevIconButton: View {
     let symbol: String
     let help: String
@@ -179,7 +159,6 @@ struct DevIconButton: View {
     }
 }
 
-/// A filter chip with a coloured dot and (optionally) a live count.
 struct DevFilterChip: View {
     let title: String
     let color: Color
@@ -216,8 +195,6 @@ struct DevFilterChip: View {
 }
 
 
-/// The capsule on/off switch used by the Tools cards. Purely visual — the
-/// caller wraps it in a `CursorButton` that submits the console command.
 struct DevSwitch: View {
     let isOn: Bool
 
@@ -236,8 +213,6 @@ struct DevSwitch: View {
 }
 
 
-/// The framed search field the browsers and the console filter share. The
-/// border lights up green while it has focus.
 struct DevSearchField: View {
     @Binding var text: String
     let placeholder: String
@@ -291,8 +266,6 @@ struct DevSearchField: View {
 }
 
 
-/// A tiny rolling line chart (no Charts dependency) for the metric tiles. The
-/// series is left-anchored and grows to `capacity` samples, like the Godot one.
 struct DevSparkline: View {
     let values: [Double]
     var color: Color = devConsoleGreen
@@ -333,8 +306,6 @@ struct DevSparkline: View {
 }
 
 
-/// Decorative empty-state art, drawn with a `Canvas` in a fixed 150×112 space
-/// and scaled to fit.
 struct DevIllustration: View {
     enum Kind { case reports, log, search, list }
     let kind: Kind
@@ -421,7 +392,6 @@ struct DevIllustration: View {
     }
 }
 
-/// Illustration + title + hint, centred.
 struct DevEmptyState: View {
     let kind: DevIllustration.Kind
     let title: String
@@ -448,7 +418,6 @@ struct DevEmptyState: View {
 }
 
 
-/// Small dim all-caps caption ("CATEGORIES", "QUICK", "FRAME BREAKDOWN").
 struct DevCaption: View {
     let text: String
     var body: some View {

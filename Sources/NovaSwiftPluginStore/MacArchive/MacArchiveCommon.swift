@@ -1,6 +1,5 @@
 import Foundation
 
-/// Errors raised while unpacking classic Mac archives (StuffIt / BinHex / MacBinary).
 public enum MacArchiveError: Error, LocalizedError, Equatable {
     case unrecognized
     case stuffItX
@@ -19,10 +18,8 @@ public enum MacArchiveError: Error, LocalizedError, Equatable {
     }
 }
 
-/// One file or folder recovered from a classic Mac archive. Classic files carry
-/// two forks; EV Nova plug-ins keep their resources in the resource fork.
+/// EV Nova plug-ins keep resources in the resource fork.
 public struct MacFile: Equatable, Sendable {
-    /// Folder components leading to the file (Mac Roman decoded).
     public var folders: [String]
     public var name: String
     public var isFolder: Bool
@@ -40,10 +37,7 @@ public struct MacFile: Equatable, Sendable {
 }
 
 enum MacBytes {
-    /// Most one archive may unpack to in memory (StuffIt forks, BinHex runs),
-    /// counting every archive nested inside it. Classic plug-ins are far
-    /// smaller; this only stops bombs. iPhone, iPad and Apple TV get less
-    /// memory before the system ends the app, so they get a lower limit.
+    /// Zip-bomb cap, counting nested archives; lower on iOS-family for memory.
     #if os(iOS) || os(tvOS) || os(visionOS) || os(watchOS)
     static let maxUnpackedBytes = 512 << 20
     #else
@@ -63,7 +57,7 @@ enum MacBytes {
     }
     static func fourCC(_ b: [UInt8], _ o: Int) -> String { macRoman(b[o..<o + 4]) }
 
-    /// CRC-16/ARC (reflected 0xA001, init 0) — StuffIt's fork checksum.
+    /// CRC-16/ARC (0xA001 reflected, init 0): StuffIt fork checksum.
     static func crc16(_ b: [UInt8]) -> UInt16 {
         var crc: UInt16 = 0
         for byte in b {
@@ -73,7 +67,7 @@ enum MacBytes {
         return crc
     }
 
-    /// CRC-16/XMODEM (0x1021, init 0) — MacBinary header checksum.
+    /// CRC-16/XMODEM (0x1021, init 0): MacBinary header.
     static func crcCCITT(_ b: ArraySlice<UInt8>) -> UInt16 {
         var crc: UInt16 = 0
         for byte in b {
@@ -83,7 +77,7 @@ enum MacBytes {
         return crc
     }
 
-    /// The 0x90-marker run-length scheme shared by BinHex and StuffIt method 1.
+    /// 0x90-marker RLE used by BinHex and StuffIt method 1.
     static func rleDecode(_ src: ArraySlice<UInt8>, limit: Int? = nil, cap: Int = maxUnpackedBytes) throws -> [UInt8] {
         var out: [UInt8] = []
         out.reserveCapacity(limit ?? src.count)

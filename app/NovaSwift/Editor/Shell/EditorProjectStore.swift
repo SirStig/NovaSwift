@@ -5,28 +5,22 @@ import AppKit
 import UniformTypeIdentifiers
 import NovaSwiftKit
 
-/// Export choices shown on the Project tab.
 struct EditorExportOptions: Equatable {
     var format: PluginFormat = .rez
     var embedMetadata = true
     var includeHD = true
-    /// Folder saves: fold `.nsx` graphics packs into the plug-in's data file (as `NSgx`/`NSbl`)
-    /// instead of writing them back as `.nsx` folders.
+    /// Fold `.nsx` packs into the data file as `NSgx`/`NSbl`.
     var embedPackHD = false
-    /// Whole effective set incl. the base game (redistribution warning).
+    /// Includes the base game (redistribution warning).
     var full = false
 }
 
-/// A deferred action waiting on "save changes?" confirmation.
 struct EditorPendingAction: Identifiable {
     let id = UUID()
     let title: String
     let run: () -> Void
 }
 
-/// Owns the open `EditorModel` and everything around a project's lifecycle:
-/// new / open / installed-plug-in editing, save / export / install, recents,
-/// crash-safe recovery autosave. Pure project plumbing — no editing UI.
 @MainActor
 final class EditorProjectStore: ObservableObject {
     let model: EditorModel
@@ -38,7 +32,6 @@ final class EditorProjectStore: ObservableObject {
     @Published var errorText: String?
     @Published var isBusy = false
     @Published var busyText = ""
-    /// Plug-in id (installed bundle) the open document came from / was installed as.
     @Published private(set) var installedID: String?
     @Published var recoveryAvailable = false
     @Published var pending: EditorPendingAction?
@@ -49,7 +42,6 @@ final class EditorProjectStore: ObservableObject {
     private var autosaveTimer: Timer?
     private var messageTask: Task<Void, Never>?
     private var conflictDebounce: AnyCancellable?
-    /// `dataRevision` the conflicts were last computed for (skips Save/metadata-only bumps).
     private var conflictsRevision = -1
 
     struct RecentDoc: Codable, Identifiable, Hashable {
@@ -74,8 +66,6 @@ final class EditorProjectStore: ObservableObject {
         replace(PluginDocument(base: baseForNew()), url: nil)
         recoveryAvailable = FileManager.default.fileExists(atPath: recoveryInfoURL.path)
             || FileManager.default.fileExists(atPath: recoveryURL.path)
-        // Edits change which keys the layer defines: re-intersect with the other plug-ins' (cached)
-        // key sets once the author pauses for a second. Never blocks; stale results are dropped.
         conflictDebounce = model.$revision
             .dropFirst()
             .debounce(for: .seconds(1), scheduler: DispatchQueue.main)
@@ -105,14 +95,11 @@ final class EditorProjectStore: ObservableObject {
     }
 
 
-    /// Run `action` now if the document is clean, else ask first.
     func guardDirty(_ title: String, _ action: @escaping () -> Void) {
         if model.document.isDirty { pending = EditorPendingAction(title: title, run: action) } else { action() }
     }
 
 
-    /// Swap the open document. Derived caches are dropped first so the UI shows skeletons
-    /// (not the previous document's lists) while the new merged view is assembled off-main.
     private func replace(_ doc: PluginDocument, url: URL?) {
         cache.reset()
         model.replaceDocument(doc, url: url)
@@ -158,7 +145,6 @@ final class EditorProjectStore: ObservableObject {
         }
         let bundle = installedBundle(containing: url)
         openLayout(installed: bundle) {
-            // A file of a multi-file plug-in (or one with a pack beside it) opens the whole plug-in.
             if let bundle {
                 let l = PluginBundleLoader.layout(of: bundle)
                 if l.dataFiles.count > 1 || !l.graphicsPacks.isEmpty || l.isTotalConversion { return l }
@@ -180,7 +166,7 @@ final class EditorProjectStore: ObservableObject {
     }
 
     /// The one open path: scan the plug-in's layout, build its base, then read every file and
-    /// pack off the main actor. See docs/PLUGIN_EDITOR.md, "Plug-in shapes".
+    /// pack off the main actor.
     private func openLayout(installed: PluginBundle?, _ build: @escaping @Sendable () throws -> PluginLayout) {
         runBusy("Opening plug-in…") {
             self.busyText = "Looking at the plug-in's files…"
@@ -200,10 +186,7 @@ final class EditorProjectStore: ObservableObject {
         }
     }
 
-    /// A total conversion's document base. The conversion replaces the stock `Nova Files`, so the
-    /// stock game is NOT mixed in (its ids mean different things there); the only shared piece is
-    /// `Nova.rez`, which the original loads for every scenario, and only when the conversion
-    /// doesn't ship its own. Otherwise the base is empty and the layer is the conversion itself.
+    /// A total conversion replaces `Nova Files`: only `Nova.rez` is shared, and only if the conversion lacks its own.
     private func totalConversionBase(_ layout: PluginLayout) async throws -> ResourceCollection {
         guard let inputs = data?.editorMergeInputs() else { return ResourceCollection() }
         let hasOwn = layout.novaFiles.contains { $0.lastPathComponent.uppercased() == "NOVA.REZ" }
@@ -219,7 +202,6 @@ final class EditorProjectStore: ObservableObject {
         let doc = box.doc
         busyText = "Preparing data…"
         let layout = box.layout
-        // A multi-file / pack document is addressed by its folder; a single file by itself.
         let url: URL? = doc.usesFolderLayout ? layout?.root : layout?.dataFiles.first
         replace(doc, url: url)
         installedID = installed
@@ -230,7 +212,6 @@ final class EditorProjectStore: ObservableObject {
         refreshConflicts()
     }
 
-    /// `EditorModel.bundle` for an opened / saved layout.
     private static func bundleInfo(_ l: PluginLayout, skippedPacks: [URL] = [], installedID: String?) -> EditorBundleInfo {
         let lone = l.dataFiles.count == 1 && l.graphicsPacks.isEmpty && l.otherFiles.isEmpty && !l.isTotalConversion
         let skipped = Set(skippedPacks.map { $0.standardizedFileURL.path })
@@ -258,8 +239,6 @@ final class EditorProjectStore: ObservableObject {
     private let conflictScanner = EditorConflictScanner()
     private var conflictGeneration = 0
 
-    /// Which other enabled plug-ins define the keys this document defines. Runs off-main after
-    /// opening / saving and never blocks either; parsed key sets are cached per file.
     func refreshConflicts() {
         conflictGeneration += 1
         let gen = conflictGeneration
@@ -267,7 +246,7 @@ final class EditorProjectStore: ObservableObject {
         guard let data, !(model.bundle?.isTotalConversion ?? false) else { setConflicts([:]); return }
         let thisID = installedID
         let enabled = data.plugins.filter { $0.isEnabled && $0.id != thisID }
-        // With a total conversion selected, none of the global plug-ins load.
+        // With a total conversion selected, no global plug-ins load.
         guard !enabled.contains(where: \.isTotalConversion) else { setConflicts([:]); return }
         let flat = data.editorMergeInputs()?.flatPluginOrder ?? true
         var files: [(name: String, url: URL)] = []
@@ -290,14 +269,12 @@ final class EditorProjectStore: ObservableObject {
         }
     }
 
-    /// Publish only real changes, so the debounced refresh doesn't re-render views for nothing.
     private func setConflicts(_ c: [ResourceKey: [String]]) {
         if model.conflicts != c { model.conflicts = c }
     }
 
     private static func nameKey(_ u: URL) -> String { u.lastPathComponent.uppercased() + "\u{0}" + u.lastPathComponent }
 
-    /// Base game + other plug-ins, never including the document itself.
     private func base(excluding id: String?) async throws -> ResourceCollection {
         guard let data else { return ResourceCollection() }
         guard let id, let inputs = data.editorMergeInputs() else { return baseForNew() }
@@ -359,8 +336,6 @@ final class EditorProjectStore: ObservableObject {
         write(to: url)
     }
 
-    /// Single-file save. The document is snapshotted on the main actor; encoding and the file
-    /// write run on a background task behind the busy overlay.
     private func write(to url: URL) {
         let doc = model.document
         let fmt = model.format
@@ -371,7 +346,6 @@ final class EditorProjectStore: ObservableObject {
                 try job.encode().write(to: url, options: .atomic)
             }.value
             doc.markSaved(atChangeCount: job.changeCount)
-            // A merged multi-file document is now one file; later saves go to it.
             if collapse { doc.collapseSources(to: url.lastPathComponent, format: fmt) }
             self.model.fileURL = url
             self.model.bundle = Self.bundleInfo(PluginBundleLoader.layout(ofFile: url), installedID: self.installedID)
@@ -397,11 +371,7 @@ final class EditorProjectStore: ObservableObject {
         saveFolder(to: url)
     }
 
-    /// Save a multi-file / pack document: only files that changed are rewritten (all of them for
-    /// a new folder), each in its original format, atomically; `.nsx` packs go back as `.nsx`
-    /// folders unless "embed HD in plug-in file" is on. Encoding and writing run off-main. Saving
-    /// to a new folder also copies the bundle's other files (fonts, movies, music, pilots, `.nplay`,
-    /// readmes, images…) there, keeping their relative paths.
+    /// Only changed files are rewritten, atomically, in their original format; a new folder also gets the other bundle files.
     private func saveFolder(to dest: URL? = nil) {
         let doc = model.document
         guard let root = dest ?? model.bundle?.folderURL else { saveToNewFolder(); return }
@@ -433,7 +403,6 @@ final class EditorProjectStore: ObservableObject {
                 } else if let others = oldBundle?.otherFiles, oldBundle?.folderURL?.standardizedFileURL.path == root.standardizedFileURL.path {
                     copied = PluginBundleLoader.CopyResult(present: others)   // saved in place: nothing moves
                 }
-                // The document now lives in the new folder.
                 var b = oldBundle ?? EditorBundleInfo(name: doc.name, folderURL: root, resourceFiles: [],
                                                       graphicsPacks: [], otherFiles: [],
                                                       isTotalConversion: false, installedID: nil)
@@ -457,13 +426,11 @@ final class EditorProjectStore: ObservableObject {
         }
     }
 
-    /// Snapshot of what an export with these options writes (cheap; encode it off-main).
     func exportJob(_ o: EditorExportOptions) -> PluginDocument.ExportJob {
         model.document.makeExportJob(format: o.format, includeBase: o.full, embedMetadata: o.embedMetadata,
                                      excludeHD: !o.full && !o.includeHD)
     }
 
-    /// Export a copy (does not change the open document's file or dirty state).
     func exportCopy() {
         let o = exportOptions
         if o.full {
@@ -488,7 +455,6 @@ final class EditorProjectStore: ObservableObject {
         }
     }
 
-    /// Copy into NovaSwift's plug-ins folder and reload the game data.
     func installIntoPlugins() {
         guard let data else { return }
         let doc = model.document
@@ -504,7 +470,6 @@ final class EditorProjectStore: ObservableObject {
                 return file
             }.value
             doc.markSaved(atChangeCount: job.changeCount)
-            // Importing registers the plug-in with the game data (main-actor state).
             let id = try data.importPlugin(from: tmp)
             try? FileManager.default.removeItem(at: tmp.deletingLastPathComponent())
             self.installedID = id
@@ -556,14 +521,7 @@ final class EditorProjectStore: ObservableObject {
     }
 
 
-    /// Recovery layout (under `NovaSwift/Editor/Recovery`):
-    /// - `recovery.json`  — `RecoveryInfo`: where the document came from, its source-file mapping
-    ///   (`sourceFiles`, per-file formats, `targetFile`) and the bundle info.
-    /// - `bundle/`        — a source-tracked document (anything opened from disk): every source file
-    ///   at its relative path (always written as `.rez`; the real format is in the info), every
-    ///   `.nsx` pack as a folder, and the editor metadata in the primary file. Restoring loads it
-    ///   back through `PluginBundleLoader`, so resources keep their files.
-    /// - `recovery.rez`   — a document with no tracked sources (a brand-new plug-in): one merged file.
+    /// Recovery layout (`NovaSwift/Editor/Recovery`): `recovery.json`; `bundle/` for source-tracked documents (always .rez on disk); `recovery.rez` for new plug-ins.
     private var recoveryDir: URL {
         NovaStorage.root.appendingPathComponent("NovaSwift/Editor/Recovery", isDirectory: true)
     }
@@ -584,7 +542,7 @@ final class EditorProjectStore: ObservableObject {
         var path: String?
         var installedID: String?
         var classic: Bool
-        /// Source keys in load order (nil = the old single merged file).
+        /// nil = the old single merged file.
         var sourceFiles: [String]?
         var fileFormats: [String: PluginFormat]?
         var targetFile: String?
@@ -594,8 +552,7 @@ final class EditorProjectStore: ObservableObject {
     private func autosaveTick() {
         let d = model.document
         guard d.isDirty else { return }
-        // Serialising a big layer takes a while; snapshot the (value-type) state here and encode +
-        // write on a background thread so typing never hitches.
+        // Encode and write off-main so typing never hitches.
         var info = RecoveryInfo(path: model.fileURL?.path, installedID: installedID, classic: model.format == .classic)
         var plan: PluginSavePlan?
         var snapshot: PluginDocument?
@@ -635,7 +592,7 @@ final class EditorProjectStore: ObservableObject {
                 }
                 try JSONEncoder().encode(infoOut).write(to: infoFile, options: .atomic)
             } catch { /* best effort */ }
-            // A save/new/close may have cleared recovery while we were writing: drop the stale copy.
+            // A save/new/close may have cleared recovery while writing.
             await self?.dropStaleRecovery(generation: gen)
         }
     }
@@ -676,8 +633,6 @@ final class EditorProjectStore: ObservableObject {
         }
     }
 
-    /// Rebuild a multi-file document from the recovery bundle: same files, same resource-to-file
-    /// mapping, formats, target file and bundle info as when the autosave ran.
     private func restoreBundle(_ info: RecoveryInfo, keys: [String], bundleDir: URL) async throws {
         let dataKeys = keys.filter { !PluginDocument.isPackKey($0) }
         let packKeys = keys.filter(PluginDocument.isPackKey)
@@ -697,7 +652,7 @@ final class EditorProjectStore: ObservableObject {
         let formats = info.fileFormats ?? [:]
         let box = try await Task.detached(priority: .userInitiated) { () -> DocBox in
             let loaded = try PluginBundleLoader.load(layout)
-            // Recovery files are always .rez on disk; put the original container format back.
+            // Recovery files are .rez on disk; restore the original format.
             let files = loaded.files.map { f in
                 LoadedPluginFile(key: f.key, format: f.isPack ? f.format : (formats[f.key] ?? f.format),
                                  isPack: f.isPack, collection: f.collection)
@@ -706,7 +661,7 @@ final class EditorProjectStore: ObservableObject {
         }.value
         let doc = box.doc
         doc.targetFile = info.targetFile.flatMap { doc.sourceFiles.contains($0) ? $0 : nil }
-        // The originals on disk may not match the recovered content: Save must rewrite every file.
+        // Disk originals may differ, so Save must rewrite every file.
         doc.markAllSourcesModified()
         var bundle: EditorBundleInfo?
         if let b = info.bundle {
@@ -720,7 +675,6 @@ final class EditorProjectStore: ObservableObject {
     }
 
     private func finishRestore(_ doc: PluginDocument, info: RecoveryInfo?, url: URL?, bundle: EditorBundleInfo?) {
-        // Opened files are clean; a recovered document is not.
         let n = doc.name; doc.name = n + "~"; doc.name = n
         busyText = "Preparing data…"
         replace(doc, url: url)

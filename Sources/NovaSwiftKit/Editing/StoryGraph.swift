@@ -1,9 +1,6 @@
 import Foundation
 
-/// Mission/cron flow graph built from a `ControlBitIndex`: an edge A → B means
-/// "A sets bit b which B's availability tests" (or A starts B with an `S`/`A`/`F`
-/// operator). Includes a layered ("Sugiyama-lite") layout so the editor can draw
-/// the whole base game (~1500 nodes) from a single off-main computation.
+/// Edge A → B: A sets a bit B tests, or starts it with `S`/`A`/`F`.
 public struct StoryGraph: Sendable {
 
     public struct Node: Sendable, Identifiable {
@@ -14,7 +11,6 @@ public struct StoryGraph: Sendable {
         public let govt: Int?
         public let touched: Bool
         public let unreachable: Bool
-        /// Raises bits that nothing tests and has no outgoing edges.
         public let deadEnd: Bool
         public var x: Float = 0
         public var y: Float = 0
@@ -39,7 +35,7 @@ public struct StoryGraph: Sendable {
     public private(set) var indexByKey: [ResourceKey: Int] = [:]
     public private(set) var outgoing: [[Int]] = []   // node → edge indices
     public private(set) var incoming: [[Int]] = []
-    /// Bits whose setter×tester fan-out exceeds `hubThreshold`; their edges are not drawn.
+    /// Fan-out over `hubThreshold`; edges not drawn.
     public private(set) var hubBits: Set<Int> = []
     public private(set) var componentCount = 0
     public private(set) var bounds: (width: Float, height: Float) = (0, 0)
@@ -52,7 +48,6 @@ public struct StoryGraph: Sendable {
 
     public func edgesTouching(_ node: Int) -> [Edge] { (outgoing[node] + incoming[node]).map { edges[$0] } }
 
-    /// Nodes in the connected component of `node` (over drawn edges).
     public func component(of node: Int) -> [Int] {
         let c = nodes[node].component
         return nodes.indices.filter { nodes[$0].component == c }
@@ -75,7 +70,6 @@ public struct StoryGraph: Sendable {
                 indexByKey[key] = nodes.count - 1
             }
         }
-        // Edges via bits.
         var seen = Set<[Int]>()
         func add(_ f: Int, _ t: Int, _ bit: Int, _ kind: EdgeKind, _ field: String) {
             guard f != t else { return }
@@ -112,7 +106,6 @@ public struct StoryGraph: Sendable {
     private mutating func layout() {
         let n = nodes.count
         guard n > 0 else { return }
-        // Components (union-find).
         var parent = Array(0..<n)
         func find(_ x: Int) -> Int { var x = x; while parent[x] != x { parent[x] = parent[parent[x]]; x = parent[x] }; return x }
         for e in edges { let a = find(e.from), b = find(e.to); if a != b { parent[a] = b } }
@@ -120,7 +113,6 @@ public struct StoryGraph: Sendable {
         for i in 0..<n where !(outgoing[i].isEmpty && incoming[i].isEmpty) { compMembers[find(i), default: []].append(i) }
         for i in 0..<n where outgoing[i].isEmpty && incoming[i].isEmpty { nodes[i].isolated = true }
 
-        // Break cycles: iterative DFS, back edges ignored for layering.
         var state = [UInt8](repeating: 0, count: n)   // 0 new, 1 open, 2 done
         var dagOut = [[Int]](repeating: [], count: n)
         var indeg = [Int](repeating: 0, count: n)
@@ -138,7 +130,6 @@ public struct StoryGraph: Sendable {
                 } else { state[v] = 2; stack.removeLast() }
             }
         }
-        // Longest-path layering (Kahn).
         var layer = [Int](repeating: 0, count: n)
         var queue = (0..<n).filter { indeg[$0] == 0 }
         var qi = 0
@@ -152,11 +143,9 @@ public struct StoryGraph: Sendable {
         }
         for i in 0..<n { nodes[i].layer = layer[i] }
 
-        // Neighbours for barycentres.
         var nbr = [[Int]](repeating: [], count: n)
         for e in edges { nbr[e.from].append(e.to); nbr[e.to].append(e.from) }
 
-        // Per component: order within layers, then place.
         let comps = compMembers.values.sorted { $0.count != $1.count ? $0.count > $1.count : $0[0] < $1[0] }
         componentCount = comps.count
         var pos = [Float](repeating: 0, count: n)
@@ -165,7 +154,6 @@ public struct StoryGraph: Sendable {
         for (ci, members) in comps.enumerated() {
             let maxLayer = members.map { layer[$0] }.max() ?? 0
             var layers = [[Int]](repeating: [], count: maxLayer + 1)
-            // Initial order: storyline, then id, so related chains start adjacent.
             for m in members.sorted(by: { (nodes[$0].storyline ?? "~", nodes[$0].key.id) < (nodes[$1].storyline ?? "~", nodes[$1].key.id) }) {
                 layers[layer[m]].append(m)
             }
@@ -200,7 +188,6 @@ public struct StoryGraph: Sendable {
             }
             placed.append(Placed(members: members, w: Float(maxLayer + 1) * Self.xGap, h: Float(tallest) * Self.yGap))
         }
-        // Shelf-pack components.
         let rowWidth = max(placed.first?.w ?? 0, 5200)
         var cx: Float = 0, cy: Float = 0, rowH: Float = 0, maxX: Float = 0
         for p in placed {
@@ -208,7 +195,6 @@ public struct StoryGraph: Sendable {
             for m in p.members { nodes[m].x += cx; nodes[m].y += cy }
             cx += p.w + 60; rowH = max(rowH, p.h); maxX = max(maxX, cx)
         }
-        // Isolated nodes: grid beneath.
         var gy = cy + rowH + 140
         let iso = nodes.indices.filter { nodes[$0].isolated }
         let cols = 24

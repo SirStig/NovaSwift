@@ -1,7 +1,4 @@
-# Resource inspector for the Plugin Editor: header (name, chips, actions), diff against the base
-# game, then the editor for the resource's kind — schema form (grouped cards, slot tables,
-# resource pickers, flag grids), text, sprite / picture preview, sound, or raw bytes.
-# Every edit goes straight to NovaEditor (one undo step each) and emits `edited`.
+# Every edit goes to NovaEditor (one undo step each) and emits `edited`.
 extends VBoxContainer
 
 const EdTheme = preload("res://editor/EditorTheme.gd")
@@ -336,7 +333,6 @@ func _field_row(parent: VBoxContainer, f: Dictionary) -> void:
 	row.add_child(editor)
 
 
-## One editor control for a single (non-array) value. `commit(value_dict)` writes it.
 func _editor_for(f: Dictionary, v: Dictionary, commit: Callable) -> Control:
 	var kind := str(f.get("kind", "int"))
 	match kind:
@@ -519,8 +515,7 @@ func _enum_editor(f: Dictionary, v: Dictionary, commit: Callable) -> Control:
 	return h
 
 
-## A button that shows the referenced resource and opens a searchable picker; plus a jump arrow.
-## Stored value = resource id - `base`; -1 (or anything with no resource) shows as None.
+## Stored value = resource id - `base`; -1 or missing shows None.
 func _ref_picker(ref_type: String, base: int, value: int, commit: Callable, options: Array) -> Control:
 	var h := EdTheme.hbox(4)
 	var b := EdTheme.button("", Callable(), "plain")
@@ -590,7 +585,6 @@ func _color_editor(v: Dictionary, commit: Callable) -> Control:
 	return h
 
 
-## LineEdit that commits on Return or when focus leaves (only if the text changed).
 func _text_field(text: String, commit: Callable, placeholder: String) -> LineEdit:
 	var e := EdTheme.field(placeholder)
 	e.text = text
@@ -608,7 +602,6 @@ func _text_field(text: String, commit: Callable, placeholder: String) -> LineEdi
 	return e
 
 
-## Parallel arrays of the same length (weapon / count / ammo) as one table, a row per slot.
 func _slot_table(parent: VBoxContainer, fields: Array, count: int) -> void:
 	var grid := GridContainer.new()
 	grid.columns = fields.size() + 1
@@ -777,7 +770,6 @@ func _text_editor() -> void:
 			_after_edit("Text saved to the document"))
 		body.add_child(EdTheme.label("Changes are applied when you click outside the text.", 11, EdTheme.TERTIARY))
 		return
-	# dësc: picture, movie, flags
 	var flags := int(text.get("flags", 0))
 	var meta := {"picture": int(text.get("picture", 0)), "movie": str(text.get("movie", "")), "flags": flags}
 	var push := func() -> void:
@@ -986,9 +978,7 @@ const _ART := ["rlëD", "rlë8", "PICT", "cicn", "ppat"]
 const _FIELD_NAMES := {"type": "Graphic", "graphic": "Graphic", "Shan": "Sprite", "custPicID": "Landing Picture", "Target Pict": "Target Picture", "Shipyard Pict": "Shipyard Picture", "Outfitter Pict": "Outfitter Picture", "graphicIndex": "Graphic"}
 
 
-## Art this record draws with, found through the reference graph (companions + fields):
-## shïp -> shän -> base / glow / light sprites, target & shipyard PICTs; spöb / wëap -> spïn ->
-## sprite; oütf -> outfitter PICT; dësc -> picture; përs / düde -> their ships' sprites.
+## Follows references: shïp -> shän -> sprites and PICTs; spöb/wëap -> spïn; oütf, dësc -> picture; përs/düde -> ship sprites.
 func _collect_art(ty: String, id: int, label: String, depth: int, out: Array, seen: Dictionary) -> void:
 	if out.size() >= 8 or depth > 3 or id < 0:
 		return
@@ -1018,8 +1008,7 @@ func _collect_art(ty: String, id: int, label: String, depth: int, out: Array, se
 		var field := str(u.get("field", ""))
 		if field.to_lower().contains("mask"):
 			continue
-		# Name art by the field that points at it ("Base Sprite", "Shipyard Pict"); when we came
-		# through a person / fleet, prefix the ship's name. shän passes the prefix down unchanged.
+		# shän passes the prefix down unchanged.
 		var prefix := label if ty in ["shïp", "shän"] else ""
 		var nice := label if uty == "shän" else ((prefix + " · " if prefix != "" else "") + str(_FIELD_NAMES.get(field, field.capitalize())))
 		if uty == "shän" or uty == "spïn" or uty in _ART:
@@ -1083,7 +1072,6 @@ func _previews_card() -> void:
 		flow.add_child(tile)
 		var tex := _frame_texture(aty, aid, meta, 0)
 		view.set_texture(tex)
-		# Spin the first multi-frame sprite (ship rotations, stellar turns) so it reads as alive.
 		if frames > 1 and not animated:
 			animated = true
 			var cache: Array = []

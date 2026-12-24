@@ -85,11 +85,9 @@ final class EditingDocumentTests: XCTestCase {
         XCTAssertEqual(d.layerResource(ship, 200)?.name, "B")
         XCTAssertFalse(d.redo())
         XCTAssertEqual(notified.count, 6)          // 2 edits + 2 undos + 2 redos
-        // A new edit clears the redo stack.
         d.undo()
         d.put(Resource(type: ship, id: 201, data: Data()))
         XCTAssertFalse(d.canRedo)
-        // No-op edits don't pollute history.
         let before = d.changeCount
         d.put(d.layerResource(ship, 201)!)
         XCTAssertEqual(d.changeCount, before)
@@ -108,7 +106,6 @@ final class EditingDocumentTests: XCTestCase {
         d.redo()
         XCTAssertEqual(d.layerResource(ship, 300)?.data, Data([2]))
 
-        // Typing into one field coalesces into a single undo step.
         let id = try d.create(ship)
         for v in [10, 20, 30, 40] { XCTAssertTrue(d.setValue(.int(v), field: "speed", of: ship, id)) }
         let schema = ResourceSchemas.schema(for: ship)!
@@ -152,7 +149,6 @@ final class EditingDocumentTests: XCTestCase {
 
     func testRenumberRewritesReferences() throws {
         let d = doc()
-        // A mission that offers from, and a spöb whose weapon/links point at things we'll renumber.
         let m = try d.create(NovaType.mission)
         let ms = ResourceSchemas.schema(for: NovaType.mission)!
         d.setValue(.string("o150 & e300"), field: "availBits", of: NovaType.mission, m)
@@ -172,10 +168,8 @@ final class EditingDocumentTests: XCTestCase {
         XCTAssertEqual(d.references.usedBy(ResourceKey(NovaType.weapon, newW)).count, 1)
         XCTAssertTrue(d.references.usedBy(ResourceKey(NovaType.weapon, w)).isEmpty)
 
-        // Self-reference inside NCB survives renumbering the mission itself.
         try d.renumber(NovaType.mission, from: m, to: 650, rewriteReferences: true)
         XCTAssertEqual(ms.read("onSuccess", from: d.layerResource(NovaType.mission, 650)!.data), .string("b1 S650"))
-        // One undo step reverts the move and every rewrite.
         d.undo()
         XCTAssertEqual(ms.read("onSuccess", from: d.layerResource(NovaType.mission, m)!.data), .string("b1 S\(m)"))
     }
@@ -209,14 +203,12 @@ final class EditingDocumentTests: XCTestCase {
             XCTAssertFalse(d.isDirty, "undoing the only edit since the save clears the unsaved mark")
         }
 
-        // Full export is explicit and includes the base.
         let full = try PluginDocument.open(data: try d.exportData(format: .rez, includeBase: true))
         XCTAssertGreaterThan(full.layer.totalCount, 2)
         XCTAssertThrowsError(try d.exportFull(format: .rez, acknowledgingBaseRedistribution: false)) {
             XCTAssertEqual($0 as? PluginDocumentError, .fullExportNotConfirmed)
         }
         XCTAssertNoThrow(try d.exportFull(format: .classic, acknowledgingBaseRedistribution: true))
-        // Plain export without metadata is just the layer.
         let plain = try PluginDocument.open(data: try d.exportData(format: .classic, embedMetadata: false), defaultName: "x")
         XCTAssertEqual(plain.name, "x")
         XCTAssertEqual(plain.layer.totalCount, 2)
@@ -236,7 +228,6 @@ final class EditingDocumentTests: XCTestCase {
         let refs = d.references
         XCTAssertTrue(refs.uses(ResourceKey(NovaType.shan, 128)).contains { $0.target == ResourceKey(NovaType.rleD, 1500) })
         XCTAssertEqual(refs.usedBy(ResourceKey(NovaType.rleD, 1500)).first?.fieldKey, "baseSprite")
-        // The ship's companion shän is an implicit link.
         XCTAssertTrue(refs.uses(ResourceKey(ship, 128)).contains { $0.target == ResourceKey(NovaType.shan, 128) && $0.isOptional })
     }
 }

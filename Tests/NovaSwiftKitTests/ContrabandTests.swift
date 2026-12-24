@@ -1,8 +1,6 @@
 import XCTest
 @testable import NovaSwiftKit
 
-/// Contraband detection (`gövt.ScanMask` ∩ item `ScanMask`) and the `ScanFine`
-/// credit-fine rule.
 final class ContrabandTests: XCTestCase {
 
     private func put16(_ b: inout [UInt8], _ off: Int, _ v: Int) {

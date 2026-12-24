@@ -5,20 +5,13 @@ import NovaSwiftNet
 import NovaSwiftENet
 import NovaSwiftPluginStore
 
-/// Cross-play orchestration on `AppModel`: joining / hosting ENet games, and borrowing a server's plug-in set for
-/// the length of a session ("Install & Join"), then putting the player's own set back.
-///
-/// The borrow is a session-only override on `GameDataController` (`setSessionPluginOverride`): nothing the
-/// player chose is rewritten on disk, so even a crash mid-session leaves their own plug-ins selected next launch.
-/// Installing from the catalog does keep the downloaded files (they're just switched off again afterwards).
+/// The borrowed plug-in set is a session-only override, so a crash leaves the player's own selection intact. Catalog downloads are kept.
 extension AppModel {
 
     enum PluginPlanStep: Hashable { case install, disableExtras, switchTotalConversion }
 
     func wireCrossPlay() {
         session.onSessionEnded = { [weak self] in self?.crossPlaySessionEnded() }
-        // A refused / dropped ENet join: plug-ins -> the plan dialog; anything else -> a banner. Either way the
-        // joiner is no longer waiting, and a borrowed plug-in set goes back.
         session.$enetFailure
             .compactMap { $0 }
             .sink { [weak self] failure in self?.enetJoinFailed(failure) }
@@ -32,10 +25,7 @@ extension AppModel {
 
     static let encryptedNotice = "Encrypted server - not supported on this device yet. Ask the host to turn encryption off, or join from the desktop app."
 
-    /// Join `join.address`. If the browser already has a live answer for it (`row`), that is used; otherwise the
-    /// server's status port is asked first (like the Godot client), which also tells an encrypted (DTLS) server -
-    /// which this client can't speak - from one that is merely unreachable. A different gameplay plug-in set
-    /// opens the plug-in dialog instead of connecting.
+    /// Probes the status port first (as Godot does) to tell a DTLS server, unsupported, from an unreachable one.
     func connectToServer(_ join: PendingENetJoin, row: ServerRow? = nil) {
         guard data.hasBaseData else {
             crossPlay.notice = "Add your EV Nova data files before playing online."
@@ -67,7 +57,7 @@ extension AppModel {
             crossPlay.notice = "That server runs a different multiplayer protocol. One of you needs to update NovaSwift."
             return
         }
-        // nil = the server didn't say (older build, status port closed): the handshake will tell.
+        // nil = server didn't say; the handshake will.
         if let requirements = row?.requirements ?? beacon?.requirements {
             let compat = PluginCompatibility.evaluate(local: currentPluginRequirements(), server: requirements)
             if !compat.isCompatible {
@@ -78,7 +68,6 @@ extension AppModel {
         startENetJoin(join)
     }
 
-    /// Connect now (plug-ins already match, or we don't know yet).
     func startENetJoin(_ join: PendingENetJoin) {
         if screen != .game { finishLoadingIntoGame() }
         if let s = join.save { crossPlay.save(s) }
@@ -118,7 +107,7 @@ extension AppModel {
     }
 
 
-    /// Open this game to ENet joiners. Throws `ENetHostTransport.HostError.cannotBind` when the port is taken.
+    /// Throws `HostError.cannotBind` when the port is taken.
     func hostENetGame(name: String, rules: SessionRules, port: Int, password: String, maxPlayers: Int,
                       announceOnLAN: Bool) throws {
         guard data.hasBaseData else {
@@ -164,13 +153,12 @@ extension AppModel {
                                               unavailable: unavailable, tcInstalledLocally: tcInstalled, join: join)
     }
 
-    /// Runs the chosen steps, swaps the plug-in set for the session, reloads the data and connects.
     func runPluginPlan(_ steps: Set<PluginPlanStep>) {
         guard var plan = crossPlay.pluginPlan else { return }
         plan.error = nil
         Task { @MainActor in
             do {
-                // 1. Download what the catalog has (files stay installed; they are only enabled for the session).
+                // Files stay installed, enabled only for the session.
                 if steps.contains(.install), !plan.installable.isEmpty {
                     guard !store.isOffline else { throw PlanError.offline }
                     for r in plan.installable {
@@ -184,7 +172,6 @@ extension AppModel {
                     }
                     store.refresh(data: data)
                 }
-                // 2. The set to run: the player's own, minus extras (if asked), plus everything the server needs.
                 let compat = plan.compatibility
                 let local = data.enabledPluginIDs
                 var set = crossPlay.borrowedFrom != nil ? local : local
@@ -200,13 +187,12 @@ extension AppModel {
                 }
                 plan.working = "Switching plug-ins…"
                 crossPlay.pluginPlan = plan
-                // 3. Swap (tearing the flight scene down first: the loaded game data is replaced).
+                // Tear down flight first: the loaded game data is replaced.
                 if crossPlay.borrowedFrom == nil { crossPlay.borrowedFrom = data.enabledPluginIDs }
                 let join = plan.join
                 crossPlay.pluginPlan = nil
                 crossPlay.busy = "Switching to the server's plug-ins…"
                 await swapPlugins(to: set)
-                // 4. Verify, then connect.
                 let after = PluginCompatibility.evaluate(local: currentPluginRequirements(), server: plan.requirements)
                 if after.isCompatible {
                     startENetJoin(join)
@@ -231,7 +217,6 @@ extension AppModel {
         var message: String { "The plug-in catalog is offline, so nothing can be downloaded right now." }
     }
 
-    /// Applies a session plug-in set. Saves the pilot and drops back to the main menu first when flight is running.
     private func swapPlugins(to ids: Set<String>?) async {
         pilot.save()
         let wasInGame = screen == .game
@@ -243,7 +228,6 @@ extension AppModel {
         if wasInGame, ids != nil { /* startENetJoin re-enters the game */ }
     }
 
-    /// Puts the player's own plug-in set back after a borrowed one, and returns to flight if that's where they were.
     func restorePlugins() async {
         guard crossPlay.borrowedFrom != nil || data.sessionPluginOverride != nil else { return }
         guard !crossPlay.restoringPlugins else { return }
@@ -256,9 +240,6 @@ extension AppModel {
         if wasInGame { finishLoadingIntoGame() }
     }
 
-    /// The "Reconnect" button after auto-reconnect gave up. The session already ended normally (borrowed plug-ins
-    /// are being / were restored), so this is just a fresh join from the kept ticket: it re-checks the server's
-    /// plug-ins and re-opens the "Install & Join" plan when the set must be borrowed again.
     func reconnectToLostServer() {
         guard let lost = session.lostConnection else { return }
         session.dismissLostConnection()

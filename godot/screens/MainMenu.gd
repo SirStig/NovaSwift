@@ -1,18 +1,5 @@
-# NOVA Swift — startup main menu (New Pilot / Open Pilot / Settings / Quit).
-#
-# Shown before the pilot screen when real data is loaded. Modelled on the Apple
-# app's ModernMainMenuView: the NOVA SWIFT wordmark over a dark star-field, a
-# column of buttons below it. Pure Godot focus navigation (arrows / d-pad / left
-# stick, Enter / A); no hover sounds, as in the original's menus. The title music
-# (audio/TitleMusic.gd) plays only while this menu is up.
-#
-# Presentation: with the data loaded and Settings > Presentation > "Modern main menu" off
-# (the default), this is the authentic menu instead (ui/classic/ClassicMainMenu.gd, a port of
-# the Apple AuthenticMainMenuView: title picture, shutter strips, the six real buttons,
-# the loaded-pilot readout). Preferences opens NovaSwift's own Settings screen (original
-# dialogs only ever sit behind a button inside it). The plain menu below is the Nova Swift option.
-#
-# The menu only reports what was chosen; Main.gd decides what happens next.
+# Main menu; reports the choice to Main.gd. Unless "Modern main menu" is on, ui/classic/ClassicMainMenu.gd is used.
+# No hover sounds, as in the original.
 extends CanvasLayer
 
 const ShellUI = preload("res://screens/ShellUI.gd")
@@ -33,7 +20,7 @@ signal plugins
 signal plugin_editor
 signal multiplayer_hub
 signal quit
-## Classic menu: "Enter Ship" -- resume the newest pilot (the host opens the list if none).
+## Resume the newest pilot.
 signal enter_ship
 
 var music: Node   # TitleMusic, or null
@@ -43,7 +30,7 @@ var classic_menu: Control    # the ClassicMainMenu when drawn in Classic present
 var _about: Control
 var _extra: Control
 var _nova: Object
-## The loaded pilot that was killed ("" = none): the readout says "<name> has been killed".
+## "" = none.
 var killed_id := ""
 var _creating := false   # the New Pilot dialog is up: the readout says "Creating Pilot..."
 
@@ -60,8 +47,6 @@ func setup(nova: Object, data_dir: String, has_data: bool) -> void:
 	_root.move_child(_root.get_child(_root.get_child_count() - 1), 1)   # above the backdrop, below the UI
 
 	var box := ShellUI.panel(_root, 380, 10)
-	# The panel's frame is part of the look on the Apple menu's controls; here the
-	# wordmark sits inside it so one container centres the whole stack.
 	var logo := TextureRect.new()
 	logo.texture = _icon()
 	logo.custom_minimum_size = Vector2(96, 96)
@@ -102,10 +87,7 @@ func _setup_classic(nova: Object, data_dir: String) -> void:
 	classic_menu.chosen.connect(_on_classic_choice)
 	first_button = classic_menu.buttons.get("open_pilot")
 
-	# Port-only extras, kept off the original's artwork: Plug-ins and the Plugin Editor, as clean
-	# glass pills in the bottom-left corner (NovaSwift's own controls, not EV Nova button art).
-	# Game Data is not offered here: missing data opens the setup wizard by itself, and
-	# Settings > "Re-import / Change Game Data…" covers changing it.
+	# Port-only extras, kept off the original artwork.
 	_extra = Control.new()
 	_extra.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_extra.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -144,8 +126,7 @@ func _setup_classic(nova: Object, data_dir: String) -> void:
 	music.start(nova, data_dir)
 
 
-## Re-read the pilot for the readout (the host calls it when the pilot list changed): the killed
-## pilot when there is one, else the newest. "Creating Pilot..." wins while the New Pilot dialog is up.
+## The killed pilot, else the newest.
 func refresh_pilot() -> void:
 	if classic_menu == null:
 		return
@@ -161,7 +142,6 @@ func refresh_pilot() -> void:
 	classic_menu.set_pilot(dir, id, state)
 
 
-## The New Pilot dialog opened / closed (Apple: sheet == .newPilot).
 func set_creating(on: bool) -> void:
 	_creating = on
 	refresh_pilot()
@@ -177,8 +157,6 @@ func _on_classic_choice(action: String) -> void:
 		"quit": quit.emit()
 
 
-## A NovaSwift "glass pill" for the port-only extras over the Classic artwork: smoked dark glass,
-## a hairline rim that warms to amber on hover / focus, an SVG glyph and a semibold label.
 func _pill(parent: Control, text: String, glyph: String, tip: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
@@ -205,23 +183,20 @@ func _pill(parent: Control, text: String, glyph: String, tip: String, cb: Callab
 	return b
 
 
-# About Nova: the data's own dësc 32767.
 func _show_about() -> void:
 	var nova: Object = classic_menu.nova if classic_menu != null else _nova
 	if nova == null or nova.classic_desc_text(32767) == "":
 		return
 	if classic_menu != null:
 		classic_menu.blocked = true
-	# AboutNovaText: the NovaSwift header over dësc 32767, in the generic dësc dialog.
-	# The picture variant when dësc 32767 has a Graphic (Apple DescTextDialog graphicID:).
+	# Picture variant when dësc 32767 has a Graphic.
 	var pict: int = int(nova.classic_desc_graphic(32767)) if nova.has_method("classic_desc_graphic") else -1
 	var d = ClassicDialog.desc_dialog(nova, nova.about_nova_text(str(ProjectSettings.get_setting("application/config/version", "0.7.0"))), pict)
 	d.activated.connect(func(_i): _close_about())   # OK press and Esc / B: one close path
 	_about = ClassicDialog.modal(_root, d, 0.6)
 
 
-# X: the Acknowledgements text, dësc 32766 (NovaCommand_DispatchToMode 0x004872a0). A conversion's dësc
-# carries its movie here (EV Classic / EV Override: "EV Haikus.gif"), played with the text.
+# X: dësc 32766 (0x004872a0); a conversion's dësc may carry a movie.
 func _unhandled_key_input(event: InputEvent) -> void:
 	if classic_menu == null or classic_menu.blocked or _about != null or not (event is InputEventKey):
 		return
@@ -275,8 +250,7 @@ func _close_about() -> void:
 		classic_menu.focus_default.call_deferred()
 
 
-## A pilot dialog / sub-screen opens over the menu or closes. The classic menu stays on screen
-## behind the dialog (inert); the plain menu hides.
+## The classic menu stays visible but inert.
 func dialog_open(on: bool) -> void:
 	if classic_menu != null:
 		classic_menu.blocked = on
@@ -291,8 +265,7 @@ func dialog_open(on: bool) -> void:
 		refocus()
 
 
-# res://icon.png via the import pipeline when it ran, else straight off disk
-# (a fresh checkout run headless has no import cache).
+# A fresh headless checkout has no import cache.
 static func _icon() -> Texture2D:
 	if ResourceLoader.exists("res://icon.png"):
 		return load("res://icon.png")
@@ -300,15 +273,12 @@ static func _icon() -> Texture2D:
 	return ImageTexture.create_from_image(img) if img != null else null
 
 
-## Called by Main after Settings changed the volumes.
 func refresh_music() -> void:
 	if music != null:
 		music.refresh_volume()
 
 
-## Leave the menu for the game. A playing title track fades out (8/256 per 60 Hz tick, the
-## original's 0x004ab820, as Apple's `setMusicAllowed(false)`), so the menu lingers invisible and
-## inert until the fade ends; with no music it frees at once.
+## Fades music 8/256 per 60 Hz tick (0x004ab820); the menu stays inert until done.
 func leave() -> void:
 	if music != null and is_instance_valid(music) and music.has_method("fade_out") and bool(music.playing):
 		visible = false
@@ -322,7 +292,6 @@ func leave() -> void:
 		queue_free()
 
 
-## Back to the menu from a sub-screen: put focus back on the first button.
 func refocus() -> void:
 	if classic_menu != null:
 		classic_menu.blocked = false
@@ -331,7 +300,6 @@ func refocus() -> void:
 	ShellUI.focus(first_button)
 
 
-# A few hundred fixed stars, drawn once.
 class _Stars extends Control:
 	var _pts := PackedVector2Array()
 

@@ -1,29 +1,13 @@
 import Foundation
 
-/// Writer for the Graphite/ResForge "BRGR" Rez container — the inverse of
-/// `RezContainer.parse`, laid out byte-for-byte like the community `.rez`
-/// plug-ins EV Nova CE loads (checked against a shipping plug-in):
-///
-/// - root header (24 bytes): `BRGR` (big-endian), then little-endian
-///   numGroups = 1, headerLength (= first data offset − 12), groupType = 1,
-///   baseIndex = 1, numEntries (resources + 1 for the map);
-/// - one 12-byte entry per resource (offset, size, nameOffset = 0), then the
-///   map's entry, whose nameOffset (relative to byte 12) points at the
-///   `resource.map` name that follows the entry table;
-/// - resource data, in index order;
-/// - the big-endian resource map: typeListOffset (8), numTypes, then per type
-///   (code, resListOffset, count), then per resource a 266-byte record
-///   (index, type, id, 256-byte name).
-///
-/// Used to package NovaSwift graphics extensions (`NSgx`/`NSbl`) into an
-/// ordinary plug-in file; the full editor write path is still planned.
+/// BRGR writer. Header (24B): `BRGR` BE, then LE numGroups=1, headerLength (first data offset - 12), groupType=1, baseIndex=1, numEntries (resources+1). 12B entries; the map's nameOffset is relative to byte 12.
+/// Map (BE): typeListOffset 8, numTypes, (code, resListOffset, count) per type, 266B (index, type, id, name[256]) per resource.
 public enum RezWriter {
     private static let nameFieldLength = 256
     private static let mapName = Array("resource.map".utf8) + [0]
 
     public static func write(_ collection: ResourceCollection) -> Data {
-        // Stable order: by type code, then id. Data is laid out in this order,
-        // which is also the order the map's records number them.
+        // Data order must match the map's record numbering.
         let types = collection.types
         var resources: [Resource] = []
         for type in types { resources += collection.resources(of: type) }
@@ -50,7 +34,6 @@ public enum RezWriter {
         }
         let mapOffset = offset
 
-        // Map body (big-endian), built first so its size is known.
         var map = Data()
         be32(8, into: &map)
         be32(types.count, into: &map)

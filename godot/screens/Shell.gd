@@ -1,18 +1,5 @@
-# NOVA Swift — app shell: owns the screens around the game (data setup, main
-# menu, pilot menu, settings, pause menu) and the flow between them, so Main.gd
-# only has to ask `in_menu()` / `is_paused()` and react to three signals.
-#
-#   start() ── no data ──► DataSetup (the ONLY screen; Quit + Settings) ──► main menu
-#           └─ data ─────► MainMenu ──► PilotMenu ──► pilot_chosen
-#                              └─ Settings · Game Data… · Quit
-#   pause() (Esc / Start in flight) ──► Resume · Settings · Save & Quit to menu · Quit
-#
-# Screens are CanvasLayers. Like the Apple app, Settings, Plug-ins, the Story Map, the pilot list,
-# Data Setup ... are OVERLAYS: the screen beneath (main menu / pause sidebar) stays in the tree,
-# visible and animating, but inert (Inert.hold: out of focus navigation and the input path), and
-# closing the overlay gives focus back to the control that opened it. Only real route changes
-# (menu -> flight, flight -> spaceport) replace a screen. Esc/B inside a dialog uses ui_cancel; the
-# separate `pause_menu` action (Esc / Start) is only polled by Main in flight.
+# App shell: data setup -> main menu -> pilot menu; pause in flight.
+# Settings, Plug-ins, Story Map etc. are overlays: the screen beneath stays visible but inert (Inert.hold). `pause_menu` is only polled by Main in flight.
 extends Node
 
 const Controls = preload("res://Controls.gd")
@@ -35,18 +22,13 @@ const Hints = preload("res://screens/Hints.gd")
 const Inert = preload("res://ui/novaswift/NovaInert.gd")
 const UpdateController = preload("res://updater/UpdateController.gd")   # auto-updater (godot/updater/)
 
-## Seconds a slow operation runs before the loading screen appears (no flash for quick ones),
-## and the least time it then stays up (no flicker when the work ends just after).
+## Delay before the loading screen, and minimum time shown.
 const LOADING_DELAY := 0.25
 const LOADING_MIN_SHOW := 0.5
 
-## A data folder was loaded on the bridge (path).
 signal data_loaded(dir: String)
-## A pilot was created / loaded on the bridge: Main builds the world.
 signal pilot_chosen
-## The pause menu closed and play continues.
 signal resumed
-## The pause menu's Player Info button (Main opens the window after the menu closes).
 signal player_info_requested
 
 var nova: Object
@@ -56,7 +38,7 @@ var has_data := false
 
 var main_menu: Node
 var plugin_editor: Node
-## True while a plug-in test run has replaced the loaded pilot. The editor node stays alive.
+## The editor node stays alive.
 var editor_testing := false
 var _test_bar: CanvasLayer
 var pilot_menu: Node
@@ -93,9 +75,8 @@ func setup(world: Object, game_audio: Node) -> void:
 	updater.setup(self)
 
 
-## Any full-screen shell screen is up (the world is not shown / stepped).
 func in_menu() -> bool:
-	# A test run keeps the menu node (hidden) and the editor node (hidden). Flight has to run.
+	# A test run keeps the hidden menu and editor nodes; flight must still run.
 	if editor_testing:
 		return pilot_menu != null or data_setup != null or _booting or intro != null or offer != null
 	var editing := plugin_editor != null and is_instance_valid(plugin_editor)
@@ -107,16 +88,13 @@ func is_paused() -> bool:
 	return pause_menu != null or (settings != null and not in_menu())
 
 
-## Startup: find data, then the main menu — or the data-setup screen.
 func start() -> void:
 	PilotFiles.migrate_legacy()
 	data_dir = Prefs.find_data(nova)
 	_after_data_search()
 
 
-## `start()` with the data loaded on a worker thread (`load_game_async`) while the loading screen
-## animates and reports real progress (once the load has run > LOADING_DELAY). Main uses this;
-## the synchronous `start()` stays for tests and tools.
+## Loads on a worker thread; sync `start()` stays for tests and tools.
 func start_async() -> void:
 	PilotFiles.migrate_legacy()
 	_booting = true
@@ -136,7 +114,6 @@ func _after_data_search() -> void:
 	_open_main_menu()
 
 
-## First `Prefs.data_candidates()` folder that loads, or "" -- loaded off the main thread.
 func find_data_async() -> String:
 	for dir in Prefs.data_candidates():
 		if DirAccess.dir_exists_absolute(dir) and await load_data_async(dir):
@@ -144,8 +121,6 @@ func find_data_async() -> String:
 	return ""
 
 
-## Load the game data at `dir` on the bridge's worker thread; true on success. The loading screen
-## appears if it takes longer than LOADING_DELAY and shows the bridge's phase / fraction.
 func load_data_async(dir: String, label := "Loading game data") -> bool:
 	if not nova.load_game_async(dir):
 		return false
@@ -163,14 +138,8 @@ func load_data_async(dir: String, label := "Loading game data") -> bool:
 	return ok
 
 
-#
-#   Shell.show_loading("Reloading plug-ins")            ; appears after LOADING_DELAY if still wanted
-#   Shell.set_loading_progress("Reading", 0.4, "3 / 7") ; real progress (else the bar just sweeps)
-#   Shell.hide_loading()                                ; gone (kept up >= LOADING_MIN_SHOW once shown)
-#
-# `show_loading(label, true)` skips the delay for work known to be long. Work that runs on the main
-# thread cannot animate it -- run it as a worker + poll (see load_data_async) or yield a couple of
-# frames after an immediate show_loading so it paints once.
+# show_loading / set_loading_progress / hide_loading; `immediate` skips the delay.
+# Main-thread work can't animate it: yield a couple of frames first.
 
 func show_loading(label := "Loading", immediate := false) -> void:
 	_loading_serial += 1
@@ -244,7 +213,6 @@ func _open_main_menu() -> void:
 		updater.on_main_menu_shown.call_deferred()   # housekeeping + (at most daily) update check
 
 
-## Classic menu "Enter Ship": resume the newest pilot; with none, open the pilot list.
 func _enter_ship() -> void:
 	if killed_id != "":
 		nova.sound_beep(4)   # the loaded pilot was killed: Enter Ship only beeps until it is opened again
@@ -272,13 +240,11 @@ func _open_pilots(start_new: bool) -> void:
 	pilot_menu.setup(nova, pilot_dir(), start_new)
 
 
-## The Pilots folder (screens/PilotFiles.gd): a real, visible folder of .evpilot files.
 func pilot_dir() -> String:
 	return PilotFiles.dir()
 
 
-## A new pilot was written (Apple NewPilotView.start): its scenario intro, then the flight-training
-## offer (first pilot only), then play.
+## Scenario intro, training offer (first pilot), then play.
 func _on_pilot_created(scenario_id: int) -> void:
 	pilot_menu = null
 	killed_id = ""
@@ -298,8 +264,7 @@ func _on_pilot_created(scenario_id: int) -> void:
 		_offer_training())
 
 
-## Apple AppModel.offerTutorialAfterNewPilot: offer flight training once (until completed or
-## skipped), only with Tutorial hints on; otherwise straight into play.
+## Once, until completed or skipped, with hints on.
 func _offer_training() -> void:
 	if not (Prefs.hints_enabled() and not Prefs.tutorial_completed() and has_data):
 		_on_pilot_chosen()
@@ -323,8 +288,7 @@ func is_training() -> bool:
 	return coach != null
 
 
-## Begin a flight-training session over a throwaway pilot (Apple startTutorial(exit:)). `exit_mode`
-## "play" begins play with the real pilot afterwards, "menu" returns to the main menu.
+## Throwaway pilot. `exit_mode` "play" | "menu".
 func start_training(exit_mode: String) -> void:
 	if coach != null or not nova.tutorial_begin():
 		if exit_mode == "play":
@@ -341,8 +305,6 @@ func start_training(exit_mode: String) -> void:
 	coach.finished.connect(end_training)
 
 
-## The course finished or was skipped (Apple finishTutorial): remembered so it is not auto-offered
-## again, the real pilot is back, and play begins or the menu returns per the exit.
 func end_training() -> void:
 	if coach == null:
 		return
@@ -374,7 +336,6 @@ func _open_data_setup(from_menu: bool, from_top := false) -> void:
 	var tok := _overlay_push(main_menu) if from_menu and main_menu != null else {}
 	data_setup = DataSetup.new()
 	add_child(data_setup)
-	# Gated = no valid data: the wizard can't be dismissed, only Quit / Settings (display, controls, audio).
 	data_setup.setup(nova, {"gated": not has_data and not from_menu, "start_at_source": from_menu and not from_top})
 	data_setup.data_found.connect(_on_data_found)
 	data_setup.quit.connect(quit_game)
@@ -394,8 +355,7 @@ func _close_data_setup() -> void:
 		data_setup = null
 
 
-## The wizard imported into the managed folder: load it behind the loading screen, then the main menu.
-## A load that fails sends the wizard to its failure page (the previous data, if any, stays loaded).
+## On failure shows the wizard's failure page; previous data stays loaded.
 func _on_data_found(dir: String) -> void:
 	var ws := data_setup
 	var ok := await load_data_async(dir, "Loading game data")
@@ -437,8 +397,7 @@ func _open_settings(underneath: Node) -> void:
 		_overlay_pop(tok, underneath))
 
 
-## Full-screen plug-in editor (Apple PluginEditorView). The menu stays in the tree, hidden,
-## and comes back when the editor closes. A test run hides the editor without freeing it.
+## A test run hides the editor without freeing it.
 func _open_plugin_editor() -> void:
 	if plugin_editor != null or main_menu == null:
 		return
@@ -507,7 +466,6 @@ func _show_test_bar(on: bool) -> void:
 	_test_bar.visible = on
 
 
-## The Plug-ins manager (main menu / Settings); reloads the game data through the loading screen.
 func _open_plugins(underneath: Node) -> void:
 	var tok := _overlay_push(underneath)
 	var scr = PluginsScreen.new()
@@ -518,7 +476,6 @@ func _open_plugins(underneath: Node) -> void:
 		_overlay_pop(tok, underneath))
 
 
-## The Multiplayer hub (main menu / pause menu): host, join by address, LAN, saved servers, in-game session.
 func _open_multiplayer(underneath: Node) -> void:
 	if underneath == null or not is_instance_valid(underneath):
 		return
@@ -531,8 +488,6 @@ func _open_multiplayer(underneath: Node) -> void:
 		_overlay_pop(tok, underneath))
 
 
-## Story Map / Story Guide over the pause menu (Apple GameMenuView "Story Guide"); the pause
-## menu stays underneath, inert, and gets focus back when it closes.
 func _open_story_map() -> void:
 	if pause_menu == null or story_map != null:
 		return
@@ -544,15 +499,13 @@ func _open_story_map() -> void:
 		_overlay_pop(tok, underneath))
 
 
-## Stack an overlay over `under`: remember the focused control and make `under` inert (it stays
-## visible). Returns the token for _overlay_pop.
+## Makes `under` inert but visible; returns the token for _overlay_pop.
 func _overlay_push(under: Node) -> Dictionary:
 	if under != null and under.get("classic_menu") != null:
 		under.classic_menu.blocked = true
 	return Inert.hold(under)
 
 
-## The overlay closed: `under` is live again and the opener has focus.
 func _overlay_pop(tok: Dictionary, under: Node) -> void:
 	if not is_instance_valid(under):
 		return
@@ -566,7 +519,6 @@ func _overlay_pop(tok: Dictionary, under: Node) -> void:
 	Inert.release(tok, fb)
 
 
-## Push saved settings into the live nodes (volumes, music).
 func apply_prefs() -> void:
 	Prefs.apply_audio(audio)
 	Prefs.apply_saving(nova)
@@ -617,8 +569,7 @@ func _save_and_menu() -> void:
 	_open_main_menu()
 
 
-## The pilot was lost (the death sequence ran out with no eject): back to the main menu
-## without saving — the pilot resumes from its last launch, as in the original.
+## No save: the pilot resumes from its last launch, as in the original.
 func return_to_menu() -> void:
 	if editor_testing:
 		if pause_menu != null:
@@ -640,9 +591,7 @@ func return_to_menu() -> void:
 		start()
 
 
-## The death sequence ran out with no eject (Apple GameContainerView.onPlayerDestroyed): Strict Play
-## deletes the pilot (every slot and backup), otherwise it is marked killed -- the menu reads
-## "<name> has been killed" and Enter Ship only beeps until a pilot is opened.
+## Strict Play deletes the pilot (all slots and backups); otherwise marked killed.
 func on_player_killed() -> void:
 	if editor_testing:
 		return_to_menu()
@@ -655,7 +604,6 @@ func on_player_killed() -> void:
 	return_to_menu()
 
 
-## Quit, saving the live pilot first when there is one.
 func quit_game() -> void:
 	if editor_testing:
 		_end_editor_test()

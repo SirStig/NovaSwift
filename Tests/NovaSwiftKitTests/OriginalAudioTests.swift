@@ -1,7 +1,6 @@
 import XCTest
 @testable import NovaSwiftKit
 
-/// Pins the original's sound rules (render_ui_sound sweep, section D).
 final class OriginalAudioTests: XCTestCase {
 
     // MARK: D-2 positional volume (0x004692e0 + nv_PlaySound)
@@ -13,16 +12,16 @@ final class OriginalAudioTests: XCTestCase {
     }
 
     func testFarSoundsNeverDropBelowAnEighth() {
-        // (0, 3000): 128·722500/9e6 = 10 → floored at 128/8 = 16.
+        // Floored at master/8.
         XCTAssertEqual(OriginalAudio.spatialVolume(dx: 0, dy: 3000, master: 128), 16)
         XCTAssertEqual(OriginalAudio.spatialVolume(dx: 50_000, dy: 50_000, master: 128), 16)
     }
 
     func testOffAxisSideUsesTheNearLawAndIsAveraged() {
-        // (300, 0): far side clamps to v, near = v·40000/90000 = 56; mono avg.
+        // Far side clamps to v, near = v·40000/90000; mono average.
         XCTAssertEqual(OriginalAudio.spatialVolume(dx: 300, dy: 0, master: 128), (128 + 56 + 1) / 2)
         XCTAssertEqual(OriginalAudio.spatialVolume(dx: -300, dy: 0, master: 128), (128 + 56 + 1) / 2, "mirrored, still mono")
-        // On the vertical axis both channels use 850²/d²: full volume out to 850 px.
+        // Vertical axis uses 850²/d² on both channels.
         XCTAssertEqual(OriginalAudio.spatialVolume(dx: 0, dy: 850, master: 128), 128)
         XCTAssertEqual(OriginalAudio.spatialVolume(dx: 0, dy: 1700, master: 128), 32)
     }
@@ -46,10 +45,9 @@ final class OriginalAudioTests: XCTestCase {
         _ = list.insert(soundID: 200, priority: 4, volume: 64, payload: 0)
         _ = list.insert(soundID: 201, priority: 6, volume: 128, payload: 1)
         XCTAssertEqual(list.voices.map(\.soundID), [201, 200], "higher priority and louder goes first")
-        // Higher priority but quieter than slot 0: skips it (volume test), lands before 200.
         _ = list.insert(soundID: 202, priority: 10, volume: 100, payload: 2)
         XCTAssertEqual(list.voices.map(\.soundID), [201, 202, 200])
-        // Priority 0 counts as 1; volume over 128 clamps to 128.
+        // Priority 0 counts as 1.
         _ = list.insert(soundID: 203, priority: 0, volume: 500, payload: 3)
         XCTAssertEqual(list.voices.last?.priority, 1)
         XCTAssertEqual(list.voices.last?.volumeSum, 256)

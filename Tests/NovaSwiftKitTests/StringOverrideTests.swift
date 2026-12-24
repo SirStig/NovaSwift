@@ -2,8 +2,7 @@ import XCTest
 import Foundation
 @testable import NovaSwiftKit
 
-/// `STR ` display-name patches, EVNova.ini overrides and the l33t easter egg
-/// (loading_unknown R3-R5). Synthetic data only.
+/// loading_unknown R3-R5.
 final class StringOverrideTests: XCTestCase {
     private func pstr(_ s: String) -> Data { Data([UInt8(s.utf8.count)]) + Data(s.utf8) }
 

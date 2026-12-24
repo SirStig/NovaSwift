@@ -1,12 +1,7 @@
 import Foundation
 
-/// A one-time, contextual in-game hint — an inline, dismissible tip shown the
-/// first time the player reaches a moment that benefits from a nudge (their first
-/// landing, first look at the Mission BBS, and so on). Shared by the Apple app
-/// (`GameHints.swift`) and the Godot frontend.
 public struct NovaHint: Identifiable, Equatable, Sendable {
-    /// Stable id — also the persistence key suffix, so it must never change once
-    /// shipped or the hint would re-appear for players who've already seen it.
+    /// Persistence key suffix; never change once shipped.
     public let id: String
     public let title: String
     public let systemImage: String
@@ -20,7 +15,6 @@ public struct NovaHint: Identifiable, Equatable, Sendable {
     }
 }
 
-/// The catalog of contextual hints, and the rule for when one shows.
 public enum NovaHints {
     public static let spaceportServices = NovaHint(
         id: "spaceport.services", title: "Welcome to the spaceport",
@@ -39,17 +33,12 @@ public enum NovaHints {
 
     public static let all: [NovaHint] = [spaceportServices, missionBBS, outfitter]
 
-    /// The persistence key for hint `id` (UserDefaults on Apple, the prefs file on Godot).
     public static func storageKey(_ id: String) -> String { "novaswift.hint.\(id)" }
 
-    /// Whether a hint banner is up: its context gate (`active`, which already folds
-    /// in the "Tutorial hints" setting) is open, it hasn't been dismissed this
-    /// visit, and it has never been seen before.
     public static func shouldShow(active: Bool, dismissed: Bool, seen: Bool) -> Bool {
         active && !dismissed && !seen
     }
 
-    /// The hint to show for the docked screen `screen` ("hub", "bbs", "outfitter"), if any.
     public static func hint(forSpaceportScreen screen: String) -> NovaHint? {
         switch screen {
         case "hub": return spaceportServices

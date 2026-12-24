@@ -1,9 +1,5 @@
 import os
 
-/// Categorized `os.Logger`s for the app target (input, scene lifecycle, HUD,
-/// pilots, spaceport, settings, data loading). Filter in Console.app or
-/// `log stream --predicate 'subsystem == "com.novaswift.app"'`, optionally adding
-/// `&& category == "Input"` etc. to isolate one subsystem while chasing a bug.
 enum Log {
     static let subsystem = "com.novaswift.app"
 
@@ -17,8 +13,5 @@ enum Log {
     static let data = Logger(subsystem: subsystem, category: "Data")
     static let audio = Logger(subsystem: subsystem, category: "Audio")
     static let story = Logger(subsystem: subsystem, category: "Story")
-    /// Frame-timing / stress-test instrumentation: the per-phase breakdown flushed
-    /// twice a second while the debug suite is attached, plus one-off frame-spike
-    /// reports. Isolate with `category == "Perf"` while chasing a frame drop.
     static let perf = Logger(subsystem: subsystem, category: "Perf")
 }

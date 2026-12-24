@@ -2,14 +2,9 @@ import Foundation
 import NovaSwiftKit
 import NovaSwiftEngine
 
-/// The player's escort wing in flight, as a frontend sees it: the Escort Commands
-/// panel (E, keys 1–5, then F / D / V / C / Alt-C — `EscortCommandPanel`, drawn
-/// from STR# 2002), the Escorts window opened by hailing your own escort
-/// (DITL #1022: roster + Release), and the roster ↔ live-wing bookkeeping.
-/// Extracted from `GameScene` / `GameContainerView` for the Godot frontend.
+/// Escort panel (E, keys 1-5, F/D/V/C/Alt-C; STR# 2002), Escorts window (DITL #1022) and roster to live-wing bookkeeping.
 public final class FlightEscorts {
 
-    /// One row of the panel (`EscortPanelDisplay` on Apple).
     public struct PanelRow: Sendable, Equatable {
         public var label: String
         public var order: String
@@ -17,17 +12,13 @@ public final class FlightEscorts {
         public var selected: Bool
     }
 
-    /// What the panel shows: the title (#133), a row for All (#144) and each
-    /// EscortType (#140–#143) with that group's order (#145 defend, #146 attack,
-    /// #147 hold, #148 return to hangar, #149 formation), empty groups greyed,
-    /// the selected row lit, and the fade level (0…32).
+    /// Title #133, groups #140-#144, orders #145-#149; fade 0...32.
     public struct PanelDisplay: Sendable, Equatable {
         public var title: String
         public var rows: [PanelRow]
         public var level: Int
     }
 
-    /// One escort in the wing.
     public struct Member: Sendable, Equatable {
         public var entityID: Int
         public var recordID: Int?
@@ -37,9 +28,8 @@ public final class FlightEscorts {
         public var armorFraction: Double
         public var isFighter: Bool
         public var disabled: Bool
-        /// "Hired · 100cr/day", "Captured" — from the persistent record.
         public var originLabel: String
-        /// Release/Dismiss is offered for roster escorts (not bay fighters).
+        /// Not bay fighters.
         public var canRelease: Bool
     }
 
@@ -51,9 +41,7 @@ public final class FlightEscorts {
 
     private var tickCount60: Double { clock * 60 }
 
-    /// A new world: the panel closes and the entity tags go stale (entity ids
-    /// restart with each `World`). The escorts carried through a jump survive —
-    /// `respawn` consumes them.
+    /// Entity ids restart with each `World`; carried escorts survive for `respawn`.
     public func reset() {
         panel = EscortCommandPanel()
         clock = 0
@@ -65,7 +53,7 @@ public final class FlightEscorts {
 
     public enum PressE: Equatable, Sendable { case opened, noEscorts(String), closed }
 
-    /// E: show the panel (snd 150), or "no escorts" (#51, snd 153), or hide it.
+    /// snd 150, or #51 and snd 153 when there are none.
     public func pressE(world: World, game: NovaGame) -> PressE {
         switch panel.pressE(hasEscorts: world.playerEscortRoster().any, now: tickCount60) {
         case .opened: return .opened
@@ -74,8 +62,7 @@ public final class FlightEscorts {
         }
     }
 
-    /// A number key (0 = key 1 … 4 = key 5) while the panel is up: pick a group
-    /// (snd 152 when one is picked). Returns whether the key was consumed.
+    /// 0...4 = keys 1...5.
     public func pressGroupKey(_ k: Int, world: World) -> (consumed: Bool, picked: Bool) {
         guard panel.isOpen else { return (false, false) }
         let roster = world.playerEscortRoster()
@@ -83,9 +70,7 @@ public final class FlightEscorts {
         return (true, picked)
     }
 
-    /// F / D / V / C / Alt-C: the order goes to the selected group while the
-    /// panel is up, to every escort otherwise. Returns the "New escort orders
-    /// assigned" readout the engine raised, if anything changed.
+    /// Goes to the selected group while the panel is up, else all escorts.
     @discardableResult
     public func order(_ code: Int, world: World) -> String? {
         let category = panel.order(code)
@@ -95,8 +80,6 @@ public final class FlightEscorts {
         return text
     }
 
-    /// An order from the Escorts window to one EscortType group (nil = all),
-    /// independent of the panel (`GameScene.commandEscortGroup`).
     @discardableResult
     public func orderGroup(category: Int?, command: Int, world: World) -> String? {
         let text = world.originalAI.commandPlayerEscortGroup(category: category, command: command, world: world)
@@ -104,9 +87,7 @@ public final class FlightEscorts {
         return text
     }
 
-    /// Labels for the Escorts window: the group names (#144 All, #140–#143) and
-    /// the order names (#145 defend, #146 attack, #147 hold, #148 return to
-    /// hangar, #149 formation), indexed by `OriginalEscortCommand` code.
+    /// #144, #140-#149; indexed by `OriginalEscortCommand`.
     public static func windowLabels(game: NovaGame) -> (title: String, groups: [String], orders: [Int: String]) {
         let list = game.stringList(2002)
         func s(_ i: Int) -> String { list?.string(at: i) ?? "" }
@@ -116,7 +97,6 @@ public final class FlightEscorts {
                  OriginalEscortCommand.formation: s(149)])
     }
 
-    /// Advance the panel's hold/fade by `dt` seconds of flight.
     public func tick(dt: Double, world: World) {
         clock += dt
         rawCalls += dt * OriginalClock.rawCallsPerSecond
@@ -164,10 +144,7 @@ public final class FlightEscorts {
         }
     }
 
-    /// Release the escort with persistent `recordID` (0x004853a0, EC-22): it first
-    /// takes its share of the fleet's cargo (EC-21), leaves the roster (a hired
-    /// one stops billing) and stays in the system as an ordinary NPC with its
-    /// class's default AI.
+    /// 0x004853a0: takes its cargo share, leaves the roster and stays as an ordinary NPC.
     public static func release(recordID: Int, world: World, game: NovaGame, pilot: inout PlayerState) {
         if let rec = pilot.escort(id: recordID) {
             let missionCargo = StoryEngine(game: game, player: pilot).carriedMissionCargo()
@@ -184,12 +161,9 @@ public final class FlightEscorts {
 
 
     private var recordByEntity: [Int: Int] = [:]
-    /// Records of escorts that dropped out of the wing disabled and have not been
-    /// repaired back (`GameScene.droppedEscortRecords`).
     private var droppedRecords: Set<Int> = []
 
-    /// An escort's state carried through a jump (AI-38): `0x0041af90` resets it
-    /// without refilling — only a launch or shipyard pass refills.
+    /// Jump carries state without refilling (0x0041af90).
     private struct Carried {
         var shield: Double, armor: Double, fuel: Double
         var ammo: [Int]
@@ -197,27 +171,19 @@ public final class FlightEscorts {
     }
     private var carried: [Int: Carried] = [:]
 
-    /// How the wing is brought into a freshly built world.
     public enum Arrival: Equatable, Sendable {
-        /// A launch / load: around the player at full strength.
         case populate
-        /// A hyperspace jump: dropped in behind the slot, damage carried.
         case jump
-        /// A gate transport: out of that gate on the player's heading, damage carried.
         case gate(Int)
     }
     private var arrival: Arrival = .populate
 
-    /// Remember which live ship carries which roster record (call before each
-    /// tick), so a ship destroyed or disabled in it can still be struck from the
-    /// roster. Tags accumulate within a world: a disabled escort leaves the live
-    /// wing but keeps its record until it is repaired, lost or abandoned.
+    /// Call before each tick so a destroyed or disabled ship can still be struck from the roster.
     public func track(world: World) {
         for s in world.playerEscorts { if let rid = s.escortRecordID { recordByEntity[s.entityID] = rid } }
     }
 
-    /// The fleet's cargo share an escort leaving the wing carries off (EC-21):
-    /// a non-mission freighter hull (`InherentAI < 3`) takes it.
+    /// A non-mission freighter (InherentAI < 3) takes its share.
     @discardableResult
     private func transferCargo(recordID: Int, game: NovaGame, pilot: inout PlayerState) -> [Int: Int] {
         guard let rec = pilot.escort(id: recordID), rec.missionID == nil,
@@ -227,14 +193,11 @@ public final class FlightEscorts {
                                                   missionCargo: missionCargo, galaxy: Galaxy(game: game))
     }
 
-    /// World events that change the roster (`GameScene.processWorldEvents` +
-    /// the container's escort callbacks). Returns a status line when one is due.
     public func note(event: WorldEvent, pilot: inout PlayerState, world: World? = nil,
                      game: NovaGame? = nil) -> String? {
         switch event {
         case let .escortLeftWingDisabled(entityID, freighter):
-            // AI-38: a disabled escort drops out of the wing; a freighter first
-            // takes its cargo share and carries it until repaired back or lost.
+            // A disabled escort leaves the wing; a freighter takes its cargo share until repaired or lost.
             guard let rid = recordByEntity[entityID] else { return nil }
             droppedRecords.insert(rid)
             if freighter, let game {
@@ -252,7 +215,7 @@ public final class FlightEscorts {
             _ = pilot.removeEscort(id: rid)
             return nil
         case let .shipCapturedByNPC(entityID, _, _):
-            // AI-29: a boarder took one of the player's escorts.
+            // A boarder took one of the escorts.
             guard let rid = recordByEntity[entityID] else { return nil }
             recordByEntity[entityID] = nil
             if droppedRecords.remove(rid) != nil { _ = pilot.removeEscort(id: rid); return nil }
@@ -270,19 +233,13 @@ public final class FlightEscorts {
         }
     }
 
-    /// An escort tied to a roster record is gone for good: a freighter takes its
-    /// cargo share down with it, and the record leaves the pilot.
     private func lose(recordID: Int, game: NovaGame?, pilot: inout PlayerState) -> String? {
         if let game { transferCargo(recordID: recordID, game: game, pilot: &pilot) }
         _ = pilot.removeEscort(id: recordID)
         return nil   // no status line for a lost escort in the original (UI-11)
     }
 
-    /// Before a jump or gate transport replaces the world (`carryEscortsThroughJump`):
-    /// an escort that dropped out disabled and was never repaired stays behind
-    /// (its record goes); one still disabled in the wing is lost; the rest keep
-    /// their shields, armor, fuel and ammunition into the next system. Returns the
-    /// status lines for the escorts lost. Call `respawn` once the new world exists.
+    /// Unrepaired dropped escorts stay behind, disabled ones are lost, the rest keep shields, armor, fuel and ammo. Call `respawn` on the new world.
     public func carryThroughJump(world: World, pilot: inout PlayerState, game: NovaGame?,
                                  via next: Arrival) -> [String] {
         carried = [:]
@@ -307,13 +264,7 @@ public final class FlightEscorts {
         return lines
     }
 
-    /// Respawn the persistent roster's escorts in a fresh world, each saved record
-    /// getting a live ship (`GameScene.respawnEscorts` / `spawnRosterEscort`).
-    /// After a launch or load it stands on its formation slot beside the player
-    /// at a random bearing 50–100 px out (#21, 0x00422400); after a jump (AI-38) it
-    /// takes the player's heading, drops in about 892 px behind its slot and
-    /// carries the damage and ammunition it left the last system with; after a gate
-    /// it comes out of that gate after a short hold (AI-12). Idempotent by record.
+    /// Idempotent by record. Launch: formation slot, 50-100 px at random bearing (0x00422400). Jump: ~892 px behind slot, damage kept. Gate: out of the gate after a short hold.
     public func respawn(world: World, pilot: PlayerState) {
         guard let galaxy = world.galaxy else { return }
         let live = Set(world.playerEscorts.compactMap { $0.escortRecordID })
@@ -365,7 +316,6 @@ public final class FlightEscorts {
         carried = [:]
     }
 
-    /// Respawn with the launch arrival (kept for callers without a wing instance).
     public static func respawnRoster(world: World, pilot: PlayerState) {
         FlightEscorts().respawn(world: world, pilot: pilot)
     }

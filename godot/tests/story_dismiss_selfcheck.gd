@@ -1,6 +1,5 @@
-# Soft-lock regression: a completion text over the spaceport must close on Enter even when the
-# frontend pokes the bridge (buy_commodity / offer_roll / offer_state ...) in the following frames.
-#   NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/story_dismiss_selfcheck.gd
+# A completion text must close on Enter even when the frontend calls the bridge in following frames.
+# Run: NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/story_dismiss_selfcheck.gd
 extends SceneTree
 
 const Prefs = preload("res://Prefs.gd")
@@ -82,7 +81,6 @@ func _run() -> void:
 		nova.offer_decline()
 	await _frames()
 
-	# Queue a completion text: first mission that raises exactly one.
 	var queued := false
 	for mid in range(128, 900):
 		nova.debug_complete_mission(mid)
@@ -113,7 +111,6 @@ func _run() -> void:
 	_ok(not ss.blocks_flight(), "StoryScreens does not block")
 	_ok(not nova.story_blocks_flight(), "engine does not block")
 
-	# Engine text vanishing under a live dialog closes it.
 	nova.debug_complete_mission(130)
 	for mid in range(128, 700):
 		nova.debug_complete_mission(mid)
@@ -126,7 +123,7 @@ func _run() -> void:
 			nova.story_text_dismiss()     # engine drops it behind the dialog
 		await _frames(3)
 		_ok(ss._modal == null and _dialogs(ss) == 0, "dialog closed itself when its engine text disappeared")
-	# Never two dialogs, even when the open path fires twice (movie finished + skipped).
+	# The open path can fire twice (movie finished + skipped).
 	var t := {"title": "", "text": "dup", "pict": -1}
 	ss._open_text_classic(t)
 	ss._open_text_classic(t)

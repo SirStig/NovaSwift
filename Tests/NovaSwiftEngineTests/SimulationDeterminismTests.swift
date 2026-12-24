@@ -2,10 +2,7 @@ import XCTest
 @testable import NovaSwiftEngine
 @testable import NovaSwiftKit
 
-/// The headless simulation is a pure function of its seed: two runs of the
-/// same system produce the same event stream tick for tick. Swift seeds
-/// Set/Dictionary iteration per process and per instance, so any outcome that
-/// depends on hashed-collection order shows up here as a mismatch.
+/// Seeded runs must match; anything depending on Set/Dictionary order shows up here.
 final class SimulationDeterminismTests: XCTestCase {
 
     private static var cachedGame: NovaGame?
@@ -21,8 +18,6 @@ final class SimulationDeterminismTests: XCTestCase {
         return g
     }
 
-    /// Populate system `systemID` the way `novaswift-extract ai` does and run
-    /// it `ticks` steps, returning every event plus a final pose line per ship.
     private func run(_ game: NovaGame, systemID: Int, ticks: Int) throws -> [String] {
         let galaxy = Galaxy(game: game)
         let sys = try XCTUnwrap(game.system(systemID))
@@ -50,8 +45,7 @@ final class SimulationDeterminismTests: XCTestCase {
 
     func testTwoRunsOfABusySystemProduceIdenticalEventStreams() throws {
         let game = try stockGame()
-        // 336 is a carrier battle (fighter bays, many outfits); 160 a quiet
-        // trade lane. 50 s each.
+        // 336 is a carrier battle, 160 a quiet lane.
         for systemID in [336, 160] where game.system(systemID) != nil {
             let a = try run(game, systemID: systemID, ticks: 1500)
             let b = try run(game, systemID: systemID, ticks: 1500)

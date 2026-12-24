@@ -1,15 +1,10 @@
-# Headless drive of screens/Spaceport.gd's focus navigation and input handling:
-# landing screen -> Trade Center (focus, ui_down, press = buy, sell action) ->
-# quantity prompt -> Outfitter (tiles, ui_right, press buys 1, sell action) ->
-# Shipyard (+ info overlay) -> back with ui_cancel -> ui_cancel on the landing
-# screen emits launch_requested. Run like spaceport_selfcheck.gd. Prints
-# SPACEPORT MENU CHECK: PASS / FAIL.
+# Run like spaceport_selfcheck.gd.
 extends SceneTree
 
 const Spaceport = preload("res://screens/Spaceport.gd")
 const Controls = preload("res://Controls.gd")
 const Prefs = preload("res://Prefs.gd")
-# NOVA_UI=modern drives the plain Nova Swift screens; the default is the Classic (original UI) ones.
+# NOVA_UI=modern for the plain screens; default Classic.
 var classic := OS.get_environment("NOVA_UI") != "modern"
 var ok := true
 var launches := 0
@@ -55,7 +50,6 @@ func _init() -> void:
 	sp.setup(nova)
 	sp.launch_requested.connect(func(): launches += 1)
 	sp.open()
-	# This check has no story dialog layer: settle the landing offer the way a refusal would.
 	if nova.offer_pending():
 		nova.offer_decline()
 	while nova.story_text_pending():
@@ -78,7 +72,7 @@ func _init() -> void:
 		var c0: int = nova.player_credits()
 		var price: int = int(rows[1].price)
 		if classic:
-			# Classic: a row press selects (the original buys with the Buy button).
+			# The original buys with the Buy button.
 			root.gui_get_focus_owner().pressed.emit()
 			await process_frame
 			var buy = sp.find_child("trade_buy", true, false)

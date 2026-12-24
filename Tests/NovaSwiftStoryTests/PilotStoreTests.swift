@@ -42,7 +42,6 @@ final class PilotStoreTests: XCTestCase {
     func testUnlimitedPilotsListedNewestFirst() throws {
         var t = Date(timeIntervalSince1970: 1_000_000)
         let store = archive(clock: { t })
-        // Save three pilots at increasing times.
         for name in ["A", "B", "C"] {
             t = t.addingTimeInterval(10)
             try store.save(makeSave(name: name))
@@ -57,14 +56,13 @@ final class PilotStoreTests: XCTestCase {
         let store = archive(maxBackups: 3, clock: { t = t.addingTimeInterval(1); return t })
         var save = makeSave(name: "Vet")
         try store.save(save, backup: false)   // initial write, no backup yet
-        // Ten overwrites → ten backups requested, pruned to first + newest (maxBackups-1).
+        // Pruned to the first plus the newest.
         for i in 1...10 {
             save.player.credits = i * 1000
             save = try store.save(save)
         }
         let backups = store.backups(for: save.id)
         XCTAssertEqual(backups.count, 3, "keep newest 3 (incl. the always-kept first)")
-        // The oldest surviving backup is the very first one taken.
         XCTAssertLessThan(store.backupTimestamp(backups.first!),
                           store.backupTimestamp(backups.last!))
     }
@@ -76,7 +74,6 @@ final class PilotStoreTests: XCTestCase {
         XCTAssertNotEqual(copy.id, original.id)
         XCTAssertEqual(copy.displayName, "Clone")
         XCTAssertEqual(store.list().count, 2)
-        // Editing the copy doesn't touch the original.
         var edited = copy
         edited.player.credits = 999
         try store.save(edited)
@@ -96,19 +93,15 @@ final class PilotStoreTests: XCTestCase {
     }
 
     func testResilientDecodeOfMinimalSave() throws {
-        // A save file missing every optional key but the player payload still loads.
         let player = PlayerState(pilotName: "Legacy", shipType: 128)
         let json = try JSONEncoder().encode(["player": player])
         let store = archive()
         let id = UUID()
         try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
         try json.write(to: store.fileURL(for: id))
-        // list() should decode it (id regenerated, defaults filled).
         let list = store.list()
         XCTAssertEqual(list.count, 1)
         XCTAssertEqual(list.first?.player.pilotName, "Legacy")
-        // No pilotGroupID key in the minimal JSON either — an old save on disk
-        // from before slots existed should decode as its own group of one.
         XCTAssertEqual(list.first?.pilotGroupID, list.first?.id)
     }
 
@@ -156,18 +149,15 @@ final class PilotStoreTests: XCTestCase {
         let dest = archive(at: tempRoot.appendingPathComponent("dst"))
         let copied = dest.importPilots(from: source)
         XCTAssertEqual(copied, 1)
-        // The pilot and its identity survive the move.
         let migrated = try dest.load(id: save.id)
         XCTAssertEqual(migrated.displayName, "Traveller")
         XCTAssertEqual(migrated.player.credits, 5000)
-        // Its backup history came along too.
         XCTAssertFalse(dest.backups(for: save.id).isEmpty, "backups migrate with the pilot")
     }
 
     func testImportPilotsDoesNotOverwriteExistingByDefault() throws {
         let source = archive(at: tempRoot.appendingPathComponent("src"))
         let dest = archive(at: tempRoot.appendingPathComponent("dst"))
-        // Same id in both stores, different credits.
         var save = makeSave(name: "Split")
         try source.save(save, backup: false)
         save.player.credits = 111
@@ -177,7 +167,6 @@ final class PilotStoreTests: XCTestCase {
         XCTAssertEqual(copied, 0, "an id already present in the destination is left untouched")
         XCTAssertEqual(try dest.load(id: save.id).player.credits, 111, "destination stays authoritative")
 
-        // With overwrite, the source wins.
         let copied2 = dest.importPilots(from: source, overwrite: true)
         XCTAssertEqual(copied2, 1)
         XCTAssertEqual(try dest.load(id: save.id).player.credits, 25000)
@@ -256,10 +245,6 @@ final class PilotStoreTests: XCTestCase {
         XCTAssertEqual(try store.load(id: save.id).player.shipType, 129)
     }
 
-    /// Changing the hull in the editor is the same handover as buying one
-    /// (`PilotEconomy.buyShip`), minus price and scripts: only oütf Flags
-    /// 0x0004 items stay, the old hull's absolute armor/shield/fuel go, and
-    /// the hold is shrunk to the new hull.
     func testEditorHullChangeHandsOverLikeBuyingAShip() throws {
         var license = [UInt8](outfitResource(id: 129, name: "License").data)
         Bytes.i16(&license, 12, 0x0004)

@@ -2,8 +2,6 @@ import SwiftUI
 import NovaSwiftKit
 import NovaSwiftStory
 
-/// Edits one `.evpilot` slot from the pilot list. The fields are the ones
-/// `PilotEdit` round-trips through `PilotSaves.write` (`PilotArchive.save`).
 struct PilotEditorView: View {
     @EnvironmentObject private var model: AppModel
     let slotID: UUID
@@ -140,7 +138,6 @@ struct PilotEditorView: View {
         if model.pilot.started, let live = model.pilot.rosterID,
            let written = try? model.roster.archive.load(id: live) {
             if live == slotID {
-                // The same edit on the in-memory pilot, so progress since the last save survives.
                 var s = written
                 s.player = model.pilot.state
                 if PilotSaves.apply(edit, to: &s, game: game).isEmpty { model.pilot.state = s.player }

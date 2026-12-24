@@ -1,7 +1,4 @@
-# NOVA Swift — captures Godot's own log (print / push_warning / push_error / engine errors)
-# for the dev console and bug reports. Godot calls these from any thread, so lines are only
-# queued here (under a mutex) and DevTools.gd drains them on the main thread into the Swift
-# ring buffer (NovaDebug.log_append) next to the engine's own `Logging` output.
+# Godot calls these from any thread: queue under a mutex, DevTools.gd drains on the main thread.
 extends Logger
 
 const MAX_PENDING := 2000
@@ -31,7 +28,6 @@ func _push(level: String, text: String) -> void:
 	_mutex.unlock()
 
 
-## Everything queued since the last call, as [[level, text]].
 func drain() -> Array:
 	_mutex.lock()
 	var out := _pending

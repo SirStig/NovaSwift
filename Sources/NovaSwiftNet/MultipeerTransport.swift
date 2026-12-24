@@ -2,22 +2,11 @@
 import Foundation
 import MultipeerConnectivity
 
-/// LAN / same-network `Transport` backed by MultipeerConnectivity (Bonjour, no
-/// infrastructure). Unlike an open mesh, it's **lobby-scoped**: a host advertises
-/// one named lobby and a joiner connects to a *specific* host by id, so separate
-/// groups on the same network stay separate.
-///
-/// `displayName` carries the player id, so `PeerID == playerID` holds. Discovery
-/// info advertises the lobby name + host pilot name for `MultipeerLobbyBrowser`.
-///
-/// App requirements: iOS 14+ needs `NSLocalNetworkUsageDescription` +
-/// `NSBonjourServices` for `_<serviceType>._tcp`/`_udp`.
+/// MultipeerConnectivity transport, lobby-scoped. `displayName` carries the player id.
+/// Needs `NSLocalNetworkUsageDescription` and `NSBonjourServices`.
 public final class MultipeerTransport: NSObject, Transport {
-    /// Whether this transport hosts a lobby or joins one.
     public enum Mode: Equatable {
-        /// Advertise a named lobby and accept joiners.
         case host(lobbyName: String, hostName: String)
-        /// Join the lobby hosted by the player with this id.
         case join(hostID: String)
     }
 
@@ -28,18 +17,12 @@ public final class MultipeerTransport: NSObject, Transport {
     private let myPeer: MCPeerID
     private let session: MCSession
     private let serviceType: String
-    /// Host mode only: recreated whenever the advertised player count changes
-    /// (MultipeerConnectivity's `discoveryInfo` is fixed at construction, so a new
-    /// count means a new advertiser). `nil` while not advertising / when joining.
+    /// `discoveryInfo` is fixed at construction, so a new player count needs a new advertiser.
     private var advertiser: MCNearbyServiceAdvertiser?
     private let browser: MCNearbyServiceBrowser?
     private let callbackQueue: DispatchQueue
-    /// Whether `start()` has been called — gates (re)starting the advertiser on a
-    /// count refresh so we don't begin advertising before the host is ready.
     private var advertising = false
 
-    /// Host mode: the plug-in set advertised in discovery info so browsers can show
-    /// the count and hint compatibility before connecting.
     private let pluginCount: Int
     private let pluginSignature: String
 
@@ -67,20 +50,14 @@ public final class MultipeerTransport: NSObject, Transport {
         browser?.delegate = self
     }
 
-    /// Begin hosting (advertise) or joining (browse for the target host). Call
-    /// after `delegate` is set.
     public func start() {
         advertising = true
         advertiser?.startAdvertisingPeer()
         browser?.startBrowsingForPeers()
     }
 
-    /// The current lobby size the host advertises: itself plus everyone connected.
     private var advertisedCount: Int { session.connectedPeers.count + 1 }
 
-    /// (Re)create the host advertiser with the current player count baked into its
-    /// discovery info, and resume advertising if we were already. Called at start
-    /// and whenever a peer connects or drops so browsers see the count change.
     private func rebuildAdvertiser() {
         guard case let .host(lobbyName, hostName) = mode else { return }
         advertiser?.stopAdvertisingPeer()
@@ -122,7 +99,6 @@ public final class MultipeerTransport: NSObject, Transport {
     }
 }
 
-/// Keys for the Multipeer discovery-info dictionary.
 enum DiscoveryKey {
     static let lobby = "lobby"
     static let host = "host"
@@ -167,8 +143,7 @@ extension MultipeerTransport: MCNearbyServiceAdvertiserDelegate {
                            didReceiveInvitationFromPeer peerID: MCPeerID,
                            withContext context: Data?,
                            invitationHandler: @escaping (Bool, MCSession?) -> Void) {
-        // Host: accept anyone who invites (moderation — kick/ban — is at the
-        // `NetSession` layer once connected).
+        // Accept any invite; kick/ban happens in `NetSession`.
         invitationHandler(true, session)
     }
 }
@@ -176,7 +151,7 @@ extension MultipeerTransport: MCNearbyServiceAdvertiserDelegate {
 extension MultipeerTransport: MCNearbyServiceBrowserDelegate {
     public func browser(_ browser: MCNearbyServiceBrowser, foundPeer peerID: MCPeerID,
                         withDiscoveryInfo info: [String: String]?) {
-        // Join: invite only the specific host we're joining — never a general mesh.
+        // Invite only the chosen host, never a mesh.
         guard case let .join(hostID) = mode, peerID.displayName == hostID else { return }
         browser.invitePeer(peerID, to: session, withContext: nil, timeout: 30)
     }
@@ -184,13 +159,10 @@ extension MultipeerTransport: MCNearbyServiceBrowserDelegate {
     public func browser(_ browser: MCNearbyServiceBrowser, lostPeer peerID: MCPeerID) {}
 }
 
-/// Browses the local network for advertised NovaSwift lobbies and keeps a live
-/// list — the "lobby list" the join UI shows. It only lists; joining a chosen
-/// lobby spins up a `MultipeerTransport(.join)` for that host id.
 public final class MultipeerLobbyBrowser: NSObject {
     private let browser: MCNearbyServiceBrowser
     private let callbackQueue: DispatchQueue
-    /// Fired (on `callbackQueue`) whenever the discovered-lobby set changes.
+    /// Called on `callbackQueue`.
     public var onLobbiesChanged: (([LobbyDescriptor]) -> Void)?
 
     private var found: [String: LobbyDescriptor] = [:]   // hostID → lobby

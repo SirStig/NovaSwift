@@ -5,7 +5,6 @@ import NovaSwiftPluginStore
 import AppKit
 #endif
 
-/// Files the game tried to load and couldn't, with the reason.
 struct FailedPluginFilesSection: View {
     let failures: [PluginLoadFailure]
 
@@ -40,7 +39,6 @@ private extension View {
     }
 }
 
-/// Tile for a plug-in with no catalog entry: a symbol for its kind.
 struct PluginKindTile: View {
     let kind: PluginKind
     var size: CGFloat = 48
@@ -57,14 +55,11 @@ struct PluginKindTile: View {
     }
 }
 
-/// Everything on this device that the game can load: catalog installs, imports
-/// and plug-ins bundled with the app. Enable/disable, update, delete.
 struct InstalledPluginsView: View {
     @EnvironmentObject private var model: AppModel
     let onImport: () -> Void
     let onOpen: (PluginCatalogEntry) -> Void
     var onBrowse: () -> Void = {}
-    /// Bundle id whose Delete button was pressed once; the next press deletes.
     @State private var armedDelete: String?
     @State private var disarmTask: Task<Void, Never>?
 
@@ -116,7 +111,6 @@ struct InstalledPluginsView: View {
         model.store.entry(id: bundle.id)
     }
 
-    /// First press arms (button turns into "Confirm"), second press within a few seconds deletes.
     private func pressDelete(_ bundle: PluginBundle) {
         if armedDelete == bundle.id {
             disarmTask?.cancel()
@@ -166,7 +160,6 @@ struct InstalledPluginsView: View {
                         .labelsHidden()
                         .cursorClickable { model.data.setPlugin(bundle.id, enabled: !bundle.isEnabled) }
                 } else if let tc = TCAddOns.selectedTC(model.data.plugins), !bundle.isTotalConversion {
-                    // Original rule: a conversion ignores global plug-ins; add it to the conversion's list above.
                     PluginChip(text: "Not loaded under \(tc.name)", symbol: "minus.circle", tint: .secondary)
                 } else {
                     PluginChip(text: "Loads automatically", symbol: "checkmark.circle", tint: .green)
@@ -206,7 +199,7 @@ struct InstalledPluginsView: View {
     }
 }
 
-/// Load order: the order the game applies plug-ins in. Later wins.
+/// Original rule: a conversion ignores global plug-ins.
 struct LoadOrderView: View {
     @EnvironmentObject private var model: AppModel
     @State private var dropTarget: String?
@@ -332,13 +325,12 @@ struct LoadOrderView: View {
 }
 
 #if os(tvOS)
-/// Apple TV has no file picker: receive plug-in files over local Wi-Fi.
 struct TVPluginWebImport: View {
     @EnvironmentObject private var model: AppModel
     @StateObject private var server: WebImportServer
 
     init() {
-        // Real destination is set in onAppear (needs the environment object).
+        // Later wins.
         _server = StateObject(wrappedValue: WebImportServer(destinationDir: FileManager.default.temporaryDirectory))
     }
 

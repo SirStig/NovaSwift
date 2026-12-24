@@ -4,7 +4,7 @@ import NovaSwiftKit
 
 // What the open plug-in changes relative to the base game: grouped rows, counts, lazy
 // per-section summaries and conflicts. Everything is computed off the main actor from value
-// snapshots (see docs/PLUGIN_EDITOR.md, "Responsiveness rules").
+// snapshots.
 
 enum ChangeCategory: String, CaseIterable, Identifiable, Sendable {
     case ships = "Ships", outfits = "Outfits", weapons = "Weapons", world = "Systems & Planets"
@@ -56,7 +56,6 @@ struct ChangeRow: Identifiable, Hashable, Sendable {
     let name: String
     let lowerName: String
     let kind: Kind
-    /// An override whose bytes equal the base record (no effective change).
     let identical: Bool
     var id: ResourceKey { key }
     var category: ChangeCategory { ChangeCategory.of(key.type) }
@@ -74,7 +73,7 @@ struct ConflictRow: Identifiable, Hashable, Sendable {
     let key: ResourceKey
     let name: String
     let lowerName: String
-    /// Other plug-ins defining the key, in load order (last wins).
+    /// Load order; last wins.
     let others: [String]
     var id: ResourceKey { key }
     var text: String {
@@ -83,10 +82,8 @@ struct ConflictRow: Identifiable, Hashable, Sendable {
     }
 }
 
-/// The plain-language one-liner (and graphic sizes) for one row.
 struct ChangeDetail: Sendable, Hashable {
     var summary: String
-    /// "46×46 · 36 frames" for the base and the new graphic.
     var oldInfo: String?
     var newInfo: String?
 }
@@ -98,9 +95,7 @@ struct ChangesSnapshot: Sendable {
     let newCount: Int
     let overrideCount: Int
     let identicalCount: Int
-    /// Overridden STR# lists.
     let stringListEdits: Int
-    /// NSgx descriptors in this plug-in.
     let hdCount: Int
 
     var totalChanges: Int { newCount + overrideCount }
@@ -126,8 +121,6 @@ final class ChangesModel: ObservableObject {
     }
 
 
-    /// Rebuild the grouped rows for the model's current data revision (debounced after the
-    /// first build; the previous snapshot stays visible meanwhile).
     func refresh(_ model: EditorModel) async {
         guard model.dataReady else { return }
         let rev = model.dataRevision
@@ -157,7 +150,7 @@ final class ChangesModel: ObservableObject {
         var byCat: [ChangeCategory: [ChangeRow]] = [:]
         var n = 0, o = 0, same = 0, strEdits = 0, hd = 0
         for (type, items) in layer.byType {
-            // NSbl asset payloads are shown via their NSgx; NSmd is the editor's own bookkeeping.
+            // NSmd is the editor's own bookkeeping; NSbl shows via its NSgx.
             if type == GraphicsEnhancementType.blob || type.stringValue == "NSmd" { continue }
             for (id, r) in items {
                 let b = base.resource(type, id)
@@ -167,8 +160,6 @@ final class ChangesModel: ObservableObject {
                 byCat[ChangeCategory.of(type), default: []]
                     .append(ChangeRow(key: ResourceKey(type, id), name: name, lowerName: name.lowercased(),
                                       kind: kind, identical: identical))
-                // HD descriptors are counted on their own chip only — they're
-                // art for existing objects, not new or overridden game data.
                 if type == GraphicsEnhancementType.descriptor { hd += 1; continue }
                 if kind == .new { n += 1 } else { o += 1; if identical { same += 1 } }
                 if type == NovaType.strList, kind == .override { strEdits += 1 }
@@ -191,8 +182,6 @@ final class ChangesModel: ObservableObject {
     }
 
 
-    /// Compute the one-line summaries for a section (called when it is expanded). Cheap
-    /// header reads for graphics; schema diffs for records. Stays off the main actor.
     func loadDetails(_ category: ChangeCategory, model: EditorModel) async {
         guard let snap = snapshot, let section = snap.section(category) else { return }
         if detailsLoadedAt[category] == snap.revision || detailsInflight.contains(category) { return }
@@ -283,7 +272,6 @@ final class ChangesModel: ObservableObject {
         return "“" + (t.count > 90 ? String(t.prefix(90)) + "…" : t) + "”"
     }
 
-    /// "46×46 · 36 frames" from the resource header, without decoding any pixels.
     nonisolated static func graphicInfo(_ type: NovaSwiftKit.FourCharCode, _ d: Data) -> String? {
         switch type {
         case NovaType.rleD, NovaType.rle8:

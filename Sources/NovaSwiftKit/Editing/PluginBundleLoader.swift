@@ -2,14 +2,11 @@ import Foundation
 
 // Opening and saving plug-ins that aren't a single file: several `.rez` files, `.nsx`
 // graphics packs, total conversions. Platform-neutral plain data code (no UI), safe to run
-// off the main actor. See docs/PLUGIN_EDITOR.md, "Plug-in shapes".
+// off the main actor.
 
-/// One source file of a plug-in, parsed.
 public struct LoadedPluginFile: Sendable {
-    /// Stable key (see `PluginDocument.sourceFiles`).
     public let key: String
     public let format: PluginFormat
-    /// An `.nsx` pack embedded as `NSgx`/`NSbl` resources.
     public let isPack: Bool
     public var collection: ResourceCollection
 
@@ -28,21 +25,17 @@ public enum PluginBundleError: Swift.Error, CustomStringConvertible {
     }
 }
 
-/// What a plug-in is on disk: its folder, data files in load order, `.nsx` packs, and the
-/// remaining files that belong to it (fonts, movies, pilots, readmes…).
 public struct PluginLayout: Sendable, Equatable {
     public var name: String
-    /// The plug-in's folder; source keys are paths relative to it.
+    /// Source keys are relative to this.
     public var root: URL
-    /// Resource containers in load order (a total conversion: its `Nova Files`, then its `Plug-Ins`).
+    /// Load order: TC `Nova Files`, then `Plug-Ins`.
     public var dataFiles: [URL]
-    /// `.nsx` graphics-pack folders.
     public var graphicsPacks: [URL]
-    /// Non-hidden everything else in the folder (bounded depth and count).
     public var otherFiles: [URL]
-    /// A total conversion: it has its own `Nova Files`.
+    /// Has its own `Nova Files`.
     public var isTotalConversion: Bool
-    /// A TC's own `Nova Files` (a prefix of `dataFiles`).
+    /// Prefix of `dataFiles`.
     public var novaFiles: [URL]
 
     public init(name: String, root: URL, dataFiles: [URL] = [], graphicsPacks: [URL] = [], otherFiles: [URL] = [],
@@ -51,16 +44,12 @@ public struct PluginLayout: Sendable, Equatable {
         self.otherFiles = otherFiles; self.isTotalConversion = isTotalConversion; self.novaFiles = novaFiles
     }
 
-    /// Source key of a data file.
     public func key(of file: URL) -> String { PluginBundleLoader.relativePath(file, from: root) }
-    /// Source key of a graphics pack.
     public func packKey(of pack: URL) -> String { PluginDocument.packPrefix + PluginBundleLoader.relativePath(pack, from: root) }
 }
 
-/// Everything `PluginDocument.makeSavePlan` decided to write, as plain values.
 public struct PluginSavePlan: Sendable {
     public struct DataFile: Sendable {
-        /// Path relative to the plug-in's folder.
         public var relativePath: String
         public var format: PluginFormat
         public var collection: ResourceCollection
@@ -72,19 +61,14 @@ public struct PluginSavePlan: Sendable {
     }
     public var dataFiles: [DataFile] = []
     public var packs: [Pack] = []
-    /// `changeCount` when the plan was made.
     public let changeCount: Int
-    /// Source keys this plan covers (cleared from the "modified" set by `didSave`).
     public var writtenKeys: Set<String> = []
 
     init(changeCount: Int) { self.changeCount = changeCount }
 
     public var isEmpty: Bool { dataFiles.isEmpty && packs.isEmpty }
 
-    /// Write everything under `root`, all-or-nothing as far as the file system allows: every
-    /// file is first written next to its destination under a temporary name, and only when all
-    /// of them succeeded are they moved into place (replacing the originals atomically).
-    /// Returns the destination URLs.
+    /// All files are written to temps first, then moved into place.
     @discardableResult
     public func write(to root: URL) throws -> [URL] {
         let fm = FileManager.default
@@ -122,9 +106,7 @@ public struct PluginSavePlan: Sendable {
         return staged.map(\.dest)
     }
 
-    /// Swap `tmp` in for `dest`. `replaceItemAt` is atomic on Apple platforms; swift-corelibs-foundation's
-    /// version can lose the destination and fails on non-empty directories, so elsewhere the original is
-    /// moved aside first and put back if the swap fails.
+    /// swift-corelibs-foundation's `replaceItemAt` can lose the destination, so move aside and restore off Apple.
     private static func replace(_ dest: URL, with tmp: URL) throws {
         let fm = FileManager.default
         #if canImport(Darwin)
@@ -143,7 +125,7 @@ public struct PluginSavePlan: Sendable {
             .appendingPathComponent(".\(dest.lastPathComponent).\(UUID().uuidString).nstmp")
     }
 
-    /// `extract` writes a fresh manifest; keep the pack's name, author and license from the old one.
+    /// `extract` writes a fresh manifest; keep name, author and license.
     private static func carryManifestDetails(from old: URL, to new: URL) throws {
         let oldURL = old.appendingPathComponent(GraphicsPackManifest.fileName)
         let newURL = new.appendingPathComponent(GraphicsPackManifest.fileName)
@@ -162,14 +144,12 @@ public struct PluginSavePlan: Sendable {
 public enum PluginBundleLoader {
 
 
-    /// Layout of an installed bundle (see `GameLibrary.discoverPlugins`).
     public static func layout(of bundle: PluginBundle) -> PluginLayout {
         if bundle.isTotalConversion {
             let root = bundle.novaFilesURLs[0].deletingLastPathComponent().deletingLastPathComponent()
             return tcLayout(name: bundle.name, root: root, novaFiles: bundle.novaFilesURLs, plugIns: bundle.fileURLs)
         }
         if bundle.fileURLs.isEmpty, let folder = bundle.folderURL {
-            // Graphics-only plug-in: just its packs.
             return PluginLayout(name: bundle.name, root: folder,
                                 graphicsPacks: GameLibrary.discoverGraphicsPacks(in: [folder]),
                                 otherFiles: otherFiles(in: folder, excluding: []))
@@ -178,7 +158,7 @@ public enum PluginBundleLoader {
         guard let first = files.first else { return PluginLayout(name: bundle.name, root: URL(fileURLWithPath: "/")) }
         let parent = first.deletingLastPathComponent()
         if files.count == 1, bundle.id == first.lastPathComponent {
-            // A loose file in a plug-ins folder owns only the pack beside it with the same name.
+            // A loose file owns only the same-named pack beside it.
             let sibling = parent.appendingPathComponent(first.deletingPathExtension().lastPathComponent + "." + GraphicsPackManifest.folderExtension,
                                                         isDirectory: true)
             let packs = FileManager.default.fileExists(atPath: sibling.path) ? [sibling] : []
@@ -187,8 +167,7 @@ public enum PluginBundleLoader {
         return folderLayout(name: bundle.name, root: parent, dataFiles: files)
     }
 
-    /// Layout of a folder chosen with the open panel: a total conversion, a plug-in folder
-    /// (looking through a lone wrapper subfolder), or a graphics-only folder. Nil if it holds none.
+    /// Looks through a lone wrapper folder.
     public static func layout(ofFolder folder: URL) -> PluginLayout? {
         var dir = folder
         for _ in 0..<3 {
@@ -207,25 +186,22 @@ public enum PluginBundleLoader {
         return nil
     }
 
-    /// Layout of a single plug-in file chosen directly.
     public static func layout(ofFile file: URL) -> PluginLayout {
         PluginLayout(name: file.deletingPathExtension().lastPathComponent,
                      root: file.deletingLastPathComponent(), dataFiles: [file])
     }
 
-    /// Layout of an `.nsx` folder opened directly (a graphics-only document).
     public static func layout(ofPack pack: URL) -> PluginLayout {
         PluginLayout(name: pack.deletingPathExtension().lastPathComponent,
                      root: pack.deletingLastPathComponent(), graphicsPacks: [pack])
     }
 
-    /// Whether `url` is an `.nsx` pack folder.
     public static func isGraphicsPack(_ url: URL) -> Bool {
         url.pathExtension.lowercased() == GraphicsPackManifest.folderExtension
     }
 
     private static func folderLayout(name: String, root: URL, dataFiles: [URL]) -> PluginLayout {
-        // Subfolders holding their own plug-in files are opt-in sub-items, not part of this plug-in.
+        // Subfolders with their own plug-in files are opt-in sub-items.
         let subItems = subfolders(of: root).filter {
             !isGraphicsPack($0) && !GameLibrary.topLevelResourceFiles(in: $0).isEmpty
         }.map { $0.standardizedFileURL.path + "/" }
@@ -256,9 +232,7 @@ public enum PluginBundleLoader {
             .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false }
     }
 
-    /// Non-hidden files under `root` that aren't plug-in data: fonts, movies, music, pilots,
-    /// `.nplay`, readmes, images… Skips resource containers (those are plug-ins), pack insides
-    /// and anything deeper than three levels; capped at 500 entries.
+    /// Skips containers and pack insides; depth 3, max 500.
     static func otherFiles(in root: URL, excluding data: Set<String>, skipping prefixes: [String] = []) -> [URL] {
         guard let e = FileManager.default.enumerator(
             at: root, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles, .skipsPackageDescendants])
@@ -283,14 +257,12 @@ public enum PluginBundleLoader {
 
     public struct LoadResult: Sendable {
         public var files: [LoadedPluginFile]
-        /// Packs that were skipped (and so will not be touched by Save), with the reason.
+        /// Skipped packs are left untouched by Save.
         public var warnings: [String]
         public var skippedPacks: [URL]
     }
 
-    /// Read and parse every data file (concurrently) and embed every `.nsx` pack. A data file
-    /// that can't be read fails the whole load (saving would otherwise drop it); a broken pack
-    /// is skipped with a warning.
+    /// An unreadable data file fails the load (saving would drop it); a bad pack is skipped.
     public static func load(_ layout: PluginLayout) throws -> LoadResult {
         var parsed = [LoadedPluginFile?](repeating: nil, count: layout.dataFiles.count)
         var firstError: Error?
@@ -323,7 +295,7 @@ public enum PluginBundleLoader {
         return LoadResult(files: files, warnings: warnings, skippedPacks: skipped)
     }
 
-    /// Parse one container; a classic file whose resources live in its resource fork is read from there.
+    /// Reads the resource fork when the data lives there.
     public static func readContainer(at url: URL) throws -> (ResourceCollection, PluginFormat) {
         var data = try Data(contentsOf: url)
         if data.isEmpty, let fork = try? Data(contentsOf: url.appendingPathComponent("..namedfork/rsrc")), !fork.isEmpty {
@@ -333,7 +305,7 @@ public enum PluginBundleLoader {
         return (try ResourceFile.read(data), fmt)
     }
 
-    /// Path of `url` relative to `root` (`/`-separated); the bare file name if it isn't inside.
+    /// Bare file name if outside `root`.
     static func relativePath(_ url: URL, from root: URL) -> String {
         let r = root.standardizedFileURL.pathComponents, u = url.standardizedFileURL.pathComponents
         if u.count > r.count, Array(u.prefix(r.count)) == r { return u.dropFirst(r.count).joined(separator: "/") }
@@ -345,12 +317,9 @@ public enum PluginBundleLoader {
 extension PluginBundleLoader {
 
     public struct CopyResult: Sendable, Equatable {
-        /// Where each file that is now present in the destination lives (copied or already there),
-        /// in input order.
+        /// In input order.
         public var present: [URL] = []
-        /// Source files that were missing or couldn't be copied (name, reason).
         public var failed: [String] = []
-        /// How many files were actually copied this time.
         public var copiedCount = 0
 
         public init(present: [URL] = [], failed: [String] = [], copiedCount: Int = 0) {
@@ -358,10 +327,7 @@ extension PluginBundleLoader {
         }
     }
 
-    /// Copy the non-data files of a plug-in folder (fonts, movies, music, pilots, `.nplay`, readmes,
-    /// images…) into `dest`, keeping each one's path relative to `root`. A file already at its
-    /// destination (same path, or an existing file there) is left alone and never overwritten.
-    /// Safe to call off the main actor; `progress(done, total)` is called after every file.
+    /// Never overwrites existing files.
     public static func copyBundleFiles(_ files: [URL], from root: URL, to dest: URL,
                                        progress: (@Sendable (Int, Int) -> Void)? = nil) -> CopyResult {
         let fm = FileManager.default

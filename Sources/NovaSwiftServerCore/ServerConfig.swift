@@ -7,8 +7,7 @@ import CryptoKit
 import Crypto
 #endif
 
-/// Everything the admin can set, stored in one `server.cfg` (INI style, commented). The file is regenerated from
-/// this struct whenever the panel saves, so hand edits are kept but your own comments are not.
+/// Stored in `server.cfg` (INI), regenerated on panel save: values are kept, user comments are not.
 public struct ServerConfig: Equatable {
     public static let defaultGamePort = CrossPlayProtocol.defaultPort
     public static let defaultAdminPort = 53737
@@ -21,16 +20,11 @@ public struct ServerConfig: Equatable {
     public var password = ""
     public var motd = ""
     public var region = "global"
-    /// Answer LAN beacons / pings so the server shows up under "LAN" for people on the same network.
     public var lanAnnounce = true
-    /// Ask the router to forward the game port (UPnP) on start.
     public var upnp = false
-    /// Game-port listen address. Empty (default), "::" or "0.0.0.0" = every interface, IPv4 and IPv6 together (dual-stack).
-    /// Otherwise an IPv4 or IPv6 address of this machine.
+    /// Empty, "::" or "0.0.0.0" = all interfaces, dual-stack.
     public var bindAddress = ""
 
-    // [rules]
-    /// "safe", "full" or "custom".
     public var rulesPreset = "safe"
     public var pvpDamageReal = false
     public var deathReal = false
@@ -40,20 +34,15 @@ public struct ServerConfig: Equatable {
     public var gameSpeed = 1.0
 
     public var adminPort = defaultAdminPort
-    /// "127.0.0.1" or "::1" (this computer only), "0.0.0.0" or "::" (every interface),
-    /// or one IPv6 address of this computer. The default stays this computer's IPv4 loopback.
+    /// Loopback, every interface, or one IPv6 address.
     public var adminBind = "127.0.0.1"
     public var adminPasswordHash = ""
-    /// The first-run wizard has been completed (or skipped).
     public var setupDone = false
 
-    // [plugins]
-    /// Enabled plug-in ids: catalog ids and the names of locally added folders. Gameplay ones are required of players;
-    /// cosmetic-only ones are listed as optional automatically.
+    // Catalog ids and local folder names. Cosmetic ones become optional for players.
     public var enabledPlugins: [String] = []
 
     public var publicListed = false
-    /// Public DNS name or IP players use to reach the server (for the directory entry).
     public var publicAddress = ""
     public var ownerName = ""
     public var ownerContact = ""
@@ -64,33 +53,28 @@ public struct ServerConfig: Equatable {
 
     public var bans: [String: String] = [:]
 
-    // [moderation]
-    /// Players can start a vote to remove someone with /votekick.
     public var voteKick = true
-    /// Share of online players (rounded up, at least 2 votes) that removes the target.
+    /// Rounded up, at least 2 votes.
     public var voteKickPercent = 51
-    /// Only addresses in `allowlist` may join.
     public var allowlistMode = false
     public var allowlist: [String: String] = [:]
-    /// Words replaced by *** in chat (comma separated in the file). Empty = no filter.
+    /// Empty = no filter.
     public var wordFilter: [String] = []
-    /// Muted players: "ip:1.2.3.4" or "name:alice" -> note. Muted players can still play but nobody sees their chat.
+    /// "ip:…" or "name:…" to note.
     public var mutes: [String: String] = [:]
-    /// Most connections one address may hold (0 = unlimited). Raise it behind a NAT / Docker userland proxy.
+    /// 0 = unlimited. Raise behind NAT / Docker userland proxy.
     public var maxConnectionsPerIP = 8
-    /// Tell everyone when someone joins or leaves.
     public var announceJoins = true
 
     public init() {}
 
-    /// Defaults for a brand-new install: a friendly generated name.
     public static func fresh(hostname: String = ServerConfig.machineName()) -> ServerConfig {
         var c = ServerConfig()
         c.name = defaultName(hostname: hostname)
         return c
     }
 
-    /// "<host>'s NovaSwift server" when it fits the 24-character name limit, else shorter variants.
+    /// Shortened to fit the 24-character name limit.
     public static func defaultName(hostname: String) -> String {
         let first = hostname.split(separator: ".").first.map(String.init) ?? hostname
         var h = first.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -118,7 +102,6 @@ public struct ServerConfig: Equatable {
         }
     }
 
-    /// Loopback, every interface, or one real IPv6 address. Nil for anything else (including a public IPv4).
     public static func canonicalAdminBind(_ raw: String) -> String? {
         let t = raw.trimmingCharacters(in: .whitespaces)
         if t == "0.0.0.0" || t == "127.0.0.1" { return t }
@@ -128,7 +111,6 @@ public struct ServerConfig: Equatable {
     }
 
 
-    /// Plain-language problems; empty when the config can run. Values are clamped by `normalized()` first.
     public func problems() -> [String] {
         var out: [String] = []
         if !(1024...65534).contains(port) { out.append("The game port must be between 1024 and 65534 (it also uses the next port up for pings).") }
@@ -143,7 +125,6 @@ public struct ServerConfig: Equatable {
         return out
     }
 
-    /// Clamp values into range so a typo never stops the server from starting.
     public func normalized() -> ServerConfig {
         var c = self
         c.name = CrossPlayProtocol.cleanName(c.name, fallback: ServerConfig.defaultName(hostname: ServerConfig.machineName()))
@@ -167,7 +148,6 @@ public struct ServerConfig: Equatable {
     }
 
 
-    /// Parse INI text. Unknown keys and bad values are reported in `warnings` and skipped, never fatal.
     public static func parse(_ text: String) -> (config: ServerConfig, warnings: [String]) {
         var c = ServerConfig()
         var warnings: [String] = []
@@ -247,7 +227,7 @@ public struct ServerConfig: Equatable {
     }
 
 
-    /// The commented file. Passwords are written as typed (the file is as private as the folder it sits in).
+    /// Passwords are written as typed.
     public func render() -> String {
         func b(_ v: Bool) -> String { v ? "true" : "false" }
         var s = """
@@ -348,7 +328,7 @@ public struct ServerConfig: Equatable {
 public enum AdminPassword {
     static let rounds = 100_000
 
-    /// "sha256i$<rounds>$<salt hex>$<hash hex>": salted, iterated SHA-256 (no external KDF dependency).
+    /// "sha256i$<rounds>$<salt hex>$<hash hex>": iterated salted SHA-256, no KDF dependency.
     public static func hash(_ password: String, salt: [UInt8]? = nil) -> String {
         let salt = salt ?? (0..<16).map { _ in UInt8.random(in: 0...255) }
         return "sha256i$\(rounds)$\(hex(salt))$\(hex(derive(password, salt: salt, rounds: rounds)))"
@@ -365,8 +345,7 @@ public enum AdminPassword {
     static let commonPasswords: Set<String> = ["password", "password1", "123456789", "1234567890", "qwertyuiop", "letmein123", "iloveyou123",
                                                "admin12345", "novaswift", "novaswiftserver", "changeme123", "welcome123"]
 
-    /// nil when `p` is acceptable as a new admin password: at least 12 characters, not a well-known one, not the old one,
-    /// not one character repeated, and either three kinds of characters (lower, upper, digit, symbol) or 20+ characters.
+    /// nil if acceptable: 12+ characters, three character classes or 20+ long, not common, repeated or the old one.
     public static func strengthProblem(_ p: String, current: String = "") -> String? {
         if p.count < 12 { return "Pick a password with at least 12 characters." }
         if p == current { return "The new password must be different from the current one." }
@@ -377,7 +356,6 @@ public enum AdminPassword {
         return nil
     }
 
-    /// A readable random password (no look-alike characters), e.g. "kqxt-9w4m-ph7z".
     public static func generate() -> String {
         let alphabet = Array("abcdefghjkmnpqrstuvwxyz23456789")
         func group() -> String { String((0..<4).map { _ in alphabet.randomElement()! }) }
@@ -411,8 +389,7 @@ public enum AdminPassword {
 }
 
 
-/// The server's folder: `server.cfg`, `plugins/`, `logs/`, `cache/`. Zero-config choice: the folder the program sits in
-/// (so a download you unzip is fully portable) when it can write there, else the platform's data folder.
+/// Holds server.cfg, plugins/, logs/, cache/. Beside the program if writable, else the platform data folder.
 public struct ServerPaths: Equatable {
     public var root: URL
     public var configFile: URL { root.appendingPathComponent("server.cfg") }
@@ -428,14 +405,14 @@ public struct ServerPaths: Equatable {
         for d in [root, pluginsDir, logsDir, cacheDir] { try fm.createDirectory(at: d, withIntermediateDirectories: true) }
     }
 
-    /// `--data DIR` > `NOVASWIFT_SERVER_DIR` > next to the program (if writable) > platform data directory.
+    /// `--data` > `NOVASWIFT_SERVER_DIR` > beside the program > platform data directory.
     public static func resolve(explicit: String? = nil, executable: URL? = nil,
                                environment: [String: String] = ProcessInfo.processInfo.environment) -> ServerPaths {
         if let explicit, !explicit.isEmpty { return ServerPaths(root: URL(fileURLWithPath: (explicit as NSString).expandingTildeInPath, isDirectory: true)) }
         if let e = environment["NOVASWIFT_SERVER_DIR"], !e.isEmpty { return ServerPaths(root: URL(fileURLWithPath: e, isDirectory: true)) }
         let exe = executable ?? URL(fileURLWithPath: CommandLine.arguments.first ?? ".").resolvingSymlinksInPath()
         let beside = exe.deletingLastPathComponent()
-        // A development build (.build/...) or a system path should not become the data folder.
+        // Dev builds and system paths must not become the data folder.
         let looksLikeDevBuild = beside.path.contains("/.build/")
         if !looksLikeDevBuild, isWritableDirectory(beside), !beside.path.hasPrefix("/usr/bin"), !beside.path.hasPrefix("/usr/local/bin") {
             return ServerPaths(root: beside)
@@ -463,12 +440,10 @@ public struct ServerPaths: Equatable {
     }
 }
 
-/// Loads and saves `server.cfg`, creating it on first run.
 public final class ConfigStore {
     public let paths: ServerPaths
     public private(set) var config: ServerConfig
     public private(set) var warnings: [String] = []
-    /// True the first time the file did not exist.
     public private(set) var createdNew = false
     private let lock = NSLock()
 

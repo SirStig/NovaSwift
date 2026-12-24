@@ -1,20 +1,4 @@
-# NOVA Swift — Classic UI kit: one original-art push button.
-#
-# A TextureButton showing the real EV Nova three-state button (PICT 7500+3s caps /
-# middle, masks 7600+3s: normal, pressed, grey) at the requested width, with the
-# label drawn in the cölr button font and per-state colours. The original has no
-# hover or focus outline: the mouse shows nothing but the pressed art. Keyboard /
-# gamepad focus is shown only while the last input was keyboard-nav or a pad
-# (ClassicTheme.nav_active) and mirrors the Apple controller cursor's target
-# treatment: the ART button grows 1.07x (CursorClickable hover-grow); NATIVE and
-# CHECK buttons get the original's dotted default ring. `Style.NATIVE` is the original's bevelled grey
-# push button of the text/yes-no prompts (DLOG 3001/3002, ClassicUiWindow);
-# `Style.CHECK` is its X check box.
-#
-#   var b := ClassicButton.make("Done", 120)         # 120 px wide, art height
-#   b.pressed.connect(...)                            # TextureButton signals
-#
-# Loaded with preload() (no class_name), like Controls.gd.
+# The original three-state button (PICT 7500+3s, masks 7600+3s). No hover or focus outline; keyboard/pad focus shows only while nav_active (ART grows 1.07x, others dotted ring).
 extends TextureButton
 
 const Theme_ := preload("res://ui/classic/ClassicTheme.gd")
@@ -27,24 +11,22 @@ var label := "":
 		label = v
 		if _face != null:
 			_face.queue_redraw()
-## Alias of `label`, so code that reads a Button's `text` works on either.
+## Alias of `label`, like Button.text.
 var text: String:
 	get: return label
 	set(v): label = v
-## The dialog's default item: native buttons keep their dotted rect.
 var is_default := false:
 	set(v):
 		is_default = v
 		if _face != null:
 			_face.queue_redraw()
-## Fired when a disabled button is pressed (the original beeps, snd 153).
+## The original beeps snd 153.
 signal refused
 
 var _face: Control
 
 
-## `width` is the whole button (caps included). Height is the art's (25) for ART,
-## or `height` for NATIVE / CHECK.
+## `width` includes caps; `height` applies to NATIVE / CHECK.
 static func make(text: String, width: int, btn_style: int = Style.ART, height := 20) -> TextureButton:
 	var b = (load("res://ui/classic/ClassicButton.gd") as GDScript).new()
 	b.setup(text, width, btn_style, height)
@@ -72,9 +54,7 @@ func setup(text: String, width: int, btn_style: int = Style.ART, height := 20) -
 	_face.btn = self
 	_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_face.set_anchors_preset(Control.PRESET_FULL_RECT)
-	# The label is drawn by hand, so it doesn't get the dialog's scale oversampling: _Face passes
-	# its on-screen scale to draw_string and redraws when that changes. Text is sampled linearly;
-	# the art (the TextureButton itself) stays nearest-filtered.
+	# Hand-drawn label gets no dialog oversampling, so _Face passes its scale and redraws on change.
 	_face.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_face.set_notify_transform(true)
 	add_child(_face)
@@ -95,7 +75,6 @@ func _sync_focus_flag(_on: bool) -> void:
 	_sync_focus()
 
 
-## Focus indication follows focus AND the last input device.
 func _sync_focus() -> void:
 	if _face != null:
 		_face.queue_redraw()
@@ -107,7 +86,6 @@ func _sync_focus() -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	# A press on a greyed button is refused, not ignored.
 	if disabled and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		refused.emit()
 
@@ -122,7 +100,7 @@ class _Face extends Control:
 	var btn: TextureButton
 	var _os := 0.0
 
-	## Font oversampling for this face's on-screen size (0 = the viewport's, at 1:1).
+	## 0 = the viewport's.
 	func oversampling() -> float:
 		var k := snappedf(get_screen_transform().get_scale().x, 0.01)
 		return 0.0 if is_equal_approx(k, 1.0) else k
@@ -170,11 +148,11 @@ class _Face extends Control:
 		var font := _label_font()
 		var fs := _label_size()
 		var tw := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		# ThreeStateButton.labelOrigin: centred, baseline = h/2 + 5.
+		# ThreeStateButton.labelOrigin.
 		draw_string(font, Vector2(roundf(w / 2.0 - tw / 2.0), floorf(h / 2.0) + 5), t,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col, 3, 0, 0, _os)
 
-	## The vector glyphs the original draws for "^ & + -" labels (2 px pen).
+	## Original vector glyphs for "^ & + -", 2 px pen.
 	func _draw_glyph(t: String, w: float, h: float, col: Color) -> void:
 		var cx := floorf(w / 2.0)
 		var cy := floorf(h / 2.0)
@@ -196,7 +174,7 @@ class _Face extends Control:
 			draw_line(Vector2(g[0] + 1, g[1] + 1), Vector2(g[2] + 1, g[3] + 1), col, 2.0)
 
 	func _bevel(w: float, h: float, light: Color, dark: Color) -> void:
-		# FUN_004d0a50: light top/left inset 1, dark bottom/right inset 1-2.
+		# FUN_004d0a50.
 		draw_rect(Rect2(1, 1, w - 2, 1), light)
 		draw_rect(Rect2(1, 1, 1, h - 2), light)
 		draw_rect(Rect2(1, h - 2, w - 2, 1), dark)
@@ -214,7 +192,6 @@ class _Face extends Control:
 		var fs := 12
 		var tw := font.get_string_size(btn.label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var col := Color(0.35, 0.35, 0.35) if disabled else Color.BLACK
-		# baseline (top + bottom + size) / 2 - 1
 		draw_string(font, Vector2(roundf(w / 2.0 - tw / 2.0), floorf((h + fs) / 2.0) - 1), btn.label,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col, 3, 0, 0, _os)
 		if btn.is_default and not Theme_.show_focus(btn):

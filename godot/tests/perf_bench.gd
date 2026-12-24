@@ -1,10 +1,5 @@
-# Headless performance benchmark for the flight view: launch from a planet, hyperjump arrival, and N
-# frames of steady flight in a busy system, with the time split into bridge calls (per method) and
-# GDScript drawing (per layer). Headless has no GPU, so this measures CPU only: bridge marshalling,
-# sprite decode / texture creation, and the GDScript draw loops (the draw_* commands are recorded, not
-# rasterised). It also counts draw commands per layer, a proxy for the GPU's batch count.
-#   NOVA_DATA_DIR=$PWD/data/base NOVA_PILOTS_DIR=/some/scratch godot --headless --path godot -s res://tests/perf_bench.gd
-# Prints a PERF table; exit 0 always (it is a measurement, not a pass/fail check).
+# CPU only (headless). Prints a PERF table, always exits 0.
+# Run: NOVA_DATA_DIR=$PWD/data/base NOVA_PILOTS_DIR=/some/scratch godot --headless --path godot -s res://tests/perf_bench.gd
 extends SceneTree
 
 const FlightRenderer = preload("res://flight/FlightRenderer.gd")
@@ -28,7 +23,6 @@ func _j(t: String):
 	return JSON.parse_string(t)
 
 
-## Wrap each layer's draw callable so the time spent inside it is accumulated.
 func _instrument() -> void:
 	layer_ms.clear()
 	var i := 0
@@ -55,7 +49,6 @@ func _reset_layer_ms() -> void:
 		layer_ms[i] = 0.0
 
 
-## One displayed frame: sim step + renderer frame, then let the engine run the layers' _draw.
 func _frame(dt: float) -> Dictionary:
 	var t0 := Time.get_ticks_usec()
 	nova.set_intent(false, false, true, false, false, false, false)
@@ -124,7 +117,6 @@ func _run() -> void:
 	print("reset_world             %8.1f ms" % _ms(t))
 	await _first_frames("first frames after load", 6)
 
-	# -- (a) launch from a planet -----------------------------------------------------------------
 	print("== launch ==")
 	for rep in 3:
 		var lands: PackedInt32Array = nova.debug_land_targets()
@@ -132,7 +124,6 @@ func _run() -> void:
 			print("  no landable stellar")
 			break
 		nova.debug_dock_at(lands[0])
-		# A docked player spends seconds in the spaceport: the renderer warms the launch system meanwhile.
 		for i in 60:
 			if _prewarm:
 				fr.prewarm_step(4.0)
@@ -146,7 +137,6 @@ func _run() -> void:
 		print("  launch #%d: nova.launch %.1f ms, renderer.reset_world %.1f ms" % [rep + 1, t_launch, t_reset])
 		await _first_frames("after launch #%d" % [rep + 1], 5)
 
-	# -- (b) hyperjump arrival ----------------------------------------------------------------------
 	print("== hyperjump ==")
 	for rep in 3:
 		nova.nav_refresh()
@@ -188,7 +178,6 @@ func _run() -> void:
 		print("    renderer.reset_world %.1f ms" % _ms(t))
 		await _first_frames("after jump #%d" % [rep + 1], 5)
 
-	# -- (c) steady flight in a busy system -----------------------------------------------------------
 	print("== steady flight ==")
 	var best := -1
 	var best_score := -1
@@ -239,7 +228,6 @@ func _run() -> void:
 		line += "  %s %.2f" % [layer_names[k], per_layer[k] / N]
 	print(line)
 
-	# bridge readbacks, one by one
 	print("  bridge readbacks (avg us over 300 calls):")
 	var calls := ["ship_transforms", "ship_sprite_frames", "ship_ids", "ship_relationships", "ship_visuals",
 		"ship_layers", "projectile_transforms", "projectile_styles", "projectile_extra", "beam_segments",

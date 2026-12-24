@@ -1,9 +1,7 @@
 import XCTest
 @testable import NovaSwiftEngine
 
-/// AI-12: the player's escorts follow the player out of a gate
-/// (`Stellar_HandleStellarEntryAndExit` 0x00457580) — on the gate, on the
-/// player's heading, held inside for `Rand(20) + 15` ticks, then sliding out.
+/// AI-12 (0x00457580): held `Rand(20) + 15` ticks.
 final class EscortGateArrivalTests: XCTestCase {
     func testEscortHoldsInsideTheGateThenSlidesOut() {
         let player = Ship(name: "P", stats: ShipStats(maxSpeed: 300, acceleration: 200, turnRate: 3),

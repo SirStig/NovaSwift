@@ -1,10 +1,6 @@
 import XCTest
 @testable import NovaSwiftKit
 
-/// Ground-truth checks for the outfit mechanics wired up in the outfitter audit:
-/// map reveal (ModType 16), increase-maximum (ModType 27), OnPurchase/OnSell
-/// decode, and the sell-anywhere (Flags 0x0800) tech-level bypass. All values
-/// trace to the EV Nova Bible's `oütf` field/ModType definitions.
 final class OutfitMechanicsTests: XCTestCase {
 
     // MARK: byte builders
@@ -22,8 +18,6 @@ final class OutfitMechanicsTests: XCTestCase {
         for (i, byte) in Array(s.utf8).enumerated() { b[off + i] = byte }
     }
 
-    /// A full-size (1028-byte) outfit with one modifier slot, plus optional
-    /// flags/cost/max/tech and an OnPurchase string.
     private func outfit(_ id: Int, name: String = "Item",
                         modType: Int = -1, modVal: Int = 0,
                         flags: Int = 0, cost: Int = 0, max: Int = 0,
@@ -66,9 +60,6 @@ final class OutfitMechanicsTests: XCTestCase {
 
     // MARK: map reveal — ModType 16
 
-    /// A chain 128—129—130—131. A positive map value reveals exactly that many
-    /// hyperjumps out from the origin, inclusive — the Bible's "How many jumps
-    /// away from present system to explore".
     func testMapPositiveRevealsNJumps() {
         var col = ResourceCollection()
         col.add(system(128, links: [129]))
@@ -80,13 +71,9 @@ final class OutfitMechanicsTests: XCTestCase {
         XCTAssertEqual(game.mapRevealedSystems(modVal: 1, from: 128), [128, 129])
         XCTAssertEqual(game.mapRevealedSystems(modVal: 2, from: 128), [128, 129, 130])
         XCTAssertEqual(game.mapRevealedSystems(modVal: 3, from: 128), [128, 129, 130, 131])
-        // A big value never exceeds the reachable graph — and is NOT "the whole
-        // galaxy" if the galaxy has disconnected components (see below).
         XCTAssertEqual(game.mapRevealedSystems(modVal: 99, from: 129), [128, 129, 130, 131])
     }
 
-    /// The pre-fix bug: buying any map revealed *everything*. A scoped reveal must
-    /// leave an unreachable, different-faction system hidden.
     func testMapDoesNotRevealWholeGalaxy() {
         var col = ResourceCollection()
         col.add(system(128, links: [129]))
@@ -99,8 +86,6 @@ final class OutfitMechanicsTests: XCTestCase {
         XCTAssertFalse(revealed.contains(500), "an unlinked system must stay hidden")
     }
 
-    /// ModVal -1 = "all inhabited independent systems": independent (govt -1) AND
-    /// has a landable stellar.
     func testMapMinusOneRevealsInhabitedIndependent() {
         var col = ResourceCollection()
         col.add(system(128, spobs: [200], govt: -1))   // independent, inhabited
@@ -112,8 +97,7 @@ final class OutfitMechanicsTests: XCTestCase {
         XCTAssertEqual(game.mapRevealedSystems(modVal: -1, from: 128), [128])
     }
 
-    /// ModVal <= -1000 = "all systems of this govt class" (-1000 → class 0,
-    /// -1005 → class 5).
+    /// ModVal <= -1000 = govt class (-1000 → class 0).
     func testMapGovtClassReveal() {
         var col = ResourceCollection()
         col.add(system(128, govt: 128))
@@ -167,7 +151,6 @@ final class OutfitMechanicsTests: XCTestCase {
         let o = OutfRes(outfit(300, onPurchase: "b1000", onSell: "!b1000"))
         XCTAssertEqual(o.onPurchase, "b1000")
         XCTAssertEqual(o.onSell, "!b1000")
-        // A short/garbled record must not crash the decoder.
         let short = OutfRes(Resource(type: NovaType.outfit, id: 301, name: "x", data: Data([0, 0])))
         XCTAssertEqual(short.onPurchase, "")
         XCTAssertEqual(short.onSell, "")
@@ -176,11 +159,10 @@ final class OutfitMechanicsTests: XCTestCase {
     // MARK: 0x0800 is sell-side only — it must NOT bypass the buy-listing
     // tech-level gate (Bible: "This item can be sold anywhere, regardless of
     // tech level, requirements, or mission bits" describes selling an owned
-    // item back, not buy-listing visibility; see OUTFITTERS.md §3.5).
+    // item back, not buy-listing visibility).
 
     func testSellAnywhereDoesNotBypassBuyTechLevel() {
         var col = ResourceCollection()
-        // Outfitter present (flags 0x04), tech level 1.
         var s = [UInt8](repeating: 0, count: 60)
         put32(&s, 6, 0x04)     // hasOutfitter
         put16(&s, 12, 1)       // techLevel 1
@@ -204,8 +186,6 @@ final class OutfitMechanicsTests: XCTestCase {
     }
 
     func testOutfitterListsHigherDispWeightFirst() {
-        // Bible `DispWeight`: "Items with a higher display weight are shown
-        // closer to the top of the outfit dialog."
         var col = ResourceCollection()
         col.add(outfitterSpob())
         col.add(outfit(200, dispWeight: 0))
@@ -217,9 +197,6 @@ final class OutfitMechanicsTests: XCTestCase {
     }
 
     func testFlag0x1000SuppressesHigherIDsAtEqualWeight() {
-        // Bible `Flags 0x1000`: "When this item is available for sale, it
-        // prevents all higher-numbered items with equal DispWeight from being
-        // made available for sale at the same time."
         var col = ResourceCollection()
         col.add(outfitterSpob())
         col.add(outfit(200, flags: 0x1000, dispWeight: 5))
@@ -231,8 +208,7 @@ final class OutfitMechanicsTests: XCTestCase {
     }
 
     func testSuppressionRunsAfterAvailabilityHiding() {
-        // 0x0046a220: a 0x1000 item whose Availability (0x4000) fails is not
-        // available, so it suppresses nothing.
+        // 0x0046a220: a failed Availability (0x4000) item suppresses nothing.
         var col = ResourceCollection()
         col.add(outfitterSpob())
         col.add(outfit(200, flags: 0x1000 | 0x4000, dispWeight: 5))
@@ -248,7 +224,7 @@ final class OutfitMechanicsTests: XCTestCase {
     }
 
     func testTechZeroIsStockedUnlessBuyRandomIsUnder1() {
-        // Tech 0 counts as covered at any port (0..<32767); BuyRandom 0 never stocks.
+        // Tech 0 is covered at any port; BuyRandom 0 never stocks.
         var col = ResourceCollection()
         col.add(outfitterSpob())
         col.add(outfit(200, tech: 0))
@@ -281,10 +257,8 @@ final class OutfitMechanicsTests: XCTestCase {
         XCTAssertEqual(blank.lowercasePluralDisplayName, "Ion Cannon")
     }
 
-    /// Most outfitter names encode their grid line break as a literal backslash-n
-    /// escape, not a newline byte: `oütf` #130 ships as `Light Blaster\nTurret`,
-    /// #134 as `IR Missile\nLauncher`. Rendered raw, the escape leaked straight
-    /// into the shop tile ("IR Missile\nLauncher"), which is what testers saw.
+    /// Names ship a literal `
+    /// ` escape (oütf #130, #134).
     func testOutfitterNameLineBreakEscapeIsResolved() {
         var b = [UInt8](repeating: 0, count: 1028)
         putStr(&b, 811, #"Light Blaster\nTurret"#)

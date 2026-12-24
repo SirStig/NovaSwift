@@ -1,6 +1,4 @@
-# NOVA Swift — time-sliced search for likely EV Nova installs (used by the Data Setup wizard): folders
-# holding Nova Data files or a Nova Files folder, and zips named like the game. Call step() every frame
-# until `done`; results accumulate in `found` ([{path, label, kind}], kind = files | install | zip).
+# Call step() each frame until `done`; `found` entries are {path, label, kind: files|install|zip}.
 extends RefCounted
 
 const Prefs = preload("res://Prefs.gd")
@@ -46,7 +44,6 @@ static func default_roots() -> Array:
 			out.append({"path": DirAccess.get_drive_name(d) + "/", "depth": 2})
 	return out
 
-## Process up to `budget` directories. True while more remain.
 func step(budget := 24) -> bool:
 	var n := 0
 	while n < budget and not _queue.is_empty() and visited < max_visited:

@@ -2,8 +2,7 @@ import XCTest
 @testable import NovaSwiftKit
 @testable import NovaSwiftEngine
 
-/// The përs HailQuote broadcast rate (0x00433050): 1-in-140 per raw call,
-/// idle overlay only, 45 s per ship, 0x0400 gate.
+/// 0x00433050: 1 in 140 per raw call, idle overlay, 45 s per ship, 0x0400 gate.
 final class PersQuoteBroadcasterTests: XCTestCase {
     private func put16(_ b: inout [UInt8], _ off: Int, _ v: Int) {
         let u = UInt16(bitPattern: Int16(truncatingIfNeeded: v))
@@ -45,7 +44,6 @@ final class PersQuoteBroadcasterTests: XCTestCase {
             quotes += n
             if w.overlayTicks > -1 { w.overlayTicks = max(-1, w.overlayTicks - 1) }
         }
-        // Each ship: ≥ 45 s apart → ≤ 14 per ship in 600 s, 4 ships.
         XCTAssertGreaterThan(quotes, 0)
         XCTAssertLessThanOrEqual(quotes, 4 * 14)
     }
@@ -69,8 +67,7 @@ final class PersQuoteBroadcasterTests: XCTestCase {
         XCTAssertGreaterThan(quotes, 0)
     }
 
-    /// 0x00433050: flags 0x1000 / 0x2000 / 0x4000 mute the quote when the player's hull
-    /// has shïp AiType 1 / 2 / above 2.
+    /// 0x00433050: 0x1000 / 0x2000 / 0x4000 mute for player AiType 1 / 2 / above 2.
     func testPlayerClassGates() {
         let ok = PersQuoteBroadcaster.playerClassAllows
         XCTAssertTrue(ok(0, 1))
@@ -85,7 +82,7 @@ final class PersQuoteBroadcasterTests: XCTestCase {
         XCTAssertFalse(ok(0x1000 | 0x4000, 1))
     }
 
-    /// 0x00426d10: the announcement sounds snd 154 as it shows, with the 0x1a4-frame overlay.
+    /// 0x00426d10: snd 154, 0x1a4 frames.
     func testQuoteSoundsTheIncomingBeep() {
         let (w, game) = setup(persFlags: 0, ships: 1)
         let caster = PersQuoteBroadcaster()

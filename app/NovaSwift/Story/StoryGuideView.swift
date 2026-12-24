@@ -1,27 +1,10 @@
 import SwiftUI
 import NovaSwiftStory
 
-/// The in-game **Story Guide** — one unified window (no more Guide/Map tabs)
-/// that reconstructs every EV Nova campaign from the mission control-bit graph
-/// and shows the pilot exactly where they stand and what unlocks the next step.
-///
-/// Pick a storyline (a sidebar on a wide macOS window, a header menu on a
-/// phone) and its campaign draws as a scrollable vertical **flow** — a plain
-/// chain reads as a straight column, real branches indent with a labeled
-/// connector, and tapping any step expands its full detail (including, for a
-/// locked step, how to unlock it). The whole graph is built off the main
-/// thread and each flow is memoized, so opening the window never stalls and
-/// scrolling never recomputes — the fixes for the old node-graph map that
-/// crashed on iPhone and felt fiddly on Mac.
-///
-///     StoryGuideView(model: storyGuideModel, onClose: { … })
-///
-/// It also runs standalone in Xcode Previews via `StoryGuideModel.sample`.
 struct StoryGuideView: View {
     @ObservedObject var model: StoryGuideModel
     var onClose: (() -> Void)?
-    /// Abort an active mission (by mïsn id). Wired by the game to the live pilot;
-    /// nil in previews / read-only contexts, where the Abort action hides.
+    /// nil hides Abort.
     var onAbort: ((Int) -> Void)?
 
     @State private var selectedKey: String?
@@ -35,10 +18,6 @@ struct StoryGuideView: View {
     private var isCompact: Bool { false }
     #endif
 
-    /// - Parameter initialStorylineKey: pre-select this storyline on open (e.g.
-    ///   when a mission's storyline badge opened the guide) instead of the
-    ///   default "first in-progress lane" — `selectDefaultLane()` still runs
-    ///   as a fallback if the key doesn't match any lane once the map loads.
     init(model: StoryGuideModel, onClose: (() -> Void)? = nil, onAbort: ((Int) -> Void)? = nil,
          initialStorylineKey: String? = nil) {
         self.model = model
@@ -68,12 +47,7 @@ struct StoryGuideView: View {
     }
 
     private func selectDefaultLane() {
-        // Lanes are still empty while the background build is in flight (the
-        // common case right on `.onAppear`, since `StoryGuideModel` kicks off
-        // its rebuild in `init`) — bailing out here, rather than falling
-        // through to `lanes.first?.key` (`nil`), keeps a caller-supplied
-        // `initialStorylineKey` intact until the real lanes land; the
-        // `onChange` below re-validates it once they do.
+        // Lanes are empty until the background build lands; returning keeps `initialStorylineKey`.
         guard !lanes.isEmpty else { return }
         if selectedKey == nil || !(lanes.contains { $0.key == selectedKey }) {
             selectedKey = lanes.first?.key
@@ -81,7 +55,6 @@ struct StoryGuideView: View {
     }
 
 
-    /// The whole window: header, body (sidebar + hero + timeline), input-hint footer.
     @ViewBuilder private var chrome: some View {
         VStack(spacing: 0) {
             if isCompact && selectedLane != nil { compactHeader } else { regularHeader }
@@ -129,8 +102,6 @@ struct StoryGuideView: View {
         }
     }
 
-    /// The progress card and legend, drawn at the top of the step list on a
-    /// phone so they scroll away instead of pinning the list to a strip.
     private var compactStatus: some View {
         VStack(spacing: 0) {
             StoryHero(model: model, lane: selectedLane, compact: true, onShowStep: showCurrentStep)
@@ -144,7 +115,6 @@ struct StoryGuideView: View {
         focusRequest = StoryStepFocus(id: id)
     }
 
-    /// PgUp / PgDn (and the compact switcher) step through storylines.
     private func cycleLane(by delta: Int) {
         guard !lanes.isEmpty else { return }
         let i = lanes.firstIndex { $0.key == selectedKey } ?? 0
@@ -177,8 +147,6 @@ struct StoryGuideView: View {
         .background(Color.white.opacity(0.035))
     }
 
-    /// On a phone the sidebar is gone, so the header itself is the storyline
-    /// switcher.
     private var compactHeader: some View {
         HStack(spacing: 10) {
             if let lane = selectedLane {
@@ -298,7 +266,6 @@ struct StoryGuideView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// Hidden PgUp / PgDn shortcuts (keyboard storyline cycling, like the Godot guide).
     @ViewBuilder private var keyShortcuts: some View {
         #if os(tvOS)
         EmptyView()
@@ -379,7 +346,6 @@ private struct StoryHero: View {
     }
 }
 
-/// "Done / You are here / Available / Locked / Possible ending" key.
 private struct StoryLegend: View {
     var body: some View {
         FlowLayout(spacing: 16) {
@@ -448,7 +414,6 @@ private struct StoryGuideFooter: View {
             .background(RoundedRectangle(cornerRadius: 5).fill(.white.opacity(0.10)))
     }
 
-    /// The connected pad's own glyph for a button (Ⓐ on Xbox, ✕ on DualSense), else its name.
     @ViewBuilder private func padKey(_ button: PadButton) -> some View {
         if let name = button.symbolName(on: padState.pad) {
             Image(systemName: name).font(.system(size: 15, weight: .semibold)).foregroundStyle(EVTheme.accent)
@@ -459,10 +424,6 @@ private struct StoryGuideFooter: View {
 }
 
 
-/// The storyline picker for the wide/macOS layout: one row per campaign (tag
-/// stripe, capsule progress, "n/N steps", status badge), grouped under a section
-/// per contributing plug-in ("Base Game" first) with a source filter once more
-/// than one plug-in is in play. `query` filters by title.
 private struct StorylineSidebar: View {
     let lanes: [StoryMapLane]
     let untaggedCount: Int
@@ -554,7 +515,7 @@ private struct StorylineSidebar: View {
         }
     }
 
-    /// Ⓐ steps All → each source → All (the system menu isn't cursor-operable).
+    /// The system menu is not cursor-operable, so Ⓐ cycles sources.
     private func cycleFilter() {
         guard let current = pluginFilter, let i = pluginIDs.firstIndex(of: current) else {
             pluginFilter = pluginIDs.first
@@ -594,9 +555,7 @@ private struct StorylineSidebar: View {
     }
 }
 
-/// A `Menu` for touch/mouse that a controller can still drive: system menus
-/// aren't cursor targets, so Ⓐ runs `cycle` (step to the next option) instead.
-/// tvOS has no usable `Menu` under the cursor, so it's just the label there.
+/// System menus aren't cursor targets, so Ⓐ runs `cycle`. tvOS shows just the label.
 private struct PadCycleMenu<Items: View, Label: View>: View {
     let cycle: () -> Void
     @ViewBuilder let items: () -> Items
@@ -614,8 +573,6 @@ private struct PadCycleMenu<Items: View, Label: View>: View {
 }
 
 
-/// A tiny self-contained palette so the Story UI stays visually consistent and
-/// doesn't hard-depend on other agents' branding code.
 enum EVTheme {
     static let panel = Color(white: 0.09)
     static let text = Color(white: 0.92)

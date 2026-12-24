@@ -7,15 +7,10 @@ import ImageIO
 import Compression
 #endif
 
-/// A high-resolution sprite sheet: the classic sheet's exact frame layout
-/// (same frame count, same order, `columns` frames per row) drawn at
-/// `pixelScale` pixels per classic pixel. Whether it came from a plug-in's
-/// PNG or a baked 3D model, the renderer treats it the same way: one atlas
-/// texture whose frames report the classic (logical) size, so every
-/// position, radius and hit-box stays exactly the original's.
+/// The classic frame layout at `pixelScale`; frames report classic size so positions and hit-boxes are unchanged.
 public struct HDAtlas: @unchecked Sendable {
     public let image: CGImage
-    /// Classic (logical) frame size, in classic pixels.
+    /// Classic pixels.
     public let frameWidth: Int
     public let frameHeight: Int
     public let frameCount: Int
@@ -23,33 +18,23 @@ public struct HDAtlas: @unchecked Sendable {
     public let pixelScale: Double
 
     public var rows: Int { (frameCount + columns - 1) / columns }
-    /// The atlas size in classic pixels.
     public var logicalWidth: Int { columns * frameWidth }
     public var logicalHeight: Int { rows * frameHeight }
-    /// Approximate GPU memory for the texture (RGBA8).
     public var byteCount: Int { image.width * image.height * 4 }
 
-    /// The frame's rect in normalized texture space (origin bottom-left, as
-    /// SpriteKit's `SKTexture(rect:in:)` expects).
+    /// Origin bottom-left, for `SKTexture(rect:in:)`.
     public func normalizedRect(frame index: Int) -> CGRect {
         let col = index % columns, row = index / columns
         let w = 1.0 / Double(columns), h = 1.0 / Double(rows)
         return CGRect(x: Double(col) * w, y: 1 - Double(row + 1) * h, width: w, height: h)
     }
 
-    /// Largest texture dimension we will create. 8192 is the floor every
-    /// supported Apple GPU handles (A9/A10 top out there; later ones at 16384).
+    /// 8192 is the floor for supported Apple GPUs (A9/A10).
     public static let maxTextureDimension = 8192
 
-    /// Most pixels one atlas may hold: 4 megapixels, 16 MB — one 2048² texture.
-    /// Every sheet is kept twice (CPU image + GPU texture, the same RAM on
-    /// Apple silicon), and big hulls at 4× ran to 100–170 MB each, enough to
-    /// get the game killed for memory. A ship that large still gets 2–3×,
-    /// sharp on a Retina screen.
+    /// Each sheet lives twice (CPU + GPU); uncapped 4× hulls hit 100-170 MB and got the game killed.
     public static let maxAtlasPixels = 4_194_304
 
-    /// The highest whole scale ≤ `wanted` whose atlas fits both
-    /// `maxTextureDimension` and `maxAtlasPixels`.
     public static func clampScale(_ wanted: Double, logicalWidth: Int, logicalHeight: Int) -> Double {
         let w = Double(max(1, logicalWidth)), h = Double(max(1, logicalHeight))
         let bySide = Double(maxTextureDimension) / max(w, h)
@@ -76,8 +61,6 @@ public struct HDAtlas: @unchecked Sendable {
         self.frameCount = frameCount; self.columns = columns; self.pixelScale = pixelScale
     }
 
-    /// Decode a plug-in's HD sprite atlas and check it against the classic
-    /// sheet it replaces, then cap its resolution at `maxScale`.
     public static func load(_ data: Data, descriptor: GraphicsEnhancement, classic: SpriteSheet,
                             maxScale: Double) throws -> HDAtlas {
         if let declared = descriptor.frameCount, declared != classic.frameCount {
@@ -98,7 +81,6 @@ public struct HDAtlas: @unchecked Sendable {
         return scale > cap ? atlas.resampled(to: cap) : atlas
     }
 
-    /// The same atlas at a lower scale (high-quality filtering).
     public func resampled(to scale: Double) -> HDAtlas {
         let w = Int((Double(logicalWidth) * scale).rounded()), h = Int((Double(logicalHeight) * scale).rounded())
         guard let ctx = HDAtlas.makeContext(width: w, height: h) else { return self }
@@ -109,7 +91,6 @@ public struct HDAtlas: @unchecked Sendable {
                        columns: columns, pixelScale: scale)
     }
 
-    /// One frame as its own image (for previews and tools).
     public func frameImage(_ index: Int) -> CGImage? {
         let r = normalizedRect(frame: index)
         let px = CGRect(x: r.minX * Double(image.width), y: (1 - r.maxY) * Double(image.height),
@@ -138,17 +119,14 @@ public struct HDAtlas: @unchecked Sendable {
     }
 
     #if canImport(Compression)
-    /// The cache's own format: "NSA1", width and height (little-endian
-    /// UInt32), then the premultiplied RGBA rows, LZ4-compressed. About the
-    /// size of a PNG but ~20× quicker to read (4 ms against 87 ms for a
-    /// 1152×3456 hull), and already in the layout textures are made from.
+    /// "NSA1", width and height (little-endian UInt32), then LZ4 premultiplied RGBA rows.
     public static func encodeRaw(_ image: CGImage) -> Data? {
         let w = image.width, h = image.height
         guard let ctx = makeContext(width: w, height: h) else { return nil }
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
         guard let src = ctx.data else { return nil }
         let rowBytes = w * 4, count = rowBytes * h
-        // Tight rows (the context may pad them).
+        // The context may pad rows.
         var pixels = [UInt8](repeating: 0, count: count)
         pixels.withUnsafeMutableBytes { dst in
             for y in 0..<h {
@@ -177,7 +155,7 @@ public struct HDAtlas: @unchecked Sendable {
             return compression_decode_buffer(pixels, count, body.baseAddress! + 12, body.count - 12, nil, COMPRESSION_LZ4)
         }
         guard n == count else { pixels.deallocate(); return nil }
-        // The image owns the buffer from here; it's freed with the image.
+        // The image owns the buffer and frees it.
         guard let provider = CGDataProvider(dataInfo: nil, data: pixels, size: count, releaseData: { _, p, _ in
             UnsafeMutableRawPointer(mutating: p).deallocate()
         }) else { pixels.deallocate(); return nil }
@@ -191,14 +169,8 @@ public struct HDAtlas: @unchecked Sendable {
     #endif
 }
 
-/// How big the classic art is on screen, per frame: the larger side of each
-/// frame's opaque bounding box, in classic pixels. A model is fitted so its
-/// rendered frames cover the same extent — the HD hull lines up with the
-/// classic collision mask.
 public enum ClassicFootprint {
-    /// The middle and upper-middle brightness (luminance 0…1 at the 50th and
-    /// 75th percentile) of a classic sheet's opaque pixels in `frames` — what
-    /// an HD model's lighting is matched to.
+    /// 50th and 75th percentile luminance, 0...1.
     public static func tones(of sheet: SpriteSheet, frames: [Int]) -> (mid: Double, high: Double)? {
         var hist = [Int](repeating: 0, count: 256)
         let stride = sheet.surfaceWidth * 4
@@ -217,7 +189,6 @@ public enum ClassicFootprint {
         return percentiles(hist)
     }
 
-    /// The same measure over rendered (premultiplied) images.
     public static func tones(of images: [CGImage]) -> (mid: Double, high: Double)? {
         var hist = [Int](repeating: 0, count: 256)
         for image in images {
@@ -271,13 +242,12 @@ public enum ClassicFootprint {
         return out
     }
 
-    /// The same measurement on a rendered image (alpha > ~4%), in that
-    /// image's pixels.
+    /// Alpha > ~4%.
     public static func extent(of image: CGImage) -> Double? {
         bounds(of: image).map { Double(max($0.width, $0.height)) }
     }
 
-    /// The visible part's bounding box, in the image's pixels (y down from the top).
+    /// Image pixels, y down.
     public static func bounds(of image: CGImage) -> CGRect? {
         let w = image.width, h = image.height
         guard let ctx = HDAtlas.makeContext(width: w, height: h), let data = ctx.data else { return nil }

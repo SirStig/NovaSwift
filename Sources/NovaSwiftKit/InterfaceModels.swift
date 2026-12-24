@@ -1,21 +1,13 @@
 import Foundation
 
-// The `ïntf` (interface) resource defines EV Nova's authentic in-flight status
-// bar: the colors and on-screen rectangles for the radar, shield / armor / fuel
-// bars, and the nav/weapon/target/cargo readouts, plus a background PICT id.
-// EV Nova ships seven of them — one per major government ("Default", "Polaris",
-// "Federation", …) so the HUD reskins with your allegiance.
-//
-// Byte layout reverse-engineered and verified against the real 166-byte resource:
-//   colors are 4 bytes 0x00RRGGBB; rects are 4×int16 (top,left,bottom,right).
+// `ïntf`: status bar layout, seven stock (per government). 166 bytes; colours 0x00RRGGBB, rects t,l,b,r int16.
 
-/// An interface colour (EV Nova stores these as 0x00RRGGBB).
 public struct NovaColor: Equatable, Hashable {
     public let r: UInt8, g: UInt8, b: UInt8
     public init(r: UInt8, g: UInt8, b: UInt8) { self.r = r; self.g = g; self.b = b }
 }
 
-/// A QuickDraw rectangle (top, left, bottom, right), origin top-left.
+/// QuickDraw order, origin top-left.
 public struct NovaRect: Equatable, Sendable {
     public let top: Int, left: Int, bottom: Int, right: Int
     public var width: Int { right - left }
@@ -25,7 +17,6 @@ public struct NovaRect: Equatable, Sendable {
     }
 }
 
-/// The decoded interface / status-bar definition.
 public struct IntfRes {
     public let id: Int
     public let name: String
@@ -48,7 +39,6 @@ public struct IntfRes {
     public let statusFont: String
     public let statusFontSize: Int
     public let subtitleFontSize: Int
-    /// PICT resource id drawn as the status-bar backdrop (e.g. 700).
     public let backgroundPictID: Int
 
     public init(_ resource: Resource) {
@@ -57,7 +47,7 @@ public struct IntfRes {
         let d = resource.data
 
         func color(_ off: Int) -> NovaColor {
-            // 0x00RRGGBB — first byte padding.
+            // 0x00RRGGBB
             guard off + 4 <= d.count else { return NovaColor(r: 0, g: 0, b: 0) }
             let b = d.startIndex + off
             return NovaColor(r: d[b + 1], g: d[b + 2], b: d[b + 3])
@@ -88,7 +78,7 @@ public struct IntfRes {
         weaponArea   = rect(72)
         targetArea   = rect(80)
         cargoArea    = rect(88)
-        // Font name: NUL-terminated Mac Roman in a fixed 64-byte field at 96.
+        // 64-byte field at 96.
         let fontEnd = min(d.startIndex + 160, d.endIndex)
         let fontBytes = d[(d.startIndex + 96)..<fontEnd].prefix { $0 != 0 }
         statusFont = String(macRoman: Data(fontBytes))
@@ -99,13 +89,12 @@ public struct IntfRes {
 }
 
 public extension NovaGame {
-    /// The status-bar interface definition (id 128 = "Default"; 129… per government).
+    /// 128 = Default; 129+ per government.
     func interface(_ id: Int = 128) -> IntfRes? {
         resources.resource(NovaType.intf, id).map(IntfRes.init)
     }
 
-    /// Font names the data itself asks for (every `ïntf` status font), de-duplicated, in id order.
-    /// A total conversion that ships its own font file (EV Classic / EV Override: Sillycon.ttf) names it here.
+    /// TCs ship their own fonts (EV Classic / Override: Sillycon.ttf).
     var referencedFontNames: [String] {
         var out: [String] = []
         for r in resources.resources(of: NovaType.intf).sorted(by: { $0.id < $1.id }) {

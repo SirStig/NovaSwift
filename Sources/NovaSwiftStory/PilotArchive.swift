@@ -1,21 +1,9 @@
 import Foundation
 import NovaSwiftKit
 
-/// The on-disk pilot store: a directory of `<uuid>.evpilot` files (one per pilot,
-/// unlimited count) plus rotating auto-backups. Pure `Foundation` and
-/// platform-agnostic, so the CLI, tests and both iOS/macOS app targets share it.
-///
-/// Design notes for the requested features:
-///  • **Many pilots** — one file each; `list()` returns them newest-first.
-///  • **Auto-backup** — every overwrite first copies the previous file into
-///    `Backups/<uuid>/<epochMillis>.evpilot`, keeping the newest N plus the very
-///    first (a safety anchor). `backUpNow` gives the future editor a pre-edit copy.
-///  • **Atomic writes** — never leaves a half-written save on a crash.
-///  • **Pluggable root** — `StorageLocation` lets the same archive point at the
-///    iCloud ubiquity container once the entitlement is configured; local today.
+/// `<uuid>.evpilot` files with rotating backups; atomic writes.
 public final class PilotArchive {
 
-    /// Where the pilot directory lives.
     public enum StorageLocation: Equatable, Sendable {
         case local(URL)
         case iCloud(URL)
@@ -27,13 +15,10 @@ public final class PilotArchive {
     }
 
     public let location: StorageLocation
-    /// Directory holding the `.evpilot` files.
     public var root: URL { location.url }
-    /// Directory holding per-pilot backup folders.
     public var backupsRoot: URL { root.appendingPathComponent("Backups", isDirectory: true) }
-    /// How many recent backups to keep per pilot (the first is always kept too).
+    /// The first backup is always kept too.
     public var maxBackupsPerPilot: Int
-    /// Injectable clock (keeps backup filenames deterministic in tests).
     private let now: () -> Date
 
     private let fm = FileManager.default
@@ -52,15 +37,8 @@ public final class PilotArchive {
     }
 
 
-    /// `…/Application Support/NovaSwift/Pilots` — the local, always-available store.
-    /// Per-instance (`NovaSwift-<tag>/Pilots`) for a secondary local-MP test
-    /// instance so two copies on one machine keep separate rosters; see
-    /// `AppInstance`.
     public static func defaultLocalRoot() -> URL {
-        // tvOS's sandbox only permits writing inside Caches — Application
-        // Support exists but isn't creatable, which used to drop this into
-        // `tmp` (gone every relaunch). Caches survives relaunches; iCloud is
-        // the durable copy since tvOS may purge Caches under space pressure.
+        // tvOS only allows writes in Caches; iCloud is the durable copy.
         #if os(tvOS)
         let base = (try? FileManager.default.url(for: .cachesDirectory,
                                                  in: .userDomainMask, appropriateFor: nil, create: true))
@@ -73,26 +51,11 @@ public final class PilotArchive {
         return base.appendingPathComponent("\(AppInstance.saveFolderName)/Pilots", isDirectory: true)
     }
 
-    /// The app's iCloud ubiquity container id. Must match the
-    /// `com.apple.developer.icloud-container-identifiers` /
-    /// `ubiquity-container-identifiers` entries in `NovaSwift.entitlements`
-    /// (bundle id `com.houseofkac.novaswift`). Passing this explicitly to
-    /// `url(forUbiquityContainerIdentifier:)` is more reliable than `nil`
-    /// (which only resolves the *first* entitled container).
+    /// Must match `NovaSwift.entitlements`. nil would only resolve the first entitled container.
     public static let defaultICloudContainerID = "iCloud.com.houseofkac.novaswift"
 
-    /// The iCloud ubiquity `Documents/Pilots` folder, if the app is entitled and
-    /// signed in. Returns nil otherwise so the caller falls back to local.
-    ///
-    /// NOTE: `url(forUbiquityContainerIdentifier:)` can block while the system
-    /// sets up the container on first use, so callers resolve it off the main
-    /// thread (see `PilotRoster.useICloud`).
+    /// nil if unavailable. Can block on first use; call off the main thread.
     public static func iCloudRoot(containerID: String? = defaultICloudContainerID) -> URL? {
-        // iCloud is an Apple-platform facility: corelibs-Foundation has no
-        // ubiquity container at all, so on Linux/Windows (the Godot desktop
-        // frontend) there is simply never a cloud root and every caller falls
-        // through to the local archive — which is already the documented
-        // behaviour when the user isn't signed in or the entitlement is absent.
         #if canImport(Darwin)
         guard let container = FileManager.default.url(forUbiquityContainerIdentifier: containerID) else {
             return nil
@@ -103,15 +66,10 @@ public final class PilotArchive {
         #endif
     }
 
-    /// Whether an iCloud pilots container is currently reachable (entitled +
-    /// signed in). Cheap-ish but may block on first use — call off-main.
     public static func iCloudAvailable(containerID: String? = defaultICloudContainerID) -> Bool {
         iCloudRoot(containerID: containerID) != nil
     }
 
-    /// The archive to use: iCloud when requested *and* available, else local.
-    /// Falls back transparently to local when iCloud is unreachable (not signed
-    /// in / entitlement missing) so saving always has somewhere to go.
     public static func resolveDefault(preferICloud: Bool, containerID: String? = defaultICloudContainerID,
                                       maxBackupsPerPilot: Int = 8) -> PilotArchive {
         if preferICloud, let cloud = iCloudRoot(containerID: containerID) {
@@ -129,7 +87,6 @@ public final class PilotArchive {
     }
 
 
-    /// All saved pilots, most-recently-updated first. Unreadable files are skipped.
     public func list() -> [PilotSave] {
         guard let items = try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil,
                                                       options: [.skipsHiddenFiles]) else {
@@ -142,9 +99,6 @@ public final class PilotArchive {
                 do {
                     return try decode(contentsOf: url)
                 } catch {
-                    // A corrupt/unreadable save silently drops that pilot from the
-                    // roster — worth surfacing, since the player would otherwise
-                    // just see a shorter list with no explanation.
                     Log.pilot.error("PilotArchive.list: skipping unreadable pilot file \(url.lastPathComponent, privacy: .public): \(String(describing: error), privacy: .public)")
                     return nil
                 }
@@ -170,8 +124,6 @@ public final class PilotArchive {
     }
 
 
-    /// Persist `pilot`, bumping `updatedAt` and (by default) rotating a backup of
-    /// the previous file first. Atomic.
     @discardableResult
     public func save(_ pilot: PilotSave, backup: Bool = true) throws -> PilotSave {
         var pilot = pilot
@@ -181,9 +133,6 @@ public final class PilotArchive {
             do {
                 try backUp(id: pilot.id, from: url)
             } catch {
-                // Non-fatal: we still proceed with the save itself, but a failed
-                // pre-save backup means the previous state is unrecoverable if
-                // this write goes wrong — worth knowing about.
                 Log.pilot.error("PilotArchive.save: pre-save backup failed for pilot \(pilot.id, privacy: .public): \(String(describing: error), privacy: .public)")
             }
         }
@@ -199,8 +148,6 @@ public final class PilotArchive {
         return pilot
     }
 
-    /// Copy the *current* on-disk save into a fresh backup (for the future editor's
-    /// pre-edit snapshot), independent of the normal save-time rotation.
     public func backUpNow(id: UUID) throws {
         let url = fileURL(for: id)
         guard fm.fileExists(atPath: url.path) else {
@@ -221,7 +168,6 @@ public final class PilotArchive {
             try fm.createDirectory(at: dir, withIntermediateDirectories: true)
             let stamp = Int(now().timeIntervalSince1970 * 1000)
             var dest = dir.appendingPathComponent("\(stamp).\(PilotSave.fileExtension)")
-            // Guard against same-millisecond collisions.
             var bump = 0
             while fm.fileExists(atPath: dest.path) {
                 bump += 1
@@ -235,7 +181,6 @@ public final class PilotArchive {
         pruneBackups(id: id)
     }
 
-    /// Keep the newest `maxBackupsPerPilot` backups plus the very first one.
     private func pruneBackups(id: UUID) {
         let all = backups(for: id)   // ascending by timestamp
         guard all.count > maxBackupsPerPilot else { return }
@@ -243,7 +188,6 @@ public final class PilotArchive {
         for url in all where !keep.contains(url) { try? fm.removeItem(at: url) }
     }
 
-    /// This pilot's backups, oldest-first (sorted by the numeric timestamp name).
     public func backups(for id: UUID) -> [URL] {
         let dir = backupDir(for: id)
         guard let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil,
@@ -253,11 +197,6 @@ public final class PilotArchive {
             .sorted { backupOrder($0) < backupOrder($1) }
     }
 
-    /// This pilot's backups, decoded and paired with their file, newest-first —
-    /// the "many saves for one pilot" history: each is a full snapshot from a
-    /// past land/jump/manual save, so the player can jump back to an earlier
-    /// point without it cluttering the main roster (which only ever shows one
-    /// row per pilot identity). The URL is what `restore(id:from:)` needs.
     public func loadBackups(for id: UUID) -> [(url: URL, save: PilotSave)] {
         backups(for: id).reversed().compactMap { url in
             do {
@@ -269,7 +208,6 @@ public final class PilotArchive {
         }
     }
 
-    /// Restore a pilot from one of its backup files (backing up the current first).
     @discardableResult
     public func restore(id: UUID, from backupURL: URL) throws -> PilotSave {
         do {
@@ -284,11 +222,10 @@ public final class PilotArchive {
         }
     }
 
-    /// The numeric millisecond timestamp encoded in a backup file's name.
     public func backupTimestamp(_ url: URL) -> Int { backupOrder(url) }
 
     private func backupOrder(_ url: URL) -> Int {
-        // Filenames are "<millis>.evpilot" or "<millis>-<n>.evpilot".
+        // "<millis>.evpilot" or "<millis>-<n>.evpilot".
         let name = url.deletingPathExtension().lastPathComponent
         let head = name.split(separator: "-").first.map(String.init) ?? name
         return Int(head) ?? 0
@@ -315,10 +252,7 @@ public final class PilotArchive {
         Log.pilot.notice("PilotArchive.delete: deleted pilot \(id, privacy: .public)")
     }
 
-    /// Strict Play death (FL-03): delete pilot `id` — its file and every backup —
-    /// from each of `archives`, the live store and any other store a copy may
-    /// have been migrated into (local ⇄ iCloud migration copies, it doesn't
-    /// move). Missing copies are skipped. Returns how many stores held a copy.
+    /// Strict Play death: every store, since local/iCloud migration copies rather than moves.
     @discardableResult
     public static func deleteEverywhere(id: UUID, archives: [PilotArchive]) -> Int {
         var held = 0
@@ -336,13 +270,7 @@ public final class PilotArchive {
         return held
     }
 
-    /// Clone a pilot under a new id (and optional new name) — a "copy pilot"
-    /// action that forks an independent pilot identity. Deliberately assigns a
-    /// **fresh** `pilotGroupID` (not inherited from the source): this is a
-    /// separate pilot family, not another save slot of the same one, so it
-    /// must not count against the source's 3-slot cap or show up in its
-    /// backups view. See `createSlot(from:)` for "another save of this same
-    /// pilot" instead.
+    /// Fresh `pilotGroupID`, so it doesn't count against the source's 3-slot cap.
     @discardableResult
     public func duplicate(id: UUID, newName: String? = nil) throws -> PilotSave {
         do {
@@ -361,12 +289,7 @@ public final class PilotArchive {
         }
     }
 
-    /// Create another save slot for the **same** pilot: a full copy under a
-    /// new id, but keeping `displayName` and `pilotGroupID` unchanged (unlike
-    /// `duplicate`, which forks an independent pilot). The roster caps this at
-    /// 3 slots per group (`PilotRoster.PilotGroup.canAddSlot`) — this method
-    /// itself doesn't enforce the cap, matching `duplicate`'s pattern of being
-    /// a plain archive primitive.
+    /// Same pilot: keeps `displayName` and `pilotGroupID`. The 3-slot cap is enforced by the roster, not here.
     @discardableResult
     public func createSlot(from id: UUID) throws -> PilotSave {
         do {
@@ -383,15 +306,7 @@ public final class PilotArchive {
     }
 
 
-    /// Copy every pilot save (and each pilot's backup folder) from `source` into
-    /// this archive. Used when the player turns iCloud sync on or off so their
-    /// existing pilots move with them instead of appearing to vanish.
-    ///
-    /// By default an id that already exists here is left untouched (`overwrite:
-    /// false`) — the destination is treated as authoritative for pilots it
-    /// already has, which is the safe merge when both stores hold data (e.g.
-    /// iCloud already synced this device once). Returns the number of pilot
-    /// files copied.
+    /// Moves pilots when iCloud sync is toggled. Without `overwrite` the destination wins.
     @discardableResult
     public func importPilots(from source: PilotArchive, overwrite: Bool = false) -> Int {
         guard source.root != root else { return 0 }
@@ -411,7 +326,6 @@ public final class PilotArchive {
                 try fm.createDirectory(at: root, withIntermediateDirectories: true)
                 try fm.copyItem(at: src, to: dest)
                 copied += 1
-                // Bring the pilot's backup history along too.
                 let id = src.deletingPathExtension().lastPathComponent
                 copyBackupFolder(id: id, from: source)
             } catch {
@@ -422,9 +336,6 @@ public final class PilotArchive {
         return copied
     }
 
-    /// Copy a single pilot's `Backups/<id>/…` folder from `source`, skipping any
-    /// backup file already present in the destination (backups are immutable, so
-    /// same-named files are identical and need no overwrite).
     private func copyBackupFolder(id: String, from source: PilotArchive) {
         let srcDir = source.backupsRoot.appendingPathComponent(id, isDirectory: true)
         guard let files = try? fm.contentsOfDirectory(at: srcDir, includingPropertiesForKeys: nil,

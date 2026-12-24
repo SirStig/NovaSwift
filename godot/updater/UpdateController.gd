@@ -4,7 +4,7 @@
 #   Shell._open_main_menu -> on_main_menu_shown()   housekeeping once, then an automatic check (<= once / 24 h)
 #   Settings "Check now"  -> check_now()            manual check, always answers (up to date / offer / error)
 #
-# Nothing is downloaded until the player presses Update Now. See docs/UPDATER.md for the whole flow.
+# Nothing is downloaded until the player presses Update Now. See docs/development/RELEASING.md for the whole flow.
 # Loaded with preload() (no class_name).
 extends Node
 
@@ -44,7 +44,7 @@ func setup(owner_shell: Node) -> void:
 	_http.progress.connect(_on_download_progress)
 
 
-## The main menu just opened (Shell). Housekeeping runs once per process; the automatic check at most daily.
+## Housekeeping once per process; auto check at most daily.
 func on_main_menu_shown() -> void:
 	if not _housekept:
 		_housekept = true
@@ -64,7 +64,6 @@ func on_main_menu_shown() -> void:
 	await _run_check(false)
 
 
-## Settings > Support > Updates > Check now.
 func check_now() -> void:
 	if _busy or _layer != null:
 		return
@@ -75,7 +74,6 @@ func check_now() -> void:
 	await _run_check(true)
 
 
-## Human text for Settings: when the last successful check was.
 static func last_check_text() -> String:
 	var t: int = int(Prefs.get_value("updates", "last_check"))
 	if t <= 0:
@@ -83,7 +81,7 @@ static func last_check_text() -> String:
 	return Time.get_datetime_string_from_unix_time(t, true) + " UTC"
 
 
-## Why the player will not see automatic updates (for a Settings caption), or "".
+## Or "".
 static func disabled_reason() -> String:
 	return UpdateConfig.check_blocker()
 
@@ -100,7 +98,7 @@ func _run_check(manual: bool) -> void:
 	if bool(r.get("ok", false)):
 		json = JSON.parse_string((r["body"] as PackedByteArray).get_string_from_utf8())
 	if not (json is Array):
-		# Offline / rate-limited (403) / 5xx / malformed: silent for the automatic check, retried later.
+		# Automatic checks fail silently.
 		if manual:
 			Alert.show(self, {"title": "Couldn't check for updates",
 				"message": str(r.get("error", "")) if not bool(r.get("ok", false)) else "The update server sent an unexpected answer. Try again later."})
@@ -116,8 +114,7 @@ func _run_check(manual: bool) -> void:
 			rel = cand
 			break
 	if rel.is_empty() and not exp_on and running_experimental():
-		# Experimental updates were turned off while on an experimental build: offer the way back (the ONLY
-		# downgrade, and only if the player chooses it). The signed manifest must say "stable".
+		# The only downgrade: off experimental back to stable, player's choice, signed "stable".
 		var st: Dictionary = UpdateChecker.newest_stable(json, need_assets)
 		if not st.is_empty() and Semver.compare(str(st["version"]), cur) != 0:
 			var c2: Dictionary = await _resolve_channel(st)
@@ -134,14 +131,13 @@ func _run_check(manual: bool) -> void:
 	_pending = rel
 	_offered = false
 	if shell == null or shell.main_menu == null:
-		# In flight (Settings from the pause menu): installing means leaving the game -- do it from the menu.
+		# In flight, installing means leaving the game, so defer to the menu.
 		_offered = false
 		Alert.show(self, {"title": "Update available", "message": "NovaSwift %s is available. Return to the main menu to install it." % rel["version"]})
 		return
 	_offer(rel)
 
 
-## Is the running build experimental? (a pre-release version, or installed from an experimental manifest)
 static func running_experimental() -> bool:
 	var ch: String = str(Prefs.get_value("updates", "installed_channel"))
 	if ch != "":
@@ -149,8 +145,7 @@ static func running_experimental() -> bool:
 	return Semver.is_prerelease(UpdateConfig.current_version())
 
 
-## Download + verify the release's signed manifest and set rel["channel"] from it (the signed label wins over the
-## GitHub flag / tag, so editing the release cannot relabel a build). Caches rel["manifest"]. {ok, error}.
+## The signed channel wins over the GitHub flag / tag, so editing a release can't relabel a build.
 func _resolve_channel(rel: Dictionary) -> Dictionary:
 	if rel.has("manifest"):
 		return {"ok": true}
@@ -204,7 +199,7 @@ func _end_overlay() -> void:
 	_under = null
 
 
-## Replace the dialog on screen (keeps the inert hold on the screen beneath).
+## Keeps the inert hold.
 func _show(opts: Dictionary) -> Dictionary:
 	if _layer != null and is_instance_valid(_layer):
 		_layer.queue_free()
@@ -268,7 +263,7 @@ func _offer(rel: Dictionary) -> void:
 		NC.caption(body, "NovaSwift will download the update, verify it, and restart. Your pilots and settings are not touched.")
 
 
-## Release-notes scroller that a gamepad can focus and scroll with up / down (and lets focus go on at the ends).
+## Pad-scrollable; releases focus at the ends.
 class _NotesScroll extends ScrollContainer:
 	func _init() -> void:
 		focus_mode = Control.FOCUS_ALL
@@ -372,13 +367,12 @@ func _install() -> void:
 	get_tree().quit()
 
 
-## Download + verify + extract + start updater mode. {ok, error, cancelled}; ok means the updater is running.
+## {ok, error, cancelled}; ok = updater is running.
 func _stage(rel: Dictionary) -> Dictionary:
 	var assets: Dictionary = rel["assets"]
 	var pem: String = UpdateConfig.pubkey_pem()
 	if pem == "":
 		return {"ok": false, "error": "This build cannot verify updates (no signing key)."}
-	# 1. the signed manifest (already verified when the channel was resolved before the prompt)
 	var downgrade: bool = bool(rel.get("downgrade", false))
 	var res: Dictionary = await _resolve_channel(rel)
 	if bool(res.get("cancelled", false)) or _cancelled:
@@ -403,7 +397,6 @@ func _stage(rel: Dictionary) -> Dictionary:
 		return {"ok": false, "error": "This release has no build for your system (%s)." % UpdateConfig.platform_key()}
 	if not assets.has(str(entry["asset"])):
 		return {"ok": false, "error": "The release is missing its %s file." % entry["asset"]}
-	# 2. room to work
 	var user_dir: String = ProjectSettings.globalize_path("user://update")
 	DirAccess.make_dir_recursive_absolute(user_dir)
 	var install: String = UpdateConfig.install_dir()
@@ -416,7 +409,6 @@ func _stage(rel: Dictionary) -> Dictionary:
 	var di: DirAccess = DirAccess.open(install)
 	if di != null and di.get_space_left() < need_inst:
 		return {"ok": false, "error": "Not enough free disk space in NovaSwift's folder to unpack the update (about %d MB needed)." % (need_inst / 1048576)}
-	# 3. download (resumable), then verify the signed size + sha256
 	_clean_downloads(user_dir, str(entry["asset"]))
 	var dest: String = user_dir.path_join(str(entry["asset"]))
 	var have: Dictionary = {"ok": false}
@@ -438,7 +430,7 @@ func _stage(rel: Dictionary) -> Dictionary:
 		DirAccess.remove_absolute(dest)
 		DirAccess.remove_absolute(dest + ".part")
 		return {"ok": false, "error": str(chk["error"])}
-	# 4. unpack beside the install (same filesystem as the swap) and validate
+	# Unpack beside the install: same filesystem as the swap.
 	_set_progress("Unpacking...", 1.0)
 	var staging: String = install.path_join(UpdateConfig.STAGING_DIRNAME)
 	UpdateInstall.remove_tree(staging)
@@ -456,7 +448,7 @@ func _stage(rel: Dictionary) -> Dictionary:
 	if _cancelled:
 		UpdateInstall.remove_tree(staging)
 		return {"ok": false, "cancelled": true}
-	# 5. hand over: point of no return for this process
+	# Point of no return.
 	_handing_off = true
 	Prefs.set_value("updates", "pending_channel", channel)
 	Prefs.save()
@@ -469,7 +461,6 @@ func _stage(rel: Dictionary) -> Dictionary:
 	return {"ok": true}
 
 
-## Remove anything in user://update except `keep` (+ .part), the run dir and the state file.
 func _clean_downloads(dir: String, keep: String) -> void:
 	var d: DirAccess = DirAccess.open(dir)
 	if d == null:
@@ -480,7 +471,6 @@ func _clean_downloads(dir: String, keep: String) -> void:
 		DirAccess.remove_absolute(dir.path_join(f))
 
 
-## First main menu after start: settle a finished / failed update and remove leftovers.
 func _housekeeping() -> void:
 	if OS.has_feature("editor") or DisplayServer.get_name() == "headless":
 		return

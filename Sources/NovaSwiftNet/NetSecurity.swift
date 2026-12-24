@@ -1,10 +1,10 @@
 import Foundation
 
 // Security primitives shared by the dedicated server, the ENet host, and every client (Apple and, by mirror, Godot).
-// See docs/SECURITY.md for the threat model.
+// See docs/development/SECURITY.md for the threat model.
 
 
-/// A refilling allowance: `burst` tokens at most, `perSecond` added continuously. Not thread-safe; callers lock.
+/// Not thread-safe; callers lock.
 public struct TokenBucket: Sendable {
     public var tokens: Double
     public var last: Double
@@ -15,7 +15,6 @@ public struct TokenBucket: Sendable {
         self.burst = burst; self.perSecond = perSecond; tokens = burst; last = now
     }
 
-    /// Spend `cost` if available.
     public mutating func take(_ cost: Double = 1, now: Double) -> Bool {
         tokens = min(burst, tokens + max(0, now - last) * perSecond)
         last = now
@@ -25,27 +24,21 @@ public struct TokenBucket: Sendable {
 }
 
 
-/// Decides whether (and how big) an `NSQ1` status query may be answered. A UDP reply to a spoofed source is the
-/// classic reflection attack, so the rules are: the request must be padded (a reply can never be larger than the
-/// request, so there is no amplification), every source IP has a token bucket, the table of sources is bounded, and
-/// the old 4-byte request (an unpadded request = a 60x amplifier) gets only a ~30-byte "upgrade" notice, at most once per 5 s
-/// per IP and 20 per second overall. Thread-safe.
+/// Anti-reflection rules for `NSQ1`: requests are padded so replies never exceed them, per-IP token buckets, bounded source table.
+/// The 4-byte query gets only a small upgrade notice, once per 5 s per IP and 20/s overall. Thread-safe.
 public final class QueryGuard: @unchecked Sendable {
     public enum Kind: Equatable, Sendable { case invalid, legacy, padded }
     public enum Decision: Equatable, Sendable {
         case drop
-        /// Answer with at most `maxBytes` (the full beacon, trimmed to the compact form with `"truncated":true` if needed).
         case reply(maxBytes: Int)
-        /// A bare legacy 4-byte query: answer only `QueryGuard.upgradeNotice`.
         case upgradeNotice
     }
 
-    /// Version bytes accepted on a padded request: 2 (this build) and 1 (the status prober that checks the public list).
+    /// 2 = this build, 1 = the public list's status prober.
     public static let queryVersion: UInt8 = 2
     static let acceptedVersions: Set<UInt8> = [1, 2]
-    /// What a bare "NSQ1" gets: a tiny notice (no amplification) telling old clients to update.
     public static let upgradeNotice = Data((CrossPlayProtocol.beaconMagic + #"{"proto":\#(CrossPlayProtocol.version),"upgrade":true}"#).utf8)
-    /// Size of the request this build sends (fits one Ethernet MTU with IP+UDP headers).
+    /// Fits one Ethernet MTU.
     public static let requestSize = 1200
     public static let minPaddedRequest = 512
     public static let maxReply = 1200
@@ -66,7 +59,6 @@ public final class QueryGuard: @unchecked Sendable {
         legacyGlobal = TokenBucket(burst: 20, perSecond: 20, now: clock())
     }
 
-    /// What kind of request is this?
     public static func classify(_ packet: Data) -> Kind {
         guard packet.count >= 4, packet.count <= 2048 else { return .invalid }
         let magic = Data(CrossPlayProtocol.queryMagic.utf8)
@@ -92,7 +84,7 @@ public final class QueryGuard: @unchecked Sendable {
         case .padded:
             var b = buckets[ip] ?? TokenBucket(burst: burst, perSecond: refill, now: now)
             let ok = b.take(now: now)
-            // A bounded table: when it is full a new source is simply not served (an existing one keeps working).
+            // When the table is full, new sources are not served.
             if buckets[ip] != nil || buckets.count < Self.maxSources { buckets[ip] = b }
             guard ok else { dropped += 1; return .drop }
             answered += 1
@@ -110,7 +102,7 @@ public final class QueryGuard: @unchecked Sendable {
 }
 
 
-/// Size caps on the ENet wire (first byte = kind) so a hostile peer can't make the host allocate or parse huge things.
+/// Size caps on the ENet wire (first byte = kind).
 public enum NetLimits {
     public static let maxHello = 32 * 1024
     public static let maxData = 64 * 1024
@@ -118,10 +110,8 @@ public enum NetLimits {
     public static let maxPacket = 128 * 1024     // ENet host maximumPacketSize
     public static let maxManifestEntries = PluginRequirements.maxEntries
     public static let maxFieldLength = 128
-    /// Per connection: sustained packets/s, burst, sustained bytes/s, burst.
     public static let packetsPerSecond = 300.0, packetBurst = 600.0
     public static let bytesPerSecond = 512.0 * 1024, byteBurst = 1024.0 * 1024
-    /// Rate-limit violations (dropped packets) in a window before the peer is kicked.
     public static let violationsToKick = 50
     public static let tempBanSeconds = 600.0
     public static let abuseKicksToTempBan = 3
@@ -131,7 +121,7 @@ public enum NetLimits {
 
 
 /// Plausibility checks applied by a receiver to what other peers claim. A malicious authority or client can still lie
-/// inside the limits (see docs/SECURITY.md) but cannot send values that would wreck the receiver's world.
+/// inside the limits (see docs/development/SECURITY.md) but cannot send values that would wreck the receiver's world.
 public enum NetValidation {
     public static let maxCoordinate = 1_000_000.0
     public static let maxSpeed = 4_000.0
@@ -156,8 +146,7 @@ public enum NetValidation {
             && finite(p.vx, limit: maxSpeed) && finite(p.vy, limit: maxSpeed) && finite(p.angle, limit: 1_000)
     }
 
-    /// A copy of the snapshot with impossible entries removed and lists capped. `knownShipTypes` (when non-nil) drops
-    /// ships whose hull isn't in the game data (-1 = unknown stays).
+    /// `knownShipTypes` drops unknown hulls; -1 stays.
     public static func sanitized(_ snap: WorldSnapshot, knownShipTypes: Set<Int>? = nil) -> WorldSnapshot {
         var s = snap
         s.ships = Array(snap.ships.prefix(maxShips)).filter { ship in
@@ -184,8 +173,7 @@ public enum NetValidation {
         return s
     }
 
-    /// Teleport / speed check between two states of the same ship `dt` seconds apart.
-    /// `maxSpeed * 3` leaves room for afterburners, hyperspace-assisted pushes and snapshot jitter.
+    /// `maxSpeed * 3` leaves room for afterburners and jitter.
     public static func plausibleMove(from a: ShipNetState, to b: ShipNetState, dt: Double) -> Bool {
         guard dt > 0, dt.isFinite else { return true }
         let d = ((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)).squareRoot()
@@ -202,7 +190,6 @@ public enum NetValidation {
         return c
     }
 
-    /// The control bits a peer may "earn" for us: in range, deduplicated, capped.
     public static func sanitizedNCB(_ bits: [Int]) -> [Int] {
         var seen = Set<Int>()
         return bits.prefix(maxNCBBitsPerMessage).filter { (0...maxNCBBit).contains($0) && seen.insert($0).inserted }
@@ -212,7 +199,6 @@ public enum NetValidation {
         r.gameSpeedMultiplier.isFinite && (0.25...4.0).contains(r.gameSpeedMultiplier)
     }
 
-    /// Reject oversized manifests (entries and string lengths).
     public static func valid(_ m: PluginManifest) -> Bool {
         m.plugins.count <= maxManifestEntriesForSession
             && m.plugins.allSatisfy { $0.id.count <= 128 && $0.name.count <= 128 && $0.contentHash.count <= 128 }
@@ -241,14 +227,12 @@ public enum NetValidation {
     }
 }
 
-/// Counts invalid messages per peer and reports when a peer crosses the line (`threshold` strikes within `window`).
 public struct MisbehaviorTracker {
     public var threshold: Int
     public var window: Double
     private var strikes: [String: [Double]] = [:]
     public init(threshold: Int = 20, window: Double = 30) { self.threshold = threshold; self.window = window }
 
-    /// Record a strike; returns the count within the window.
     public mutating func strike(_ peer: String, now: Double) -> Int {
         var list = (strikes[peer] ?? []).filter { now - $0 <= window }
         list.append(now)

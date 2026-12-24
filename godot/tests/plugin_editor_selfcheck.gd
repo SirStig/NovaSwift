@@ -1,5 +1,4 @@
-# Headless self-check for the plug-in editor (NovaEditor + the Godot shell).
-#   NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/plugin_editor_selfcheck.gd
+# Run: NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/plugin_editor_selfcheck.gd
 extends SceneTree
 
 const Prefs = preload("res://Prefs.gd")
@@ -54,8 +53,7 @@ func _init() -> void:
 	ed.undo()
 	ed.undo()
 	var clean = JSON.parse_string(ed.status())
-	# PluginDocument.isDirty is changeCount != savedChangeCount and undo/redo count as changes (by design, same
-	# as the Apple editor), so undoing everything empties the stack but leaves the document marked unsaved.
+	# As in Apple's editor, undo counts as a change, so the document stays dirty.
 	_ok(clean.canUndo == false and clean.canRedo == true, "two undos empty the undo stack")
 
 	if form != "":
@@ -85,7 +83,6 @@ func _init() -> void:
 	var opened = JSON.parse_string(ed.open_path(path))
 	_ok(str(opened.name) == "Selfcheck Plug-in" and opened.dirty == false, "reopen saved plug-in (%s)" % str(opened.name))
 
-	# Shell: the button opens the editor over a hidden menu and close brings the menu back.
 	var shell = Shell.new()
 	root.add_child(shell)
 	shell.setup(nova, null)
@@ -111,7 +108,6 @@ func _init() -> void:
 	else:
 		print("SKIP shell wiring: no data dir")
 
-	# The screen itself builds with no data.
 	var screen = PluginEditor.new()
 	root.add_child(screen)
 	screen.setup(nova, data)
@@ -124,7 +120,6 @@ func _init() -> void:
 	quit(0 if ok else 1)
 
 
-## Visit every tool and inspector kind, and run the edit commands, so runtime errors surface here.
 func _drive(screen) -> void:
 	for t in screen.TOOLS:
 		screen._show_tool(str(t[0]))

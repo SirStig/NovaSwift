@@ -1,9 +1,5 @@
-# Headless check (E3): the original "QuickTime Movies" preference (Prefs [classic] play_movies,
-# Ui_PlayMovieFileModal 0x0049db00) gates EVERY Godot movie path. With it off, the shared dësc lookup
-# (docking, story texts, intro text / GIF key, acknowledgements) and the hypergate / wormhole entry movie
-# find nothing, play_gate runs its continuation at once without an overlay, and the bar / offer paths
-# read the same pref. A source scan then asserts no movie caller bypasses the pref.
-#   NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/play_movies_gate_selfcheck.gd
+# E3: "QuickTime Movies" off gates every movie path (0x0049db00).
+# Run: NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/play_movies_gate_selfcheck.gd
 extends SceneTree
 
 const Prefs = preload("res://Prefs.gd")
@@ -27,7 +23,6 @@ func _run() -> void:
 	DirAccess.remove_absolute(Prefs.path)
 	Prefs.load_all()
 	Prefs.set_value("classic", "play_movies", false)
-	# Every desc id, including the ones the data really names (docking 128+, gate 128+, intro 20000, X key 32766).
 	for id in [128, 150, 338, 20000, 32766]:
 		_ok(DescMovie.lookup(id).is_empty(), "pref off: lookup(%d) finds nothing" % id)
 		_ok(DescMovie.lookup_gate(id).is_empty(), "pref off: lookup_gate(%d) finds nothing" % id)
@@ -35,7 +30,7 @@ func _run() -> void:
 	var overlay: CanvasLayer = DescMovie.play_gate(self.root, 150, func(): ran[0] += 1)
 	_ok(overlay == null and ran[0] == 1, "pref off: play_gate continues at once, no overlay")
 
-	# Source scan: every file that plays or converts a movie reads the pref (directly or through DescMovie).
+	# Source scan: every movie caller must read the pref.
 	var files: Dictionary = {}
 	for f in ["res://screens/BarScreens.gd", "res://screens/StoryScreens.gd", "res://screens/IntroSequence.gd",
 			"res://screens/MainMenu.gd", "res://screens/Spaceport.gd", "res://screens/GalaxyMap.gd", "res://Main.gd"]:

@@ -1,17 +1,8 @@
 import Foundation
 import NovaSwiftKit
 
-// Reconstructs EV Nova's storylines from the mission control-bit graph and
-// reports, for a given pilot, exactly where they are in each campaign and what
-// to do next to unlock the following step. This powers the "aftermarket" in-game
-// story guide (an EV-Bible-style browser that the original game never had).
-//
-// It works because the whole story is a graph: each mïsn's AvailBits (a TEST
-// expression) declares the bits it needs, and its OnAccept/OnSuccess/OnShipDone
-// (SET expressions) declare the bits it flips. Linking "who sets bit N" to "who
-// needs bit N" reconstructs the dependency chain — no hand-authored guide needed.
+// Rebuilds storylines from the mïsn graph: who sets each bit (OnAccept/OnSuccess/OnShipDone) and who tests it (AvailBits).
 
-/// Where a pilot stands on one mission.
 public enum MissionStatus: String, Codable, Sendable {
     case completed      // already done
     case active         // accepted, in progress
@@ -19,22 +10,15 @@ public enum MissionStatus: String, Codable, Sendable {
     case locked         // prerequisites not yet met
 }
 
-/// A mission's storyline membership — which campaign it continues, for the
-/// "this mission continues the Vellos storyline" indicator. `Codable` so the
-/// whole-data-set table (`StorylineAnalyzer.storylineTags()`) can be prewarmed
-/// once at load time and disk-cached like the sprite decode cache, instead of
-/// every mission screen rebuilding it from scratch.
+/// `Codable` so the table can be prewarmed and disk-cached.
 public struct MissionStorylineTag: Codable, Sendable, Hashable {
     public let key: String
     public let title: String
     public init(key: String, title: String) { self.key = key; self.title = title }
 }
 
-/// A bit that is currently preventing a step, plus what would flip it.
 public struct BlockingBit: Codable, Sendable, Hashable {
     public let bit: Int
-    /// true = the bit must become **set** (it is currently clear);
-    /// false = it must become **clear** (it is currently set).
     public let needsSet: Bool
     public let unlockedBy: [UnlockSource]
 
@@ -43,7 +27,6 @@ public struct BlockingBit: Codable, Sendable, Hashable {
     }
 }
 
-/// A mission or cron that would flip a blocking bit into the needed state.
 public struct UnlockSource: Codable, Sendable, Hashable {
     public enum Kind: String, Codable, Sendable { case mission, cron }
     public let kind: Kind
@@ -56,9 +39,7 @@ public struct UnlockSource: Codable, Sendable, Hashable {
     }
 }
 
-/// One gate a mission puts on being offered (rating, record, ship, outfit…), phrased for the
-/// player, with whether this pilot meets it. `met == nil` = it depends on where / when you look
-/// (legal record in the offering system, the arrival's random roll).
+/// `met == nil` = depends on where or when you look.
 public struct StepRequirement: Codable, Sendable, Hashable {
     public enum Kind: String, Codable, Sendable {
         case rating, record, shipType, hull, outfit, explored, registration, gender
@@ -73,10 +54,7 @@ public struct StepRequirement: Codable, Sendable, Hashable {
     }
 }
 
-/// One link in the chain that leads to a locked step: a mission (or background event) that
-/// flips a bit something further down the chain needs. `depth` 0 unlocks the step itself,
-/// depth 1 unlocks that one, and so on, so the list reads top-down as an indented tree; the
-/// deepest entries are where the player can start.
+/// `depth` 0 unlocks the step itself; deepest entries are where to start.
 public struct PrerequisiteLink: Codable, Sendable, Hashable {
     public let depth: Int
     public let kind: UnlockSource.Kind?   // nil: nothing in the data flips the bit
@@ -98,7 +76,6 @@ public struct PrerequisiteLink: Codable, Sendable, Hashable {
     }
 }
 
-/// One mission's place in a storyline, resolved for a specific pilot.
 public struct StorylineStep: Identifiable, Codable, Sendable {
     public var id: Int { missionID }
     public let missionID: Int
@@ -110,15 +87,8 @@ public struct StorylineStep: Identifiable, Codable, Sendable {
     public let reward: String           // "15,000 cr · +Federation standing"
     public let blockers: [BlockingBit]  // populated when status == .locked
     public let synopsis: String         // the offer/briefing text (may be empty)
-    /// The government whose standing this step's completion rewards (its
-    /// `compRewardGovt`), when it has one — used to color the storyline it
-    /// belongs to by that government's real map color. `nil` when the step
-    /// carries no reward-government field.
     public let governmentID: Int?
-    /// Every non-bit gate on the offer (empty once completed / active).
     public let requirements: [StepRequirement]
-    /// For a locked step: the missions / events to do first, as an indented chain (see
-    /// `PrerequisiteLink`). Empty otherwise.
     public let unlockPath: [PrerequisiteLink]
 
     public init(missionID: Int, displayName: String, stepNumber: Int, status: MissionStatus,
@@ -133,7 +103,6 @@ public struct StorylineStep: Identifiable, Codable, Sendable {
     }
 }
 
-/// A reconstructed campaign: an ordered list of steps with progress.
 public struct Storyline: Identifiable, Codable, Sendable {
     public var id: String { key }
     public let key: String              // "Vellos"
@@ -141,18 +110,9 @@ public struct Storyline: Identifiable, Codable, Sendable {
     public var steps: [StorylineStep]
     public var completedCount: Int
     public var totalCount: Int
-    /// The first step that isn't completed — "where you are now".
     public var currentStepID: Int?
-    /// This storyline's owning government — the mode of its steps'
-    /// `governmentID` (nils excluded from the vote, ties broken by first
-    /// appearance). `nil` when no step carries a reward government at all.
-    /// A heuristic: a storyline split evenly across two governments, or one
-    /// where a plug-in extension outweighs the original steps, picks
-    /// whichever is most common, not necessarily "the intended owner".
+    /// Most common `governmentID` across steps, a heuristic.
     public var governmentID: Int?
-    /// Which plug-in contributed this storyline (`""` = base game) — the
-    /// mode of its steps' underlying mission `sourcePlugin`, same heuristic
-    /// as `governmentID`.
     public var pluginID: String
 
     public init(key: String, title: String, steps: [StorylineStep],
@@ -171,23 +131,13 @@ public struct Storyline: Identifiable, Codable, Sendable {
 }
 
 
-/// One mission drawn on the story map, plus where it sits in the lane layout.
-/// Wraps the fully-resolved `StorylineStep` (status/objective/reward/blockers)
-/// and adds the campaign it belongs to and its grid coordinates.
 public struct StoryMapNode: Identifiable, Sendable {
     public var id: Int { step.missionID }
     public let step: StorylineStep
     public let storylineKey: String
-    /// Which campaign column this node lives in (0-based).
     public let laneIndex: Int
-    /// Vertical order within the lane (0 = first step).
     public let rowIndex: Int
-    /// Outcomes whose script explicitly ends the story here (an
-    /// `.abortMission`/`.failMission` op, with or without a sibling
-    /// `.startMission` elsewhere in the same script — see
-    /// `StorylineAnalyzer.hasDeadEnd`) rather than continuing to another
-    /// mission. Surfaced so a random/outcome branch that terminates doesn't
-    /// just silently vanish from the map.
+    /// Outcomes whose script aborts or fails a mission, so the branch may end here.
     public let deadEndOutcomes: [StoryMapEdge.Outcome]
 
     public init(step: StorylineStep, storylineKey: String, laneIndex: Int, rowIndex: Int,
@@ -198,14 +148,11 @@ public struct StoryMapNode: Identifiable, Sendable {
     }
 }
 
-/// A directed dependency between two mission nodes on the map.
 public struct StoryMapEdge: Identifiable, Sendable, Hashable {
     public enum Kind: String, Sendable, Hashable {
         case unlocks   // `from` sets a control bit that `to` requires
         case starts    // `from` directly starts `to` (an S-op in its script)
     }
-    /// Which of a mission's six outcome scripts produced a `.starts` edge —
-    /// always `nil` for `.unlocks` edges, which aren't tied to one outcome.
     public enum Outcome: String, Sendable, Hashable {
         case accept, success, failure, refuse, abort, shipDone
     }
@@ -213,12 +160,7 @@ public struct StoryMapEdge: Identifiable, Sendable, Hashable {
     public let to: Int     // mission id
     public let kind: Kind
     public let outcome: Outcome?
-    /// True when this `.starts` edge came from inside an `R(...)` 50/50
-    /// choice — the branch is one of two+ random possibilities, not certain.
     public let isRandom: Bool
-    /// Distinguishes concurrent branches between the same two missions (e.g.
-    /// `onSuccess` and `onFailure` both starting the same follow-up) — two
-    /// such edges share `from`/`to`/`kind` but differ in `outcome`.
     public var id: String { "\(from)-\(to)-\(kind.rawValue)-\(outcome?.rawValue ?? "")-\(isRandom)" }
 
     public init(from: Int, to: Int, kind: Kind, outcome: Outcome? = nil, isRandom: Bool = false) {
@@ -227,7 +169,6 @@ public struct StoryMapEdge: Identifiable, Sendable, Hashable {
     }
 }
 
-/// One campaign column on the map, with headline progress.
 public struct StoryMapLane: Identifiable, Sendable {
     public let key: String
     public let title: String
@@ -235,9 +176,6 @@ public struct StoryMapLane: Identifiable, Sendable {
     public let completedCount: Int
     public let totalCount: Int
     public let isComplete: Bool
-    /// See `Storyline.governmentID`/`Storyline.pluginID` — carried onto the
-    /// lane so the map/sidebar can color and group by them without needing
-    /// the full resolved `Storyline` alongside the `StoryMap`.
     public let governmentID: Int?
     public let pluginID: String
     public var id: String { key }
@@ -252,14 +190,10 @@ public struct StoryMapLane: Identifiable, Sendable {
     }
 }
 
-/// The whole reconstructed campaign graph for one pilot: every storyline as a
-/// lane of mission nodes, with the dependency edges that link "what unlocks
-/// what" (including across campaigns). Powers the full-screen Story Map.
 public struct StoryMap: Sendable {
     public let lanes: [StoryMapLane]
     public let nodes: [StoryMapNode]
     public let edges: [StoryMapEdge]
-    /// One-off (untagged) jobs that aren't part of any campaign — shown as a count.
     public let untaggedCount: Int
 
     public init(lanes: [StoryMapLane], nodes: [StoryMapNode], edges: [StoryMapEdge],
@@ -269,15 +203,12 @@ public struct StoryMap: Sendable {
     }
 
     public var isEmpty: Bool { nodes.isEmpty }
-    /// Tallest lane (most steps) — the map's row extent.
     public var maxRows: Int { nodes.map(\.rowIndex).max().map { $0 + 1 } ?? 0 }
 }
 
 public final class StorylineAnalyzer {
     private let game: NovaGame
 
-    /// bit → sources that SET it / that CLEAR it (missions via OnSuccess/OnAccept/
-    /// OnShipDone, crons via OnStart/OnEnd). Precomputed once.
     private var setters: [Int: [UnlockSource]] = [:]
     private var clearers: [Int: [UnlockSource]] = [:]
 
@@ -287,8 +218,6 @@ public final class StorylineAnalyzer {
     }
 
 
-    /// All storylines with per-step status resolved for `player`, ordered with
-    /// in-progress campaigns first.
     public func storylines(for player: PlayerState) -> [Storyline] {
         let engine = StoryEngine(game: game, player: player)
         var result: [Storyline] = []
@@ -307,7 +236,6 @@ public final class StorylineAnalyzer {
                                     currentStepID: current,
                                     governmentID: govt, pluginID: plugin))
         }
-        // In-progress first, then not-started, then finished; alphabetical within.
         return result.sorted { a, b in
             func rank(_ s: Storyline) -> Int {
                 if s.isComplete { return 2 }
@@ -319,26 +247,16 @@ public final class StorylineAnalyzer {
         }
     }
 
-    /// A resolved brief for any single mission (used by the pilot's active-mission
-    /// list, which may include untagged one-off jobs).
     public func brief(forMission id: Int, player: PlayerState) -> StorylineStep? {
         guard let m = game.mission(id) else { return nil }
         let engine = StoryEngine(game: game, player: player)
         return makeStep(m, player: player, engine: engine)
     }
 
-    /// The number of missions with no storyline tag (generic bar/computer jobs).
     public var untaggedMissionCount: Int {
         game.missions().filter { storyTag($0.name).key == nil }.count
     }
 
-    /// Every tagged mission's storyline key/title, for missions that belong to
-    /// a real campaign (2+ tagged steps) — powers a "this mission continues
-    /// the Vellos storyline" indicator without resolving full per-pilot status.
-    /// Pure function of the loaded data set (no player state), so callers
-    /// should compute it once per data set (e.g. at load/prewarm time) and
-    /// cache the result rather than re-deriving it on every screen — see
-    /// `MissionStorylineTag`.
     public func storylineTags() -> [Int: MissionStorylineTag] {
         var out: [Int: MissionStorylineTag] = [:]
         for (key, missions) in groupedByStoryline() {
@@ -347,22 +265,11 @@ public final class StorylineAnalyzer {
         return out
     }
 
-    /// The storyline (key/title) a single mission belongs to, if any — a
-    /// convenience over `storylineTags()` for a one-off lookup. Prefer a
-    /// cached `storylineTags()` table when checking many missions.
     public func storylineTag(forMissionID id: Int) -> MissionStorylineTag? {
         storylineTags()[id]
     }
 
-    /// The whole campaign graph resolved for `player`: lanes (one per storyline),
-    /// nodes (every tagged mission with live status), and the dependency edges
-    /// between them. Edges come from two sources — a mission that **sets** a
-    /// control bit another mission **requires** (`.unlocks`), and a mission that
-    /// **directly starts** another via an S-op in one of its six outcome
-    /// scripts (`.starts`, tagged with which outcome and whether it came from
-    /// an `R(...)` random choice). Only links between missions that are both
-    /// on the map are drawn, so the graph stays a readable campaign map
-    /// rather than the full 500-mission tangle.
+    /// `.unlocks` = sets a required bit; `.starts` = S-op in an outcome script.
     public func storyMap(for player: PlayerState) -> StoryMap {
         let lines = storylines(for: player)
         var lanes: [StoryMapLane] = []
@@ -375,11 +282,6 @@ public final class StorylineAnalyzer {
             for step in line.steps { onMap.insert(step.missionID) }
         }
 
-        // `.starts`: every outcome script that directly launches another
-        // on-map mission, including nested inside an `R(...)` random choice
-        // (flagged `isRandom`). A direct script link beats an incidental
-        // `.unlocks` bit dependency between the same ordered pair, so
-        // `.unlocks` edges below skip any pair already linked here.
         var startPairs = Set<String>()
         var edges: [String: StoryMapEdge] = [:]
         var deadEnds: [Int: [StoryMapEdge.Outcome]] = [:]
@@ -397,15 +299,10 @@ public final class StorylineAnalyzer {
                     edges[e.id] = e
                     startPairs.insert("\(m.id)-\(target)")
                 }
-                // An abort/fail op — even one arm of a random choice whose
-                // other arm starts a follow-up — means this outcome may end
-                // the story here; worth surfacing rather than silently
-                // dropping that branch from the map.
                 if Self.hasDeadEnd(ops) { deadEnds[m.id, default: []].append(outcome) }
             }
         }
 
-        // `.unlocks`: whoever sets a bit this mission needs → this mission.
         for missionID in onMap {
             guard let m = game.mission(missionID) else { continue }
             for ref in NCBTest(m.availBits).referencedBits where !ref.negated {
@@ -433,9 +330,6 @@ public final class StorylineAnalyzer {
     }
 
 
-    /// Every `.startMission` target in `ops`, recursively unwrapping
-    /// `.random` choices (each choice may itself contain a `.startMission`),
-    /// noting whether the target came from inside one of those 50/50 picks.
     private static func flattenStartMissions(_ ops: [NCBSetOp], random: Bool = false) -> [(target: Int, isRandom: Bool)] {
         var out: [(target: Int, isRandom: Bool)] = []
         for op in ops {
@@ -448,10 +342,6 @@ public final class StorylineAnalyzer {
         return out
     }
 
-    /// True if `ops` (recursively through `.random`) contains an
-    /// `.abortMission`/`.failMission` op — an explicit "the story ends here"
-    /// signal for that outcome, even when a *different* random branch of the
-    /// same script also starts a follow-up mission.
     private static func hasDeadEnd(_ ops: [NCBSetOp]) -> Bool {
         for op in ops {
             switch op {
@@ -463,9 +353,6 @@ public final class StorylineAnalyzer {
         return false
     }
 
-    /// The most frequent value in `values` (ties broken by first
-    /// appearance), or `nil` for an empty input — used to pick a
-    /// storyline's representative government/plug-in across its steps.
     fileprivate static func mode<T: Hashable>(_ values: [T]) -> T? {
         guard !values.isEmpty else { return nil }
         var counts: [T: Int] = [:]
@@ -503,8 +390,7 @@ public final class StorylineAnalyzer {
     }
 
 
-    /// Every gate on `m` besides its plain control bits, phrased for the player. Mirrors
-    /// `MissionOffers.isEligible`'s gates; location (AvailStel / AvailLocation) is `offeredAt`.
+    /// Mirrors `MissionOffers.isEligible`; location is `offeredAt`.
     func requirements(for m: MissionRes, player: PlayerState) -> [StepRequirement] {
         var out: [StepRequirement] = []
         let text = OriginalText(game: game)
@@ -554,7 +440,6 @@ public final class StorylineAnalyzer {
         return out
     }
 
-    /// AvailShipType (MissionOffers.shipTypeMatches) as a requirement.
     private func shipTypeRequirement(_ value: Int, player: PlayerState) -> StepRequirement? {
         let hull = game.ship(player.shipType)
         func shipName(_ id: Int) -> String { game.ship(id).map { $0.name.novaDisplayName } ?? "ship #\(id)" }
@@ -578,8 +463,7 @@ public final class StorylineAnalyzer {
         }
     }
 
-    /// The non-bit terms of an NCB test (`o` outfit, `e` explored, `p` registration, `g` gender),
-    /// each checked on its own. Bits are covered by `blockers` / `unlockPath`.
+    /// `o`, `e`, `p`, `g` terms; bits are covered by `blockers` / `unlockPath`.
     private func testTermRequirements(_ expr: String, player: PlayerState) -> [StepRequirement] {
         var out: [StepRequirement] = []
         var seen = Set<String>()
@@ -625,10 +509,7 @@ public final class StorylineAnalyzer {
     }
 
 
-    /// The chain of missions / events that leads to `m`: for each bit blocking it, the best
-    /// source (active > available > locked; a campaign mission before a one-off; missions before
-    /// background events), recursing into a source that is itself locked. Bounded so a cyclic or
-    /// huge graph can't run away.
+    /// Picks the best source per blocking bit and recurses; bounded against cycles.
     func unlockPath(for m: MissionRes, player: PlayerState, engine: StoryEngine) -> [PrerequisiteLink] {
         var out: [PrerequisiteLink] = []
         var visited: Set<String> = ["mission-\(m.id)"]
@@ -692,8 +573,6 @@ public final class StorylineAnalyzer {
         }
     }
 
-    /// Lower is better: something doable now beats something locked; a campaign mission beats a
-    /// one-off; a mission beats a background event.
     private func rank(_ src: UnlockSource, _ status: MissionStatus) -> Int {
         let s: Int
         switch status {
@@ -718,7 +597,6 @@ public final class StorylineAnalyzer {
         }
     }
 
-    /// When a background event can fire, for the unlock path.
     private func describeCron(_ c: CronRes) -> String {
         var parts = ["Happens on its own once its conditions are met"]
         if c.firstYear > 0 || c.lastYear > 0 {
@@ -736,7 +614,6 @@ public final class StorylineAnalyzer {
         return parts.joined(separator: ", ")
     }
 
-    /// mission id -> storyline key, for every mission in a real campaign (built once).
     private lazy var storylineKeys: [Int: String] = {
         var out: [Int: String] = [:]
         for (key, missions) in groupedByStoryline() {
@@ -748,10 +625,6 @@ public final class StorylineAnalyzer {
     private func statusOf(_ m: MissionRes, player: PlayerState, engine: StoryEngine) -> MissionStatus {
         if player.completedMissions.contains(m.id) { return .completed }
         if player.isMissionActive(m.id) { return .active }
-        // Eligible = gate passes and record/rating met (ignore offer location so
-        // the guide can say "available — go here"); random chance excluded.
-        // A gate this pilot definitely fails (ship type, outfit, fee…) keeps it locked too; the
-        // location-dependent ones (record, the random roll) don't.
         if player.combatRating >= m.availRating,
            NCBTest(m.availBits).evaluate(player),
            !requirements(for: m, player: player).contains(where: { $0.met == false }) {
@@ -760,20 +633,15 @@ public final class StorylineAnalyzer {
         return .locked
     }
 
-    /// The referenced bits whose current value blocks the gate, each annotated
-    /// with what would flip it. Heuristic but accurate for the conjunctive gates
-    /// that storyline steps use.
     private func blockingBits(for m: MissionRes, player: PlayerState) -> [BlockingBit] {
         var seen = Set<Int>()
         var out: [BlockingBit] = []
         for ref in NCBTest(m.availBits).referencedBits {
             let currentlySet = player.isBitSet(ref.bit)
-            // Wrong polarity → this bit is (part of) what's blocking.
             let blocking = ref.negated ? currentlySet : !currentlySet
             guard blocking, seen.insert(ref.bit).inserted else { continue }
             let needsSet = !ref.negated
             let sources = (needsSet ? setters[ref.bit] : clearers[ref.bit]) ?? []
-            // Don't point at the mission itself or already-done sources uselessly.
             let useful = sources.filter { !($0.kind == .mission && $0.id == m.id) }
             out.append(BlockingBit(bit: ref.bit, needsSet: needsSet,
                                    unlockedBy: Array(useful.prefix(4))))
@@ -784,11 +652,7 @@ public final class StorylineAnalyzer {
 
     private func indexBitSources() {
         func add(_ expr: String, _ src: UnlockSource) {
-            // `NCBSet.referencedBits` also reaches bits written inside `R( … )`.
-            // Folding the ops here by hand used to miss those, so a bit only
-            // ever set by a random op looked unreachable and the guide told the
-            // player nothing unlocked it — when in fact this mission does, just
-            // not every time.
+            // `referencedBits` includes bits written inside `R()`.
             for (bit, effect) in NCBSet.referencedBits(expr) {
                 switch effect {
                 case .set: setters[bit, default: []].append(src)
@@ -822,16 +686,13 @@ public final class StorylineAnalyzer {
                 groups[key, default: []].append(m)
             }
         }
-        // Only keep real campaigns (2+ tagged steps); single tags are one-offs.
         return groups.filter { $0.value.count >= 2 }
     }
 
-    /// Parse EV Nova's "Visible Name; TagN" convention → (storyline key, step).
-    /// e.g. "Return to Earth for Training; Vellos3" → ("Vellos", 3).
+    /// "Visible Name; TagN", e.g. "...; Vellos3" → ("Vellos", 3).
     private func storyTag(_ name: String) -> (key: String?, step: Int) {
         guard let semi = name.lastIndex(of: ";") else { return (nil, 0) }
         let tag = name[name.index(after: semi)...].trimmingCharacters(in: .whitespaces)
-        // Split trailing digits off the tag.
         let chars = Array(tag)
         var i = chars.count
         while i > 0, chars[i - 1].isNumber { i -= 1 }

@@ -12,10 +12,8 @@ enum TestSupport {
         return u
     }
 
-    /// Two free-ish ports in a private range (game + query).
     static func ports() -> (game: Int, admin: Int) { nextPort += 4; return (nextPort, nextPort + 2) }
 
-    /// Write `plugins/<id>/<id>.rez` with the given resources.
     @discardableResult
     static func makePlugin(_ id: String, in pluginsDir: URL, resources: [(type: String, id: Int, bytes: [UInt8])]) throws -> URL {
         var col = ResourceCollection()

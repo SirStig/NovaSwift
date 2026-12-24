@@ -1,20 +1,13 @@
 import Foundation
 
-/// The stock layouts of the small native-chrome dialogs, for data that lacks
-/// `Nova.rez` (an import of only `Nova Files`, or a Mac copy whose dialogs
-/// weren't found). Without them these screens would draw an empty window with
-/// no controls. Rects and labels match the shipped DLOG/DITL 3001, 3002, 3101
-/// and 3102 (`novaswift-extract ditl Nova.rez <id>`). Data that has the real
-/// resources always wins (`NovaGame.dialog`).
+/// Built-in DLOG/DITL 3001, 3002, 3101, 3102 for data lacking `Nova.rez`. Real resources win.
 public enum StockDialogs {
-    /// The stock dialog `id`, or nil when there's no built-in layout for it.
     public static func dialog(_ id: Int) -> NovaDialogRes? {
         guard let (w, h, name, items) = layouts[id] else { return nil }
         let window = DLOGRes(id: id, name: name, bounds: NovaRect(top: 0, left: 0, bottom: h, right: w), itemsID: id)
         return NovaDialogRes(window: window, items: DITLRes(id: id, name: name, items: items))
     }
 
-    /// (left, top, right, bottom), as the extractor prints them.
     private static func r(_ l: Int, _ t: Int, _ rr: Int, _ b: Int) -> NovaRect {
         NovaRect(top: t, left: l, bottom: b, right: rr)
     }
@@ -23,7 +16,6 @@ public enum StockDialogs {
         DITLItem(index: i, rect: rect, kind: kind, isEnabled: enabled, text: text, resourceID: res)
     }
 
-    /// The New Pilot items shared by 3101 and 3102 (bottom rows differ).
     private static func newPilot(okTop: Int, art: Int, strict: Int, gender: NovaRect, scenario: NovaRect) -> [DITLItem] {
         [item(0, r(238, okTop, 308, okTop + 20), .button, "OK"),
          item(1, r(156, okTop, 226, okTop + 20), .button, "Cancel"),

@@ -1,10 +1,6 @@
 import SwiftUI
 import NovaSwiftStory
 
-// The flow-row model and `buildStoryFlow` live in NovaSwiftStory (StoryFlowLayout.swift,
-// shared with the Godot Story Map); this file keeps only the SwiftUI presentation of a
-// connector.
-
 extension StoryConnector {
     var tint: Color {
         switch self {
@@ -16,7 +12,6 @@ extension StoryConnector {
         }
     }
 
-    /// Icon for the connector pill (nil for quiet connectors).
     var symbol: String? {
         switch self {
         case .start, .then:                       return nil

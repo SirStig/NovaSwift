@@ -1,22 +1,5 @@
-# NOVA Swift -- the multiplayer plug-in gate dialog: what to do when a server's GAMEPLAY plug-ins differ from yours.
-#
-# Opened by the Multiplayer hub when a join is refused with code "plugins" (the REJECT detail carries the server's
-# manifest, total conversion and add-ons). Cosmetic plug-ins (art / sound / text only) never get here:
-# the gate manifest is gameplay-only (Sources/NovaSwiftKit/PluginGameplay.swift).
-#
-#   * everything the server needs is in the plug-in catalog  -> ONE prompt: "This server uses these plug-ins: A, B, C.
-#     Install and enable them for this session?"  [Install & Join] [Cancel]   (also switches off your extras and
-#     selects the server's total conversion, listed in the same sentence);
-#   * something can't be resolved automatically (not in the catalog, offline catalog) -> the detailed list
-#     (missing / other version / extra / total conversion, with the server's website or contact) and the actions
-#     that still work: install what is available, switch off extras, switch total conversion.
-#
-# "Apply" = remember the player's own set (NetPrefs "plugin_restore", restored when the session ends), install,
-# enable / disable via the manual-order mode, reload the game data through the Shell's loading screen, then join
-# again. Reloading replaces the data objects, so it only runs on the main menu (no pilot flying); mid-flight the
-# dialog asks the player to return to the menu first.
-#
-# Loaded with preload() (no class_name), like Controls.gd.
+# Shown when a join is refused over gameplay plug-ins (`PluginGameplay.swift`): one prompt if all are in the catalog, else a detailed list.
+# Apply saves the player's set (restored after), reloads data (main menu only) and rejoins.
 extends Node
 
 const Alert = preload("res://ui/novaswift/NovaAlert.gd")
@@ -31,8 +14,7 @@ var shell: Node = null
 var pl: Object = null
 
 
-## detail: the REJECT detail ({server_manifest, server_tc, server_addons}); join: {host, port, pw, name};
-## meta: {website, contact} of the server when known.
+## detail: {server_manifest, server_tc, server_addons}; join: {host, port, pw, name}; meta: {website, contact}.
 func run(host: Node, nova_obj: Object, service: Node, detail: Dictionary, join: Dictionary, meta: Dictionary) -> void:
 	nova = nova_obj
 	svc = service
@@ -89,7 +71,7 @@ func _catalog_by_id() -> Dictionary:
 	return out
 
 
-## -> {auto, install:[{req, entry}], unresolved:[req], extras:[...], switch_tc: bool}
+## -> {auto, install:[{req, entry}], unresolved, extras, switch_tc}
 func _plan(cmp: Dictionary, cat: Dictionary, required: Array) -> Dictionary:
 	var install: Array = []
 	var unresolved: Array = []
@@ -186,7 +168,7 @@ func _apply(plan: Dictionary, detail: Dictionary, join: Dictionary, full: bool) 
 		if not bool(pl.install(id)) or not await _wait_install(id, str(entry.get("name", id))):
 			failed.append(str(entry.get("name", id)))
 	pl.rescan()
-	# Enable the server's set, switch off the player's extras (the manual-order mode is what allows toggling).
+	# Manual-order mode is what allows toggling.
 	pl.set_manual_order(true)
 	for r in (NetPlugins.required_from_manifest(str(detail.get("server_manifest", ""))) as Array):
 		pl.set_enabled(str((r as Dictionary).get("id", "")), true)

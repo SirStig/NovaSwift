@@ -1,18 +1,14 @@
 import Foundation
 
-/// Pure rules for hand-offs between two players: validation and application of a
-/// `TradeOffer` against plain holdings (credits, cargo tons by id, outfit counts by id).
-/// UI- and save-agnostic so both frontends (and tests) share one definition.
+/// Shared by both frontends.
 public enum TradeRules {
-    /// Drop non-positive entries and negative credits. Offers from the wire go through
-    /// this so a hostile peer can't "give" a negative amount to take items.
+    /// Blocks negative amounts that would take items from a peer.
     public static func sanitized(_ o: TradeOffer) -> TradeOffer {
         TradeOffer(credits: max(0, o.credits),
                    cargo: o.cargo.filter { $0.value > 0 },
                    outfits: o.outfits.filter { $0.value > 0 })
     }
 
-    /// Whether the holdings can cover what the offer gives away.
     public static func covers(_ o: TradeOffer, credits: Int, cargo: [Int: Int], outfits: [Int: Int]) -> Bool {
         if o.credits > credits { return false }
         for (id, t) in o.cargo where (cargo[id] ?? 0) < t { return false }
@@ -20,8 +16,6 @@ public enum TradeRules {
         return true
     }
 
-    /// Remove `give` from the holdings and add `receive` (the same arithmetic the Apple
-    /// app's `onTradeCommitted` does). Both offers are sanitized first.
     public static func apply(give: TradeOffer, receive: TradeOffer,
                              credits: inout Int, cargo: inout [Int: Int], outfits: inout [Int: Int]) {
         let g = sanitized(give), r = sanitized(receive)
@@ -33,10 +27,7 @@ public enum TradeRules {
     }
 }
 
-/// The two-sided trade state machine (invite -> offers -> dual accept -> commit) over
-/// `TradeSignal`s. Frontend-neutral: the host app supplies `send`, the allow rule, an
-/// accept/commit validity check and a commit callback. Mirrors the Apple
-/// `MultiplayerSession` trade flow; any change to either offer resets both acceptances.
+/// Invite, offers, dual accept, commit. Changing either offer resets both acceptances.
 public final class TradeCoordinator {
     public struct Live: Equatable {
         public var partnerID: String
@@ -66,13 +57,9 @@ public final class TradeCoordinator {
     public var allowTrade: () -> Bool = { true }
     public var localName: () -> String = { "Captain" }
     public var partnerName: (String) -> String? = { _ in nil }
-    /// Is this peer in the session? (invites to absent peers are refused)
     public var isPresent: (String) -> Bool = { _ in true }
-    /// May `give` be offered (does the player hold it)? Return a reason to refuse.
     public var offerCheck: (TradeOffer) -> String? = { _ in nil }
-    /// May we accept / commit this swap (holdings still cover `give`, room for `receive`)? Reason to refuse.
     public var swapCheck: (_ give: TradeOffer, _ receive: TradeOffer) -> String? = { _, _ in nil }
-    /// Apply the committed swap to the local save.
     public var commit: (_ give: TradeOffer, _ receive: TradeOffer) -> Void = { _, _ in }
     public var onEvent: (Event) -> Void = { _ in }
 
@@ -80,7 +67,6 @@ public final class TradeCoordinator {
 
     public func canTrade(with peer: String) -> Bool { allowTrade() && live == nil && isPresent(peer) }
 
-    /// Invite `peer`; opens our (waiting) window. Returns a refusal reason, nil on success.
     @discardableResult
     public func invite(_ peer: String) -> String? {
         guard allowTrade() else { return "Trading is switched off in this game." }
@@ -93,7 +79,6 @@ public final class TradeCoordinator {
         return nil
     }
 
-    /// Answer the pending invite.
     public func respond(accept: Bool) {
         guard let inv = incoming else { return }
         incoming = nil
@@ -103,7 +88,6 @@ public final class TradeCoordinator {
         onEvent(.opened(partnerID: inv.id, partnerName: inv.name))
     }
 
-    /// Replace our offer. Returns a refusal reason (we don't hold it), nil on success.
     @discardableResult
     public func setOffer(_ offer: TradeOffer) -> String? {
         guard var t = live else { return "No trade is open." }
@@ -118,7 +102,7 @@ public final class TradeCoordinator {
         return nil
     }
 
-    /// Toggle our acceptance; both accepted commits. Returns a refusal reason, nil on success.
+    /// Both accepted commits. Returns a refusal reason, nil on success.
     @discardableResult
     public func setAccepted(_ accepted: Bool) -> String? {
         guard var t = live else { return "No trade is open." }
@@ -140,7 +124,6 @@ public final class TradeCoordinator {
         onEvent(.changed)
     }
 
-    /// Feed `NetSession.onTrade`.
     public func handle(_ signal: TradeSignal, from peer: String) {
         switch signal {
         case .invite(let name):
@@ -175,7 +158,6 @@ public final class TradeCoordinator {
         }
     }
 
-    /// The session lost `peer`: drop their trade / invite.
     public func peerLeft(_ peer: String) {
         var hit = false
         if live?.partnerID == peer { live = nil; hit = true }
@@ -183,12 +165,11 @@ public final class TradeCoordinator {
         if hit { onEvent(.cancelled(peer)) }
     }
 
-    /// Close everything without telling anyone (session ended).
     public func reset() { live = nil; incoming = nil }
 
     private func commitIfReady() {
         guard let t = live, t.myAccepted, t.theirAccepted else { return }
-        // Re-check against the save as it is now: it may have changed since we accepted.
+        // Re-check: the save may have changed since we accepted.
         if let why = swapCheck(t.myOffer, t.theirOffer) {
             send(.cancel, t.partnerID)
             live = nil

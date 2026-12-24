@@ -2,11 +2,7 @@ import SwiftUI
 import NovaSwiftKit
 import NovaSwiftStory
 
-/// The authentic EV Nova main menu, rendered from the player's own assets: the
-/// full-screen background picture (PICT 8000), the game logo (rlëD 8010) and the
-/// six real menu buttons (rlëD 8050–8055, each with an up + highlighted frame),
-/// placed at the exact coordinates the game's data defines. Reached from the
-/// port's native launcher via "Play".
+/// PICT 8000, rlëD 8010, 8050-8055.
 enum MainMenuAction: CaseIterable { case newPilot, openPilot, enterShip, setPrefs, aboutNova, quitNova }
 
 struct MainMenuAssets {
@@ -15,21 +11,15 @@ struct MainMenuAssets {
         let normal: CGImage
         let pressed: CGImage
         let size: CGSize
-        /// Top-left position in the 1024×768 design space (from the cölr resource).
+        /// In 1024×768 design space.
         let origin: CGPoint
-        /// This button's frame from the main-screen rollover sheet (spïn 607) —
-        /// shown centred at cölr's `rollover` anchor while the button is hovered.
+        /// spïn 607 frame, centred at cölr `rollover`.
         let rolloverIcon: CGImage?
     }
-    /// One of the three animated shutter strips that slide across the main
-    /// menu's button rows (`cölr` Slide1-3 + `spïn` 608/609/610, whose PICTs are
-    /// literally named "Slide upper/middle/lower").
+    /// `cölr` Slide1-3 + `spïn` 608-610.
     struct SlideStrip {
-        /// Vertically-stacked frames, in play order: frame 0 is the retracted
-        /// state — which matches backdrop PICT 8000 exactly, so the strip starts
-        /// invisible against it — and the last frame is fully extended.
+        /// Frame 0 is retracted and matches PICT 8000; the last is fully extended.
         let frames: [CGImage]
-        /// Top-left position in the 1024×768 design space (`cölr` Slide1-3).
         let origin: CGPoint
         let size: CGSize
     }
@@ -38,29 +28,17 @@ struct MainMenuAssets {
     let logo: CGImage?
     let logoSize: CGSize
     let buttons: [ButtonArt]
-    /// The three sliding shutter strips, top to bottom. Empty when the data
-    /// doesn't supply them (a plug-in/TC with no `spïn` 608-610).
-    /// The player data's live cölr #128 resource (colors, fonts, button/logo
-    /// layout) — nil only if the resource is missing, in which case callers fall
-    /// back to hand-coded values that mirror the base game's cölr contents.
     let colr: ColrRes?
-    /// The main-screen rollover sheet's 7th frame — the gold "ATMOS" wordmark —
-    /// shown at rest when no button is hovered.
     let slides: [SlideStrip]
     let rolloverDefault: CGImage?
     let rolloverSize: CGSize
 
-    // Fallback button top-left positions, used only when `game.colr()` can't be
-    // decoded — matches cölr #128's Button1X/Y..Button6X/Y in the base game
-    // (spïn 600–605 order: two columns of three — New/Open/Quit and
-    // Enter/Prefs/About).
+    // cölr #128 Button1-6 fallbacks, spïn 600-605 order.
     private static let fallbackPositions: [CGPoint] = [
         CGPoint(x: 349, y: 400), CGPoint(x: 344, y: 464), CGPoint(x: 345, y: 528),
         CGPoint(x: 555, y: 401), CGPoint(x: 581, y: 464), CGPoint(x: 580, y: 528),
     ]
-    /// Fallback shutter-strip anchors — cölr #128's Slide1X/Y..Slide3X/Y. Each
-    /// sits within a pixel or two of the matching left-column button row above,
-    /// which is what identifies them as that row's backing plate.
+    /// cölr #128 Slide1-3 fallbacks.
     private static let fallbackSlideAnchors: [CGPoint] = [
         CGPoint(x: 343, y: 399), CGPoint(x: 337, y: 462), CGPoint(x: 337, y: 526),
     ]
@@ -79,12 +57,7 @@ struct MainMenuAssets {
             return s.makeCGImage()
         }
 
-        // Main-screen rollover images (spïn 607 → rlëD 8020 in the base game): a
-        // 7-frame sheet of red silhouette icons, one per button in the same
-        // Button1..6 order as cölr's buttonPositions/spïn 600-605 (frame 2 is a
-        // literal "EXIT" icon, which lines up exactly with the Quit button at
-        // index 2 — confirming the ordering), plus a 7th frame that's the gold
-        // "ATMOS" wordmark shown when nothing is hovered.
+        // spïn 607: six icons in spïn 600-605 order plus the "ATMOS" wordmark.
         var rolloverFrames: [CGImage] = []
         var rolloverSize = CGSize(width: 136, height: 98)
         if let sheet = game.spinSheet(607) {
@@ -92,7 +65,7 @@ struct MainMenuAssets {
             rolloverSize = CGSize(width: sheet.frameWidth, height: sheet.frameHeight)
         }
 
-        // Menu buttons are spïn 600-605 (0x004ad960), each an rlëD or PICT sheet.
+        // 0x004ad960.
         let specs: [(MainMenuAction, Int)] = [
             (.newPilot, 600), (.openPilot, 601), (.quitNova, 602),
             (.enterShip, 603), (.setPrefs, 604), (.aboutNova, 605),
@@ -100,7 +73,6 @@ struct MainMenuAssets {
         var buttons: [ButtonArt] = []
         for (i, spec) in specs.enumerated() {
             guard let sheet = game.spinSheet(spec.1) else { continue }
-            // Normal (frame 0) + pressed (frame 1) from one grid build, not two.
             let pair = sheet.frameCGImages(0...1)
             guard let n = pair.first(where: { $0.index == 0 })?.image,
                   let p = pair.first(where: { $0.index == 1 })?.image else { continue }
@@ -111,9 +83,7 @@ struct MainMenuAssets {
         }
         guard !buttons.isEmpty else { return nil }
 
-        // Logo: spïn 606 ("Main screen logo") → sprite id. In EV Nova's data this
-        // is a PICT sheet of 7 stacked frames (654×209 each); we take the last
-        // frame (the settled logo). Some data may store it as rlëD instead.
+        // spïn 606: a PICT sheet of 7 frames (rlëD in some data); take the last.
         var logo: CGImage?
         var logoSize = CGSize.zero
         if let spin = game.spin(606) {
@@ -126,32 +96,13 @@ struct MainMenuAssets {
                 let h = tileH > 0 ? min(tileH, full.height) : full.height
                 let lastFrame = max(0, spin.tilesDown - 1)
                 let y = min(lastFrame * h, max(0, full.height - h))
-                // Keep the RAW opaque frame — the logo sheet bakes its own
-                // starfield + nebula glow around the letters, all on black. It's
-                // composited with a `.screen` blend (see the view), where the
-                // near-black background adds nothing and only the glow/letters
-                // lift over the menu's own backdrop. Keying black out instead
-                // left the logo's baked stars to *replace* the backdrop in a
-                // 654×209 rectangle — the mismatched-brightness box that read as
-                // "the logo is a different brightness than the rest of the UI".
+                // Keep the raw opaque frame: keying out black replaces the backdrop with the logo's own stars.
                 logo = full.cropping(to: CGRect(x: 0, y: y, width: w, height: h)) ?? full
                 logoSize = CGSize(width: logo?.width ?? w, height: logo?.height ?? h)
             }
         }
 
-        // The three sliding shutter strips (`spïn` 608/609/610 → PICT 8030/8031/
-        // 8032, named "Slide upper/middle/lower" in the data). Each is a single
-        // tall PICT holding `tilesDown` frames stacked vertically — 11/10/11
-        // frames of 338×63, 351×64 and 351×65 respectively in the base game —
-        // and each is positioned by one of `cölr`'s Slide1-3 anchors, which sit
-        // within a pixel or two of the button rows they belong to.
-        //
-        // They render as a one-shot flourish when the menu appears: frame 0 is
-        // the strip retracted (visually identical to backdrop PICT 8000 at those
-        // coordinates, which is how we know it's the start of the run, not the
-        // end) and the panels slide inward from both edges to their resting
-        // extent. Drawn beneath the buttons, so the buttons land on top of their
-        // finished backing plates.
+        // PICT 8030-8032, `tilesDown` frames stacked (11/10/11), placed by cölr Slide1-3; panels slide in once.
         var slides: [MainMenuAssets.SlideStrip] = []
         let slideAnchors: [CGPoint] = colr.map { [$0.slide1, $0.slide2, $0.slide3] }
             ?? Self.fallbackSlideAnchors
@@ -193,22 +144,13 @@ struct AuthenticMainMenuView: View {
     @State private var appeared = false
     @State private var sheet: Sheet?
     @State private var hoveredAction: MainMenuAction?
-    /// Global frames of the menu buttons, for mouse tracking across them.
     @State private var buttonFrames: [MainMenuAction: CGRect] = [:]
-    /// The button the held pointer is over (drawn pressed), if any.
     @State private var trackedButton: MainMenuAction?
     @State private var pointerTracking = false
     @FocusState private var menuFocused: Bool
-    /// How many frames of the shutter-strip run have played. Starts at 0 (the
-    /// retracted state, pixel-identical to the backdrop) and counts up to each
-    /// strip's last frame, where it rests.
     @State private var slideFrame = 0
     @State private var slideTimer: Timer?
-    /// Frame cadence for the shutter run. `cölr` gives the strips a position but
-    /// no delay — unlike `spöb`/`shän`, which carry an explicit `AnimDelay` — so
-    /// this is the port's own choice: 1/20 s, which plays the base game's 10-11
-    /// frame strips in about half a second. Quick enough to read as a flourish
-    /// on entry rather than a loading delay.
+    /// `cölr` gives no delay; 1/20 s is our choice.
     private static let slideFrameInterval: TimeInterval = 1.0 / 20.0
     private enum Sheet: String, Identifiable {
         case newPilot, openPilot, settings, about, plugins, importData, acknowledgements
@@ -218,8 +160,6 @@ struct AuthenticMainMenuView: View {
     private let base = CGSize(width: 1024, height: 768)
 
     var body: some View {
-        // The whole menu lives in EV Nova's 1024×768 design space via the shared
-        // NovaCanvas — every element positions at exact game coordinates.
         NovaCanvas(design: base, fit: .fit) { layout in
             ZStack(alignment: .topLeading) {
                 Color.black
@@ -233,17 +173,7 @@ struct AuthenticMainMenuView: View {
                 slideStrips(layout: layout)
 
                 if let logo = assets.logo, assets.logoSize.height > 0 {
-                    // The logo frame is not just the letters — it bakes in the
-                    // surrounding title-screen region (the cockpit-frame edges,
-                    // the starfield, the planet glow below) exactly as it sits in
-                    // backdrop PICT 8000. It is therefore drawn **opaque at its
-                    // authored LogoX/LogoY** (cölr #128 offsets 224–227), so its
-                    // baked surroundings land pixel-on-pixel over 8000's matching
-                    // art and only the logo itself reads as "added". Keying the
-                    // black (leaves its own stars → a brighter box) or a `.screen`
-                    // blend (double-exposes the shared chrome/planet) both broke
-                    // that alignment; the fallback origin matches the base game's
-                    // real LogoX/LogoY for when the cölr can't be decoded.
+                    // The logo bakes in surrounding art, so draw it opaque at cölr LogoX/Y (offsets 224-227) to land pixel-exact over PICT 8000.
                     let logoOrigin = assets.colr?.logo
                         ?? CGPoint(x: (base.width - assets.logoSize.width) / 2, y: 162)
                     Image(decorative: logo, scale: 1)
@@ -251,8 +181,7 @@ struct AuthenticMainMenuView: View {
                         .novaPlace(layout,
                                    x: logoOrigin.x, y: logoOrigin.y,
                                    w: assets.logoSize.width, h: assets.logoSize.height)
-                        // Only a fade — no scaleEffect, which would break the
-                        // pixel-exact overlay and reveal a doubled seam.
+                        // No `scaleEffect`: it breaks the pixel-exact overlay.
                         .opacity(appeared ? 1 : 0)
                         .animation(.easeOut(duration: 0.6), value: appeared)
                 }
@@ -282,12 +211,7 @@ struct AuthenticMainMenuView: View {
         }
     }
 
-    /// The active dialog, shown as a **full-screen overlay** rather than a macOS
-    /// `.sheet`. A sheet renders a fixed-size centred card; our `NovaDialog`/
-    /// `DialogChrome` already fill their surface with the dimmed title-screen
-    /// backdrop, so a sheet card just doubled the panel ("an extra view behind
-    /// it"). As an overlay the backdrop fills the window and only the metal
-    /// panel floats over the menu — exactly like the in-game spaceport dialogs.
+    /// An overlay, not `.sheet`, which doubles the panel.
     @ViewBuilder private var dialogOverlay: some View {
         if let which = sheet {
             Group {
@@ -296,9 +220,7 @@ struct AuthenticMainMenuView: View {
                 case .openPilot:  PilotListView(onClose: { sheet = nil })
                 case .settings:   SettingsView(onClose: { sheet = nil })
                 case .about:
-                    // About Nova (`Menu_RunAboutNovaDialog` 0x00486120): the
-                    // data's own dësc 32767 in the generic dësc dialog. The
-                    // port's About is under Settings > Support.
+                    // 0x00486120: dësc 32767.
                     if let game = model.data.game, let desc = game.desc(32767) {
                         DescTextDialog(title: "", text: AboutNovaText.text(game: game),
                                        graphicID: desc.pictureID, descID: 32767, onClose: { sheet = nil })
@@ -312,21 +234,12 @@ struct AuthenticMainMenuView: View {
             }
             .transition(.opacity)
             .preferredColorScheme(.dark)
-            // The dialog covers the menu: only it is pressable, and Ⓑ closes it
-            // (dialogs with their own Ⓑ register later and win).
             .cursorCancel { sheet = nil }
             .cursorModal()
         }
     }
 
-    /// The loaded-pilot readout, drawn as the original's main-menu redraw
-    /// (`FUN_004873b0`) draws it: STR# 2002 labels in cölr MenuColor2 and values
-    /// in MenuColor1, in the cölr menu font, at fixed offsets from the menu
-    /// centre (see `MainMenuReadout`), with the ship's targeting PICT
-    /// (3000 + class) composited additively below the centre knob. A killed
-    /// pilot shows "<name> has been killed" (or the Kenny line); with no pilot
-    /// loaded the menu shows STR# 2002 #276 once the bottom shutter has landed,
-    /// and #275 while a new pilot is being created.
+    /// `FUN_004873b0`: STR# 2002 labels, cölr menu colours and font, PICT 3000+class added below the knob. #276 no pilot, #275 creating one.
     @ViewBuilder private func pilotStatus(layout: NovaLayout) -> some View {
         let bright = assets.colr.map { color($0.menuColor1) } ?? novaAmber
         let dim = assets.colr.map { color($0.menuColor2) } ?? novaAmber.opacity(0.55)
@@ -347,14 +260,12 @@ struct AuthenticMainMenuView: View {
                                 x: cx + CGFloat(line.dx), baseline: cy + CGFloat(line.baselineDY), layout)
                 }
                 if let pict = targetingPict(shipType: save.player.shipType) {
-                    // A graphics pack's model: its portrait, tinted like the
-                    // classic picture and drawn in the classic picture's box.
                     let hd = game.flatMap { $0.shan(save.player.shipType)?.baseSpriteID }
                         .flatMap { HDGraphics.shared.tintedPortrait(baseSpriteID: $0, like: pict) }
                     Image(decorative: hd ?? pict, scale: 1)
                         .resizable().interpolation(hd == nil ? .none : .high)
                         .aspectRatio(contentMode: .fit)
-                        // Transfer mode 0x22 (addOver): the black ground adds nothing.
+                        // Transfer mode 0x22 (addOver).
                         .blendMode(.plusLighter)
                         .novaPlace(layout, x: cx - CGFloat(pict.width / 2),
                                    y: cy + CGFloat(MainMenuReadout.shipPictTopDY),
@@ -368,8 +279,7 @@ struct AuthenticMainMenuView: View {
 
     private func s2002(_ i: Int) -> String { model.data.game?.stringList(2002)?.string(at: i) ?? "" }
 
-    /// One readout string with its baseline at `baseline` (the original's text
-    /// draw puts the glyph box top at baseline − font size).
+    /// The original puts the glyph box top at baseline − font size.
     private func readoutText(_ text: String, _ colour: Color, _ size: CGFloat,
                              x: CGFloat, baseline: CGFloat, _ layout: NovaLayout) -> some View {
         Text(text)
@@ -382,7 +292,6 @@ struct AuthenticMainMenuView: View {
             .position(layout.point(x + 200, baseline - size + size * 0.75))
     }
 
-    /// A line centred between centre ∓ 150 at baseline centre + 0x136.
     private func centredLine(_ text: String, _ colour: Color, _ size: CGFloat,
                              _ layout: NovaLayout) -> some View {
         let half = CGFloat(MainMenuReadout.centredLineHalfWidth)
@@ -428,20 +337,13 @@ struct AuthenticMainMenuView: View {
         }
     }
 
-    /// The "legal status in current system" value
-    /// (`NovaUi_DrawSystemFactionConflictStatus` 0x00468d90, gated by
-    /// `System_HasUsableTravelDestination` 0x00468af0): the STR# 134 name for the
-    /// record against the system government's crime tolerance, overridden by
-    /// dominated stellars; "N/A" (STR# 2002 #396) in a system with no usable
-    /// stellar or under a xenophobic government.
+    /// 0x00468d90 / 0x00468af0: STR# 134; #396 "N/A" with no usable stellar or a xenophobic government.
     private func legalStatusText(_ save: PilotSave, game: NovaGame?) -> String {
         guard let game else { return "" }
         return LegalStatus.label(inSystem: save.player.currentSystem, player: save.player, game: game)
     }
 
-    /// The ship's targeting PICT: 3000 + (class − 128), or — when the class has
-    /// none — the one of the earlier class whose hull sprite it shares
-    /// (`FUN_004aeda0`).
+    /// 3000 + class − 128, else the class sharing its hull sprite (`FUN_004aeda0`).
     private func targetingPict(shipType id: Int) -> CGImage? {
         guard let game = model.data.game, let graphics = model.uiGraphics else { return nil }
         if game.resources.resource(NovaType.pict, 3000 + id - 128) != nil {
@@ -455,21 +357,11 @@ struct AuthenticMainMenuView: View {
         return graphics.pict(3000 + donor - 128)
     }
 
-    /// Whether shutter strip `index` has reached its last frame (or there is
-    /// no such strip).
     private func slideSettled(_ index: Int) -> Bool {
         guard index < assets.slides.count else { return true }
         return slideFrame >= assets.slides[index].frames.count - 1
     }
 
-    /// The three sliding shutter strips (`cölr` Slide1-3 / `spïn` 608-610),
-    /// drawn between the backdrop and the buttons so each row's panels settle
-    /// underneath the button that sits on them.
-    ///
-    /// Each strip holds at its own last frame once the run finishes, so a strip
-    /// with fewer frames than its neighbours (the base game's middle strip has
-    /// 10 against the others' 11) simply arrives a frame earlier rather than
-    /// looping or snapping back.
     @ViewBuilder private func slideStrips(layout: NovaLayout) -> some View {
         ForEach(Array(assets.slides.enumerated()), id: \.offset) { _, strip in
             let idx = min(slideFrame, strip.frames.count - 1)
@@ -480,14 +372,12 @@ struct AuthenticMainMenuView: View {
         }
     }
 
-    /// Run the shutter strips once, from retracted to their resting extent.
-    /// Idempotent: re-entering the menu restarts the run from frame 0.
     private func startSlideAnimation() {
         slideTimer?.invalidate()
         let last = assets.slides.map(\.frames.count).max().map { $0 - 1 } ?? 0
         guard last > 0 else { return }
         slideFrame = 0
-        // Each strip plays snd 602 as it starts and 603 as it lands (`FUN_0048bfb0`).
+        // snd 602 at start, 603 on landing (`FUN_0048bfb0`).
         let landings = assets.slides.map { $0.frames.count - 1 }
         for _ in landings { model.audio.playMenuSlide(landed: false) }
         slideTimer = Timer.scheduledTimer(withTimeInterval: Self.slideFrameInterval,
@@ -504,11 +394,7 @@ struct AuthenticMainMenuView: View {
         }
     }
 
-    /// The main menu's centre indicator, at cölr's real `RolloverX`/`RolloverY`
-    /// anchor (fallback (444, 465) matches the base game's real cölr #128
-    /// values) — the gold "ATMOS" wordmark at rest, swapping to the hovered
-    /// button's red silhouette icon (spïn 607) with a crossfade + scale-in as
-    /// the pointer moves between buttons.
+    /// Fallback (444, 465) is the base cölr #128.
     @ViewBuilder private func rolloverIndicator(layout: NovaLayout) -> some View {
         let origin = assets.colr?.rollover ?? CGPoint(x: 444, y: 465)
         let size = assets.rolloverSize
@@ -532,25 +418,16 @@ struct AuthenticMainMenuView: View {
         return art.rolloverIcon ?? assets.rolloverDefault
     }
 
-    /// `NovaColor` (the `cölr` resource's raw 0x00RRGGBB fields) as a SwiftUI
-    /// `Color` — same conversion AuthenticHUDView.swift uses for `IntfRes` colors.
     private func color(_ c: NovaColor) -> Color {
         Color(red: Double(c.r) / 255, green: Double(c.g) / 255, blue: Double(c.b) / 255)
     }
 
-    /// Modern, port-only affordances (features EV Nova never had): the plug-in
-    /// manager. Kept visually distinct from the game's own buttons, tucked in the
-    /// bottom-left so it doesn't intrude on the authentic menu. (Flight Training
-    /// and Import Data now live in Settings.)
     private var modernExtras: some View {
         VStack {
             Spacer()
             HStack(spacing: 12) {
-                // Flight Training and Import Data moved into Settings (this menu
-                // only appears once base data is present).
                 extraButton("Plugins", "puzzlepiece.extension.fill") { sheet = .plugins }
                 #if os(macOS)
-                // The Plugin Editor takes over the whole window (AppModel.Screen.editor).
                 extraButton("Plugin Editor", "hammer.fill") { model.screen = .editor }
                 #endif
                 Spacer()
@@ -592,16 +469,13 @@ struct AuthenticMainMenuView: View {
                              track: trackPointer(at:),
                              release: releasePointer(at:))
                 .novaPlace(layout, origin: art.origin, size: art.size)
-                // The original blits each menu button only once the shutter
-                // strip of its row has finished sliding.
+                // The original draws each button only after its row's shutter lands.
                 .opacity(slideSettled(MainMenuReadout.slideIndex(forButton: i)) ? 1 : 0)
                 .allowsHitTesting(slideSettled(MainMenuReadout.slideIndex(forButton: i)))
         }
     }
 
-    /// The main menu's keys (`NovaCommand_DispatchToMode` 0x004872a0): N New
-    /// Pilot, O Open Pilot, Q Quit, E Enter Ship, P Preferences, A About, and
-    /// X the Acknowledgements text (dësc 32766).
+    /// 0x004872a0; X = Acknowledgements (dësc 32766).
     private func menuKey(_ press: KeyPress) -> KeyPress.Result {
         guard sheet == nil, press.modifiers.isEmpty || press.modifiers == .shift else { return .ignored }
         switch press.characters.lowercased() {
@@ -619,15 +493,13 @@ struct AuthenticMainMenuView: View {
         return .handled
     }
 
-    /// dësc 0x7ffe shown in the story-text reader.
     @ViewBuilder private var acknowledgements: some View {
-        // dësc 32766 carries the conversion's own movie (EV Classic: "EV Haikus.gif"), played with the text.
+        // dësc 32766 may carry a movie.
         DescTextDialog(title: "", text: model.data.game?.descText(32766) ?? "",
                        graphicID: model.data.game?.desc(32766)?.pictureID, descID: 32766,
                        onClose: { sheet = nil })
     }
 
-    /// The settled button under a point in global space, if any.
     private func button(at point: CGPoint) -> MainMenuAction? {
         for (i, art) in assets.buttons.enumerated()
         where slideSettled(MainMenuReadout.slideIndex(forButton: i)) {
@@ -636,9 +508,7 @@ struct AuthenticMainMenuView: View {
         return nil
     }
 
-    /// Mouse tracking across the menu buttons (`FUN_004861b0`): the press
-    /// lands on a button with snd 600; while held, moving onto another button
-    /// highlights it with 600, moving off every button plays 601.
+    /// `FUN_004861b0`: snd 600 on press or entering a button, 601 on leaving all.
     private func trackPointer(at point: CGPoint) {
         let hit = button(at: point)
         if !pointerTracking {
@@ -651,8 +521,6 @@ struct AuthenticMainMenuView: View {
         }
     }
 
-    /// Release: over a button, snd 601 and its command runs at once; off
-    /// every button, nothing.
     private func releasePointer(at point: CGPoint) {
         let hit = button(at: point)
         pointerTracking = false
@@ -662,8 +530,7 @@ struct AuthenticMainMenuView: View {
         perform(hit)
     }
 
-    /// A menu command plays snd 600, waits for it, plays snd 601, then acts
-    /// (`FUN_0048bc20`).
+    /// `FUN_0048bc20`: snd 600, wait, snd 601, act.
     private func activate(_ action: MainMenuAction) {
         model.audio.playMenuTransition { perform(action) }
     }
@@ -673,9 +540,7 @@ struct AuthenticMainMenuView: View {
         case .newPilot: sheet = .newPilot
         case .openPilot: sheet = .openPilot
         case .enterShip:
-            // Resume the loaded pilot; if there's no unambiguous one to resume
-            // (none selected, or several pilots and no explicit choice), open the
-            // picker instead of silently grabbing the newest save.
+            // Don't silently resume the newest save when the pilot is ambiguous.
             if !model.enterShip() { sheet = .openPilot }
         case .setPrefs: sheet = .settings
         case .aboutNova: sheet = .about
@@ -687,27 +552,18 @@ struct AuthenticMainMenuView: View {
     }
 }
 
-/// A button whose face is a real EV Nova sprite: the up frame normally, the
-/// highlighted frame on hover (rollover) or while the held pointer is over it.
 private struct MenuSpriteButton: View {
     let art: MainMenuAssets.ButtonArt
-    /// The menu's mouse tracking has the held pointer over this button.
     let pressed: Bool
-    /// The pointer is held (on any button): hover no longer highlights.
     let pointerHeld: Bool
     var onHoverChange: (Bool) -> Void = { _ in }
-    /// Reports this button's global frame for the menu's hit testing.
     let onFrame: (CGRect) -> Void
-    /// The command path (controller cursor): snd 600, wait, snd 601, act.
     let action: () -> Void
-    /// Pointer moved / released, in global coordinates. The drag starts on
-    /// this button but keeps reporting wherever it goes, so the menu can
-    /// track it across all six buttons (`FUN_004861b0`).
+    /// The drag reports beyond this button so the menu tracks all six (`FUN_004861b0`).
     let track: (CGPoint) -> Void
     let release: (CGPoint) -> Void
     @State private var hovering = false
 
-    // The button is sized/positioned by novaPlace; the resizable image fills it.
     var body: some View {
         let highlighted = pressed || (hovering && !pointerHeld)
         Image(decorative: highlighted ? art.pressed : art.normal, scale: 1)
@@ -720,8 +576,6 @@ private struct MenuSpriteButton: View {
                     .onAppear { onFrame(geo.frame(in: .global)) }
                     .onChange(of: geo.frame(in: .global)) { _, new in onFrame(new) }
             })
-            // Controller cursor presses these on every platform — on tvOS
-            // it's the only pointer there is.
             .cursorClickable(action)
             #if !os(tvOS)
             .onHover { h in

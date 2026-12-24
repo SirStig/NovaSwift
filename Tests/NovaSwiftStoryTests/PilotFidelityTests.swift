@@ -4,7 +4,7 @@ import NovaSwiftKit
 import NovaSwiftEngine
 @testable import NovaSwiftStory
 
-/// Batch 1b of docs/reverse-engineering/FIDELITY_PLAN.md on the pilot side:
+/// Batch 1b of docs/reverse-engineering/ENGINE_RULES.md on the pilot side:
 /// the original's save cadence (UI-01), Strict Play deletion (FL-03), munitions
 /// as pilot state (UI-02), load-time normalisation (UI-03) and the day costs of
 /// a spaceport visit (FL-05). File tests use throwaway temp directories only.
@@ -173,13 +173,7 @@ final class PilotFidelityTests: XCTestCase {
         XCTAssertEqual(state.outfits[211], 1, "the launcher itself is untouched")
     }
 
-    /// Play-test bug (1.0.0 build 462): "When I purchase pirate vipers and
-    /// pirate thunderheads they leave my inventory and cannot be deployed or
-    /// resold." The launch-tail save folded the ship the player had *landed*
-    /// in back into the pilot after the outfitter visit, clamping this visit's
-    /// fighters to the landing count. The fix (both front ends) folds the
-    /// flight in once at touchdown and never while docked; this pins the flow
-    /// the front ends now follow.
+    /// Regression: folding the landed ship back in after the outfitter clamped bought fighters. Fold in once, at touchdown.
     func testFightersBoughtWhileDockedSurviveTakeoffAndCanBeLaunchedOrSold() throws {
         let game = munitionsGame()
         let galaxy = Galaxy(game: game)
@@ -188,7 +182,6 @@ final class PilotFidelityTests: XCTestCase {
         state.credits = 1_000
         state.outfits = [212: 1, 213: 1]
 
-        // Flying in with one fighter, landing: the flight is folded in once.
         let landed = try XCTUnwrap(galaxy.makeLoadedShip(128, extraOutfits: state.outfits,
                                                          includeDefaultItems: false, includeHullWeapons: false))
         Munitions.loadCarriedFighters(into: landed, state: state, game: game)
@@ -196,16 +189,13 @@ final class PilotFidelityTests: XCTestCase {
         Munitions.record(landed, into: &state, game: game)
         XCTAssertEqual(state.outfits[213], 1)
 
-        // The outfitter: three more, up to the bay's MaxAmmo of 4.
         XCTAssertEqual(PilotEconomy.buyOutfit(&state, fighter, count: 5, galaxy: galaxy), 3)
         XCTAssertEqual(state.outfits[213], 4)
 
-        // What the bug did: folding the landed ship in again clamps them away.
         var clamped = state
         Munitions.record(landed, into: &clamped, game: game)
         XCTAssertEqual(clamped.outfits[213], 1, "the stale landed ship must never be folded in while docked")
 
-        // Takeoff builds a fresh ship from the pilot: all four aboard and launchable.
         let launched = try XCTUnwrap(galaxy.makeLoadedShip(128, extraOutfits: state.outfits,
                                                            includeDefaultItems: false, includeHullWeapons: false))
         Munitions.loadCarriedFighters(into: launched, state: state, game: game)
@@ -215,13 +205,11 @@ final class PilotFidelityTests: XCTestCase {
         XCTAssertEqual(bayMount.ammo, 4, "the HUD's bay count")
         XCTAssertTrue(launched.canFireBank(bayMount))
 
-        // And they can be sold back.
         XCTAssertTrue(PilotEconomy.canSellOutfit(state, fighter))
         XCTAssertEqual(PilotEconomy.sellOutfit(&state, fighter, count: 4, galaxy: galaxy), 4)
         XCTAssertNil(state.outfits[213])
     }
 
-    /// A flying ship the story engine can see, like the front ends' services.
     private final class FlightServices: LoggingGameServices {
         var ship: Ship?
         let game: NovaGame
@@ -234,9 +222,7 @@ final class PilotFidelityTests: XCTestCase {
         }
     }
 
-    /// A mission `G`/`D` of ammunition in flight: the original's banks *are*
-    /// the pilot's rounds, so the grant is aboard at once and counts on top of
-    /// what is left, not on top of what the ship launched with.
+    /// The original's banks are the pilot's rounds, so in-flight grants add to what's left.
     func testInFlightAmmoGrantAndRemoveKeepShipAndPilotInStep() throws {
         let game = munitionsGame()
         var state = PlayerState(shipType: 128)
@@ -261,15 +247,12 @@ final class PilotFidelityTests: XCTestCase {
         XCTAssertEqual(engine.player.outfits[213], 2)
         XCTAssertEqual(bay.docked, 2)
 
-        // And the touchdown fold-in no longer undoes it.
         var landed = engine.player
         Munitions.record(ship, into: &landed, game: game)
         XCTAssertEqual(landed.outfits[210], 6)
         XCTAssertEqual(landed.outfits[213], 2)
     }
 
-    /// A mission hull swap in flight keeps fired rounds spent: the engine folds
-    /// the flying ship in before the swap, and the rebuild reads the result.
     func testInFlightShipSwapKeepsSpentRoundsSpent() throws {
         let game = munitionsGame()
         var state = PlayerState(shipType: 128)
@@ -284,7 +267,6 @@ final class PilotFidelityTests: XCTestCase {
         XCTAssertEqual(engine.player.shipType, 129)
         XCTAssertEqual(engine.player.outfits[210], 3, "the 7 fired before the swap stay fired")
 
-        // Docked (no flying ship) the pilot is the truth and nothing is folded.
         let docked = StoryEngine(game: game, player: state, services: FlightServices(game: game))
         docked.apply(set: "C129")
         XCTAssertEqual(docked.player.outfits[210], 10)

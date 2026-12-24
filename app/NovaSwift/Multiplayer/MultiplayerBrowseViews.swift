@@ -6,16 +6,13 @@ import NovaSwiftENet
 import GameKit
 #endif
 
-// The Multiplayer hub's Browse and Host sections, Quick Connect, and the plug-in dialog. Same information
-// architecture as the Godot hub (one combined list with source tags, filter chips, Quick Connect in the header,
-// Host as its own section) with Game Center and CloudKit lobbies mixed in.
+// Mirrors the Godot hub.
 
 private let hubAmber = Color(red: 1.0, green: 0.7, blue: 0.28)
 private let hubWarn = Color(red: 1.0, green: 0.6, blue: 0.2)
 
 
 #if canImport(GameKit)
-/// Holds the Game Center matchmaker sheet state shared by Browse (Quick Match) and Host (invite friends / public lobby).
 @MainActor
 final class GameCenterFlow: ObservableObject {
     @Published var showMatchmaker = false
@@ -346,7 +343,6 @@ struct BrowseRowView: View {
 
     private var pingColor: Color { entry.pingMilliseconds < 80 ? .green : (entry.pingMilliseconds < 160 ? hubAmber : hubWarn) }
 
-    /// "Requires: A ✓  B ✗" against the local install; the server's total conversion first.
     @ViewBuilder private var requirementsLine: some View {
         if let req = entry.requirements, !req.isEmpty {
             let compat = PluginCompatibility.evaluate(local: local, server: req)
@@ -378,7 +374,7 @@ struct BrowseRowView: View {
     private var joinPill: some View {
         let ok = entry.compatible && !encrypted
         let full = entry.maxPlayers > 0 && entry.players >= entry.maxPlayers && entry.online
-        // An offline row stays joinable: the status port (game port + 1) is often not forwarded while the game port is.
+        // Offline rows stay joinable: the status port (game port + 1) is often not forwarded.
         let enabled = (entry.online || checking || entry.address != nil) && !encrypted && !full
         let tint: Color = ok ? color : hubWarn
         return CursorButton(action: onJoin) {
@@ -532,7 +528,7 @@ struct MultiplayerHostView: View {
                     .novaFont(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 #if !os(tvOS)
                 Link("How to host a public server",
-                     destination: URL(string: "https://github.com/SirStig/NovaSwift/blob/main/docs/MULTIPLAYER.md#host-a-public-server-in-5-minutes")!)
+                     destination: URL(string: "https://github.com/SirStig/NovaSwift/blob/main/docs/development/MULTIPLAYER.md#host-a-public-server-in-5-minutes")!)
                     .novaFont(.caption, weight: .semibold).tint(hubAmber)
                 #endif
             }
@@ -588,9 +584,6 @@ struct MultiplayerHostView: View {
 }
 
 
-/// "This server uses these plug-ins ... Install and enable them for this session?" - one click when everything is
-/// in the catalog; otherwise the full missing / extra / other-version / total-conversion list with the steps
-/// that can still be done automatically.
 struct PluginPlanOverlay: View {
     @EnvironmentObject private var model: AppModel
     let plan: PluginJoinPlan
@@ -694,7 +687,6 @@ struct PluginPlanOverlay: View {
 }
 
 #if canImport(CloudKit) && canImport(GameKit)
-/// The state of our own "ask to join" knock on a public online lobby (the host approves it with a Game Center invite).
 private struct OnlineRequestBanner: View {
     @ObservedObject var directory: OnlineLobbyDirectory
 

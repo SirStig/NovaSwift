@@ -5,7 +5,6 @@ import NovaSwiftKit
 
 final class PilotFactoryTests: XCTestCase {
 
-    /// Build a synthetic `chär` resource for the factory to consume.
     private func charResource(id: Int, name: String, cash: Int, ship: Int,
                               systems: [Int], kills: Int = 0,
                               govtStatuses: [(Int, Int)] = [],
@@ -60,12 +59,7 @@ final class PilotFactoryTests: XCTestCase {
     }
 
     func testDefaultSeedRollsVariedStartSystems() {
-        // Regression: with a fixed default seed, every new pilot started in the
-        // *same* candidate system (index 2 → Porto Rillia for the base .Trader),
-        // which is neither the usual start nor a well-connected one. A nil seed
-        // must roll genuinely per pilot, so across many creations we see more
-        // than one of the scenario's candidates. (P(all identical over 40 rolls
-        // of a 4-way choice) ≈ (1/4)^39 — effectively zero, so this is not flaky.)
+        // Regression: a fixed default seed gave every pilot the same start system; false-failure odds are negligible.
         let game = makeGame([
             shipResource(id: 128, cargo: 10),
             charResource(id: 128, name: ".Trader", cash: 0, ship: 128,
@@ -94,10 +88,7 @@ final class PilotFactoryTests: XCTestCase {
         XCTAssertTrue(pilot.setBits.contains(250))
     }
 
-    /// `chär` statuses overwrite the reputation of every system whose owner is
-    /// allied with the named government, and set `−status` where the owner is
-    /// hostile to it (0x004cd4b0); other systems start at their owner's
-    /// InitialRec, never below 0 (0x004b4220).
+    /// 0x004cd4b0 / 0x004b4220.
     func testGovtStandingApplied() {
         func govt(_ id: Int, classes: [Int], allies: [Int] = [], enemies: [Int] = [], initialRec: Int = 0) -> Resource {
             var b = [UInt8](repeating: 0, count: 176)
@@ -138,7 +129,7 @@ final class PilotFactoryTests: XCTestCase {
     }
 
     func testNewPilotHasTheStartSystemsNeighboursExplored() {
-        // UI-04: the start system and every visible system one jump away.
+        // UI-04.
         let game = makeGame([
             shipResource(id: 128, cargo: 10),
             charResource(id: 128, name: "S", cash: 0, ship: 128, systems: [300]),

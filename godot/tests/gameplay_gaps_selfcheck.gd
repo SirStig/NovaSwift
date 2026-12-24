@@ -1,10 +1,4 @@
-# Headless self-check for the gameplay gaps: Hire Escort (+ payroll, the escort
-# fleet pass: sell / upgrade marks), contraband / jünk trade and the in-flight
-# scan fine, gambling, përs LinkMission offers, the cloak / eject (escape pod) /
-# self-destruct keys, jettisoned cargo pods, click-to-select — every transaction
-# that moves money asserts the exact credit change. Run:
-#   NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/gameplay_gaps_selfcheck.gd
-# Prints GAMEPLAY GAPS SELFCHECK: PASS / FAIL.
+# Every money transaction asserts the exact credit change. Run: NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/gameplay_gaps_selfcheck.gd
 extends SceneTree
 
 const Spaceport = preload("res://screens/Spaceport.gd")
@@ -76,7 +70,6 @@ func _keys_registered() -> void:
 	_check("Alt-minus self-destructs", Controls.describe_keys("self_destruct") == "Alt+" + OS.get_keycode_string(KEY_MINUS))
 
 
-# First spöb in [128, 1600) whose spaceport_info satisfies `pred`.
 func _find_spob(pred: Callable) -> int:
 	for id in range(128, 1600):
 		if not nova.debug_dock_at(id):
@@ -104,7 +97,6 @@ func _hire_and_fleet_pass() -> void:
 	var recs = _j(nova.debug_escort_records())
 	_check("the escort is in the roster as hired, with its daily fee",
 		recs.size() == 1 and recs[0].origin == "hired" and int(recs[0].dailyFee) == int(ship.perDay), str(recs))
-	# A refused hire charges nothing.
 	var c1: int = nova.player_credits()
 	_check("hiring a ship that is not on the list is refused", not nova.hire_escort(99999) and nova.player_credits() == c1)
 	nova.debug_set_credits(0)
@@ -117,7 +109,6 @@ func _hire_and_fleet_pass() -> void:
 	_check("...and hiring is refused with the credits untouched",
 		not again.ships.is_empty() and not nova.hire_escort(int(again.ships[0].id)) and nova.player_credits() == 0)
 	nova.debug_set_credits(1000000)
-	# Fill the wing to the cap of six, then it refuses.
 	var guard := 0
 	while _j(nova.hire_list()).hasRoom and guard < 12:
 		guard += 1
@@ -142,7 +133,6 @@ func _hire_and_fleet_pass() -> void:
 	var bar_info = _j(nova.bar_info())
 	_check("bar_info carries the hire label and the cap flag", str(bar_info.hire) != "" and bar_info.has("canHire"))
 
-	# --- the fleet pass on leaving a shipyard: sale + upgrade marks, payroll
 	print("-- escort fleet pass / payroll")
 	var recs2 = _j(nova.debug_escort_records())
 	var hired_fee := 0
@@ -155,7 +145,6 @@ func _hire_and_fleet_pass() -> void:
 	nova.debug_set_credits(500000)
 	var ups: PackedInt32Array = nova.debug_upgradable_ship()
 	var sale_rec: int = nova.debug_add_captured_escort(int(ups[0]) if ups.size() >= 3 else recs2[0].ship)
-	# a hired escort can't be sold
 	var hired_rec: int = int(recs2[0].record)
 	_check("a hired escort can't be marked for sale", not nova.escort_request_sale(hired_rec))
 	_check("a captured escort can be marked for sale", nova.escort_request_sale(sale_rec))
@@ -179,7 +168,6 @@ func _hire_and_fleet_pass() -> void:
 		_check("upgrade mark accepted for a hull with UpgradeTo", nova.escort_request_upgrade(upgrade_rec))
 		upgrade_cost = int(ups[2])
 		var sr2: int = nova.debug_add_captured_escort(ups[0])
-		# Upgrade and Sell are exclusive marks: marking sale clears the upgrade mark.
 		nova.escort_request_upgrade(sr2)
 		_check("sale after upgrade replaces the mark", nova.escort_request_sale(sr2))
 		nova.escort_cancel_sale(sr2)
@@ -206,8 +194,6 @@ func _hire_and_fleet_pass() -> void:
 	_check("a text reports the fleet pass", nova.story_text_pending())
 	nova.story_text_dismiss()
 
-
-# --- jünk trade, contraband scans -------------------------------------------------------
 
 func _junk_trade_and_scan() -> void:
 	print("-- junk trade")
@@ -250,7 +236,6 @@ func _junk_trade_and_scan() -> void:
 
 	print("-- in-flight scan fine")
 	var pol = _j(nova.debug_policing_govts())
-	# One (jünk, government) pair per kind of ScanFine: a flat fine, a percentage, a warning.
 	var kinds := {}
 	for sp in spots:
 		for g in pol:
@@ -356,7 +341,7 @@ func _gambling() -> void:
 	_check("a bet beyond the credits is refused, nothing charged", not refused.ok and nova.player_credits() == c)
 	_check("a zero wager is refused", not _j(nova.gamble_bet(0, 0)).ok and nova.player_credits() == c)
 	_check("standard wager follows poverty", int(_j(nova.gamble_info()).standard) == 500)
-	# EC-26: the previous winner resets whenever the bar window opens.
+	# EC-26: the previous winner resets when the bar opens.
 	if nova.has_method("bar_opened"):
 		nova.debug_set_credits(1000000)
 		var prev: int = -1
@@ -378,8 +363,6 @@ func _gambling() -> void:
 				break
 		_check("after the bar reopens the last winner can win again", repeated_after_reopen)
 
-
-# --- përs LinkMission offers --------------------------------------------------------------
 
 func _pers_offer() -> void:
 	print("-- pers offers")
@@ -496,7 +479,6 @@ func _bar_ui() -> void:
 				await _frames(2)
 	sp.close()
 	sp.queue_free()
-	# leave the dock for the later flight tests
 	nova.launch()
 	nova.story_text_dismiss()
 	while nova.story_text_pending():
@@ -524,7 +506,7 @@ func _click_select() -> void:
 	if _check("an NPC ship to click", picked >= 0):
 		nova.clear_player_target()
 		var r = _j(nova.click_select(at.x, at.y))
-		# The engine's pick may land on another ship overlapping that point: it must at least be a ship.
+		# The pick may hit an overlapping ship.
 		_check("click on a ship locks a ship target", r.kind == "ship" and nova.player_target_id() == int(r.id), str(r))
 	var bxf: PackedFloat32Array = nova.body_transforms()
 	var bids: PackedInt32Array = nova.body_spob_ids()
@@ -559,7 +541,7 @@ func _jettison_pods() -> void:
 	var line: String = nova.jettison_cargo()
 	_check("jettison reports the line", line != "", line)
 	var boxes: PackedFloat32Array = nova.freeflight_transforms()
-	# 20 tons -> clamp(trunc(20 / 5), 1, 12) = 4 pods
+	# 20 t -> clamp(trunc(20 / 5), 1, 12) = 4 pods.
 	_check("jettisoned cargo is drawn as floating pods (4, no escorts yet)", boxes.size() == 8, "%d floats" % boxes.size())
 	var styles: PackedInt32Array = nova.freeflight_styles()
 	_check("pods use the spin 500 set", styles.size() == 8 and styles[0] == 500)

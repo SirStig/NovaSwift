@@ -1,9 +1,4 @@
-# Headless check of the Classic (original EV Nova UI) spaceport, comm, plunder and story
-# screens: each builds from the real DITL/PICT with the expected item counts and sizes,
-# focus navigation follows the DITL geometry, transactions still change credits exactly,
-# and the Nova Swift toggle brings the plain screens back. Composes PNG previews (scratch dir)
-# from the built node trees (UiCompose.gd).
-#   NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/classic_spaceport_selfcheck.gd
+# Run: NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/classic_spaceport_selfcheck.gd
 extends SceneTree
 
 const Prefs = preload("res://Prefs.gd")
@@ -32,8 +27,7 @@ func _frames(n := 3) -> void:
 		await process_frame
 
 
-## Bars roll random mission offers; with no story layer in this test one would sit pending and block
-## the screen under it. Decline whatever is waiting.
+## A pending random bar offer would block the screen under it; decline it.
 func _drain() -> void:
 	while nova.offer_pending():
 		nova.offer_decline()
@@ -79,7 +73,6 @@ func _run() -> void:
 	nova.pilot_create(OS.get_user_data_dir() + "/classic_spaceport", int(scen[0].id), "Classic Tester", true, "", "")
 	nova.make_world(-1)
 	nova.step(1.0 / 30.0)
-	# A stellar with every service.
 	var spob := -1
 	for id in range(128, 1600):
 		if not nova.debug_dock_at(id):
@@ -361,7 +354,6 @@ func _comm_and_story() -> void:
 			await _frames()
 	nova.plunder_abort()
 
-	# escorts window + commands panel (no escort needed to build the window)
 	ia._open_escorts()
 	await _frames()
 	var ed = ia._dialog.find_children("*", "Control", true, false).filter(func(c): return c.has_method("focus_first"))

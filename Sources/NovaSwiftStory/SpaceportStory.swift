@@ -1,26 +1,17 @@
 import Foundation
 import NovaSwiftKit
 
-/// The story-flavoured spaceport screens' content — the Bar's description and the
-/// Holovid news — resolved from the data the way the Apple `BarView` /
-/// `HolovidView` do, so a second frontend (the Godot one) shows the same text.
 public enum SpaceportStory {
-    /// The bar description: `dësc` (spöb id + 9872), with the Apple screen's
-    /// fallback line when the stellar has none.
     public static func barText(game: NovaGame, spob: SpobRes) -> String {
         let t = game.descText(spob.id + 9872)
         return t.isEmpty ? "The spaceport bar is quiet tonight." : t
     }
 
-    /// The `dësc` picture of the bar description, if it carries one.
     public static func barPictureID(game: NovaGame, spob: SpobRes) -> Int? {
         game.desc(spob.id + 9872)?.pictureID
     }
 
-    /// The Holovid window: the backdrop PICT (the station government's `NewsPic`
-    /// when >= 128, else the generic 9000) and its body — the headline (STR#
-    /// 8100), then this station's crön news, else a generic item (STR# 8101),
-    /// else STR# 2002 #191 (MS-20).
+    /// PICT `NewsPic` if >= 128 else 9000; STR# 8100 headline, crön news or STR# 8101, else STR# 2002 #191.
     public static func holovid(game: NovaGame, player: PlayerState, spob: SpobRes) -> (pict: Int, text: String) {
         let stationGovt: Int? = spob.government >= 128 ? spob.government : nil
         let pict: Int

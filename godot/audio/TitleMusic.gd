@@ -1,20 +1,5 @@
-# NOVA Swift — title-menu music.
-#
-# The Apple app plays exactly one track, only over its main menu: the file named
-# by STR# 130 #2 (`FUN_004ab5d0`), looked for in the plug-ins folder first and
-# then in Nova Files, each as the bare name, ".mov", then ".mp3" — the candidate
-# order is `OriginalAudio.musicCandidates`. The bridge hands over the name
-# (`title_music_name()`); this node does the lookup and, if the file is an mp3,
-# plays it. Godot cannot decode QuickTime, so a ".mov" hit has its audio track extracted ONCE by
-# Movies.gd's ffmpeg path (cached WAV; Apple's AVFoundation plays the .mov's audio directly) and
-# starts as soon as that finishes, in the background; with no ffmpeg (or no audio track), or no hit,
-# it is silence — never an error. No hover sounds anywhere in the menus.
-#
-# Playback is the original's (`FUN_004ab5d0` / `FUN_004ab8d0` / `FUN_004ab820`), as Apple's
-# GameAudio runs it: the track plays ONCE per main-menu visit (nothing rewinds it), starts at
-# min(256, step x 0x30)/256, drops to step x 0x20/256 at the first 40-tick service (2/3 s), and
-# leaving the menu fades it out 8/256 per 60 Hz tick. The sound-volume step is the master slider
-# (step / 8), so the playing level is `Prefs.music_gain()`; the Music slider only mutes at 0.
+# Title music: the STR# 130 #2 file (`FUN_004ab5d0`), plug-ins folder first, then Nova Files; bare, .mov, .mp3. Silence on any failure.
+# Plays once per menu visit: starts at min(256, step x 0x30)/256, drops to step x 0x20/256 after 2/3 s, fades 8/256 per 60 Hz tick.
 extends AudioStreamPlayer
 
 signal faded   # the fade-out finished (the track is stopped)
@@ -32,9 +17,6 @@ var _service := 0.0     # seconds since the track started; < 40/60 = still at th
 var _waiting_mov := ""  # a .mov whose audio is being extracted in the background
 
 
-## The folders the active plug-in set puts in front of the base data (selected total conversion's own
-## folders, enabled plug-in folders, then the base data) -- see NovaPlugins.media_dirs. Empty when the
-## bridge has no plug-in runtime (old binary).
 static func plugin_roots() -> PackedStringArray:
 	var out := PackedStringArray()
 	if not ClassDB.class_exists("NovaPlugins"):
@@ -49,8 +31,6 @@ static func plugin_roots() -> PackedStringArray:
 	return out
 
 
-## Find the track named by `name` in an ordered list of search roots (plug-in folders first, base data
-## last): per root the bare name, ".mov", then ".mp3", a direct hit before a nested one. "" if none.
 static func locate_in(roots: PackedStringArray, name: String) -> String:
 	if name == "":
 		return ""
@@ -66,7 +46,6 @@ static func locate_in(roots: PackedStringArray, name: String) -> String:
 	return ""
 
 
-## Find the track named by `name` under `data_dir`, or "". Exposed for tests.
 static func locate(data_dir: String, name: String) -> String:
 	if name == "" or data_dir == "":
 		return ""
@@ -78,7 +57,6 @@ static func locate(data_dir: String, name: String) -> String:
 	for folder in FOLDERS:
 		for ext in EXTENSIONS:
 			var file: String = name + ext
-			# Direct hits first, then one level deeper (imported data may nest).
 			for base in [_dir_ci(data_dir, folder), data_dir]:
 				var p: String = _file_ci(str(base), file)
 				if p != "":
@@ -89,8 +67,7 @@ static func locate(data_dir: String, name: String) -> String:
 	return ""
 
 
-## `dir/file` matched case-insensitively (the original ran on case-insensitive Windows/Mac
-## filesystems; Linux is case-sensitive), exact spelling first. "" if absent.
+## Case-insensitive: the original ran on case-insensitive filesystems.
 static func _file_ci(dir: String, file: String) -> String:
 	if dir == "":
 		return ""
@@ -107,7 +84,6 @@ static func _file_ci(dir: String, file: String) -> String:
 	return ""
 
 
-## `dir/sub` folder matched case-insensitively; "" if absent.
 static func _dir_ci(dir: String, sub: String) -> String:
 	var exact: String = dir.path_join(sub)
 	if DirAccess.dir_exists_absolute(exact):
@@ -138,7 +114,6 @@ static func _find_nested(dir: String, file: String, depth: int) -> String:
 	return ""
 
 
-## Start the title music for the loaded game, if there is a playable file.
 func start(nova: Object, data_dir: String) -> void:
 	stop()
 	_waiting_mov = ""
@@ -221,8 +196,7 @@ func refresh_volume() -> void:
 	volume_db = linear_to_db(g) if g > 0.0 else -80.0
 
 
-## Leave the menu: step the volume down 8/256 per 60 Hz tick from its current level, then stop
-## and emit `faded`. Silent or finished tracks end at once.
+## So a track still being extracted never starts after leaving the menu: fades 8/256 per 60 Hz tick.
 func fade_out() -> void:
 	_waiting_mov = ""   # a track still being extracted never starts after the menu is left
 	if not playing or _fading:

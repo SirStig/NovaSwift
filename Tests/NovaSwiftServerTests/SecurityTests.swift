@@ -11,7 +11,6 @@ import Darwin
 import Glibc
 #endif
 
-/// Raw ENet client that can send arbitrary bytes (what a malicious client would do).
 final class RawClient {
     var host: UnsafeMutablePointer<ENetHost>?
     var peer: UnsafeMutablePointer<ENetPeer>?
@@ -107,7 +106,6 @@ final class SecurityTests: XCTestCase {
         let end = Date().addingTimeInterval(3)
         while r.server.playerCount != 0 && Date() < end { Thread.sleep(forTimeInterval: 0.02) }
         XCTAssertEqual(ServerStatusQuery.query(host: "127.0.0.1", gamePort: port, timeout: 3)?.beacon.players, 0)
-        // a restart (reopening the game port) starts from zero too
         try r.server.restartNetwork()
         XCTAssertEqual(r.server.beacon()?.players, 0)
     }
@@ -135,22 +133,19 @@ final class SecurityTests: XCTestCase {
         let r = try TestSupport.rig()
         try r.server.start(); defer { r.server.stop() }
         let qp = CrossPlayProtocol.queryPort(forGamePort: r.store.config.port)
-        // Padded v2 and the status prober's v1 request (exactly 1200 bytes) are answered, never with more bytes than sent.
+        // Replies are never larger than the request.
         for v in [UInt8(2), UInt8(1)] {
             var q = Data("NSQ1".utf8); q.append(v); q.append(Data(count: 1195))
             let reply = try XCTUnwrap(rawUDP(qp, q), "version \(v)")
             XCTAssertLessThanOrEqual(reply.count, 1200)
             XCTAssertEqual(ServerBeacon.decode(reply)?.name, "Test Server")
         }
-        // Short / wrong requests: no answer at all.
         XCTAssertNil(rawUDP(qp, Data("NSQ1x".utf8)))
         XCTAssertNil(rawUDP(qp, Data("NSQ1".utf8) + Data([2]) + Data(count: 50)))
         XCTAssertNil(rawUDP(qp, Data(repeating: 0, count: 1200)))
-        // The bare legacy query gets only the tiny upgrade notice.
         let legacy = try XCTUnwrap(rawUDP(qp, Data("NSQ1".utf8)))
         XCTAssertLessThanOrEqual(legacy.count, 64)
         XCTAssertTrue(String(decoding: legacy, as: UTF8.self).contains("\"upgrade\":true"))
-        // A burst from one address is cut off (token bucket) instead of being reflected 1:1.
         var answered = 0
         for _ in 0..<40 {
             var q = Data("NSQ1".utf8); q.append(2); q.append(Data(count: 1195))
@@ -186,11 +181,9 @@ final class SecurityTests: XCTestCase {
             if i % 20 == 0 { raw.pump(0.01) }
         }
         raw.pump(0.2)
-        // Random datagrams at the status port.
         let qp = CrossPlayProtocol.queryPort(forGamePort: port)
         for _ in 0..<500 { _ = rawUDP(qp, Data((0..<Int(rnd() % 1500)).map { _ in UInt8(truncatingIfNeeded: rnd()) }), wait: 0.001) }
         XCTAssertGreaterThan(iterations, 3999)
-        // The server is alive and a normal player can still join and be queried.
         let c = try join(port, "survivor")
         XCTAssertNotNil(ServerStatusQuery.query(host: "127.0.0.1", gamePort: port, timeout: 3))
         XCTAssertTrue(r.server.players().contains { $0.name == "survivor" })
@@ -293,23 +286,20 @@ final class SecurityTests: XCTestCase {
         func chats(_ who: C) -> [String] { who.rec.messages.compactMap { if case .chat(let m) = $0 { return m.text } else { return nil } } }
         say(c, "hello from charlie"); pump(all, until: { chats(a).contains("hello from charlie") }, seconds: 2)
         XCTAssertTrue(chats(a).contains("hello from charlie"))
-        // Admin mutes charlie: nobody hears him any more.
         XCTAssertNotNil(r.server.mute("charlie"))
         say(c, "can anyone hear me"); pump(all, seconds: 0.8)
         XCTAssertFalse(chats(a).contains("can anyone hear me"))
         XCTAssertTrue(r.server.unmute("charlie"))
         say(c, "back again"); pump(all, until: { chats(a).contains("back again") }, seconds: 2)
         XCTAssertTrue(chats(a).contains("back again"))
-        // Commands are not chat.
         say(a, "/votekick charlie"); pump(all, seconds: 0.5)
         XCTAssertFalse(chats(b).contains("/votekick charlie"))
         XCTAssertTrue(chats(a).contains { $0.contains("Vote to remove") }, "the voter gets the tally privately: \(chats(a))")
-        // Second vote passes (2 of 4 online, 51% rounds up to 3? needs >= 2 minimum and ceil(4*0.51)=3): a third vote is needed.
+        // 4 online: ceil(4 × 0.51) = 3 votes.
         say(b, "/votekick charlie"); pump(all, seconds: 0.4)
         XCTAssertNotEqual(c.t.state, .closed)
         say(d, "/votekick charlie"); pump(all, until: { c.t.state == .closed }, seconds: 3)
         XCTAssertEqual(c.t.state, .closed, "a vote-kick that reaches the threshold removes the player")
-        // Three distinct reporters remove somebody.
         let e = try join(port, "echo", others: [a, b, d])
         let all2 = [a, b, d, e]
         for who in [a, b, d] { who.t.sendReport(target: Int(e.t.localPeerID)!, reason: "abuse", detail: "test") }
@@ -356,7 +346,6 @@ final class SecurityTests: XCTestCase {
         XCTAssertTrue(again.contains("already"))
         _ = m.command("/votekick cy", from: 2, players: roster, now: 102)
         XCTAssertEqual(m.command("/votekick cy", from: 4, players: roster, now: 103), .kick(target: 3, reason: "Removed by a vote of the other players."))
-        // Expired votes don't count; self-votes and tiny servers are refused.
         _ = m.command("/votekick bob", from: 1, players: roster, now: 1000)
         guard case .reply(let late) = m.command("/votes", from: 1, players: roster, now: 1100) else { return XCTFail() }
         XCTAssertTrue(late.contains("No vote"))
@@ -365,7 +354,6 @@ final class SecurityTests: XCTestCase {
         m.config.voteKick = false
         guard case .reply(let off) = m.command("/votekick bob", from: 1, players: roster, now: 3000) else { return XCTFail() }
         XCTAssertTrue(off.contains("off"))
-        // Reports need a real target.
         guard case .reply = m.command("/report nobody", from: 1, players: roster, now: 5) else { return XCTFail() }
         guard case .report(let t, _, _, _) = m.command("/report di rude", from: 1, players: roster, now: 5) else { return XCTFail() }
         XCTAssertEqual(t, 4)
@@ -397,7 +385,6 @@ final class SecurityTests: XCTestCase {
         let (_, plain) = loginCookie(a)
         let c = plain.headers["Set-Cookie"] ?? ""
         XCTAssertTrue(c.contains("HttpOnly")); XCTAssertTrue(c.contains("SameSite=Strict")); XCTAssertFalse(c.contains("Secure"))
-        // Behind a local TLS-terminating proxy the cookie becomes Secure; a remote client can't claim that.
         let (_, tls) = loginCookie(a, headers: ["x-forwarded-proto": "https"])
         XCTAssertTrue((tls.headers["Set-Cookie"] ?? "").contains("; Secure"))
         let remote = a.handle(req("POST", "/api/login", body: ["password": "hunter22hunter"], headers: ["x-forwarded-proto": "https"], ip: "203.0.113.4"))
@@ -581,7 +568,7 @@ final class SecurityTests: XCTestCase {
         }
         XCTAssertFalse(unit.contains("User=root"))
         XCTAssertTrue(script.contains("bind = 127.0.0.1"), "the installer closes the admin panel to the network")
-        // Real linter where available (Linux CI / a container with systemd).
+        // Linux only.
         if let sa = ["/usr/bin/systemd-analyze", "/bin/systemd-analyze"].first(where: { FileManager.default.isExecutableFile(atPath: $0) }) {
             let dir = FileManager.default.temporaryDirectory.appendingPathComponent("unit-\(UUID().uuidString)"); try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let exe = dir.appendingPathComponent("NovaSwiftServer"); try "#!/bin/sh\n".write(to: exe, atomically: true, encoding: .utf8)

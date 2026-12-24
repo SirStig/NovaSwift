@@ -1,7 +1,6 @@
 import XCTest
 @testable import NovaSwiftNet
 
-/// Records raw transport callbacks for assertions.
 private final class RecordingDelegate: TransportDelegate {
     var received: [(data: Data, from: PeerID)] = []
     var connected: [PeerID] = []

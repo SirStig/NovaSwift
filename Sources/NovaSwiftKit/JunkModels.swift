@@ -5,7 +5,7 @@ import Foundation
 // narrower trade-goods system layered on top of the six standard commodities
 // (`Commodity` in NovaEconomy.swift). Unlike those, a junk type trades only at
 // specific `spöb` ids and has a single average price rather than a per-stellar
-// Low/Med/High tier. See docs/reverse-engineering/ECONOMY.md §3.
+// Low/Med/High tier.
 //
 // Byte layout (TMPL #509, `Templates.rsrc`, 676 bytes total) — confirmed
 // against all 23 real records in `Nova Data 1.rez` (ids 128-150):
@@ -15,8 +15,6 @@ import Foundation
 // (n0FF/NCB Test, 255B).
 
 // MARK: Byte helpers (big-endian, bounds-safe; file-private, matching the
-// convention in NovaModels.swift/NovaAIModels.swift of a per-file copy rather
-// than a shared internal module).
 
 @inline(__always) private func ji16(_ d: Data, _ off: Int) -> Int {
     guard off >= 0, off + 2 <= d.count else { return 0 }
@@ -31,8 +29,6 @@ import Foundation
     return UInt16(d[base]) << 8 | UInt16(d[base + 1])
 }
 
-/// Read a NUL-terminated Mac Roman C-string from a fixed-size field at `off`,
-/// reading at most `maxLen` bytes. Trailing garbage after the NUL is ignored.
 @inline(__always) private func jcstr(_ d: Data, _ off: Int, _ maxLen: Int) -> String {
     guard off >= 0, off < d.count else { return "" }
     let start = d.startIndex + off
@@ -50,60 +46,38 @@ import Foundation
 
 /// A junk cargo type: salvage/specialty trade goods sellable/buyable only at
 /// specific stellars, distinct from the six standard commodities. Verified
-/// against `jünk` 128 "Vrenna Ice Lizard Pelts" (see ECONOMY.md §3/§5).
+/// against `jünk` 128 "Vrenna Ice Lizard Pelts".
 public struct JunkRes {
     public let id: Int
     public let name: String
 
-    /// `SoldAt1-8`@0 — the up-to-8 `spöb` ids where this junk type is
-    /// available to *buy* (the market "sells" it to the player — the low side
-    /// of a buy-low/sell-high pair, hence `lows`). 0/-1 slots stripped.
+    /// @0: where the player can buy (low price). 0/-1 stripped.
     public let lows: [Int]
-    /// `BoughtAt1-8`@16 — the up-to-8 `spöb` ids where this junk type can be
-    /// *sold* (the market "buys" it from the player — the high side of a
-    /// buy-low/sell-high pair, hence `highs`). 0/-1 slots stripped.
+    /// @16: where the player can sell (high price). 0/-1 stripped.
     public let highs: [Int]
-    /// `BasePrice`@32 — "the average price of the commodity (works much like
-    /// the base prices for 'regular' commodities)": one flat credit value,
-    /// not a Low/Medium/High per-stellar tier.
+    /// @32: flat average price, no tiers.
     public let basePrice: Int
-    /// `Flags`@34 — cargo-bay side effects. See `multipliesInCargoHold` /
-    /// `decaysInCargoHold` below.
+    /// @34
     public let flags: UInt16
-    /// `ScanMask`@36 — illegal-cargo bitmask, ANDed against a ship's
-    /// government's `ScanMask` (same mechanism as `OutfRes.scanMask`); a set
-    /// bit in common makes this junk type contraband to that government.
+    /// @36: contraband if it shares a bit with the govt's `ScanMask`.
     public let scanMask: UInt16
-    /// `LCName`@38 (64B) — player-info-dialog name (lowercase, per Bible).
+    /// @38, 64 bytes.
     public let lowercaseName: String
-    /// `Abbrev`@102 (64B) — status-bar abbreviation.
+    /// @102, 64 bytes.
     public let statusBarAbbrev: String
-    /// `BuyOn`@166 (255B) — NCB control-bit test expression gating whether
-    /// this junk type may be bought. Independent boolean gate, not a percent
-    /// chance (junk has no `BuyRandom`-style field).
+    /// @166, 255 bytes, NCB test.
     public let buyOn: String
-    /// `SellOn`@421 (255B) — NCB control-bit test expression gating whether
-    /// this junk type may be sold.
+    /// @421, 255 bytes, NCB test.
     public let sellOn: String
 
-    /// The name to use in the player-info cargo list — the Bible's lowercase
-    /// `LCName` when the record sets one, else the resource name. This is what
-    /// makes junk read naturally in running text ("12 tons of luxury goods")
-    /// instead of shouting a title-cased resource name mid-sentence.
     public var runningTextName: String {
         lowercaseName.isEmpty ? name.novaDisplayName : lowercaseName
     }
-    /// The compact form for the flight status bar (`Abbrev`), falling back to
-    /// the full name when the record sets none.
     public var statusBarName: String {
         statusBarAbbrev.isEmpty ? name.novaDisplayName : statusBarAbbrev
     }
 
-    /// Bible `Flags` 0x0001 "Tribbles" — this junk multiplies in the cargo
-    /// bay over time.
     public var multipliesInCargoHold: Bool { flags & 0x0001 != 0 }
-    /// Bible `Flags` 0x0002 "Perishable" — this junk decays away in the cargo
-    /// bay over time.
     public var decaysInCargoHold: Bool { flags & 0x0002 != 0 }
 
     public init(_ r: Resource) {

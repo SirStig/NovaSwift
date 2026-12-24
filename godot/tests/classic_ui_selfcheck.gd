@@ -1,10 +1,4 @@
-# Headless check of the Classic UI kit (godot/ui/classic/): DLOG/DITL decode through
-# the bridge, three-state button art, cölr palette, ïntf status bar, dialog build +
-# DITL-geometry focus navigation + scaling, the HUD, the presentation setting, and
-# the converted pause menu. Also composes PNGs (scratch dir) to eyeball: the dummy
-# headless renderer draws nothing, so the pictures are assembled with Image.blit_rect
-# from the real decoded PICTs / button art / ïntf rects.
-#   NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/classic_ui_selfcheck.gd
+# Composes PNGs too. Run: NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/classic_ui_selfcheck.gd
 extends SceneTree
 
 const Prefs = preload("res://Prefs.gd")
@@ -52,7 +46,6 @@ func _init() -> void:
 	_ok(Prefs.ui_mode() == Prefs.UI_CUSTOM and T.classic("hud") and not T.classic("dialogs"), "mixed -> custom, per-kind")
 	Prefs.apply_ui_mode(Prefs.UI_CLASSIC)
 
-	# --- DLOG/DITL ------------------------------------------------------------------------
 	var d = JSON.parse_string(nova.classic_dialog(3002))
 	_ok(d is Dictionary and d["w"] == 355 and d["h"] == 109 and d["items"].size() == 5, "DLOG/DITL 3002: 355x109, 5 items")
 	var kinds := []
@@ -82,7 +75,6 @@ func _init() -> void:
 	_ok(str(pal["buttonFont"]) == "Charcoal" and int(pal["buttonFontSize"]) == 12, "cölr button font Charcoal 12")
 	_ok(T.font_for("Charcoal") == T.chrome_font() and T.font_for("Geneva") == T.body_font(), "Charcoal->Rubik, Geneva->Arimo")
 
-	# --- ïntf ---------------------------------------------------------------------------------------
 	var intf = JSON.parse_string(nova.classic_interface(128))
 	_ok(intf["bgPict"] == 700 and intf["bgW"] == 194 and intf["bgH"] == 767, "ïntf 128 backdrop PICT 700 194x767")
 	_ok(intf["radar"] == [8.0, 8.0, 184.0, 184.0] and intf["shield"] == [35.0, 199.0, 184.0, 206.0], "ïntf radar/shield rects")
@@ -90,7 +82,6 @@ func _init() -> void:
 	var seg: PackedInt32Array = nova.classic_bar_segment(35, 199, 149, 7, 0.0, 0.5)
 	_ok(seg == PackedInt32Array([35, 199, 74, 7]), "bar segment half of shield bar " + str(seg))
 
-	# --- STR# --------------------------------------------------------------------------------------------
 	_ok(T.string_at(150, 1) == "Leave" and T.string_at(150, 5) == "Done", "STR# 150 entries 1/5")
 	_ok(T.string_at(150, 9999, "fb") == "fb", "STR# out of range -> fallback")
 
@@ -132,7 +123,6 @@ func _init() -> void:
 	_ok(presses == ["cancel", "cancelled"], "ui_cancel presses the cancel item " + str(presses))
 	dlg.queue_free()
 
-	# Art buttons (PICT frame mode) from the spaceport dialog layout.
 	var sp: Control = ClassicDialog.from_ditl(nova, 1011, {"frame_pict": 8531, "fit": false})
 	_ok(sp.chrome == ClassicDialog.Chrome.PICT, "frame_pict selects PICT chrome")
 	sp.free()
@@ -158,8 +148,7 @@ func _init() -> void:
 		"credits abbreviation 999 / 12,345 / 1.23M")
 	_compose_hud_png(intf)
 
-	# The sidebar (Apple GameMenuView) is the default pause menu; "Sidebar pause menu" off gives the
-	# original's plain pause dialog, which is what this section converts.
+	# This section converts the plain pause dialog, so turn the sidebar off.
 	Prefs.set_value("interface", "sidebar_pause_menu", false)
 	var pm = PauseMenu.new()
 	root.add_child(pm)

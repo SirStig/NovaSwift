@@ -3,9 +3,6 @@ import XCTest
 
 final class PluginInstallerTests: XCTestCase {
     private func makeFixtureZip() throws -> URL {
-        // Build a tiny real zip on disk (via `zip` on the test host) containing
-        // one file nested inside an arbitrary top-level folder, to prove the
-        // installer ignores the archive's internal folder name.
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let inner = tmp.appendingPathComponent("SomeOtherName/Nova Files", isDirectory: true)
         try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
@@ -30,7 +27,6 @@ final class PluginInstallerTests: XCTestCase {
 
         XCTAssertEqual(installedDir, destRoot.appendingPathComponent("shields", isDirectory: true))
         XCTAssertTrue(PluginInstaller.isInstalled(id: "shields", in: destRoot))
-        // The archive's own "SomeOtherName" folder name must not leak into the id.
         let nested = installedDir.appendingPathComponent("SomeOtherName/Nova Files/Data.rez")
         XCTAssertTrue(FileManager.default.fileExists(atPath: nested.path))
     }

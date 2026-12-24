@@ -1,21 +1,5 @@
-# NOVA Swift — the original's Preferences window (Menu_RunSettingsDialog 0x00488650, DLOG/DITL
-# 4003), drawn with the Classic UI kit at the DITL's own rects. A port of the Apple app's
-# ClassicPreferencesView; opened by Settings > Interface > "Original Preferences Window...", never
-# in place of the NovaSwift Settings screen.
-#
-# DITL index -> preference (Prefs [classic]): 1 Share Processor Time, 4 sound-volume label
-# (STR# 136) with the PICT 135/134 down/up arrows at 5/6, 7 Intro Music, 8 QuickTime Movies,
-# 9 Smoke Trails, 10 Run in a window (hidden: Windows-only), 11 Ship Animations, 12 Engine Glows,
-# 13 Running Lights, 14 Weapon Effects, 15 Key Settings, 17 Parallax Starfield, 19 Ambient Sounds,
-# 20 Hyperspace Effects, 21 Check For Updates (= Prefs updates/check, the auto-updater's switch), 23 brightness label (STR# 139) with arrows 24/25,
-# 0 OK.
-#
-# Wired: the sound-volume arrows are the Settings master volume (step 0...8 = master 0...1) and
-# Intro Music gates the title music; the rest are stored (so the dialog round-trips and the Apple
-# defaults hold) but the Godot renderer has no counterpart yet. Key Settings opens the original's
-# 34-cell key table (DLOG/DITL 4002, screens/ClassicKeySettings.gd); its "More keys..." leads on to
-# the NovaSwift Controls page. The arrows are mouse-only in the
-# original too; the same levels are sliders on the Settings Audio page for pad players.
+# Original Preferences window (0x00488650, DITL 4003); only opened from Settings, never replacing it.
+# Stored in Prefs [classic]; only volume, Intro Music and updates do anything yet.
 extends CanvasLayer
 
 const ClassicDialog = preload("res://ui/classic/ClassicDialog.gd")
@@ -23,18 +7,14 @@ const ClassicTheme = preload("res://ui/classic/ClassicTheme.gd")
 const Prefs = preload("res://Prefs.gd")
 const ClassicKeySettings = preload("res://screens/ClassicKeySettings.gd")
 
-## OK / Esc / B.
 signal closed
-## "More keys..." in the Key Settings window: the host shows the NovaSwift Controls page.
 signal key_settings
-## A preference changed (Shell re-applies audio / music).
 signal changed
 
 const CHECKS := {1: "share_processor_time", 7: "intro_music", 8: "play_movies", 9: "smoke_trails",
 	11: "ship_animations", 12: "engine_glow", 13: "running_lights", 14: "weapon_effects",
 	17: "parallax_starfield", 19: "ambient_sounds"}
 const HYPERSPACE_ITEM := 20
-## "Check For Updates" is the same preference as Settings > Support > Updates (Prefs updates/check).
 const UPDATES_ITEM := 21
 const MAX_VOLUME := 8
 const MAX_BRIGHTNESS := 6
@@ -49,7 +29,6 @@ func setup(nova: Object) -> void:
 	_nova = nova
 	layer = 75
 	ClassicTheme.setup(nova)
-	# The level the dialog shows follows the real master volume.
 	Prefs.set_value("classic", "sound_volume_step", roundi(float(Prefs.get_value("audio", "master")) * MAX_VOLUME))
 	_build()
 
@@ -92,7 +71,6 @@ func _build() -> void:
 	(func(): if is_instance_valid(dialog): dialog.focus_first()).call_deferred()
 
 
-## The checkboxes -> Prefs. Called after every toggle (the kit calls the item's action).
 func _read_checks() -> void:
 	for idx in CHECKS:
 		var c = dialog.item(idx)
@@ -108,7 +86,7 @@ func _read_checks() -> void:
 	changed.emit()
 
 
-## Volume arrows: master volume in 1/8 steps; each sounds snd 154 once applied (0x00488650).
+## 1/8 steps; snd 154 once applied (0x00488650).
 func _volume(delta: int) -> void:
 	var step := clampi(int(Prefs.get_value("classic", "sound_volume_step")) + delta, 0, MAX_VOLUME)
 	Prefs.set_value("classic", "sound_volume_step", step)
@@ -128,7 +106,6 @@ func _brightness(delta: int) -> void:
 	changed.emit()
 
 
-## Key Settings (DLOG 4002) over this window; the Preferences window hides until it closes.
 func _open_key_settings() -> void:
 	var ks: Node = ClassicKeySettings.new()
 	add_child(ks)

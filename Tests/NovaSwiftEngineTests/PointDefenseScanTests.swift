@@ -2,10 +2,7 @@ import XCTest
 @testable import NovaSwiftEngine
 @testable import NovaSwiftKit
 
-/// Play-test bug: a Federation destroyer near Earth turned hostile with no
-/// cause. Its point-defense gun treated a Federation scout that was merely
-/// closing in to scan it as an attacker and fired; the stray rounds hit the
-/// idle player, whose "ship was shot" rule then provoked the destroyer.
+/// Regression: PD fired at a ship closing to scan, and strays hit the player.
 final class PointDefenseScanTests: XCTestCase {
     func testIdlePlayerInSolIsNeverShotByPointDefense() throws {
         let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -28,10 +25,7 @@ final class PointDefenseScanTests: XCTestCase {
     }
 }
 
-/// Play-test bug: a new pilot in Sol who merely *targeted* a Federation ship
-/// drew fire from its point-defense turrets. The original's PD
-/// (0x0043a310) only fires on the player while the defender itself presses
-/// the player (0x0040f780); the reticle alone never counts.
+/// 0x0043a310: PD fires on the player only while the defender presses them (0x0040f780).
 final class PointDefenseTargetingTests: XCTestCase {
     func testTargetingAFedShipDoesNotDrawPointDefenseFire() throws {
         let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -45,7 +39,6 @@ final class PointDefenseTargetingTests: XCTestCase {
         world.galaxy = galaxy
         world.systemContext = galaxy.systemContext(for: 130)
         world.rng = NovaRandom(seed: 8 as UInt32)
-        // Every Federation hull that carries point defense, parked on the player.
         let pdHulls = (128...895).filter { id in
             galaxy.makeShip(id, government: 128, at: Vec2())?.weapons.contains { $0.spec.isPointDefense } == true
         }

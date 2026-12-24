@@ -15,7 +15,7 @@ final class NovaModelsTests: XCTestCase {
     }
 
     func testShipStatsDecode() throws {
-        // Offsets per ShipRes: cargo0 shield2 accel4 speed6 turn8 armor14 sRech16
+        // ShipRes offsets: cargo 0, shield 2, accel 4, speed 6, turn 8, armor 14, shield recharge 16.
         let body = payload(120, (0, 10), (2, 100), (4, 500), (6, 300), (8, 40),
                            (14, 80), (16, 12), (62, 25))
         let fork = ClassicForkBuilder.build(type: "shïp", resources: [
@@ -35,7 +35,7 @@ final class NovaModelsTests: XCTestCase {
     }
 
     func testSystemLinksAndSpobs() throws {
-        // position (50, -30); links at 4+i*2; spobs at 36+i*2. Only >=128 kept.
+        // links at 4+i*2, spobs at 36+i*2; only >= 128 kept.
         let body = payload(80, (0, 50), (2, -30),
                            (4, 200), (6, 201), (8, 5) /* <128 dropped */,
                            (36, 128), (38, 129))

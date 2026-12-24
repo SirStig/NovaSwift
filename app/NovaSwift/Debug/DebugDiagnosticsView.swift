@@ -3,16 +3,6 @@ import NovaSwiftKit
 import NovaSwiftEngine
 import NovaSwiftStory
 
-/// The debug suite's **diagnostics** panel: an in-app self-test battery that
-/// exercises the loaded data set, the current pilot, and the live world and
-/// reports pass / warn / fail for each check. It's the "automated tests you can
-/// run on the device" surface — a fast integrity sweep for catching a broken
-/// plug-in merge, a dangling nav link, a hull with no sprite, or a player ship
-/// that can't move, without attaching a debugger or reading the console.
-///
-/// Every check is a pure function over `NovaGame` + `PlayerState` + an optional
-/// live `Ship`, collected in `DebugDiagnostics.run`. Adding a check is one entry
-/// there; the view just renders whatever comes back, grouped by section.
 struct DebugDiagnosticsView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var pilot: PilotStore
@@ -118,11 +108,6 @@ struct DebugDiagnosticsView: View {
         .padding(.vertical, 2)
     }
 }
-
-//
-// `DiagnosticStatus` / `DiagnosticResult` / `DiagnosticSection` / `DebugDiagnostics` moved to
-// NovaSwiftStory/DebugDiagnostics.swift (shared with the Godot debug suite). Only the SwiftUI
-// presentation of the status stays here.
 
 extension DiagnosticStatus {
     var symbol: String {

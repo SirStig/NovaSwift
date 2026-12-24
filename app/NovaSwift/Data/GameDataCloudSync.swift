@@ -23,7 +23,7 @@ import NovaSwiftPluginStore
 /// `iCloud.com.houseofkac.novaswift` learns the `GameDataArchive` record type
 /// automatically in the Development environment on first save; the schema must
 /// be promoted to Production before a release build can use it — same routine
-/// as the multiplayer lobby types (docs/MULTIPLAYER.md).
+/// as the multiplayer lobby types (docs/development/MULTIPLAYER.md).
 @MainActor
 final class GameDataCloudSync: ObservableObject {
 
@@ -31,14 +31,12 @@ final class GameDataCloudSync: ObservableObject {
         case idle, checking, uploading, downloading
     }
 
-    /// What the cloud currently holds, sans the (large) asset itself.
     struct RemoteArchive: Equatable {
         let fingerprint: String
         let fileCount: Int
         let sizeBytes: Int64
         let modified: Date?
 
-        /// "23 files · 142 MB" for the wizard's restore card.
         var summary: String {
             let size = ByteCountFormatter.string(fromByteCount: sizeBytes, countStyle: .file)
             return "\(fileCount) file(s) · \(size)"
@@ -46,22 +44,16 @@ final class GameDataCloudSync: ObservableObject {
     }
 
     @Published private(set) var phase: Phase = .idle
-    /// A data set exists in the player's iCloud and can be restored.
     @Published private(set) var remote: RemoteArchive?
-    /// Last sync trouble, in player terms. Never fatal — the local data and
-    /// every other import path keep working; only syncing degrades.
     @Published private(set) var lastError: String?
 
     private let container = CKContainer(identifier: "iCloud.com.houseofkac.novaswift")
     private var database: CKDatabase { container.privateCloudDatabase }
 
     private static let recordType = "GameDataArchive"
-    /// One well-known record: a player has exactly one base data set, so
-    /// up-to-dateness is a fingerprint compare, not a query.
     private static let recordID = CKRecord.ID(recordName: "base-game-data")
 
 
-    /// Refresh `remote` from the cloud without downloading the asset.
     func refreshRemoteStatus() async {
         guard phase == .idle else { return }
         phase = .checking
@@ -89,10 +81,6 @@ final class GameDataCloudSync: ObservableObject {
     }
 
 
-    /// Zip and upload `baseDir` to the player's private iCloud — unless the
-    /// cloud already holds this exact data set (fingerprint match), which makes
-    /// this cheap enough to call on every launch and after every import.
-    /// Best-effort: failures set `lastError` and leave local play untouched.
     func uploadIfNeeded(baseDir: URL) async {
         guard phase == .idle else { return }
         guard let localFingerprint = await Task.detached(priority: .utility, operation: {
@@ -118,9 +106,7 @@ final class GameDataCloudSync: ObservableObject {
                 GameLibraryFileCounter.count(in: baseDir)
             }).value
 
-            // A fresh record + `.allKeys` overwrites whatever is there without
-            // a fetch-modify round trip — last writer wins, which is correct
-            // for "the newest import is the data set".
+            // `.allKeys` overwrites without a fetch: last writer wins.
             let record = CKRecord(recordType: Self.recordType, recordID: Self.recordID)
             record["fingerprint"] = localFingerprint
             record["fileCount"] = Int64(fileCount)
@@ -139,16 +125,13 @@ final class GameDataCloudSync: ObservableObject {
     }
 
 
-    /// Download the archived data set and unpack it into `destDir` (replacing
-    /// whatever partial state is there). Returns the number of files restored.
-    /// The caller reloads the game data afterwards.
     @discardableResult
     func restore(into destDir: URL) async throws -> Int {
         guard phase == .idle else { throw CKError(.operationCancelled) }
         phase = .downloading
         defer { phase = .idle }
         do {
-            // Fetching without `desiredKeys` is what actually downloads the asset.
+            // Omitting `desiredKeys` is what downloads the asset.
             let record = try await database.record(for: Self.recordID)
             guard let asset = record["archive"] as? CKAsset, let file = asset.fileURL else {
                 throw CKError(.assetFileNotFound)
@@ -197,9 +180,6 @@ final class GameDataCloudSync: ObservableObject {
     }
 }
 
-/// Counts what the sync record advertises as "files" — everything the archive
-/// carries. Kept out of `GameDataArchiver` so the record's number matches what
-/// `unzip` will report on the other end.
 private enum GameLibraryFileCounter {
     static func count(in directory: URL) -> Int {
         let fm = FileManager()

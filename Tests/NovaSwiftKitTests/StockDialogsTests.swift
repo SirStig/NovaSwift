@@ -2,7 +2,6 @@ import XCTest
 import Foundation
 @testable import NovaSwiftKit
 
-/// The built-in fallback layouts must match the shipped DLOG/DITL exactly.
 final class StockDialogsTests: XCTestCase {
     func testStockLayoutsMatchNovaRez() throws {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
@@ -27,7 +26,6 @@ final class StockDialogsTests: XCTestCase {
         }
     }
 
-    /// No DLOG/DITL in the data: `dialog(_:)` serves the stock layout.
     func testDataWithoutNovaRezGetsTheStockPrompt() {
         let game = NovaGame(ResourceCollection())
         XCTAssertTrue(game.hasDialogItems(3001, [0, 2, 4, 5]))

@@ -1,5 +1,3 @@
-# Media previews for the inspector: a checkerboard sprite viewer with zoom and frame playback,
-# and a sound waveform with a playhead.
 extends RefCounted
 
 const EdTheme = preload("res://editor/EditorTheme.gd")
@@ -58,7 +56,6 @@ class Waveform extends Control:
 		custom_minimum_size = Vector2(0, 96)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
-	## pcm: 16-bit little-endian mono.
 	func set_pcm(pcm: PackedByteArray) -> void:
 		peaks.clear()
 		var n := pcm.size() / 2

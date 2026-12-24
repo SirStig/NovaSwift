@@ -5,17 +5,10 @@ import NovaSwiftKit
 
 extension StoryEngine {
 
-    /// The original's iterative-hook bail-out (0x2711 passes).
     static let cronLoopCap = 0x2711
 
-    /// One day of `crön` processing (0x00439500, MS-14). An idle event rolls
-    /// `rand(0…100) ≤ Random` first, then must be inside its date window and
-    /// pass Require and EnableOn. It then waits PreHoldoff days, runs OnStart,
-    /// lasts Duration days and runs OnEnd. Quirks kept: month/day bounds apply
-    /// in every year; a Duration 0 event runs OnStart and OnEnd the same day
-    /// and OnEnd again the next; the post-end wait is read from PreHoldoff, so
-    /// with PreHoldoff 0 a PostHoldoff event never deactivates and reruns
-    /// OnEnd daily; a negative Duration marks an absent slot.
+    /// One day of crön (0x00439500): roll `rand(0…100) ≤ Random`, date window, Require/EnableOn, PreHoldoff, OnStart, Duration, OnEnd.
+    /// Quirks: Duration 0 runs OnEnd again next day; post-end wait reads PreHoldoff, so PreHoldoff 0 with a PostHoldoff reruns OnEnd daily; negative Duration = absent.
     public func evaluateCrons() {
         for c in game.crons() where c.duration >= 0 {
             var rt = cronRuntime(c)
@@ -60,8 +53,7 @@ extension StoryEngine {
         }
     }
 
-    /// The event's counters, converting a runtime saved before they existed
-    /// (dates) on first use.
+    /// Converts saves from before the date counters.
     private func cronRuntime(_ c: CronRes) -> CronRuntime {
         var rt = player.cronRuntime[c.id] ?? CronRuntime(cronID: c.id)
         guard rt.active == nil else { return rt }
@@ -104,10 +96,7 @@ extension StoryEngine {
         services?.notify(.cronEnded(cronID: c.id))
     }
 
-    /// Run OnStart/OnEnd (0x00439750 / 0x004398b0). An iterative event (Flags
-    /// 0x0001 start / 0x0002 end) re-runs its string while Require and
-    /// EnableOn still hold — tested *before* each run, so it may run no times
-    /// at all — up to 0x2711 passes.
+    /// 0x00439750 / 0x004398b0. Iterative events (Flags 0x0001 start / 0x0002 end) rerun while Require and EnableOn hold, tested before each run.
     private func runCronHook(_ expr: String, iterative: Bool, cron c: CronRes, field: String) {
         let source = ncbSource("crön", c.id, c.name, field)
         guard iterative else {
@@ -116,8 +105,7 @@ extension StoryEngine {
         }
         var passes = 0
         while passes < Self.cronLoopCap, requireMet(c.require), evaluate(test: c.enableOn) {
-            // Past the first few passes the bit-level log is suppressed so a
-            // long-running loop doesn't bury a bug report.
+            // Stop bit logging after a few passes so loops don't bury a bug report.
             apply(set: expr, source: source, logBits: passes < 3)
             passes += 1
         }
@@ -126,10 +114,7 @@ extension StoryEngine {
         }
     }
 
-    /// The crön date window (0x0046c800): the year bounds and the month/day
-    /// bounds are separate tests, so month/day apply in every year. A month
-    /// of 0 bounds on the day alone; a day of 0 on the month alone; both set
-    /// compare `month × 32 + day`; a negative field is ignored.
+    /// 0x0046c800: year and month/day are tested separately. Month 0 = day only, day 0 = month only, else compare month×32+day; negative ignored.
     func dateInWindow(_ c: CronRes) -> Bool {
         let d = player.date
         let dayKey = d.month * 32 + d.day
@@ -154,12 +139,7 @@ extension StoryEngine {
 
     // MARK: News (MS-20)
 
-    /// The crön news a station of `govt` shows (0x0047d600): one string. Of
-    /// the events now running (holdoffs over), each contributes its *last*
-    /// NewsGovt slot allied with the station as local news; an event with no
-    /// allied slot contributes its IndNewsStr. Local news beats independent;
-    /// one STR# is picked at random and one entry from it. Empty when no
-    /// event has news here — the Holovid then shows generic news.
+    /// 0x0047d600: each running event gives its last NewsGovt slot allied with the station, else IndNewsStr. Local beats independent; one random entry.
     public func stationNews(forGovt govt: Int?) -> [String] {
         let stationGovt = govt ?? -1
         var local: [Int] = []
@@ -181,25 +161,20 @@ extension StoryEngine {
         return [body]
     }
 
-    /// The generic news body (STR# 8101), shown when no crön news applies.
     public func genericNews() -> String? { randomStringListEntry(8101) }
 
-    /// The news window's headline (0x0047d600): a random STR# 8100 entry, else
-    /// STR# 2002 #190.
+    /// 0x0047d600: random STR# 8100 entry, else STR# 2002 #190.
     public func newsHeadline() -> String {
         randomStringListEntry(8100) ?? game.stringList(2002)?.string(at: 190) ?? ""
     }
 
-    /// A random entry of a `STR#` list.
     func randomStringListEntry(_ strListID: Int) -> String? {
         guard let strings = game.stringList(strListID)?.strings, !strings.isEmpty else { return nil }
         return strings[random(strings.count)]
     }
 
 
-    /// Rank salaries (0x00466cb0): each active rank pays unless the player is
-    /// at or above its SalaryCap (a cap below 1 is no cap), and credits are
-    /// clamped at 0 after each payment.
+    /// 0x00466cb0: paid unless at or above SalaryCap (below 1 = none); credits clamp at 0.
     func payDailySalaries() {
         for rankID in player.activeRanks.sorted() {
             guard let r = game.rank(rankID), r.salary != 0 else { continue }

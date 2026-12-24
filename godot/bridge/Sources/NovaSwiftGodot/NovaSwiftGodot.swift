@@ -4,7 +4,7 @@
 // dlopen's the built library and calls `swift_entry_point` (the symbol named in
 // godot/NovaSwift.gdextension). Add every `@Godot` class to the `types:` list.
 //
-// See docs/GODOT_LAYER.md for the architecture.
+// See godot/README.md for the architecture.
 
 import SwiftGodot
 

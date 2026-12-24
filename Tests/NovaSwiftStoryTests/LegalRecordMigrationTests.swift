@@ -2,8 +2,6 @@ import XCTest
 import NovaSwiftKit
 @testable import NovaSwiftStory
 
-/// Pilots saved under the old per-government legal record still load, and are
-/// moved onto one reputation per system (EC-02, Q-EC-10 "migration default").
 final class LegalRecordMigrationTests: XCTestCase {
 
     private func oldSave() throws -> PlayerState {
@@ -11,7 +9,6 @@ final class LegalRecordMigrationTests: XCTestCase {
         p.legalRecord = [128: -40, 129: 25]
         p.localLegalRecord = [128: [130: -10]]
         p.systemReputation = nil
-        // Round-trip through JSON without the new key, as an old build wrote it.
         var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(p)) as! [String: Any]
         json["systemReputation"] = nil
         return try JSONDecoder().decode(PlayerState.self, from: JSONSerialization.data(withJSONObject: json))

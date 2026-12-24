@@ -2,7 +2,7 @@ import XCTest
 import NovaSwiftKit
 @testable import NovaSwiftStory
 
-/// D-4: the IFF stellar ladder of `Stellar_GetStellarRadarColor` 0x00466030.
+/// D-4 (0x00466030).
 final class RadarIFFTests: XCTestCase {
 
     private func spob(_ id: Int, flags: Int = 0x01, flags2: Int = 0, minStatus: Int = -32767) -> SpobRes {

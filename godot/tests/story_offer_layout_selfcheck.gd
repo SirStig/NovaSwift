@@ -1,6 +1,4 @@
-# Layout regression: the Nova Swift (modern) mission-offer dialog must give its title the row's width. It sat in an
-# HBoxContainer as a word-wrapping Label with no expand flag, got ~0 px, and was drawn one letter per line.
-#   NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/story_offer_layout_selfcheck.gd
+# Run: NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/story_offer_layout_selfcheck.gd
 extends SceneTree
 
 const Prefs = preload("res://Prefs.gd")
@@ -56,7 +54,7 @@ func _run() -> void:
 	nova.pilot_create(OS.get_user_data_dir() + "/story_offer_layout", int(scen[0].id), "Layout Tester", true, "", "")
 	nova.make_world(-1)
 	nova.step(1.0 / 30.0)
-	# A new pilot's first landing (Ryll, the starting stellar) brings the "Head to Sol" offer.
+	# A new pilot's first landing brings the "Head to Sol" offer.
 	var docked := false
 	for id in range(128, 1600):
 		if nova.debug_dock_at(id) and str(JSON.parse_string(nova.spaceport_info()).get("name", "")) == "Ryll":

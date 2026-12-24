@@ -1,6 +1,4 @@
-# Classic-sprite stand-in for Apple's HD / 3D viewer. Same split: sidebar of sprite owners,
-# turntable with frame scrub, spin, zoom and background. NovaSwiftHD is not linked, so there
-# is no HD image and no 3D hull — the note says so, and the stage shows the rlëD frame.
+# Classic-sprite stand-in for Apple's HD / 3D viewer; NovaSwiftHD isn't linked.
 extends CanvasLayer
 
 const DevUI = preload("res://debug/DevUI.gd")

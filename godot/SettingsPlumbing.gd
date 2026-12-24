@@ -1,22 +1,5 @@
-# NOVA Swift — settings plumbing (autoload).
-#
-# Prefs.gd holds every user setting; this node makes them DO something, live:
-#
-#   * engine   -- the gameplay settings go to the bridge as one JSON object (Prefs.engine_settings() ->
-#                 NovaWorld.apply_settings): difficulty, system aliveness, game speed, auto-target,
-#                 confirm / auto landing, invert turn and the enhancement toggles. The bridge applies
-#                 them to the live world and to every world built afterwards.
-#   * Caps Lock -- the original's 2x mode. Godot cannot query the lock's state, so this node tracks the
-#                 key and pushes it (NovaWorld.set_caps_lock); the bridge runs GameSpeedRules.
-#   * mouse aim -- Apple GameScene.updateMouseAim: while Input > Mouse aiming is on, the ship turns toward
-#                 the pointer (NovaWorld.set_mouse_aim, a compass heading from the ship).
-#   * colorblind -- a screen-space shader on the engine's own CIColorMatrix rows (NovaWorld.colorblind_matrix).
-#   * FPS counter, frame-rate cap, UI scale, HUD opacity, smooth sprites, pause on focus loss, and the
-#     "Land here?" confirmation (Settings > Confirm landing).
-#
-# It re-applies whenever Prefs.hub emits `changed` (one batch per frame) and when a NovaWorld enters the
-# tree, so the Settings screen needs only Prefs.set_value. Nothing here edits Main.gd: the running scene
-# is found through get_tree().current_scene and duck-typed (`_can_pause`, `_flight`, `_shell`).
+# Autoload that applies Prefs live on `changed`. Godot can't query Caps Lock state, so it tracks the key.
+# Doesn't touch Main.gd; finds the scene and duck-types it.
 extends Node
 
 const Prefs = preload("res://Prefs.gd")
@@ -35,11 +18,8 @@ void fragment() {
 }
 """
 
-## The bridge's NovaWorld (the latest one added to the tree).
 var nova: Object
-## Caps Lock as this node last saw it (see set_caps_lock).
 var caps_lock := false
-## The colorblind overlay (null until first needed) and its mode.
 var cb_layer: CanvasLayer
 var cb_mode := "none"
 var fps_label: Label
@@ -74,7 +54,6 @@ func _on_pref_changed(_section: String, _key: String) -> void:
 	_dirty = true
 
 
-## Re-apply everything now (also what tests call after changing Prefs).
 func apply_now() -> void:
 	_dirty = false
 	if nova != null and is_instance_valid(nova):
@@ -107,14 +86,12 @@ func _main() -> Node:
 	return m if m != null and m.has_method("_can_pause") else null
 
 
-## Flying with nothing modal up (Main._can_pause: not in a menu, paused, docked, or behind a dialog).
 func _in_flight() -> bool:
 	var m := _main()
 	return m != null and bool(m.call("_can_pause"))
 
 
 
-## Caps Lock is the original's 2x mode. Tests / an on-screen toggle may set it directly.
 func set_caps_lock(on: bool) -> void:
 	caps_lock = on
 	if nova != null and is_instance_valid(nova) and nova.has_method("set_caps_lock"):
@@ -123,7 +100,7 @@ func set_caps_lock(on: bool) -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.keycode == KEY_CAPSLOCK and not event.echo:
-		# macOS reports the lock's state as the key's state (down = on); elsewhere each tap toggles it.
+		# macOS reports the lock state as the key state; elsewhere each tap toggles.
 		if OS.get_name() == "macOS":
 			set_caps_lock(event.pressed)
 		elif event.pressed:
@@ -159,10 +136,9 @@ func _apply_presentation() -> void:
 	var headless := DisplayServer.get_name() == "headless"
 	if not bool(Prefs.get_value("input", "mouse_aiming")) and _mouse_aiming:
 		_set_mouse_aim(false, 0.0)
-	# Frame-rate cap. Not in headless runs: the self-checks would crawl at 60 fps.
+	# Not headless: self-checks would crawl at 60 fps.
 	if not headless:
 		Engine.max_fps = int(FPS_CAPS.get(str(Prefs.get_value("graphics", "frame_rate_cap")), 60))
-	# UI scale (Apple uiScale): the logical viewport shrinks, so every screen grows.
 	var us := clampf(float(Prefs.get_value("interface", "ui_scale")), 0.8, 1.4)
 	if not is_equal_approx(get_window().content_scale_factor, us):
 		get_window().content_scale_factor = us
@@ -197,7 +173,6 @@ func _apply_fps_counter() -> void:
 		fps_label.get_parent().visible = on
 
 
-## The colorblind-assist filter: the engine's matrix rows (Apple's CIColorMatrix) in a screen-space shader.
 func _apply_colorblind(mode: String) -> void:
 	cb_mode = mode
 	var rows := PackedFloat32Array()
@@ -229,7 +204,6 @@ func _apply_colorblind(mode: String) -> void:
 	cb_layer.visible = true
 
 
-## smooth_sprites: crisp (nearest) is the faithful default; linear smooths the world's sprites.
 func _apply_sprite_filter() -> void:
 	var m := _main()
 	if m == null:
@@ -240,8 +214,7 @@ func _apply_sprite_filter() -> void:
 				else CanvasItem.TEXTURE_FILTER_NEAREST
 
 
-## hud_opacity: the primitive HUD is the scene's own drawing (self_modulate keeps the world opaque);
-## the Classic status bar is a CanvasLayer child.
+## self_modulate keeps the world opaque.
 func _apply_hud_opacity() -> void:
 	var m := _main()
 	if m == null:

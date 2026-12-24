@@ -1,8 +1,6 @@
 import XCTest
 @testable import NovaSwiftEngine
 
-/// The `quickHyperjump` enhancement's maneuver, shared by the Apple scene and the Godot bridge
-/// (moved out of `GameScene.stepJump` unchanged).
 final class QuickHyperjumpTests: XCTestCase {
 
     private func ship(angle: Double = 0) -> Ship {
@@ -14,12 +12,11 @@ final class QuickHyperjumpTests: XCTestCase {
         var q = QuickHyperjump(outboundHeading: 0, instant: false)
         XCTAssertEqual(q.phase, .align)
         XCTAssertTrue(q.chargeLoopSounding)
-        // Already pointing the right way: the first frame settles the align and moves on.
         var f = q.step(dt: 1.0 / 60, player: p)
         XCTAssertEqual(f.intent.desiredHeading, 0)
         XCTAssertNil(f.flash)
         XCTAssertEqual(q.phase, .accelerate)
-        // The burst: thrust, lifted speed cap, streaks building; it lasts 0.45 s.
+        // Burst lasts 0.45 s.
         var commits = 0
         var sawFlash = false
         for _ in 0..<240 {

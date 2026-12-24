@@ -6,13 +6,10 @@ import NovaSwiftKit
 import NovaSwiftEngine
 import NovaSwiftStory
 
-/// A lightweight list entry for the debug panel's searchable pickers.
 struct EditorPick: Identifiable, Hashable, Sendable {
     let id: Int
     let title: String
     var subtitle: String = ""
-    /// Pre-lowercased haystack, computed once at build time so per-keystroke
-    /// filtering is a plain `contains`.
     let searchText: String
 
     init(id: Int, title: String, subtitle: String = "") {
@@ -23,16 +20,7 @@ struct EditorPick: Identifiable, Hashable, Sendable {
     }
 }
 
-/// The sandbox behind `EditorTestRunView`: owns the throwaway pilot (control
-/// bits, outfits, credits, date, missions — in memory only, never saved), the
-/// current `GameHost`, the navigation model, the debug/console controllers, and
-/// every debug action the panel offers. Actions that change the player's hull
-/// or loadout rebuild the host in place (same system, same pose); everything
-/// else drives the live scene directly.
-///
-/// The pilot is a `PilotStore(editorSandbox:)`: in-memory only, `save()`/`reset()` are
-/// no-ops, so the real spaceport screens can be driven against it (see
-/// `EditorTestSession+Story.swift`). Nothing here calls a roster API or `AppModel.autosave`.
+/// Sandbox behind `EditorTestRunView`: in-memory pilot, never saved; no roster or `AppModel.autosave` calls.
 @MainActor
 final class EditorTestSession: ObservableObject {
 
@@ -52,24 +40,17 @@ final class EditorTestSession: ObservableObject {
     @Published private(set) var build: EditorBuild?
     @Published private(set) var systemID: Int = 0
     @Published var shipID: Int = 0
-    /// The spöb the player is docked at (the real spaceport is shown), if any.
     @Published var landedSpobID: Int?
-    /// The Mission Info window (active missions + objectives).
     @Published var showMissionInfo = false { didSet { applyPause() } }
-    /// The open hail dialog, if any.
     @Published var hail: HailDialogState? { didSet { applyPause() } }
-    /// The boarded hulk's manifest while the plunder dialog is up.
     @Published var boardManifest: World.BoardingManifest? { didSet { applyPause() } }
-    /// Bumped after each loot action so the plunder dialog re-reads the manifest.
     @Published var boardRefresh = 0
     @Published var paused = false { didSet { applyPause() } }
     @Published var timeScale: Double = 1
     @Published private(set) var aiFrozen = false
-    /// Bumped whenever sandbox pilot state changes, so the panel refreshes.
     @Published private(set) var stateRevision = 0
     @Published private(set) var buildInfo = ""
 
-    // Searchable catalogs (built once per collection).
     private(set) var shipPicks: [EditorPick] = []
     private(set) var outfitPicks: [EditorPick] = []
     private(set) var fleetPicks: [EditorPick] = []
@@ -81,15 +62,10 @@ final class EditorTestSession: ObservableObject {
     let debug = DebugController()
     let console = ConsoleController()
     let nav = NavigationModel(game: nil, startSystemID: 128)
-    /// Throwaway pilot: an in-memory `PilotStore` that never reads or writes the live save
-    /// (`save()` and `reset()` are no-ops on a sandbox store).
     let pilot = PilotStore(editorSandbox: PlayerState())
-    /// The story seam for everything this session runs through `StoryEngine` (mission
-    /// scripts, crön ticks, texts, offers). Bound to the live scene in `wireStoryServices()`.
     let missionServices = AppGameServices()
 
-    /// The pointer position inside the play viewport (SwiftUI top-left origin)
-    /// and that viewport's size — for "spawn at cursor".
+    /// SwiftUI top-left origin.
     var cursorViewPoint: CGPoint?
     var playViewSize: CGSize = .zero
 
@@ -106,17 +82,14 @@ final class EditorTestSession: ObservableObject {
     private var pilotWatch: AnyCancellable?
     var rebuildTask: Task<Void, Never>?
     private var started = false
-    // Story / spaceport / comms state (logic in EditorTestSession+Story.swift).
     var plunderPanic: World.PlunderPanic?
     var persOfferEngine: StoryEngine?
     var persOfferPersonID: Int?
     var stagedLaunchQuote: String?
-    /// A story `M`/`N` move that fired while docked (keepPosition) — applied on take-off.
     var dockedMove: Bool?
     var departing = false
-    /// Loot granted while boarding changed the loadout: refit the ship when the dialog closes.
     var loadoutDirtyDuringBoarding = false
-    /// The comm window's per-jump bribe latch (−1 until rolled).
+    /// −1 until rolled.
     var bribeLatch = -1
 
     init(collection: ResourceCollection, base: ResourceCollection?, startSystem: Int?, startShip: Int?) {
@@ -127,7 +100,6 @@ final class EditorTestSession: ObservableObject {
     }
 
     var game: NovaGame? { build?.game }
-    /// Speed multiplier the scene should use, or nil to leave the player's setting alone.
     var speedOverride: Double? { timeScale == 1 ? nil : timeScale }
 
 
@@ -151,8 +123,6 @@ final class EditorTestSession: ObservableObject {
             }
             let sys = startSystem.flatMap { b.game.system($0)?.id } ?? dflt.systemID
             let ship = startShip.flatMap { b.game.ship($0)?.id } ?? dflt.shipID
-            // Catalogs came out of the off-main build; the initial pilot state and
-            // its hidden-system set are computed off-main too (decodes every sÿst).
             let cats = b.catalogs ?? EditorCatalogs.make(game: b.game)
             shipPicks = cats.ships; outfitPicks = cats.outfits; fleetPicks = cats.fleets
             systemPicks = cats.systems; missionPicks = cats.missions; govtPicks = cats.govts
@@ -165,7 +135,6 @@ final class EditorTestSession: ObservableObject {
             nav.hiddenSystems = prep.hidden
             registerCommands()
             wireStoryServices()
-            // Spaceport purchases / accepted missions mutate the pilot directly: keep the panel fresh.
             pilotWatch = pilot.objectWillChange.sink { [weak self] _ in
                 Task { @MainActor [weak self] in self?.touch() }
             }
@@ -179,7 +148,7 @@ final class EditorTestSession: ObservableObject {
         }
     }
 
-    /// Release everything (End Test). Safe to call twice.
+    /// Safe to call twice.
     func shutdown() {
         rebuildTask?.cancel()
         host?.scene.isPaused = true
@@ -210,7 +179,6 @@ final class EditorTestSession: ObservableObject {
         let hidden: Set<Int>
     }
 
-    /// Pure: the throwaway pilot's starting state + which systems it can't see yet.
     nonisolated private static func initialState(game: NovaGame, systemID: Int, shipID: Int, systemIDs: [Int]) -> InitialState {
         var s = PlayerState()
         s.pilotName = "Test Pilot"
@@ -255,7 +223,6 @@ final class EditorTestSession: ObservableObject {
         return Pose(position: p.position, angle: p.angle, velocity: p.velocity)
     }
 
-    /// (Re)build the host. `pose == nil` starts at the default spot.
     func installHost(systemID: Int, shipID: Int, pose: Pose?) async {
         guard let app, let build else { return }
         await Task.detached(priority: .userInitiated) {
@@ -276,8 +243,6 @@ final class EditorTestSession: ObservableObject {
         wire(newHost)
         debug.godMode = god; debug.infiniteFuel = fuel; debug.aiDebugEnabled = ai
         newHost.hud.credits = pilot.state.credits
-        // The sandbox pilot's hold and fuel carry into the fresh ship; the new world gets the
-        // active missions' ships and the escort wing again.
         if let ship = newHost.scene.playerShip {
             ship.cargo = pilot.state.cargo
             if let f = pilot.state.fuel { ship.fuel = min(f, ship.maxFuel) }
@@ -287,8 +252,7 @@ final class EditorTestSession: ObservableObject {
         touch()
     }
 
-    /// Hand-off to the scene: callbacks capture `self` weakly so the scene can
-    /// never keep the session (or the session the scene) alive after End Test.
+    /// Callbacks capture weakly so scene and session can't keep each other alive.
     func wire(_ host: GameHost) {
         let scene = host.scene
         debug.attach(scene)
@@ -303,8 +267,7 @@ final class EditorTestSession: ObservableObject {
         wireStoryCallbacks(host)
     }
 
-    /// përs ActiveOn / shïp AppearOn gates against the sandbox pilot. Installed before the
-    /// host's first world is populated (`prepareScene`) and again in `wire`.
+    /// Installed before the first world is populated (`prepareScene`) and again in `wire`.
     func installSpawnGates(on scene: GameScene) {
         scene.persSpawnEligible = { [weak self] id in
             guard let self, let game = self.game else { return true }
@@ -323,7 +286,6 @@ final class EditorTestSession: ObservableObject {
             || showMissionInfo || hail != nil || boardManifest != nil
     }
 
-    /// Re-sync after anything that pauses (map, landing).
     func refreshPause() { applyPause() }
 
     func systemReloaded(_ id: Int) {
@@ -350,7 +312,6 @@ final class EditorTestSession: ObservableObject {
         }
     }
 
-    /// Debounced rebuild after hull/loadout edits (same system, same pose).
     func scheduleRebuild() {
         rebuildTask?.cancel()
         rebuildTask = Task { [weak self] in
@@ -363,16 +324,13 @@ final class EditorTestSession: ObservableObject {
 
     func landKeyPressed() {
         guard landedSpobID == nil, let scene = host?.scene else { return }
-        // The sandbox skips the request/clearance exchange: a press inside the
-        // arm range counts as already cleared (same as the tutorial).
+        // The sandbox skips landing clearance, as the tutorial does.
         if let sel = scene.selectNearestLandableIfNoneSelected(), scene.isWithinClearanceRange(sel) {
             scene.requestLandingClearance(sel, clearedNow: true)
         }
         if let id = scene.attemptLand() { land(id) }
         else { host?.hud.post("Get closer and slow down to land.") }
     }
-
-    // `land(_:)`, `takeOff()` and `attemptJump()` live in EditorTestSession+Story.swift.
 
 
     func setGod(_ on: Bool) { debug.godMode = on; touch() }
@@ -397,8 +355,6 @@ final class EditorTestSession: ObservableObject {
         touch()
     }
 
-    /// Advance the calendar `n` days through the story engine's daily tick, so crön events
-    /// start/end, deadlines and tribute run exactly as on a jump or a spaceport visit.
     func addDays(_ n: Int) {
         advanceGameDays(n)
     }
@@ -430,7 +386,7 @@ final class EditorTestSession: ObservableObject {
         touch()
     }
 
-    /// Selected ship/stellar actions. `nil` id = whatever `debug.selection` is.
+    /// nil `id` = `debug.selection`.
     func destroySelected() -> Bool {
         guard case let .ship(id, _)? = debug.selection else { return false }
         return host?.scene.debugDestroyShip(entityID: id) ?? false
@@ -439,7 +395,6 @@ final class EditorTestSession: ObservableObject {
         guard case let .ship(id, _)? = debug.selection else { return false }
         return host?.scene.debugDisableShip(entityID: id) ?? false
     }
-    /// Cheat-capture: the ship becomes one of the player's escorts.
     func captureSelected() -> Bool {
         guard case let .ship(id, _)? = debug.selection, let scene = host?.scene,
               let ship = scene.npc(id: id), scene.debugCaptureShip(entityID: id) != nil,
@@ -453,7 +408,6 @@ final class EditorTestSession: ObservableObject {
     }
 
 
-    /// World position for a spawn: around the player, or around the pointer.
     private func spawnCentre(_ placement: Placement, world: World) -> (Vec2, ring: ClosedRange<Double>) {
         let player = world.player.position
         if placement == .atCursor, let p = cursorViewPoint, playViewSize.width > 0, playViewSize.height > 0 {
@@ -500,8 +454,6 @@ final class EditorTestSession: ObservableObject {
         return spawned
     }
 
-    /// Spawn a flët: its lead plus escorts formed up on it (same construction as
-    /// the ambient spawner). `stance` re-targets the whole fleet.
     @discardableResult
     func spawnFleet(_ fleetID: Int, stance: Stance, placement: Placement) -> Int {
         guard let scene = host?.scene, let world = scene.editorWorld, let galaxy = scene.editorGalaxy,
@@ -616,8 +568,6 @@ final class EditorTestSession: ObservableObject {
         engine.startMission(id)
         pilot.state = engine.player
         guard pilot.state.activeMissions.count > before else { return false }
-        // Special ships spawn straight into the current system (the real game
-        // waits for the mission's ShipSyst; a test run wants them now).
         if let am = pilot.state.activeMissions.last, m.shipCount > 0, m.shipDude >= 128,
            let scene = host?.scene {
             let e = StoryEngine(game: game, player: pilot.state)
@@ -661,8 +611,6 @@ final class EditorTestSession: ObservableObject {
     func shipName(_ id: Int) -> String { game?.ship(id)?.displayName ?? "#\(id)" }
 }
 
-/// Stock-fittings helper kept separate so the session doesn't need `GameHost`
-/// just to compute a hull's starting inventory.
 enum EditorGameFactoryOutfits {
     static func stock(game: NovaGame, shipID: Int) -> [Int: Int] {
         guard let res = game.ship(shipID) else { return [:] }

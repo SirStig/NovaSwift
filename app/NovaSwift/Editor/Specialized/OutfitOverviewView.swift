@@ -3,8 +3,6 @@ import SwiftUI
 import NovaSwiftKit
 import NovaSwiftEngine
 
-/// oütf overview: modifiers in plain language, economy/availability, who sells it,
-/// and a before/after stat comparison on a chosen ship.
 struct OutfitOverviewView: View {
     @ObservedObject var model: EditorModel
     let env: EditorEnv
@@ -19,9 +17,7 @@ struct OutfitOverviewView: View {
     @State private var after: ShipStatSheet?
     @State private var iconID: Int?
 
-    /// First result has landed (until then: skeleton, not "couldn't decode").
     @State private var loaded = false
-    /// A newer result is being computed; the old numbers stay on screen.
     @State private var refreshing = false
 
     private struct TaskKey: Hashable { let key: ResourceKey; let revision: Int; let ship: Int; let count: Int }
@@ -42,8 +38,6 @@ struct OutfitOverviewView: View {
         }
         .overlay(alignment: .top) { EditorRefreshStrip(active: refreshing) }
         .task(id: TaskKey(key: key, revision: model.dataRevision, ship: shipID, count: count)) {
-            // Stats + sellers + before/after run off-main; after edits wait ~200 ms so typing
-            // coalesces into one recompute, keeping the old numbers on screen meanwhile.
             if loaded {
                 refreshing = true
                 try? await Task.sleep(for: .milliseconds(200))

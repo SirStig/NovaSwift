@@ -1,12 +1,4 @@
-# NOVA Swift — Classic UI kit: helpers for the spaceport / story / comm screens.
-#
-# Thin layer over ClassicDialog for dialogs drawn on a frame PICT with items placed
-# at their DITL rects (the Apple app's NovaMenu + DITLPlacement): rect lookup from the
-# loaded DITL (stock rect as fallback), text/scroll/picture helpers, flat focusable
-# list rows, and the 4x5 item grid the outfitter / shipyard / hire-escort share.
-#
-# Loaded with preload() (no class_name), like the rest of the kit. Additive: it only
-# uses ClassicDialog's public builders plus `_register` for custom focusables.
+# Helpers over ClassicDialog for PICT-framed screens: rects, panes, rows, the 4x5 item grid.
 extends RefCounted
 
 const T = preload("res://ui/classic/ClassicTheme.gd")
@@ -24,7 +16,6 @@ static func reset() -> void:
 	_cache = {}
 
 
-## DITL item rects of `id`: {index: Rect2i} (empty when the data has no such DITL).
 static func rects(nova: Object, id: int) -> Dictionary:
 	var key := "%d:%d" % [nova.get_instance_id(), id]
 	if _cache.has(key):
@@ -38,14 +29,12 @@ static func rects(nova: Object, id: int) -> Dictionary:
 	return out
 
 
-## Rect of DITL item `idx`, or `stock` when the data lacks it.
 static func rect(nova: Object, id: int, idx: int, stock: Rect2i) -> Rect2i:
 	var r: Dictionary = rects(nova, id)
 	return r.get(idx, stock)
 
 
-## A dialog on frame PICT `frame_pict` sized to the PICT, no items built (add them with
-## the helpers below). Falls back to a dark plate when the PICT is missing.
+## Dark plate when the PICT is missing.
 static func frame(nova: Object, ditl_id: int, frame_pict: int, opts := {}) -> Control:
 	var o := {"frame_pict": frame_pict, "default_item": -1}
 	o.merge(opts, true)
@@ -82,7 +71,6 @@ static func picture(d: Control, tex: Texture2D, r: Rect2i, mode := TextureRect.S
 	return tr
 
 
-## Wrapped text in a clipped pane that scrolls (wheel, or the right stick).
 class PaneScroll extends ScrollContainer:
 	var label: Label
 
@@ -128,17 +116,14 @@ static func credits(n: int) -> String:
 	return ("-" if n < 0 else "") + out
 
 
-## The original's abbreviated amount ("850", "12,345", "1.23M" — truncated).
+## Truncates: "1.23M".
 static func credits_abbr(n: int) -> String:
 	if n >= 1000000:
 		return "%d.%02dM" % [n / 1000000, (n % 1000000) / 10000]
 	return credits(n)
 
 
-## A BaseButton (NOT a Button: Button's minimum height is the theme font's line, which
-## stretched every 13 px list row to ~19 px so the highlight hung below the text).
-## The highlight is the cölr listHilite over exactly the row rect; a keyboard/pad-focused
-## row shows it too (only while ClassicTheme.nav_active), the mouse leaves it alone.
+## BaseButton, not Button: Button's font min height stretched 13 px rows to ~19.
 class Row extends BaseButton:
 	var hi: ColorRect
 	var selected := false
@@ -166,7 +151,6 @@ class Row extends BaseButton:
 		hi.visible = selected or T.show_focus(self)
 
 
-## A flat Button over `r` registered as a focusable item `idx` of dialog `d`.
 static func row(d: Control, r: Rect2i, idx: int) -> Row:
 	var b := Row.new()
 	b.position = Vector2(r.position)
@@ -188,16 +172,13 @@ static func cell(parent: Control, s: String, x: int, w: int, h: int, color: Colo
 	l.add_theme_font_override("font", T.body_font())
 	l.add_theme_font_size_override("font_size", T.fit_size(T.body_font(), s, w, size))
 	l.add_theme_color_override("font_color", color)
-	# Size LAST: a Control clamps `size` to its minimum at assignment time, and with the
-	# default 16 px theme font that minimum is 23 px — a 13 px row cell became 23 px tall
-	# with its text centred 5 px below the row highlight.
+	# Size last: size is clamped to the minimum at assignment (23 px with the default font), and the cached minimum is stale until next frame.
 	l.size = Vector2(w, h)
 	l.set_deferred("size", Vector2(w, h))    # the cached minimum is stale until the next frame
 	parent.add_child(l)
 	return l
 
 
-## Enable / disable keyboard-pad focus for every focusable of `d` (a dialog under a modal).
 static func set_enabled(d: Control, on: bool) -> void:
 	if d == null or not is_instance_valid(d):
 		return
@@ -214,7 +195,6 @@ static func set_enabled(d: Control, on: bool) -> void:
 			c.focus_mode = Control.FOCUS_NONE
 
 
-## fkey of the focus owner when it belongs to dialog `d`, else "".
 static func focus_key(d: Control) -> String:
 	if d == null or not is_instance_valid(d) or not d.is_inside_tree():
 		return ""
@@ -347,7 +327,6 @@ class Tile extends Button:
 		pass   # no focus outline: the selection box (gridBright) is the indication
 
 
-## A scrolling 4x5 grid of 83x54 item tiles inside dialog `d` at `r` (DITL grid item).
 class ItemGrid extends RefCounted:
 	var d: Control
 	var tiles: Array = []
@@ -447,7 +426,7 @@ class ItemGrid extends RefCounted:
 		if on_activate.is_valid():
 			on_activate.call(int(items[idx]["id"]))
 
-	## Arrow key / d-pad inside the grid. false = leave to the default focus search.
+	## False = leave to the default focus search.
 	func nav(slot: int, dir: int) -> bool:
 		var cur := top_row * COLS + slot
 		var target := cur

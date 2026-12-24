@@ -3,13 +3,10 @@ import SwiftUI
 import AppKit
 import NovaSwiftKit
 
-/// Middle column: resources of the selected type with provenance, filters and
-/// the context-menu actions.
 struct ResourceListView: View {
     @ObservedObject var model: EditorModel
     @ObservedObject var store: EditorProjectStore
     @ObservedObject var ui: EditorUIState
-    /// Which resources carry HD / 3D art (resolved off-main, shared with the Changes view).
     @ObservedObject private var hd: EditorHDIndex
 
     init(model: EditorModel, store: EditorProjectStore, ui: EditorUIState) {
@@ -26,7 +23,6 @@ struct ResourceListView: View {
     @State private var scope: Scope = .all
     @State private var search = ""
     @FocusState private var searchFocused: Bool
-    /// The last list delivered for the selected type (kept while a newer one builds).
     @State private var shown: Shown?
 
     private struct Shown { let type: NovaSwiftKit.FourCharCode; let list: BrowseList }
@@ -51,7 +47,6 @@ struct ResourceListView: View {
             await refresh()
         }
         .task(id: HDKey(rev: model.dataRevision, ready: model.dataReady)) {
-            // Behind the list itself, and coalesced across an edit burst.
             try? await Task.sleep(for: .milliseconds(250))
             if Task.isCancelled { return }
             await hd.refresh(model)
@@ -62,17 +57,12 @@ struct ResourceListView: View {
 
     private struct RefreshKey: Hashable { let type: NovaSwiftKit.FourCharCode?; let rev: Int; let ready: Bool }
 
-    /// What to draw for `type` right now: the delivered list if it is for this type, else
-    /// whatever the cache already has (instant on a revisited type), else nil → skeleton.
     private func currentList(_ type: NovaSwiftKit.FourCharCode) -> BrowseList? {
         guard model.dataReady else { return nil }
         if let s = shown, s.type == type { return s.list }
         return store.cache.cachedList(type)
     }
 
-    /// Build (off-main) the list for the selected type at the current revision. Edits arrive
-    /// in bursts while typing in the inspector, so a refresh over an already-shown list waits
-    /// briefly and is cancelled by the next edit instead of rebuilding per keystroke.
     private func refresh() async {
         guard let type = model.selectedType, model.dataReady else { return }
         if currentList(type)?.revision != model.dataRevision, currentList(type) != nil {
@@ -145,7 +135,6 @@ struct ResourceListView: View {
                     .onDeleteCommand { if let k = model.selection { delete(k) } }
                 }
             } else {
-                // First load of this type (or the merged view is still being assembled).
                 SkeletonList(rows: 16)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
@@ -196,7 +185,6 @@ struct ResourceListView: View {
     private func delete(_ k: ResourceKey) { EditorActions.delete(model, k) }
 }
 
-/// Resource-level actions shared by the list, shortcuts and inspector.
 @MainActor
 enum EditorActions {
     static func newResource(_ model: EditorModel, _ type: NovaSwiftKit.FourCharCode) {
@@ -212,7 +200,7 @@ enum EditorActions {
         else { NSSound.beep() }
     }
 
-    /// Deletes a plug-in-owned resource (an override simply reveals the base again).
+    /// Deleting an override reveals the base resource.
     static func delete(_ model: EditorModel, _ k: ResourceKey) {
         guard model.document.layerResource(k.type, k.id) != nil else { NSSound.beep(); return }
         model.document.remove(k.type, k.id)
@@ -246,8 +234,7 @@ struct RenumberSheet: View {
     @State private var moveCompanions = true
     @State private var report: String?
 
-    /// What would move along with the resource, for the id currently typed. Reads only the layer
-    /// and base (a few lookups), so it is safe to evaluate in `body`.
+    /// Cheap enough to evaluate in `body`.
     private var companions: [CompanionMove] {
         guard let to = Int(newID.trimmingCharacters(in: .whitespaces)), to != key.id else { return [] }
         return model.document.companionPlan(key.type, from: key.id, to: to)

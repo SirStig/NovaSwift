@@ -15,7 +15,7 @@ import UIKit
 /// game's own `NovaDialog` chrome so it matches every other dialog and degrades
 /// gracefully before any game art exists.
 ///
-/// Legal footing (mirrors `docs/GET_THE_DATA.md`): NovaSwift never bundles,
+/// Legal footing (mirrors `docs/players/GET_THE_DATA.md`): NovaSwift never bundles,
 /// hosts, or generates EV Nova data or registration codes — it only *reads*
 /// data the user already legally owns. The "I don't have it yet" branch points
 /// out to legitimate community tools (the Windows build's .zip — no install or
@@ -25,29 +25,19 @@ struct DataSetupWizard: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.openURL) private var openURL
 
-    /// Closes this dialog (injected by the full-screen overlay presenter).
     var onClose: () -> Void = {}
-    /// Callers that already have data (Settings / main-menu re-import) pass
-    /// `true` to skip the whole guide and land straight on the Import step.
     var startAtImport: Bool
 
     @State private var step: WizardStep
     @State private var owns: Bool?
     @State private var device: SetupDevice = .current
     @State private var importing = false
-    /// A copy/parse is in flight (off the main actor) — the footer's import
-    /// button is disabled and the step shows a spinner rather than looking
-    /// frozen while ~100 MB is copied and parsed.
     @State private var busy = false
     @State private var message: String?
-    /// An iCloud restore kicked off from this wizard is in flight.
     @State private var restoring = false
 
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var hSize
-    /// Phones (and narrow iPad splits) get a full-screen page instead of a
-    /// floating card: a card centred on a 390pt screen is both squeezed and
-    /// far too tall, which is what made every step scroll.
     private var usesFullScreenLayout: Bool { hSize == .compact }
     #else
     private var usesFullScreenLayout: Bool { false }
@@ -78,8 +68,6 @@ struct DataSetupWizard: View {
                           allowsMultipleSelection: false,
                           onCompletion: handleImport)
         #if canImport(CloudKit)
-        // Learn whether the player's iCloud already holds a data set (imported
-        // on another device) so the Import step can offer one-tap restore.
         .task {
             if !model.data.hasBaseData, model.settings.iCloudGameData {
                 await model.gameDataSync.refreshRemoteStatus()
@@ -89,8 +77,6 @@ struct DataSetupWizard: View {
     }
 
 
-    /// The active linear path through the wizard, adapting to the ownership
-    /// answer and the target device. Drives Back/Next and the progress dots.
     private var sequence: [WizardStep] {
         if startAtImport { return [.importData, .success] }
         switch owns {
@@ -123,7 +109,6 @@ struct DataSetupWizard: View {
         withAnimation(.easeInOut(duration: 0.2)) { step = seq[i - 1] }
     }
 
-    /// Answer the ownership branch and advance to whatever now follows it.
     private func choose(_ value: Bool) {
         owns = value
         let seq = sequence
@@ -132,8 +117,7 @@ struct DataSetupWizard: View {
         }
     }
 
-    /// Switch the target device; if the current step falls out of the new path
-    /// (e.g. Transfer only exists on mobile), fall back to Locate.
+    /// e.g. Transfer only exists on mobile.
     private func setDevice(_ d: SetupDevice) {
         device = d
         if !sequence.contains(step) { step = .locate }
@@ -145,10 +129,7 @@ struct DataSetupWizard: View {
         case .ownership:
             return [backButton]
         case .importData:
-            // Apple TV has no file picker — files arrive over Wi-Fi. The step
-            // advances itself when the uploader page reports a finished batch
-            // and the data validates complete; Continue is the manual path,
-            // unlocked by the same completeness check.
+            // No file picker on Apple TV; files arrive over Wi-Fi.
             if device == .appleTV {
                 #if os(tvOS)
                 return [backButton,
@@ -176,11 +157,7 @@ struct DataSetupWizard: View {
     }
 
 
-    /// Copies the picked data in and reloads — both **off the main actor**. A
-    /// full install is ~100 MB to copy and parse; doing that synchronously in
-    /// this completion handler froze the UI for seconds (an unresponsive app
-    /// the player can only read as a hang or a crash) and left no room to say
-    /// what was happening.
+    /// Off the main actor: ~100 MB to copy and parse.
     private func handleImport(_ result: Result<[URL], Error>) {
         let src: URL
         do {
@@ -205,8 +182,6 @@ struct DataSetupWizard: View {
         }
     }
 
-    /// Turns an import's outcome into the step's status line, and advances to
-    /// Success only on a data set that actually validates complete.
     private func report(_ outcome: Result<DataImporter.Outcome, Error>) {
         guard case let .success(o) = outcome else {
             if case let .failure(error) = outcome {
@@ -219,8 +194,7 @@ struct DataSetupWizard: View {
             text += " Couldn't copy: " + o.failed.joined(separator: ", ") + "."
         }
         if !o.pendingDownload.isEmpty {
-            // The classic silent partial import: files kept in iCloud Drive
-            // that are still only placeholders on this device.
+            // iCloud Drive placeholders not yet downloaded cause a silent partial import.
             text += " Still downloading from iCloud: " + o.pendingDownload.joined(separator: ", ")
                 + " — wait for those to finish in the Files app, then import again."
         }
@@ -231,17 +205,13 @@ struct DataSetupWizard: View {
             #endif
             withAnimation(.easeInOut(duration: 0.2)) { step = .success }
         } else if model.data.hasBaseData {
-            // A partial set (e.g. three of the six Nova Data files) must
-            // not count as success — say what's missing and stay here.
+            // A partial set isn't success.
             message = text + " This isn't the full set yet — still missing: "
                 + model.data.missingEssentials.joined(separator: ", ")
                 + ". Pick the whole game folder to get everything at once."
         }
     }
 
-    /// Wraps up the Apple TV Wi-Fi import — reached from the uploader page's
-    /// batch-done signal or the footer's Continue, both gated on a complete
-    /// data set.
     private func finishTVImport() {
         #if canImport(CloudKit)
         model.uploadGameDataToCloud()   // purge self-heal: back the TV's copy with iCloud
@@ -250,7 +220,6 @@ struct DataSetupWizard: View {
     }
 
     #if canImport(CloudKit)
-    /// One-tap restore of the data set found in the player's private iCloud.
     private func beginCloudRestore() {
         guard !restoring else { return }
         restoring = true
@@ -269,11 +238,6 @@ struct DataSetupWizard: View {
     #endif
 
 
-    /// The phone presentation: the wizard owns the screen. Progress sits in a
-    /// slim top bar, the step scrolls at full width in the middle, and the
-    /// actions are pinned to the bottom edge where a thumb reaches them — so a
-    /// button is never off-screen behind a scroll. Same steps, same content as
-    /// the dialog; only the chrome changes.
     private var fullScreenBody: some View {
         let buttons = footerButtons
         return ZStack {
@@ -302,16 +266,13 @@ struct DataSetupWizard: View {
                 phoneFooter(buttons)
             }
         }
-        // Scaled-down glyphs for the step graphics (see `setupCompact`).
         .environment(\.setupCompact, true)
-        // Ⓑ: back a step, or close from the first step / the success page.
         .cursorCancel {
             if step == .success || currentIndex == 0 { onClose() } else { goBack() }
         }
         .cursorModal()
     }
 
-    /// Step-count bar across the top: one segment per step, filled up to here.
     private var phoneTopBar: some View {
         let seq = sequence
         let i = currentIndex
@@ -333,8 +294,6 @@ struct DataSetupWizard: View {
         .padding(.bottom, 6)
     }
 
-    /// The footer strip: the primary action fills the row; a secondary
-    /// (Back / Close) sits beside it at its natural width.
     private func phoneFooter(_ buttons: [NovaDialogButton]) -> some View {
         HStack(spacing: 12) {
             ForEach(Array(buttons.enumerated()), id: \.offset) { _, b in
@@ -348,9 +307,7 @@ struct DataSetupWizard: View {
         .background(Color.black.opacity(0.35).ignoresSafeArea(edges: .bottom))
     }
 
-    /// A thumb-sized pill (50pt tall) for the phone footer. Always the pill
-    /// style — the authentic three-slice art is sized to a fixed width, which
-    /// can't stretch to fill a phone's row.
+    /// Pill style: the three-slice art is fixed width.
     private func phoneButton(_ b: NovaDialogButton, fills: Bool) -> some View {
         CursorButton { model.audio.play(.uiSelect); b.action() } label: {
             Text(b.title)
@@ -493,8 +450,6 @@ struct DataSetupWizard: View {
                 WizardIcon(systemName: device == .appleTV ? "wifi" : "square.and.arrow.down.fill")
             } text: {
                 #if canImport(CloudKit)
-                // The data set this player already imported on another device —
-                // one tap and there's nothing to locate or transfer at all.
                 if !model.data.hasBaseData, let remote = model.gameDataSync.remote {
                     cloudRestoreCard(remote)
                 }
@@ -510,9 +465,6 @@ struct DataSetupWizard: View {
                         .novaFont(.caption).foregroundStyle(.secondary)
                     #endif
                 }
-                // One status line, not three stacked captions: busy beats the
-                // last result, and the data's own status only shows while
-                // there's no result to report.
                 if busy {
                     HStack(spacing: 8) {
                         ProgressView().tint(novaAmber)
@@ -533,8 +485,6 @@ struct DataSetupWizard: View {
             } text: {
                 Text("Your data is imported and lives on this \(device.label). Tap **Play** to launch EV Nova.")
                     .novaFont(.body)
-                // No Nova.rez came along: the game plays, but a few screens
-                // use NOVA Swift's own dialogs. Say where to find it.
                 if let game = model.data.game, !game.hasDialogItems(3001, [0]) {
                     Text(GameFileDiscovery.dialogLayoutsWarning)
                         .novaFont(.caption).foregroundStyle(.orange)
@@ -551,8 +501,6 @@ struct DataSetupWizard: View {
             }
         }
     }
-
-    // Device-specific copy kept out of the switch for readability.
 
     private var locateText: Text {
         switch device {
@@ -575,7 +523,6 @@ struct DataSetupWizard: View {
     }
 
 
-    /// A step's layout: a large centred graphic over left-aligned body text.
     private func scaffold<G: View, T: View>(@ViewBuilder graphic: () -> G,
                                             @ViewBuilder text: () -> T) -> some View {
         VStack(spacing: 16) {
@@ -622,9 +569,6 @@ struct DataSetupWizard: View {
     }
 
     #if canImport(CloudKit)
-    /// The Import step's "your data is already in iCloud" card: a one-tap
-    /// restore that replaces the whole locate/transfer/import dance on any
-    /// device after the first.
     private func cloudRestoreCard(_ remote: GameDataCloudSync.RemoteArchive) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             choiceButton(icon: "icloud.and.arrow.down.fill",
@@ -668,9 +612,6 @@ struct DataSetupWizard: View {
         .padding(.top, 2)
     }
 
-    /// The "On: Mac · iPhone · …" switch. On a phone the four labelled pills
-    /// don't fit a row, so they drop to icon-only pills (the device name stays
-    /// as the accessibility label) at a finger-sized hit area.
     private var deviceSwitcher: some View {
         HStack(spacing: 8) {
             Text("On:").novaFont(.caption).foregroundStyle(.tertiary)
@@ -708,7 +649,6 @@ private enum WizardStep {
     case welcome, ownership, acquireIntro, acquireRegister, acquireRun
     case locate, transfer, importData, success
 
-    /// Rendered as the dialog's amber title bar.
     var title: String {
         switch self {
         case .welcome:         return "Welcome to NovaSwift"
@@ -724,15 +664,9 @@ private enum WizardStep {
     }
 }
 
-/// The device the player is setting up on. Auto-detected, but switchable in the
-/// guide so someone reading on their phone can follow the Mac steps and vice
-/// versa. Replaces the old two-case `GuidePlatform`.
 enum SetupDevice: CaseIterable {
     case mac, iPhone, iPad, appleTV
 
-    /// Devices whose data has to be *moved over* from a computer first —
-    /// they get the Transfer step (AirDrop/Files for iPhone/iPad, the Wi-Fi
-    /// uploader for Apple TV).
     var isMobile: Bool { self != .mac }
 
     var label: String {
@@ -765,9 +699,6 @@ enum SetupDevice: CaseIterable {
 }
 
 
-/// Set by the phone layout so the step glyphs shrink to leave room for the
-/// text on a 6–7" screen. Read by the glyph structs below, not by the wizard
-/// itself (the wizard is the one that sets it, so it can't read it back).
 private struct SetupCompactKey: EnvironmentKey {
     static let defaultValue = false
 }
@@ -779,8 +710,6 @@ private extension EnvironmentValues {
     }
 }
 
-/// A large SF Symbol in the amber accent inside a soft glowing disc — the
-/// default step illustration when no bespoke drawing is warranted.
 private struct WizardIcon: View {
     let systemName: String
     @Environment(\.setupCompact) private var compact
@@ -796,8 +725,6 @@ private struct WizardIcon: View {
     }
 }
 
-/// A drawn amber folder labelled "Nova Files" with two data-file chips beneath —
-/// so the player recognises exactly what they're hunting for.
 private struct FolderGlyph: View {
     @Environment(\.setupCompact) private var compact
     var body: some View {
@@ -820,8 +747,6 @@ private struct FolderGlyph: View {
     }
 }
 
-/// A small file glyph with its extension — the individual data files a player
-/// might see instead of (or inside) the Nova Files folder.
 private struct DataFileChip: View {
     let ext: String
     var body: some View {
@@ -836,7 +761,6 @@ private struct DataFileChip: View {
     }
 }
 
-/// Mac → (AirDrop) → phone/tablet: the "move your files over" motif.
 private struct TransferGlyph: View {
     let device: SetupDevice
     @Environment(\.setupCompact) private var compact
@@ -861,13 +785,7 @@ private struct TransferGlyph: View {
     }
 }
 #if os(tvOS)
-/// The live Wi-Fi drop-box for the Apple TV import step: runs
-/// `WebImportServer` while on screen, shows the address to open on a
-/// computer, lists files as they land, and reloads the game data (debounced,
-/// so a burst of files triggers one reload). The wizard advances only when
-/// the uploader page signals its batch is finished AND the data validates
-/// complete — advancing mid-batch (the old behaviour) tore the server down
-/// while files were still arriving and let a partial set masquerade as done.
+/// Advance only on batch-done AND complete data: advancing mid-batch tears down the server.
 private struct TVWebImportPanel: View {
     @EnvironmentObject private var model: AppModel
     @StateObject private var server: WebImportServer
@@ -882,8 +800,6 @@ private struct TVWebImportPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let address = server.displayAddress {
-                // One line, shrink-to-fit: an address like 192.168.100.100:8017
-                // must never clip inside the dialog's fixed width.
                 Text(address)
                     .font(.system(size: 22, weight: .bold, design: .monospaced))
                     .lineLimit(1)
@@ -900,8 +816,6 @@ private struct TVWebImportPanel: View {
                 Text("Starting the Wi-Fi receiver…")
                     .novaFont(.caption).foregroundStyle(.secondary)
             }
-            // One fixed line, not a growing list — the dialog keeps a stable
-            // height while a batch streams in.
             if let last = server.receivedFiles.last {
                 Label("\(server.receivedFiles.count) received — latest: \(last)",
                       systemImage: "checkmark.circle.fill")
@@ -915,9 +829,7 @@ private struct TVWebImportPanel: View {
             server.onFileReceived = { scheduleReload() }
             server.onBatchComplete = { @MainActor in await batchFinished() }
             server.start()
-            // Holds RootView on the launcher while uploads may be in flight —
-            // mid-batch the data can already validate complete, and advancing
-            // would unmount this panel and kill the server under the browser.
+            // Holds RootView here: advancing mid-batch would kill the server.
             model.webImportActive = true
         }
         .onDisappear {
@@ -927,10 +839,6 @@ private struct TVWebImportPanel: View {
         }
     }
 
-    /// One reload ~1.2 s after the last file of a burst — keeps the wizard's
-    /// status line live while a batch streams in. Never advances: that's the
-    /// batch-done signal's job (`batchFinished`), because advancing tears the
-    /// server down while later files may still be uploading.
     private func scheduleReload() {
         reloadTask?.cancel()
         reloadTask = Task { @MainActor in
@@ -940,16 +848,12 @@ private struct TVWebImportPanel: View {
         }
     }
 
-    /// `POST /done`: the browser finished its batch. Reload + validate, then
-    /// either advance the wizard or report what's still missing — the return
-    /// value shows up on the uploader's page, so the person at the computer
-    /// sees the verdict without walking to the TV.
+    /// The return value is shown on the uploader page.
     @MainActor private func batchFinished() async -> String {
         reloadTask?.cancel()
         await model.data.reloadAsync()
         if model.data.isBaseDataComplete {
-            // Give the response a moment to reach the browser before this
-            // panel (and the server with it) leaves the screen.
+            // Let the response reach the browser before the server goes away.
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 700_000_000)
                 onDataReady()

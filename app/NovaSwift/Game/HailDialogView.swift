@@ -1,40 +1,16 @@
 import SwiftUI
 
-/// The in-flight communication dialog (ship hail / planet comm), overlaid on the
-/// dimmed, paused game — built from the real decoded game assets:
-///
-/// - **Ship hail** uses DLOG/DITL #1007 "Communications", frame PICT 8511
-///   (423×215, confirmed by decoding the PICT itself — the DLOG's own bounds
-///   rect agrees here). Only items 0/1/2 (the 3 stacked response buttons),
-///   9 (message text), 10 (200×200 portrait box) and 11 (identifier text) fall
-///   inside that 215px-tall frame; items 3–8 sit far past it (down to y=360) and
-///   are unused/vestigial in this resource (neither "Negotiation" #1008 nor
-///   "Plunder Dialog" #1011 — Nova's real name for those flows — so they aren't
-///   a second live sub-layout of this dialog, just dead DITL entries).
-/// - **Planet comm** uses DLOG/DITL #1009 "Planet Comm", frame PICT 8512
-///   (540×295 — DLOG bounds, PICT size and DITL item bounding box all agree):
-///   a header text box, a small identifier box, a big 310×283 picture panel,
-///   and 3 stacked ~146×26 action buttons — of which this dialog only ever
-///   drives 2 (no "assist" concept for a planet).
-///
-/// Every button is the real three-slice art (`NovaButton`, PICTs 7500–7508)
-/// the spaceport screens already use, positioned via `NovaSpace`/`.novaPlace`
-/// straight from the DITL item rects (see `NovaMenu.swift`).
+/// Ship hail: DITL #1007, PICT 8511 (only items 0-2 and 9-11 are inside the frame; the rest are dead).
+/// Planet comm: DITL #1009, PICT 8512.
 struct HailDialogView: View {
     @EnvironmentObject private var model: AppModel
     let state: HailDialogState
     let portrait: CGImage?
-    /// The current session's graphics, for `NovaButton`'s three-slice art and
-    /// the real frame PICTs. Nil only in the no-game-data demo path, where the
-    /// dialog falls back to a plain generic card so the flow still works.
     let graphics: SpaceportGraphics?
     let showAssistButton: Bool
     let assistEnabled: Bool
     var onGreetings: () -> Void
     var onRequestAssistance: () -> Void
-    /// Planet-hail actions: ask for landing clearance (shown in place of
-    /// Greetings when clearance isn't granted) and demand tribute (attempt to
-    /// dominate the stellar). Default no-ops so ship hails ignore them.
     var onRequestLanding: () -> Void = {}
     var onDemandTribute: () -> Void = {}
     var onClose: () -> Void
@@ -54,8 +30,7 @@ struct HailDialogView: View {
                 .onTapGesture { onClose() }
 
             #if !os(tvOS)
-            // The comm window's key shortcuts (0x0047fa40): Return, E and Esc
-            // close the channel, R requests assistance, G says greetings.
+            // Comm window keys (0x0047fa40): Return, E and Esc close, R assists, G greets.
             Group {
                 Button("") { onClose() }.keyboardShortcut(.defaultAction)
                 Button("") { onClose() }.keyboardShortcut(.cancelAction)
@@ -68,9 +43,7 @@ struct HailDialogView: View {
             #endif
 
             if let graphics, let frameImage {
-                // NovaMenu does its own GeometryReader-based scaling against the
-                // shared 1024×768 reference space (matching the spaceport
-                // dialogs) — no `.novaResponsive()` here, that would double-scale.
+                // `NovaMenu` does its own scaling; `.novaResponsive()` would double-scale.
                 NovaMenu(frame: frameImage, overlay: true) { space in
                     if isPlanet { planetContent(space, graphics) } else { shipContent(space, graphics) }
                 }
@@ -94,7 +67,6 @@ struct HailDialogView: View {
                     .novaResponsive()
             }
         }
-        // Covers the flight HUD: only the comm window is live, Ⓑ closes the channel.
         .cursorCancel(onClose)
         .cursorModal()
     }
@@ -103,8 +75,6 @@ struct HailDialogView: View {
 
     @ViewBuilder
     private func shipContent(_ space: NovaSpace, _ graphics: SpaceportGraphics) -> some View {
-        // Rects from DITL #1007 (stock rects as fallback), so a plug-in's
-        // replacement layout takes effect.
         let d = DITLPlacement(graphics.game, 1007, window: space.size)
         if let portrait {
             let box = d.rect(10, top: 7, left: 216, bottom: 207, right: 416)   // 200×200
@@ -120,7 +90,6 @@ struct HailDialogView: View {
         identifierText(width: max(0, ident.width - 4))
             .ditlPlace(space, d, ident)
 
-        // Items 2/1/0 top-to-bottom (166×26 each, stacked left column, x=21).
         let top = d.rect(2, top: 125, left: 21, bottom: 151, right: 187)
         responseButton("Greetings", rect: top, action: onGreetings, graphics: graphics)
             .ditlPlace(space, d, top)
@@ -141,8 +110,6 @@ struct HailDialogView: View {
     private func planetContent(_ space: NovaSpace, _ graphics: SpaceportGraphics) -> some View {
         let d = DITLPlacement(graphics.game, 1009, window: space.size)
         if let portrait {
-            // Fill the 310×283 comm box edge-to-edge (the landscape is a wide
-            // panorama; `.fit` letterboxed it and left the box mostly empty).
             let box = d.rect(4, top: 5, left: 222, bottom: 288, right: 532)
             Image(decorative: portrait, scale: 1)
                 .resizable().interpolation(.medium).aspectRatio(contentMode: .fill)
@@ -159,12 +126,7 @@ struct HailDialogView: View {
         let mid = d.rect(2, top: 214, left: 27, bottom: 240, right: 173)
         let bottom = d.rect(0, top: 244, left: 27, bottom: 270, right: 173)
 
-        // Items 1/2/0 are always shown (0x004a0f90):
-        //  • top: Greetings, or Offer Bribe where landing is refused (the
-        //    `forgivingLanding` enhancement's Request Landing stands in when
-        //    only its own gates refuse)
-        //  • middle: Demand Tribute, or Release on a dominated world
-        //  • bottom: Close Channel
+        // 0x004a0f90: top is Greetings or Offer Bribe (or Request Landing under `forgivingLanding`), middle Demand Tribute or Release, bottom Close.
         responseButton(state.topButtonTitle, rect: top,
                        action: state.topButtonTitle == requestLandingTitle(graphics) ? onRequestLanding : onGreetings,
                        graphics: graphics)
@@ -184,9 +146,7 @@ struct HailDialogView: View {
     }
 
 
-    // Frame-pixel `NovaText`, not `.novaFont` roles — this sits inside a
-    // `NovaMenu`'s native coordinate space, where the roles' 13–15pt chrome
-    // sizes render oversized once the frame is scaled up.
+    // `.novaFont` roles render oversized inside a scaled `NovaMenu`.
     private func identifierText(width: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             NovaText(state.name, size: 12, color: novaAmber, width: width, weight: .bold)
@@ -205,8 +165,7 @@ struct HailDialogView: View {
     private func responseButton(_ title: String, rect: CGRect, enabled: Bool = true, closes: Bool = false,
                                  action: @escaping () -> Void, graphics: SpaceportGraphics) -> some View {
         NovaButton(graphics: graphics, title: title, ditl: rect, enabled: enabled) {
-            // The comm windows sound snd 151 for their action buttons
-            // (0x0047e470, 0x00480030) and snd 152 as they close.
+            // snd 151 for actions (0x0047e470, 0x00480030), 152 on close.
             model.audio.play(closes ? .beep3 : .beep2)
             action()
         }
@@ -249,7 +208,6 @@ struct HailDialogView: View {
     @ViewBuilder
     private func fallbackButton(_ title: String, width: CGFloat, enabled: Bool = true, closes: Bool = false,
                                  action: @escaping () -> Void) -> some View {
-        // No game data loaded — no button art to decode.
         Button {
             model.audio.play(closes ? .beep3 : .beep2)
             action()

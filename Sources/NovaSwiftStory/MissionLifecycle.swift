@@ -2,17 +2,11 @@ import Foundation
 import NovaSwiftKit
 import NovaSwiftEngine
 
-//
-// The original's runtime, slot by slot: activation (0x0043f100), the per-slot
-// objective pass that runs every flight tick and twice per landing
-// (0x00443c60), the landing pass (0x00443780) and the four ways a slot ends —
-// success (0x00440410), final failure (0x00440930), auto-abort (0x00447d90)
-// and abort (0x00440aa0). A failed mission stays in its slot until the player
-// lands at its return stellar; a deadline only fails a mission in flight.
+// Original mission runtime: activate 0x0043f100, per-tick pass 0x00443c60, landing 0x00443780, success 0x00440410, failure 0x00440930, auto-abort 0x00447d90, abort 0x00440aa0.
+// Failed missions keep their slot until landing at the return stellar; deadlines only fail in flight.
 
 extension StoryEngine {
 
-    /// STR# 2002 ("misc") entries the lifecycle shows.
     private enum MiscString {
         static let list = 2002
         static let missionShipLost = 0x11c   // a mission ship was lost — mission failed
@@ -28,16 +22,12 @@ extension StoryEngine {
         player.activeMissions.firstIndex { $0.serial == serial }
     }
 
-    /// The slots of `missionID`, oldest first, by serial.
     private func serials(of missionID: Int) -> [Int] {
         ensureSerials()
         return player.activeMissions.filter { $0.missionID == missionID }.compactMap(\.serial)
     }
 
-    /// Bring slots from an older save onto the original's runtime: a serial,
-    /// and — when the old count says the ships are dealt with — goal counters
-    /// that say so too, with the objective latched so OnShipDone, which the
-    /// old code already ran, doesn't fire again.
+    /// Upgrades old saves; latches the objective so OnShipDone doesn't fire twice.
     private func ensureSerials() {
         for i in player.activeMissions.indices where player.activeMissions[i].serial == nil {
             player.activeMissions[i].serial = nextSerial()
@@ -55,7 +45,6 @@ extension StoryEngine {
         }
     }
 
-    /// The first of the 16 slots no active mission holds (0x0043f100).
     private func firstFreeSlot() -> Int {
         let used = Set(player.activeMissions.enumerated().map { $0.element.slot ?? $0.offset })
         return (0..<PlayerState.missionSlotCount).first { !used.contains($0) } ?? player.activeMissions.count
@@ -67,8 +56,7 @@ extension StoryEngine {
         return s
     }
 
-    /// The return stellar of an accepted mission. ReturnStel -1 means the
-    /// travel stellar; slots from saves made before that rule fall back to it.
+    /// ReturnStel -1 means the travel stellar.
     func returnStellar(of am: ActiveMission, _ m: MissionRes) -> Int? {
         if let r = am.returnSpobID { return r }
         return m.returnStellar == -1 ? am.travelSpobID : nil
@@ -76,10 +64,6 @@ extension StoryEngine {
 
     // MARK: Activation (0x0043f100)
 
-    /// Accept a mission the player was offered, with the targets its offer
-    /// showed. Returns false when activation fails (no cargo room, or all 16
-    /// slots taken). A lane offer (bar, spaceport, shops) is then out of the
-    /// lane — or, if activation failed, re-offered after a context change.
     @discardableResult
     public func accept(_ missionID: Int) -> Bool {
         guard let m = game.mission(missionID) else {
@@ -94,9 +78,6 @@ extension StoryEngine {
         return ok
     }
 
-    /// Start a mission from a script (`S`): fresh targets, no eligibility
-    /// gates and no "already active" check — a second `S` opens a second slot
-    /// (OQ D9). Fails silently when activation does.
     public func startMission(_ missionID: Int) {
         guard let m = game.mission(missionID) else {
             Log.mission.error("startMission: unknown mission id \(missionID)")
@@ -110,8 +91,7 @@ extension StoryEngine {
     }
 
     private func activate(_ m: MissionRes, targets t: MissionTargets) -> Bool {
-        // The free slot comes first and fails silently; only then the cargo
-        // room, with the "to accept this mission" texts (0x0043f100).
+        // 0x0043f100: no free slot fails silently; only then the cargo room check.
         ensureSerials()
         guard player.activeMissions.count < PlayerState.missionSlotCount else {
             Log.mission.notice("activate: mission \(m.id) refused — all \(PlayerState.missionSlotCount) mission slots in use")
@@ -146,8 +126,7 @@ extension StoryEngine {
         am.shipSystemResolved = true
         player.activeMissions.append(am)
 
-        // OnAccept runs first, then the acceptance fee (clamped at 0), then
-        // the at-start cargo and the travel latch.
+        // Order: OnAccept, fee (clamped at 0), cargo, travel latch.
         runScript(m.onAccept, m, "OnAccept")
         if m.pay < -50000 { setCredits(max(0, player.credits - (-50000 - m.pay))) }
         guard let i = slotIndex(serial: serial) else { return true }   // OnAccept aborted it
@@ -158,8 +137,6 @@ extension StoryEngine {
         offerState.zeroedRolls.insert(m.id)
         services?.notify(.missionAccepted(missionID: m.id, name: m.name))
 
-        // The acceptance dialogs: BriefText, then LoadCargoText for cargo
-        // aboard from the start.
         let brief = acceptBriefing(for: m)
         if !brief.isEmpty { services?.showStoryText(brief, title: resolvedName(for: m), descID: m.briefText) }
         if m.cargoPickup == .atStart, let i = slotIndex(serial: serial) {
@@ -167,8 +144,6 @@ extension StoryEngine {
         }
         if m.shipCount > 0, m.shipDude >= 128 { services?.spawnMissionShips(missionID: m.id, mission: m) }
 
-        // A no-ship auto-abort mission accepted while docked, with its travel
-        // leg already done and no return stellar, resolves on the spot.
         if player.landedSpob != nil, m.autoAbortWhenStarted, m.shipCount == 0,
            let i = slotIndex(serial: serial), player.activeMissions[i].visitedTravelStellar,
            player.activeMissions[i].returnSpobID == nil {
@@ -177,7 +152,6 @@ extension StoryEngine {
         return true
     }
 
-    /// The player declined an offered mission: RefuseText, then OnRefuse.
     public func decline(_ missionID: Int) {
         guard let m = game.mission(missionID) else {
             Log.mission.error("decline: unknown mission id \(missionID)")
@@ -192,10 +166,6 @@ extension StoryEngine {
 
     // MARK: The objective pass (0x00443c60)
 
-    /// Run the per-mission objective pass as a flight tick does: latch
-    /// completion, fail missions whose time ran out, fire OnShipDone and
-    /// resolve auto-abort missions. The app runs it on launch, after a jump's
-    /// days, and after mission-ship events.
     public func missionFlightPass() {
         ensureSerials()
         for serial in player.activeMissions.compactMap(\.serial) {
@@ -203,8 +173,6 @@ extension StoryEngine {
         }
     }
 
-    /// The player lifted off: the docked state ends, a staged `Q` message is
-    /// handed back for the launch line, and the flight pass runs.
     public func playerLaunched() -> String? {
         player.landedSpob = nil
         let message = player.pendingLaunchMessage
@@ -228,14 +196,11 @@ extension StoryEngine {
             case .destroy:
                 if destroyed >= target { complete = true }
             case .disable:
-                // Destroying a disable target — even one already disabled —
-                // fails the mission.
+                // Destroying a disable target, even a disabled one, fails the mission.
                 if destroyed < 1 { if disabled >= target { complete = true } } else { failed = true }
             case .board, .rescue:
                 if (am.shipsBoarded ?? 0) >= target { complete = true }
             case .escort:
-                // Complete while the escorted ships are alive and unharmed;
-                // any one destroyed or disabled fails it.
                 if destroyed < 1, disabled < 1 { complete = am.shipsSighted ?? false } else { failed = true }
             case .observe:
                 if am.shipsSighted ?? false { complete = true }
@@ -249,13 +214,11 @@ extension StoryEngine {
         am.failed = failed
         player.activeMissions[i] = am
 
-        // The deadline arm: the countdown ran out — fail in flight only.
         if !failed, !landing, let deadline = am.deadline, player.date >= deadline {
             if !m.invisible { showMiscOverlay(MiscString.timeLimitExceeded) }
             quickFail(serial: serial)
             return
         }
-        // First completion: ShipDoneText, OnShipDone, and auto-abort.
         if !failed, complete, !wasComplete {
             showMissionText(m.shipDoneText, for: m, active: am)
             if m.shipGoal != .none { runScript(m.onShipDone, m, "OnShipDone") }
@@ -263,9 +226,7 @@ extension StoryEngine {
                 if slotIndex(serial: serial) != nil {
                     resolveAutoAbort(serial: serial)
                 } else {
-                    // 0x00443c60 calls Mission_ResolveMisnSlot (0x00447d90) whether or not the
-                    // OnShipDone script already cleared the slot (an `A` on its own mission runs
-                    // OnAbort via 0x00440aa0): OnAbort and the abort side effects run a second time.
+                    // The original runs this even if OnShipDone already aborted, so OnAbort runs twice (0x00443c60).
                     runAutoAbortEffects(m)
                 }
             }
@@ -274,11 +235,6 @@ extension StoryEngine {
 
     // MARK: The landing pass (0x00443780)
 
-    /// The player landed on `spobID`: the offer lists refresh, and every
-    /// mission runs its landing pass — cargo pickup and drop-off at the travel
-    /// stellar, delivery at the return stellar, and success (travel leg done
-    /// and objective complete) or the final resolution of a failed mission
-    /// there. Deadlines don't fail anything while docked.
     public func playerLanded(onSpob spobID: Int) {
         player.landedSpob = spobID
         PilotEconomy.beginVisit(&player)      // the chart / clean-record latches clear (EC-28)
@@ -315,7 +271,7 @@ extension StoryEngine {
             }
             evaluateObjective(serial: serial, landing: true)
         }
-        // A success here rebuilds the lists (0x00443780).
+        // 0x00443780.
         if anySuccess {
             offerState.removed = []
             offerState.targets = [:]
@@ -325,7 +281,6 @@ extension StoryEngine {
         }
     }
 
-    /// Cargo at the travel and return stellars (0x004438d0).
     private func landingCargo(serial: Int, at spobID: Int) {
         guard let i = slotIndex(serial: serial), let m = game.mission(player.activeMissions[i].missionID) else { return }
         let am = player.activeMissions[i]
@@ -356,8 +311,6 @@ extension StoryEngine {
 
     // MARK: Mission-ship events (MS-11)
 
-    /// A mission ship was destroyed. Destroying a disable, escort or
-    /// not-yet-boarded board/rescue target fails the mission at once.
     public func missionShipDestroyed(missionID: Int, wasBoarded: Bool = false) {
         guard let serial = serials(of: missionID).first(where: { slotIndex(serial: $0).map { !player.activeMissions[$0].isFailed } ?? false })
                 ?? serials(of: missionID).first,
@@ -374,8 +327,6 @@ extension StoryEngine {
         evaluateObjective(serial: serial, landing: player.landedSpob != nil)
     }
 
-    /// A mission ship was disabled. Losing an escort this way fails the
-    /// mission.
     public func missionShipDisabled(missionID: Int) {
         guard let serial = serials(of: missionID).first, let i = slotIndex(serial: serial),
               let m = game.mission(missionID) else { return }
@@ -389,9 +340,7 @@ extension StoryEngine {
         evaluateObjective(serial: serial, landing: player.landedSpob != nil)
     }
 
-    /// A mission ship was boarded. `CargoPickup == 2` loads the cargo here,
-    /// if there is room for it; returns false when there isn't, and the board
-    /// is refused.
+    /// `CargoPickup == 2` loads here; false (board refused) without room.
     @discardableResult
     public func missionShipBoarded(missionID: Int) -> Bool {
         guard let serial = serials(of: missionID).first, let i = slotIndex(serial: serial),
@@ -404,9 +353,7 @@ extension StoryEngine {
             showMissionText(m.loadCargoText, for: m, active: player.activeMissions[i])
             player.activeMissions[i].shipsBoarded = (am.shipsBoarded ?? 0) + 1
         } else if m.shipGoal == .board || m.shipGoal == .rescue {
-            // Original quirk (0x00443c60): the 2nd and later special ships still
-            // demand the free hold space, but load nothing — the cargo is
-            // already aboard.
+            // Original quirk (0x00443c60): later special ships still require free space but load nothing.
             if m.cargoPickup == .onSpecialShip {
                 guard cargoRoomCheck(am.resolvedCargoQty ?? 0) else { return false }
                 showRetrievedCargo(am)
@@ -418,7 +365,6 @@ extension StoryEngine {
         return true
     }
 
-    /// A mission ship left the system — the chase-off goal counts these.
     public func missionShipLeft(missionID: Int) {
         guard let serial = serials(of: missionID).first, let i = slotIndex(serial: serial),
               let m = game.mission(missionID) else { return }
@@ -427,8 +373,6 @@ extension StoryEngine {
         evaluateObjective(serial: serial, landing: player.landedSpob != nil)
     }
 
-    /// The mission's ships are in the player's system and in view: an escort
-    /// goal counts as under way, an observe goal as done.
     public func missionShipsSighted(missionID: Int) {
         guard let serial = serials(of: missionID).first, let i = slotIndex(serial: serial),
               !(player.activeMissions[i].shipsSighted ?? false) else { return }
@@ -436,7 +380,6 @@ extension StoryEngine {
         evaluateObjective(serial: serial, landing: player.landedSpob != nil)
     }
 
-    /// An escorted or rescued ship was destroyed by someone else.
     public func missionShipLost(missionID: Int) {
         guard let m = game.mission(missionID) else {
             Log.mission.error("missionShipLost: unknown mission id \(missionID)")
@@ -445,8 +388,6 @@ extension StoryEngine {
         if m.shipGoal == .escort || m.shipGoal == .rescue { missionShipDestroyed(missionID: missionID) }
     }
 
-    /// Keep the "ships still to deal with" count the spawner reads in step
-    /// with the goal counters.
     private func updateRemaining(at i: Int, _ m: MissionRes) {
         guard m.hasShipObjective else { return }
         let am = player.activeMissions[i]
@@ -461,13 +402,7 @@ extension StoryEngine {
     }
 
 
-    /// Fail an active mission now (a scan, a boarding, the player disabled,
-    /// a lost mission ship, the deadline): OnFailure runs and the mission is
-    /// marked failed, and it stays listed until the player lands at its return
-    /// stellar (0x00440bf0). Quirk: the original reuses the CanAbort latch as
-    /// the gate for releasing the mission's ships, and that release also
-    /// clears the slot — so an abortable mission is dropped on the spot (its
-    /// cargo with it), with no landing resolution.
+    /// 0x00440bf0. Quirk: the CanAbort latch also gates releasing ships, which clears the slot, so abortable missions drop immediately with no landing resolution.
     public func failMission(_ missionID: Int) {
         for serial in serials(of: missionID) { quickFail(serial: serial) }
     }
@@ -484,8 +419,6 @@ extension StoryEngine {
         services?.notify(.missionFailed(missionID: m.id, name: m.name))
     }
 
-    /// `Mission_ClearMisnSlotAssignments` 0x00440aa0 without its OnAbort arm:
-    /// release the mission's ships and clear the slot (its cargo goes too).
     private func clearSlotAssignments(serial: Int, missionID: Int) {
         services?.releaseMissionShips(missionID: missionID)
         guard let j = slotIndex(serial: serial) else { return }
@@ -493,9 +426,7 @@ extension StoryEngine {
         releaseCargo(am)
     }
 
-    /// Final failure at the return stellar (0x00440930): OnFailure runs again,
-    /// the CompGovt's systems lose half the CompReward, and FailText shows —
-    /// with its mission wildcards reading `[Error]`, as the slot is gone.
+    /// 0x00440930: OnFailure runs again, half CompReward lost, FailText wildcards read `[Error]`.
     private func resolveFailure(serial: Int) {
         guard let i = slotIndex(serial: serial), let m = game.mission(player.activeMissions[i].missionID) else { return }
         runScript(m.onFailure, m, "OnFailure")
@@ -511,8 +442,7 @@ extension StoryEngine {
         if m.failureText >= 128, !text.isEmpty { services?.showStoryText(text, title: m.displayName, descID: m.failureText) }
     }
 
-    /// Success at the return stellar (0x00440410): CompText, OnSuccess,
-    /// DatePostInc days, the CompGovt walk and PayVal.
+    /// 0x00440410.
     private func resolveSuccess(serial: Int) {
         guard let i = slotIndex(serial: serial), let m = game.mission(player.activeMissions[i].missionID) else { return }
         Log.mission.notice("completeMission: mission \(m.id) (\"\(m.name, privacy: .public)\") completed, pay=\(m.pay)")
@@ -533,8 +463,6 @@ extension StoryEngine {
         services?.notify(.missionCompleted(missionID: m.id, name: m.name))
     }
 
-    /// Complete an active mission as if the player had landed at its return
-    /// stellar with everything done.
     public func completeMission(_ missionID: Int) {
         guard let serial = serials(of: missionID).first else {
             Log.mission.error("completeMission: mission \(missionID) not active; ignoring")
@@ -543,11 +471,7 @@ extension StoryEngine {
         resolveSuccess(serial: serial)
     }
 
-    /// An auto-abort (Flags 0x0001) mission's objective is done (0x00447d90):
-    /// OnAbort, DatePostInc days, Flags 0x0008 drains a jump of fuel and Flags2
-    /// 0x0002 pays PayVal. The original applies no CompGovt reward here.
-    /// `Mission_ResolveMisnSlot` (0x00447d90) minus the slot teardown: OnAbort, the post-increment
-    /// days, the Flags 0x0008 fuel cost and the Flags2 0x0002 pay.
+    /// 0x00447d90: OnAbort, DatePostInc, Flags 0x0008 drains a jump of fuel, Flags2 0x0002 pays. No CompGovt reward.
     private func runAutoAbortEffects(_ m: MissionRes) {
         runScript(m.onAbort, m, "OnAbort")
         if m.datePostIncrement > 0 { advanceDays(m.datePostIncrement) }
@@ -566,9 +490,7 @@ extension StoryEngine {
         offerState.listStellar = nil
     }
 
-    /// Abort `missionID`. A player abort (`manual`) honours CanAbort and costs
-    /// Flags 0x0040 missions 5 × CompReward with the CompGovt; a script `A`
-    /// does neither. Both release the mission and run OnAbort.
+    /// Manual abort honours CanAbort and Flags 0x0040 costs 5×CompReward; script `A` does neither.
     public func abortMission(_ missionID: Int, silent: Bool = false, manual: Bool = true) {
         let slots = serials(of: missionID)
         guard !slots.isEmpty, let m = game.mission(missionID) else {
@@ -620,14 +542,13 @@ extension StoryEngine {
         removeCargo(am)
     }
 
-    /// A mission ending takes its cargo with it, if still aboard.
     private func releaseCargo(_ am: ActiveMission) {
         guard am.isCarryingCargo else { return }
         removeCargo(am)
     }
 
     private func removeCargo(_ am: ActiveMission) {
-        // Builds before the no-cargo fix loaded a phantom ton of commodity -1.
+        // Cleans up the phantom ton of commodity -1 in old saves.
         if cargo(of: am) == nil, let type = am.resolvedCargoType, type < 0 {
             player.cargo[type] = nil
             return
@@ -637,8 +558,6 @@ extension StoryEngine {
         player.cargo[c.type] = left > 0 ? left : nil
     }
 
-    /// The commodity and tonnage a slot moves; nil when it carries none.
-    /// Slots from older saves fall back to the static mïsn fields.
     private func cargo(of am: ActiveMission) -> (type: Int, qty: Int)? {
         let m = game.mission(am.missionID)
         let type = am.resolvedCargoType ?? m?.cargoType ?? -1
@@ -647,25 +566,14 @@ extension StoryEngine {
         return (type, qty)
     }
 
-    /// What the Player Info jettison threw out (`Player_RedistributeFleetCargoOverflow`
-    /// 0x0041f330 with its jettison-all flag, UI-13).
+    /// 0x0041f330 (jettison-all).
     public struct Jettison: Sendable, Equatable {
-        /// Tons thrown out, mission cargo included (the player ship's pods).
         public var total = 0
-        /// Tons before the mission cargo was added (the escorts' pod share).
         public var ordinaryTotal = 0
-        /// A jettisoned mission showed "Mission failed." instead of the
-        /// jettison line.
         public var missionFailedShown = false
     }
 
-    /// Jettison the hold: every commodity and junk ton goes, and so does the
-    /// cargo of each abortable mission carrying some — counted even at zero
-    /// tons — which then fails (the quick-fail, which for an abortable
-    /// mission also drops it). Unless a mission's Flags hold 0x0400, its
-    /// failure shows STR# 2002 #284 (`docked` suppresses it, as the original
-    /// does while the landing visit owns the world). A non-abortable mission's
-    /// cargo stays aboard.
+    /// Jettisons all commodities and junk, plus abortable missions' cargo, which fails them (STR# 2002 #284 unless Flags 0x0400 or docked). Non-abortable cargo stays.
     public func jettisonCargo(docked: Bool) -> Jettison {
         var result = Jettison()
         let missionTons = carriedMissionCargo()
@@ -692,10 +600,7 @@ extension StoryEngine {
         return result
     }
 
-    /// Tons of each cargo type the active missions have aboard. The original
-    /// keeps mission cargo in the mission slots, apart from the hold's
-    /// commodity bins and junk; NovaSwift merges it into `player.cargo`, so
-    /// fleet-wide hold operations (EC-21, UI-13) subtract this first.
+    /// Mission cargo is merged into `player.cargo` here (the original keeps it in mission slots), so fleet ops subtract it first.
     public func carriedMissionCargo() -> [Int: Int] {
         PilotEconomy.missionCargo(player, game: game)
     }
@@ -707,11 +612,7 @@ extension StoryEngine {
 
     // MARK: PayVal (0x00440750)
 
-    /// Apply a mïsn PayVal on success (or Flags2 0x0002 auto-abort): ≥ 1 pays
-    /// credits; -10128-g / -20128-g / -30128-g set *negative* standing to 0
-    /// with government g / its allies / its class-mates; -40001…-40099 takes
-    /// that percent of the player's credits; everything else does nothing —
-    /// the acceptance fee (below -50000) was charged at accept (MS-09).
+    /// PayVal: >=1 credits; -10128/-20128/-30128 - g clear negative standing with g/allies/classmates; -40001...-40099 takes that percent. The fee below -50000 was charged at accept.
     func applyPayVal(_ code: Int) {
         switch code {
         case 1...:
@@ -741,8 +642,6 @@ extension StoryEngine {
     }
 
 
-    /// Run one of a mission's SET strings with that mission as the `Q`
-    /// wildcard context.
     func runScript(_ expr: String, _ m: MissionRes, _ field: String) {
         guard !expr.isEmpty else { return }
         let outer = scriptMission
@@ -751,8 +650,6 @@ extension StoryEngine {
         scriptMission = outer
     }
 
-    /// Resolve and show one of a mission's dësc texts (ShipDone, LoadCargo,
-    /// DropCargo…); ids below 128 and empty bodies show nothing.
     func showMissionText(_ descID: Int, for m: MissionRes, active: ActiveMission? = nil) {
         guard descID >= 128 else { return }
         let text = resolveMissionText(game.descText(descID, context: textContext), for: m, active: active)
@@ -771,9 +668,6 @@ extension StoryEngine {
         }
     }
 
-    /// Expand a mission dësc's `<…>` wildcards. With an accepted slot (given,
-    /// or the mission's first) the slot's own targets are used; otherwise the
-    /// offer's.
     func resolveMissionText(_ text: String, for m: MissionRes, active: ActiveMission? = nil) -> String {
         guard text.contains("<") else { return text }
         let fields: MissionText.Fields
@@ -784,7 +678,7 @@ extension StoryEngine {
                            cargoType: am.resolvedCargoType ?? m.cargoType,
                            cargoQty: am.resolvedCargoQty ?? max(0, m.cargoQty),
                            pay: m.pay,
-                           // A no-time-limit mission reads whatever its slot last held (0x004444f0).
+                           // 0x004444f0: a no-time-limit mission reads whatever its slot last held.
                            deadline: am.deadline ?? am.slot.flatMap { player.slotDeadlines?[$0] },
                            specialShipName: name ?? "", accepted: true)
         } else {

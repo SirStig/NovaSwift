@@ -5,14 +5,8 @@ import NovaSwiftNet
 import GameKit
 #endif
 
-/// The single Multiplayer entry point (from the in-game menu). Before a session
-/// it lets you **host** or **join** a named lobby — Local (Wi-Fi) or Online (Game
-/// Center) — after configuring the session rules. While in a session it shows the
-/// lobby roster with host moderation (kick / ban). Fully responsive: a compact
-/// stack on iPhone, comfortably centred on iPad / Mac.
 struct MultiplayerHubView: View {
     @EnvironmentObject private var model: AppModel
-    /// Called when a session has started and the player should drop back into flight.
     var onEnterFlight: () -> Void
     var onClose: () -> Void
 
@@ -96,13 +90,11 @@ struct MultiplayerHubView: View {
         }
         .cursorScrollable()
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", action: onClose) } }
-        // Toolbar items are system chrome the cursor can't press: Ⓑ closes, and
-        // the in-view Close below is the pressable equivalent.
+        // The cursor can't press toolbar items.
         .cursorCancel(onClose)
         .sheet(isPresented: $showQuickConnect) {
             QuickConnectSheet(onConnect: {}).cursorHost()
         }
-        // An ENet join that went live: the hub's job is done, drop into flight.
         .onChange(of: model.session.isActive) { _, active in
             if active && model.crossPlay.joinInFlight { model.crossPlay.joinInFlight = false; onEnterFlight() }
         }
@@ -150,9 +142,6 @@ struct MultiplayerHubView: View {
 }
 
 
-/// Explains why a join was refused and exactly what to change: which plug-ins to
-/// install + enable, which to disable, and which are the wrong version. Shown when
-/// a joiner's enabled-plug-in set doesn't match the host's.
 private struct PluginMismatchView: View {
     @Environment(\.dismiss) private var dismiss
     let lobbyName: String
@@ -239,7 +228,6 @@ private struct PluginMismatchView: View {
 }
 
 
-/// A large, tappable action card used across the hub.
 struct HubActionLabel: View {
     let icon: String, title: String, subtitle: String
     private var amber: Color { Color(red: 1.0, green: 0.7, blue: 0.28) }

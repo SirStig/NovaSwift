@@ -2,26 +2,14 @@ import Foundation
 import NovaSwiftKit
 import NovaSwiftEngine
 
-/// The in-flight communication window's rules — the ship hail (`HailDialogView`
-/// DITL #1007) and the stellar comm (DITL #1009) — as state a frontend drives
-/// with button presses. Extracted from the Apple app's `GameContainerView` so the
-/// Godot frontend runs the same lines, rolls and effects; the dialog itself (art,
-/// layout, focus) stays the frontend's job.
-///
-/// Everything the dialog shows is data on `FlightHail`; every button is one of
-/// `pressTop` / `pressMiddle` / `pressPayment` / `close`. Text comes from the
-/// original's own resources (STR# 150 button labels, 2002 misc strings, 3000/3001
-/// ship prompts, 3002 stellar prompts) through `OriginalComms`, `StellarComm`,
-/// `PaymentWindow` and `PersEncounter`.
+/// Ship hail (DITL #1007) and stellar comm (#1009) rules, driven by button presses. Text comes from STR# 150, 2002, 3000-3002.
 public final class FlightComm {
 
-    /// What the comm window shows right now.
     public struct FlightHail: Sendable, Equatable {
         public enum Kind: Sendable, Equatable {
             case ship(entityID: Int, shipTypeID: Int)
             case planet(spobID: Int)
         }
-        /// The negotiation sub-window (DLOG 1008) over the comm window.
         public struct Payment: Sendable, Equatable {
             public var message: String
             public var acceptTitle: String
@@ -30,17 +18,13 @@ public final class FlightComm {
         }
         public var kind: Kind
         public var name: String
-        /// "Class: <hull>" (ship) or the stellar's class blurb.
         public var classLine: String
         public var statusText: String?
         public var statusHostile = false
         public var responseText: String
-        /// A `pêrs`'s custom `HailPict`, overriding the default portrait.
+        /// `pêrs` HailPict override.
         public var customPictID: Int?
-        /// Top button: Greetings (ship), Greetings / Offer Bribe (planet).
         public var topTitle: String
-        /// Middle button: Request Assistance / Beg For Mercy / Release (ship),
-        /// Demand Tribute / Release (planet).
         public var middleTitle: String
         public var middleVisible: Bool
         public var middleEnabled: Bool
@@ -48,15 +32,11 @@ public final class FlightComm {
         public var payment: Payment?
     }
 
-    /// What pressing Hail did.
     public enum Opening: Equatable, Sendable {
-        /// Nothing selected / nothing to hail: silent.
         case nothing
-        /// A refusal: snd 153 (`beep` 4) and an optional status-line message.
+        /// snd 153 and an optional status message.
         case refused(message: String?)
-        /// The target is one of the player's own escorts: the Escorts window.
         case escortWindow
-        /// The comm window is open (`hail`); snd 154 sounds.
         case window
     }
 
@@ -67,26 +47,19 @@ public final class FlightComm {
     private var stellar: StellarComm?
     private var assistRequested = false
     private var pendingEscortRelease: Int?
-    /// A pêrs the opened hail belongs to, with the LinkMission it offers right
-    /// now (the frontend presents the offer like the bar does).
     public private(set) var persOffer: (personID: Int, missionID: Int)?
-    /// The per-jump `Rand(100)` bribe latch (−1 until rolled); reset on each jump.
+    /// Per-jump `Rand(100)` bribe roll, -1 until rolled.
     public var bribeLatch = -1
-    /// EC-25: the stellar a paid bribe was settled at - the original's approach timer set to
-    /// 0x2ef with `DAT_00597a10` at that stellar. It is one approach, not a permit: the next
-    /// Land press (on **any** selected body) waives `MinStatus`, and the first press then
-    /// consumes it (`consumeBribeWaiver`). `Require`, a fee and the rest of the ladder still apply.
+    /// A paid bribe is one approach, not a permit: the next Land press on any body waives MinStatus and consumes it. Require and fees still apply.
     public private(set) var bribeWaiverStellar: Int?
-    /// Whether the approach timer holds a bribe (above 0x2ed).
     public var hasBribeWaiver: Bool { bribeWaiverStellar != nil }
-    /// The waiver ends: a Land press ran the ladder, or the ship came within 250 px.
+    /// Ends on a Land press or within 250 px.
     public func consumeBribeWaiver() { bribeWaiverStellar = nil }
 
     public init() {}
 
     public var isOpen: Bool { hail != nil }
 
-    /// A new system: bribes and the latch reset.
     public func systemChanged() {
         bribeLatch = -1
         bribeWaiverStellar = nil
@@ -94,14 +67,12 @@ public final class FlightComm {
     }
 
 
-    /// Hail the ship `entityID` (0x00454910, then the comm window 0x0047e470).
+    /// 0x00454910, then 0x0047e470.
     public func openShip(entityID: Int, world: World, game: NovaGame, pilot: inout PlayerState) -> Opening {
         dismiss()
         guard let ship = world.ship(id: entityID), ship.isAlive, !ship.isPlayer else { return .nothing }
         let strs = game.stringList(2002)
-        // A beep while cloaked or jumping; "No response." for disabled ships, the
-        // Enforcer and Flags-0x0400 governments; "entering hyperspace" for a
-        // ship spinning up; the Escorts window for the player's own.
+        // Beep if cloaked/jumping; "No response." for disabled, Enforcer and Flags 0x0400 govts; own escorts open the Escorts window.
         switch world.originalAI.hailCheck(ship, world: world) {
         case .beep: return .refused(message: nil)
         case let .message(index): return .refused(message: strs?.string(at: index) ?? "")
@@ -109,7 +80,7 @@ public final class FlightComm {
         case .open: break
         }
         let govt = game.govt(ship.government)
-        // The comm identifies a generic ship by its government's `CommName`.
+        // Generic ships are identified by gövt `CommName`.
         var displayName = govt?.commName ?? "Independent"
         var customPictID: Int?
         var persCommQuote: String?
@@ -125,8 +96,6 @@ public final class FlightComm {
             if let mid = enc.offerMissionID { persOffer = (pid, mid) }
             if pers.quoteOnce { pilot.markPersQuoteShown(pid) }
         }
-        // The window's two identifier lines: "Class: <hull> (<subtitle>)" and a
-        // "Status:" line while the ship presses its attack or flies for you.
         var classLine = (strs?.string(at: 195) ?? "Class:") + " "
         if let hull = game.ship(ship.shipTypeID) {
             classLine += hull.name
@@ -144,7 +113,7 @@ public final class FlightComm {
             statusText = statusLabel + " " + (hired ? (strs?.string(at: 166) ?? "Hired Escort")
                                                     : (strs?.string(at: 168) ?? "Escort"))
         }
-        // The original AI's comm session: one set of rolls per hail.
+        // One set of rolls per hail.
         let session = world.originalAI.openComm(with: ship, world: world, playerCredits: pilot.credits,
                                                 context: Self.greetingContext(persCommQuote: persCommQuote,
                                                                          pilot: pilot, game: game))
@@ -167,14 +136,12 @@ public final class FlightComm {
         return .window
     }
 
-    /// Hail stellar `spobID` (the stellar comm window, 0x00480030): an
-    /// uninhabited stellar or a gate gets no window, just "No response."
+    /// 0x00480030: uninhabited stellars and gates give only "No response."
     public func openPlanet(spobID: Int, world: World, game: NovaGame, pilot: inout PlayerState,
                            systemID: Int) -> Opening {
         dismiss()
         guard let spob = game.spob(spobID) else { return .nothing }
-        // The window reads the per-system reputation: fold in this session's
-        // crimes first.
+        // Fold in this session's crimes first; the window reads per-system reputation.
         Self.syncStanding(world: world, game: game, pilot: &pilot)
         var latch = bribeLatch
         let comm = StellarComm.open(spob: spob, system: systemID, state: pilot, game: game,
@@ -198,8 +165,6 @@ public final class FlightComm {
         return .window
     }
 
-    /// The parts of the stellar window that follow the pilot's state: the status
-    /// line and the two action buttons' titles.
     private func refreshPlanet(_ w: inout FlightHail, spob: SpobRes, systemID: Int, pilot: PlayerState,
                                game: NovaGame) {
         guard let comm = stellar else { return }
@@ -218,7 +183,6 @@ public final class FlightComm {
     }
 
 
-    /// Greetings (both windows) / Offer Bribe (a refused stellar).
     public func pressTop(world: World, game: NovaGame, pilot: inout PlayerState) {
         guard var window = hail, window.payment == nil else { return }
         switch window.kind {
@@ -244,8 +208,6 @@ public final class FlightComm {
         }
     }
 
-    /// Request Assistance / Beg For Mercy / Release (ship), Demand Tribute /
-    /// Release (planet).
     public func pressMiddle(world: World, game: NovaGame, pilot: inout PlayerState, systemID: Int) {
         guard var window = hail, window.payment == nil, window.middleEnabled else { return }
         switch window.kind {
@@ -294,10 +256,7 @@ public final class FlightComm {
                 hail = window
                 return
             }
-            // Every demand is a crime against the stellar's government (the engine
-            // applies it); below a combat rating of 12,800 it is laughed off; a
-            // stellar with nothing left to fight submits to the first demand;
-            // otherwise it launches its defenders.
+            // Every demand is a crime. Below combat rating 12,800 it is laughed off; else the stellar submits or launches defenders.
             world.playerCombatRating = pilot.combatRating
             world.dominatedStellars.formUnion(pilot.dominatedStellars ?? [])
             let outcome = world.demandTribute(spobID: spobID, firstPressInWindow: !comm.tributePressed)
@@ -311,7 +270,6 @@ public final class FlightComm {
         }
     }
 
-    /// A press in the negotiation window: Accept Price (`pay`) or Lower Price.
     public func pressPayment(_ press: PaymentWindow.Press, world: World, game: NovaGame,
                              pilot: inout PlayerState, systemID: Int) {
         guard var window = hail, window.payment != nil else { return }
@@ -386,22 +344,18 @@ public final class FlightComm {
             window.responseText = text
             hail = window
         case let .paid(_, hudLine):
-            // Paid: the next Land press waives MinStatus (one approach), and the
-            // comm window closes.
             bribeWaiverStellar = spobID
             pendingMessages.append(hudLine)
             dismiss()
         }
     }
 
-    /// Lines for the HUD status line (a paid bribe's clearance).
     public private(set) var pendingMessages: [String] = []
     public func drainMessages() -> [String] {
         defer { pendingMessages.removeAll() }
         return pendingMessages
     }
 
-    /// Close Channel (snd 152). A released mission escort is let go now.
     public func close(world: World?) {
         if let id = pendingEscortRelease, let world, let ship = world.ship(id: id) {
             world.originalAI.releaseEscort(ship, world: world)
@@ -424,7 +378,7 @@ public final class FlightComm {
         game.stringList(150)?.string(at: index) ?? fallback
     }
 
-    /// STR# 3000 entry `prompt × 5 + variant + 1` for the ship comm window.
+    /// STR# 3000 entry `prompt × 5 + variant + 1`.
     static func shipLine(_ prompt: Int, _ session: OriginalComms.Session, _ game: NovaGame) -> String {
         let entry = OriginalComms.promptEntry(prompt, variant: session.variant)
         return game.stringList(entry.list)?.string(at: entry.index) ?? ""
@@ -436,8 +390,7 @@ public final class FlightComm {
                            lowerTitle: label(game, 31, "Lower Price"), price: pay.price)
     }
 
-    /// The greeting context the engine can't see: active disasters with more
-    /// than a day left, the përs CommQuote and the pilot's name (AI-43).
+    /// Context the engine can't see: disasters with more than a day left, CommQuote, pilot name.
     static func greetingContext(persCommQuote: String?, pilot: PlayerState,
                                 game: NovaGame) -> OriginalComms.GreetingContext {
         var disasters: [OriginalComms.Disaster] = []
@@ -453,15 +406,11 @@ public final class FlightComm {
     }
 
 
-    /// Fold the crimes, reputation and combat rating the live world accrued into
-    /// the pilot (`GameContainerView.syncCombatStanding`): the stellar comm reads
-    /// the per-system reputation, and tribute reads the combat rating.
     public static func syncStanding(world: World, game: NovaGame, pilot: inout PlayerState) {
         let reputation = world.diplomacy?.consumeReputationDelta() ?? [:]
         let crimes = world.diplomacy?.consumeCrimeEvents() ?? []
         let delta = world.diplomacy?.consumeCombatRatingDelta() ?? 0
-        // A visitor whose shared fight does not persist: the deltas are drained so
-        // they cannot land on a later sync, and the pilot keeps the standing it had.
+        // Drain anyway so deltas can't land on a later sync.
         guard world.persistSharedEncounter else { return }
         pilot.applyReputationDelta(reputation)
         for crime in crimes {
@@ -473,9 +422,7 @@ public final class FlightComm {
         }
     }
 
-    /// A world event that persists into the pilot: a stellar submitting to
-    /// tribute (`OnDominate` bits, daily income) or being shot down
-    /// (`OnDestroy`, `DeadTime`). Returns the HUD line, or nil for any other event.
+    /// nil for other events.
     public func apply(event: WorldEvent, game: NovaGame, pilot: inout PlayerState, systemID: Int,
                       world: World) -> String? {
         switch event {
@@ -487,7 +434,7 @@ public final class FlightComm {
                 refreshPlanet(&window, spob: spob, systemID: systemID, pilot: pilot, game: game)
                 hail = window
             }
-            // The original prints no status line for a surrender (UI-11).
+            // The original prints nothing for a surrender.
             return nil
         case let .stellarDestroyed(spobID, _, _, _):
             let engine = StoryEngine(game: game, player: pilot)

@@ -4,19 +4,9 @@ import NovaSwiftKit
 import SceneKit
 import ImageIO
 
-/// Game-ready copies of live 3D models, kept across launches.
-///
-/// A generated hull is a 20–30 MB USDZ: ~290k triangles with face-varying
-/// normals and two 2048² PNG textures. Opening one costs ~300 ms, simplifying
-/// it another ~300 ms, and its textures are decoded and uploaded on the first
-/// frame that draws it — the stall and the classic sprite showing while a
-/// hull "loads". A ship is at most a few hundred pixels on screen, so the
-/// copy kept here is the model as it's drawn: already simplified for the
-/// detail setting, its textures capped (`maxTexturePixels`, mip-mapped by
-/// the GPU anyway, so nothing visible is lost), stored as a SceneKit archive
-/// plus raw textures. Loading it is a few milliseconds.
+/// Caches simplified, texture-capped models as SceneKit archive plus raw textures: a 20-30 MB USDZ costs ~600 ms to open and simplify.
 public final class LiveModelCache: @unchecked Sendable {
-    /// Bump when what's stored changes shape.
+    /// Bump when the stored format changes.
     public static let version = 1
     public let directory: URL
 
@@ -31,7 +21,6 @@ public final class LiveModelCache: @unchecked Sendable {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
-    /// The stored model for `key`, textures attached, or nil.
     public func load(_ key: String) -> SCNNode? {
         let file = directory.appendingPathComponent("\(key).scn")
         guard let data = try? Data(contentsOf: file, options: .mappedIfSafe),
@@ -55,10 +44,7 @@ public final class LiveModelCache: @unchecked Sendable {
         return ok && ordinal == slots.count ? node : nil
     }
 
-    /// Store `node` (already simplified, textures already capped) under `key`.
-    /// Textures are written beside it in the raw form; the archive holds,
-    /// for every material property in walk order, which texture it takes
-    /// (contents are emptied while archiving and put back).
+    /// The archive records each material property's texture in walk order; contents are emptied while archiving.
     public func store(_ node: SCNNode, key: String) {
         var images: [ObjectIdentifier: (index: Int, image: CGImage)] = [:]
         var swapped: [(SCNMaterialProperty, CGImage)] = []
@@ -93,10 +79,7 @@ public final class LiveModelCache: @unchecked Sendable {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
-    /// Replace every texture under `root` that's still a file reference (how
-    /// SceneKit leaves a USDZ's images: decoded only when first drawn) with
-    /// the image itself, at most `maxPixels` on its longer side. Textures
-    /// shared between properties stay shared.
+    /// SceneKit leaves USDZ images as file references decoded at first draw.
     public static func capTextures(_ root: SCNNode, maxPixels: Int) {
         var done: [URL: CGImage] = [:]
         forEachProperty(root) { p in
@@ -106,8 +89,7 @@ public final class LiveModelCache: @unchecked Sendable {
         }
     }
 
-    /// Read an image SceneKit refers to by URL: a plain file, or a range of
-    /// a USDZ (`…/model.usdz?offset=N&size=M` — USDZ stores files uncompressed).
+    /// USDZ URLs carry `?offset=N&size=M`; files are stored uncompressed.
     static func image(at url: URL, maxPixels: Int) -> CGImage? {
         var data: Data?
         if let parts = URLComponents(url: url, resolvingAgainstBaseURL: false), let query = parts.queryItems,

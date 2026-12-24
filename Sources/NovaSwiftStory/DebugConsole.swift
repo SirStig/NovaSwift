@@ -1,10 +1,7 @@
 import Foundation
 import NovaSwiftKit
 
-// Shared (Foundation-only) core of the dev console: the command registry/parser and the
-// level/category-filtered in-memory log. The Apple app keeps its own `ConsoleController` /
-// `ConsoleLogStore` (SwiftUI + OSLogStore); the Godot debug suite drives these. Behaviour is
-// deliberately identical (same tokenizer, same builtins, same severity names).
+// Dev console core; keep behaviour identical to the Apple `ConsoleController` (tokenizer, builtins, severity names).
 
 
 public final class DebugConsole {
@@ -32,17 +29,13 @@ public final class DebugConsole {
     }
 
     public private(set) var commands: [String: Command] = [:]
-    /// Every line submitted this session, oldest first.
     public private(set) var history: [String] = []
-    /// Called by the builtin `clear`.
     public var onClear: (() -> Void)?
 
     public init() { registerBuiltins() }
 
     public func register(_ command: Command) { commands[command.name] = command }
 
-    /// Parse and run one line: returns the echo plus the result (or error) lines. Blank input
-    /// yields nothing.
     @discardableResult
     public func run(_ raw: String) -> [Output] {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -66,7 +59,7 @@ public final class DebugConsole {
         return out
     }
 
-    /// Whitespace-separated tokens, with `"quoted strings"` kept as one token.
+    /// Quoted strings stay one token.
     public static func tokenize(_ input: String) -> [String] {
         var tokens: [String] = []
         var current = ""
@@ -83,7 +76,6 @@ public final class DebugConsole {
         return tokens
     }
 
-    /// Command names starting with the first word typed so far (empty once a space is typed).
     public func matches(for draft: String) -> [Command] {
         let typed = draft.trimmingCharacters(in: .whitespaces).lowercased()
         guard !typed.isEmpty, !typed.contains(" ") else { return [] }
@@ -91,8 +83,7 @@ public final class DebugConsole {
             .sorted { $0.name < $1.name }
     }
 
-    /// Tab completion: the single match plus a space, or the longest shared prefix; nil when
-    /// there is nothing to complete (same rule as the Apple console).
+    /// Same rule as the Apple console.
     public func complete(_ draft: String) -> String? {
         let names = matches(for: draft).map(\.name)
         guard let first = names.first else { return nil }
@@ -104,7 +95,6 @@ public final class DebugConsole {
         return prefix.count > draft.trimmingCharacters(in: .whitespaces).count ? prefix : nil
     }
 
-    /// `on` / `off` (or true/false/1/0) -> Bool; no argument toggles `current`.
     public static func onOff(_ args: [String], current: Bool) throws -> Bool {
         guard let raw = args.first else { return !current }
         switch raw.lowercased() {
@@ -143,7 +133,6 @@ public final class DebugConsole {
 }
 
 
-/// Our own severity (same five levels and names as the Apple console's filter UI).
 public enum DebugLogLevel: Int, CaseIterable, Sendable {
     case debug = 0, info, notice, error, fault
 
@@ -157,7 +146,6 @@ public enum DebugLogLevel: Int, CaseIterable, Sendable {
         }
     }
 
-    /// Maps `os.Logger` level names and Godot's own ("warning", "err") onto our levels.
     public init(name: String) {
         switch name.lowercased() {
         case "debug": self = .debug
@@ -177,7 +165,6 @@ public struct DebugLogEntry: Sendable, Identifiable {
     public let id: Int
     public let date: Date
     public let kind: Kind
-    /// Log category ("AI", "Pilot", "Godot"...); nil for console echoes/results.
     public let category: String?
     public let text: String
 
@@ -185,22 +172,19 @@ public struct DebugLogEntry: Sendable, Identifiable {
         if case let .log(l) = kind { return l }
         return nil
     }
-    /// Ships/stellars tagged in the text (`«ship:id:name»`), as the console renders chips.
     public var entityRefs: [DevEntityRef] {
         DevLogLinking.segments(in: text).compactMap {
             if case let .entity(ref) = $0 { return ref }
             return nil
         }
     }
-    /// The text as shown: "[Category] message" for log lines (matches the Apple console).
     public var displayText: String {
         if case .log = kind, let category { return "[\(category)] \(text)" }
         return text
     }
 }
 
-/// Thread-safe ring buffer. Writers (the log sink, Godot's logger, the console) can be on any
-/// thread; the frontend polls with `entries(sinceID:)`.
+/// Thread-safe ring buffer; poll with `entries(sinceID:)`.
 public final class DebugLogBuffer: @unchecked Sendable {
     public struct Filter: Sendable {
         public var mutedLevels: Set<DebugLogLevel> = []
@@ -229,7 +213,6 @@ public final class DebugLogBuffer: @unchecked Sendable {
     public func appendOutput(_ text: String) { append(.commandOutput, category: nil, text: text, date: Date()) }
     public func appendError(_ text: String) { append(.commandError, category: nil, text: text, date: Date()) }
 
-    /// Routes a console result into the buffer.
     public func append(_ output: DebugConsole.Output) {
         switch output.kind {
         case .echo: appendEcho(output.text)
@@ -245,13 +228,11 @@ public final class DebugLogBuffer: @unchecked Sendable {
         if buffer.count > capacity { buffer.removeFirst(buffer.count - capacity) }
     }
 
-    /// Clears the visible scrollback; ids keep increasing so a poller never re-reads old rows.
     public func clear() { lock.lock(); buffer.removeAll(); lock.unlock() }
 
     public var count: Int { lock.lock(); defer { lock.unlock() }; return buffer.count }
     public var lastID: Int { lock.lock(); defer { lock.unlock() }; return nextID - 1 }
 
-    /// Entries newer than `sinceID` that pass `filter`, oldest first, capped to the newest `limit`.
     public func entries(sinceID: Int = 0, filter: Filter = Filter(), limit: Int = 500) -> [DebugLogEntry] {
         lock.lock(); let snapshot = buffer; lock.unlock()
         let query = filter.search.trimmingCharacters(in: .whitespaces)
@@ -268,7 +249,6 @@ public final class DebugLogBuffer: @unchecked Sendable {
         return out
     }
 
-    /// Categories seen so far, in first-seen order (the category filter chips).
     public func categories() -> [String] {
         lock.lock(); let snapshot = buffer; lock.unlock()
         var seen = Set<String>(), order: [String] = []
@@ -276,6 +256,5 @@ public final class DebugLogBuffer: @unchecked Sendable {
         return order
     }
 
-    /// Newest `limit` entries for a bug report, unfiltered.
     public func recent(limit: Int = 4000) -> [DebugLogEntry] { entries(limit: limit) }
 }

@@ -2,9 +2,7 @@ import XCTest
 import Foundation
 @testable import NovaSwiftKit
 
-/// Decodes a synthetic `chär` laid out exactly like the real base-game #128
-/// ".Trader" (362 bytes), so the test proves the field offsets without shipping
-/// any copyrighted data.
+/// Mirrors base-game chär #128 (362 bytes) without shipping data.
 final class CharacterModelTests: XCTestCase {
 
     private func word(_ b: inout [UInt8], _ off: Int, _ v: Int) {
@@ -20,7 +18,6 @@ final class CharacterModelTests: XCTestCase {
         for (i, c) in Array(s.utf8).enumerated() { b[off + i] = c }
     }
 
-    /// The real #128 ".Trader" layout.
     private func traderChar() -> [UInt8] {
         var b = [UInt8](repeating: 0, count: 362)
         long(&b, 0, 25000)                 // cash
@@ -66,7 +63,7 @@ final class CharacterModelTests: XCTestCase {
     }
 
     func testSelectableFallsBackToHiddenWhenOnlyOne() throws {
-        // Only a "."-hidden scenario exists → it's still selectable (else empty picker).
+        // A lone "."-hidden scenario stays selectable.
         let fork = ClassicForkBuilder.build(type: "chär", resources: [
             (id: 128, name: ".Trader", payload: Data(traderChar())),
         ])
@@ -81,7 +78,6 @@ final class CharacterModelTests: XCTestCase {
             (id: 129, name: "Warrior", payload: Data(visible)),
         ])
         let game = NovaGame(try ResourceFile.read(fork))
-        // With a visible scenario present, the "."-hidden one drops out of the picker.
         XCTAssertEqual(game.selectableScenarios().map(\.displayName), ["Warrior"])
     }
 }

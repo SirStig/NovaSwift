@@ -3,7 +3,6 @@ import NovaSwiftKit
 import NovaSwiftEngine
 @testable import NovaSwiftStory
 
-/// Mission and economy rules pinned to the original (MS-25…, EC-27…).
 final class MissionsEconomyFidelityTests: XCTestCase {
 
     private func dudeResource(id: Int, ships: [(Int, Int)], ai: Int = 1, govt: Int = -1) -> Resource {

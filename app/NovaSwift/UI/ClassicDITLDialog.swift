@@ -1,23 +1,13 @@
 import SwiftUI
 import NovaSwiftKit
 
-/// A native-control dialog drawn from its own `DLOG`/`DITL`, the way
-/// `UiWindow_CreateFromDialogResource` (0x008730a1) + `Dialog_ParseItemList`
-/// (0x004cef50) build one: the window is the DLOG size, every item sits at
-/// its DITL rect, and the controls use the native chrome of `ClassicUiWindow`
-/// (white window, bevelled grey push buttons, X check boxes, sunken edit
-/// fields, 12 pt text). A plug-in's replacement DITL moves the items.
-///
-/// Callers bind behaviour by DITL index (0-based, as `DITLRes` numbers them):
-/// text for static items, bindings for check boxes and edit fields, actions
-/// for buttons and clickable pictures.
+/// Built like `UiWindow_CreateFromDialogResource` (0x008730a1) + `Dialog_ParseItemList` (0x004cef50).
+/// Callers bind by 0-based DITL index.
 struct ClassicDITLDialog: View {
     let game: NovaGame?
     let graphics: SpaceportGraphics?
     let id: Int
-    /// Used when the data has no such DLOG/DITL.
     var fallbackSize = CGSize(width: 340, height: 140)
-    /// Natural-size drawing (nil = scale to fit the viewport).
     var fixedScale: CGFloat? = nil
     var texts: [Int: String] = [:]
     var checks: [Int: Binding<Bool>] = [:]
@@ -25,7 +15,6 @@ struct ClassicDITLDialog: View {
     var actions: [Int: () -> Void] = [:]
     var popups: [Int: (labels: [String], selection: Binding<Int>)] = [:]
     var hidden: Set<Int> = []
-    /// Items drawn by the caller (user items).
     var custom: [Int: AnyView] = [:]
     var buttonTitles: [Int: String] = [:]
     var defaultItem: Int? = nil
@@ -58,15 +47,14 @@ struct ClassicDITLDialog: View {
         }
     }
 
-    /// Return = default item, Esc = cancel item (0x004cfdd0).
+    /// 0x004cfdd0.
     @ViewBuilder private var keys: some View {
         Color.clear.frame(width: 0, height: 0)
             .novaDialogKeys(onDefault: defaultItem.flatMap { actions[$0] },
                             onCancel: cancelItem.flatMap { actions[$0] })
     }
 
-    /// Items outside the window (the DITLs park unused ones off-screen) are
-    /// not drawn.
+    /// DITLs park unused items off-screen.
     private func inWindow(_ item: DITLItem) -> Bool {
         item.rect.left < Int(size.width) && item.rect.top < Int(size.height)
     }
@@ -124,8 +112,7 @@ struct ClassicDITLDialog: View {
             if let p = popups[item.index] {
                 ClassicPopup(labels: p.labels, selection: p.selection)
                     .frame(width: r.width, height: r.height)
-                    // A native pop-up menu can't be opened by the cursor —
-                    // Ⓐ steps through the choices instead (as `NovaMenuPicker`).
+                    // The cursor can't open a native pop-up, so Ⓐ cycles.
                     .cursorClickable {
                         guard !p.labels.isEmpty else { return }
                         p.selection.wrappedValue = (p.selection.wrappedValue + 1) % p.labels.count
@@ -140,8 +127,6 @@ struct ClassicDITLDialog: View {
     }
 }
 
-/// A native pop-up button: bevelled grey box with the current label and a
-/// small down triangle.
 struct ClassicPopup: View {
     let labels: [String]
     @Binding var selection: Int
@@ -172,8 +157,7 @@ struct ClassicPopup: View {
     }
 }
 
-/// `.cursorClickable` only when there is something to do — a decorative
-/// picture item must not swallow the cursor's hover.
+/// A decorative picture must not swallow cursor hover.
 private struct OptionalCursorClick: ViewModifier {
     let action: (() -> Void)?
     func body(content: Content) -> some View {

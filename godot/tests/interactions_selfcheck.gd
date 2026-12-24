@@ -1,6 +1,4 @@
-# Headless self-check for the in-flight interactions: hail a ship and a stellar,
-# board a disabled hulk and plunder its credits, and command an escort. Run:
-#   NOVA_DATA_DIR=data/base godot --headless --path godot -s res://tests/interactions_selfcheck.gd
+# Run: NOVA_DATA_DIR=data/base godot --headless --path godot -s res://tests/interactions_selfcheck.gd
 extends SceneTree
 
 
@@ -28,8 +26,7 @@ func _run() -> void:
 	var ids: PackedInt32Array = nova.ship_ids()
 	print("ships: ", ids.size())
 
-	# --- hail a ship (try each NPC until one opens a window; the cast is seeded per in-game day, so
-	# --- if none can answer yet - disabled, jumping out - let the traffic move and look again)
+	# The cast is seeded per day; let traffic move and retry.
 	var opened := false
 	for attempt in 6:
 		if attempt > 0:
@@ -58,11 +55,9 @@ func _run() -> void:
 			break
 	ok = _check("a ship hail opened", opened) and ok
 
-	# --- hail a stellar: the selected one (nothing selected, nothing happens)
 	nova.clear_player_target()
 	ok = _check("hail with no stellar selected does nothing", _json(nova.hail_open(true)).get("result") == "nothing") and ok
-	# The start system is random: take the first of its nav stellars that answers (an uninhabited
-	# rock says "No response.").
+	# The start system is random; uninhabited rocks say "No response.".
 	var pr := {}
 	var picked := false
 	for idx in 4:
@@ -86,7 +81,6 @@ func _run() -> void:
 		print("  after greetings/bribe: ", _json(nova.hail_state()).get("text", "(closed)"))
 		nova.hail_close()
 
-	# --- board a disabled ship and plunder its credits
 	var victim := -1
 	for id in ids:
 		if id != 0 and nova.debug_make_hulk(id, 5000):
@@ -101,13 +95,12 @@ func _run() -> void:
 	var ps2 := _json(nova.plunder_state())
 	print("  plunder: ", ps2)
 	var before: int = nova.player_credits()
-	# Press Credits; a self-destruct roll can only follow a *previous* loot press.
+	# A self-destruct roll only follows a previous loot press.
 	var res := _json(nova.plunder_press(2))
 	print("  credits press: ", res, "  credits ", before, " -> ", nova.player_credits())
 	ok = _check("plunder credits changes credits exactly", nova.player_credits() == before + int(ps2["credits"]) and ps2["credits"] > 0) and ok
 	nova.plunder_abort()
 
-	# --- escorts: capture a hulk if the odds allow, else just exercise the panel
 	var e1 := _json(nova.escort_press_e())
 	print("  escort panel E: ", e1)
 	ok = _check("no escorts -> refusal message", e1.get("result") == "none" and str(e1.get("message")) != "") and ok

@@ -1,32 +1,27 @@
 import Foundation
 import NovaSwiftKit
 
-/// Target acquisition and the perception predicates it is built from. Most
-/// gates are per-axis boxes; distances that rank candidates are
-/// `floor|dx|² + floor|dy|²`.
+/// Gates are mostly per-axis boxes.
 extension OriginalAI {
 
-    /// `floor|dx|² + floor|dy|²` (the acquisition metric of 0x0040e020).
+    /// 0x0040e020 metric.
     static func axisDistanceSquared(_ a: Vec2, _ b: Vec2) -> Int {
         let dx = Int(abs(a.x - b.x)), dy = Int(abs(a.y - b.y))
         return dx * dx + dy * dy
     }
 
-    /// Both axes within `r`.
     static func inBox(_ a: Vec2, _ b: Vec2, _ r: Double) -> Bool {
         abs(a.x - b.x) <= r && abs(a.y - b.y) <= r
     }
 
 
-    /// `Ship_CanShipEngageTargetUnderCloakRules` (0x00464a90): `subject` can
-    /// be engaged by `observer` unless it is emerging from a gate or hidden by
-    /// a cloak the observer can't see through.
+    /// 0x00464a90: not while emerging from a gate or cloaked from the observer.
     func canEngage(_ subject: Ship, by observer: Ship, host: OriginalAIHost) -> Bool {
         if records[subject.entityID]?.state == OriginalAIState.gateEmerge { return false }
         return host.canDetect(subject, by: observer)
     }
 
-    /// `Ship_IsEnemyOfShip` (0x004101d0).
+    /// 0x004101d0
     func isEnemy(_ ship: Ship, _ other: Ship, host: OriginalAIHost) -> Bool {
         guard ship.entityID != other.entityID, ship.isAlive, other.isAlive else { return false }
         let a = ship.government, b = other.government
@@ -38,8 +33,7 @@ extension OriginalAI {
 
     private static let disengagedStates: Set<Int> = [0x07, 0x09, 0x0f, 0x0a, 0x0b, 0x05, 0x0c, 0x12]
 
-    /// `Ship_IsThreatToPlayerSquad` (0x0040f6d0): pressing the player or one
-    /// of the player's escorts.
+    /// 0x0040f6d0
     func isThreatToPlayerSquad(_ rec: OriginalAIShipState, ship: Ship, host: OriginalAIHost) -> Bool {
         guard ship.isAlive, rec.maneuverTimer <= 0, !ship.disabled, let target = rec.primary else { return false }
         if Self.disengagedStates.contains(rec.state) { return false }
@@ -47,15 +41,13 @@ extension OriginalAI {
         return host.ship(target).map { leader(of: $0) == World.playerEntityID } ?? false
     }
 
-    /// `Ship_IsThreatToPlayerSquad` for `ship` in a live world. A ship the
-    /// original AI doesn't run is no threat.
+    /// Ships the original AI doesn't run are no threat.
     public func isThreatToPlayerSquad(_ ship: Ship, world: World) -> Bool {
         guard let rec = records[ship.entityID] else { return false }
         return isThreatToPlayerSquad(rec, ship: ship, host: WorldAIHost(world: world, ai: self))
     }
 
-    /// `Ship_IsShipAcquirableAsTarget(candidate, acquirer)` (0x0040faa0):
-    /// whether `acquirer` is attacking `candidate` (or one of its squad).
+    /// 0x0040faa0: whether `acquirer` attacks `candidate` or its squad.
     func isAttacking(_ acquirer: Ship, _ candidate: Ship, host: OriginalAIHost) -> Bool {
         guard acquirer.isAlive, !acquirer.disabled else { return false }
         if leader(of: acquirer) == candidate.entityID { return false }
@@ -71,14 +63,7 @@ extension OriginalAI {
         return host.ship(target).map { leader(of: $0) == candidate.entityID && $0.isAlive } ?? false
     }
 
-    /// The ship arm of point defense (`Weapon_SelectTurretTargetWithinArc`
-    /// 0x0043a310): whether `defender`'s PD may fire on `candidate`. The
-    /// player qualifies only while `defender` itself keeps pressing the
-    /// player's squad (0x0040f780(defender)); the player merely targeting it
-    /// does not count. An NPC qualifies when its primary is `defender` (or
-    /// `defender`'s leader) and its AI state is 0x04 attack
-    /// (`Ship_IsShipLockedOnAttackerInAiState0x04` 0x004102b0). Either way it
-    /// must be engageable under the cloak / gate-emergence rules (0x00464a90).
+    /// 0x0043a310. The player qualifies only while `defender` presses the player's squad; an NPC when attacking `defender` or its leader (0x004102b0). Must be engageable (0x00464a90).
     func pointDefenseMayEngage(_ candidate: Ship, defender: Ship, world: World) -> Bool {
         let host = WorldAIHost(world: world, ai: self)
         guard canEngage(candidate, by: defender, host: host) else { return false }
@@ -89,7 +74,7 @@ extension OriginalAI {
         return defender.brain?.leaderID.map { $0 == target } ?? false
     }
 
-    /// `Ship_ShouldShipKeepPressingTarget` (0x0040f780).
+    /// 0x0040f780
     func keepsPressing(_ ship: Ship, host: OriginalAIHost) -> Bool {
         if let cached = pressingCache[ship.entityID] { return cached }
         let result = computeKeepsPressing(ship, host: host)
@@ -100,7 +85,7 @@ extension OriginalAI {
     private func computeKeepsPressing(_ ship: Ship, host: OriginalAIHost) -> Bool {
         guard ship.isAlive, !ship.disabled, !ship.isPlayer, let rec = records[ship.entityID] else { return false }
         guard leader(of: ship) != World.playerEntityID, let target = rec.primary else { return false }
-        // 0x00464a90(ship, player): the player can see this ship.
+        // 0x00464a90
         guard canEngage(ship, by: host.player, host: host) else { return false }
         if rec.defenseHome != nil { return true }
         let coasting = rec.maneuverTimer > 0
@@ -119,11 +104,7 @@ extension OriginalAI {
         return false
     }
 
-    /// `Ship_IsThreatenedByEnemyOfShip` (0x00410110): the player is
-    /// threatened when any pressing ship is an enemy of `context`; an NPC
-    /// when it keeps pressing itself, or when some third ship `c` that is an
-    /// enemy of `context` is being attacked by it (0x0040faa0(c, ship): `ship`
-    /// is the acquirer, so `ship` attacks `c`).
+    /// 0x00410110. In 0x0040faa0(c, ship), `ship` is the attacker.
     func isThreatenedByEnemy(_ ship: Ship, of context: Ship, host: OriginalAIHost) -> Bool {
         if ship.isPlayer {
             return host.ships.contains { other in
@@ -139,9 +120,7 @@ extension OriginalAI {
     }
 
 
-    /// `Ship_ComputePerceivedCombatStrengthAgainstShip` (0x00411800): class
-    /// Strength × shields clamped to 25–100 %, plus every supporter's Strength
-    /// × its own clamped shields, doubled while that supporter is threatened.
+    /// 0x00411800: Strength × shields (25-100%), plus supporters', doubled while threatened.
     func perceivedStrength(_ ship: Ship, host: OriginalAIHost) -> Int {
         if let cached = strengthCache[ship.entityID] { return cached }
         let result = computePerceivedStrength(ship, host: host)
@@ -176,9 +155,7 @@ extension OriginalAI {
         return total
     }
 
-    /// `Ship_UpdateShipCombatOddsScore` (0x004133f0): hostile over allied
-    /// class Strength in the system, the player counted at their hull's
-    /// Strength × clamp(rating / (class-0 Strength × 0x1900), 1, 2).
+    /// 0x004133f0: player counts as hull Strength × clamp(rating / (class-0 Strength × 0x1900), 1, 2).
     func combatOdds(_ ship: Ship, host: OriginalAIHost) -> Double {
         var allied = host.hull(of: ship).strength
         var hostile = 0
@@ -205,7 +182,7 @@ extension OriginalAI {
     }
 
 
-    /// `Ship_SetShipHostileToPlayer` (0x00410700).
+    /// 0x00410700
     func setHostileToPlayer(_ rec: OriginalAIShipState, ship: Ship, host: OriginalAIHost) {
         if [OriginalAIState.departJump, OriginalAIState.retreat, OriginalAIState.squadJump].contains(rec.state),
            rec.mode == OriginalAIMode.jumpSpinUp || rec.mode == OriginalAIMode.squadJumpHold {
@@ -219,7 +196,6 @@ extension OriginalAI {
     // MARK: Acquisition (Ship_AcquirePrimaryTargetForShip 0x0040e020)
 
     func acquirePrimaryTarget(_ rec: OriginalAIShipState, ship: Ship, host: OriginalAIHost) {
-        // Keep a live target while attacking or retreating, at any distance.
         if let pid = rec.primary, rec.state == OriginalAIState.retreat || rec.state == OriginalAIState.attack,
            host.ship(pid)?.isAlive == true {
             return
@@ -237,7 +213,6 @@ extension OriginalAI {
 
         let govt = host.govt(ship.government)
 
-        // Join an allied ship's fight when its target fits MaxOdds.
         if let g = govt, !g.xenophobic, rec.behavior < 5 {
             for ally in host.ships where !ally.isPlayer && ally.entityID != ship.entityID && ally.isAlive {
                 guard ally.government >= govtResourceBase, let a = records[ally.entityID],
@@ -269,8 +244,7 @@ extension OriginalAI {
                 if playerNear, g.flags1 & 0x0040 == 0, host.reputationFlagsPlayer(govt: ship.government) {
                     flagged.insert(World.playerEntityID)
                 }
-                // A 1-in-50 roll flags a player whose hull's inherent
-                // government is hostile to this one.
+                // 1 in 50.
                 let inherent = host.playerInherentGovt
                 if leader(of: ship) != World.playerEntityID, ship.missionID == nil, inherent >= govtResourceBase,
                    host.areHostile(ship.government, inherent), host.random(0x32) == 0,
@@ -278,12 +252,10 @@ extension OriginalAI {
                     flagged.insert(World.playerEntityID)
                 }
             } else {
-                // Xenophobes scan everything in the system.
                 var xeno = Set<Int>()
                 for c in host.ships where c.isAlive && !c.disabled && canEngage(c, by: ship, host: host) {
                     if c.isPlayer {
-                        // In its own system a reputation of 1 or more keeps
-                        // the peace (AI-05, `system_reputation[player_system]`).
+                        // AI-05
                         if g.flags1 & 0x0040 == 0, !host.rankForbidsAutoAttack(ship.government),
                            ship.government != host.systemGovernment || host.playerReputationHere < 1 {
                             xeno.insert(c.entityID)
@@ -312,9 +284,7 @@ extension OriginalAI {
                 flagged.remove(World.playerEntityID)
             }
 
-            // The common tail: every engageable enemy (a disabled one only
-            // while this ship carries a lethal weapon), filtered by MaxOdds;
-            // a squad leader prefers the heaviest, then the nearest.
+            // Disabled enemies only with a lethal weapon; squad leaders prefer the heaviest.
             for c in host.ships where !c.isPlayer && c.entityID != ship.entityID {
                 guard canEngage(c, by: ship, host: host), c.isAlive,
                       lethal || !c.disabled, isEnemy(ship, c, host: host) else { continue }
@@ -343,7 +313,6 @@ extension OriginalAI {
                 if rec.primary == World.playerEntityID { setHostileToPlayer(rec, ship: ship, host: host) }
             }
 
-            // Otherwise retaliate against the nearest ship attacking us.
             if rec.primary == nil {
                 var bestDist = -1
                 for c in host.ships where c.entityID != ship.entityID && c.isAlive {
@@ -357,7 +326,6 @@ extension OriginalAI {
             }
         }
 
-        // An escort with nothing to do picks the nearest ship attacking it.
         if rec.behavior == 6, rec.primary == nil {
             var best: Int?
             var bestDist = -1
@@ -386,11 +354,7 @@ extension OriginalAI {
     }
 
 
-    /// `Stellar_SelectRandomAdjacentTravelStellar` (0x0040c790): a uniformly
-    /// random nav stellar that is inhabited, not hostile and passes the literal
-    /// `x < 1000 && y < 1000` map test (no lower bound). A government with
-    /// Flags2 0x80 / 0x40 always takes a wormhole / hypergate when one exists.
-    /// `plainOnly` (interceptors) excludes gates.
+    /// 0x0040c790: inhabited, not hostile, `x < 1000 && y < 1000` (no lower bound). Flags2 0x80 / 0x40 always take a wormhole / hypergate. `plainOnly` excludes gates.
     func selectTravelStellar(_ ship: Ship, host: OriginalAIHost, strict: Bool, plainOnly: Bool) -> Int? {
         let stellars = Array(host.stellars.prefix(16))
         guard !stellars.isEmpty else { return nil }
@@ -417,8 +381,7 @@ extension OriginalAI {
         let prefer2000 = flags2 & 0x80 != 0
 
         func pick(_ accept: (Int) -> Bool) -> Int? {
-            // Rejection sampling over the 16 nav slots, as the original; the
-            // bound guards contradictory data the original would spin on.
+            // Rejection sampling as the original; bounded so bad data can't spin.
             for _ in 0..<0x100 {
                 let slot = host.random(16)
                 if slot < stellars.count, accept(slot) { return stellars[slot].id }
@@ -445,8 +408,7 @@ extension OriginalAI {
         return pick { active[$0] && !uninhabited[$0] && !hostile[$0] && !gate2000[$0] }
     }
 
-    /// `Stellar_FindNearestAdjacentTravelStellar` (0x0040cc10), the miners'
-    /// wander target.
+    /// 0x0040cc10
     func nearestTravelStellar(_ ship: Ship, excluding: Int, host: OriginalAIHost) -> Int? {
         var best: Int?
         var bestD = 0.0
@@ -462,8 +424,7 @@ extension OriginalAI {
 
     // MARK: Swarming (shïp Flags2 0x0001)
 
-    /// `Ship_FindSwarmMate` (0x00411c20): the first lower-slot swarming hull
-    /// sharing this ship's target and its government or leader.
+    /// 0x00411c20
     func findSwarmMate(_ rec: OriginalAIShipState, ship: Ship, host: OriginalAIHost) {
         rec.swarmMate = nil
         guard ship.entityID > 1 else { return }
@@ -479,8 +440,7 @@ extension OriginalAI {
         }
     }
 
-    /// `Ship_IsSwarmMateStillValid` (0x00411b40). A non-swarming hull reports
-    /// valid so its cache is left alone.
+    /// 0x00411b40. Non-swarming hulls report valid.
     func swarmMateStillValid(_ rec: OriginalAIShipState, ship: Ship, host: OriginalAIHost) -> Bool {
         guard host.hull(of: ship).flags2 & 0x0001 != 0 else { return true }
         guard let mate = rec.swarmMate, mate > 0, mate < ship.entityID, let other = host.ship(mate),
@@ -491,7 +451,7 @@ extension OriginalAI {
         return sameGovt || sameLeader
     }
 
-    /// `Ship_ShouldFollowSwarmMate` (0x00411ae0).
+    /// 0x00411ae0
     func followsSwarmMate(_ rec: OriginalAIShipState, ship: Ship, host: OriginalAIHost) -> Bool {
         guard host.hull(of: ship).flags2 & 0x0001 != 0, rec.defenseHome == nil else { return false }
         if let mate = rec.swarmMate, mate > 0, mate != leader(of: ship) {
@@ -502,8 +462,7 @@ extension OriginalAI {
     }
 
 
-    /// `Ship_CanTargetOutrunShooter` (0x00410f20): a target retreating (or
-    /// the player) moving away faster than this ship.
+    /// 0x00410f20
     func targetCanOutrun(_ rec: OriginalAIShipState, ship: Ship, host: OriginalAIHost) -> Bool {
         guard let pid = rec.primary, let target = host.ship(pid), target.isAlive else { return false }
         if !target.isPlayer, records[pid]?.state != OriginalAIState.retreat { return false }
@@ -513,16 +472,15 @@ extension OriginalAI {
         if abs(rel.x) <= 0.35 && abs(rel.y) <= 0.35 { return false }
         let relBearing = Int(Self.bearingDeg(Vec2(), rel))
         let away = Int(Self.bearingDeg(target.position, ship.position))
-        // The original subtracts the integer bearings without wrapping.
+        // The original doesn't wrap the integer bearing difference.
         if abs(relBearing - away) < 90 { return false }
-        // The class base speeds, before skill variance.
+        // Class base speeds, before skill variance.
         let ourSpeed = ourHull.speed, theirSpeed = theirHull.speed
         return host.hasInterceptingGuidedBank(ship, against: target) ? ourSpeed < theirSpeed : ourSpeed <= theirSpeed
     }
 
 
-    /// `Ship_ScoreAssistTargetForShip` (0x00412090): `candidate` as a target
-    /// for `helper`, 0 if ineligible, otherwise smaller is better.
+    /// 0x00412090: 0 = ineligible, else smaller is better.
     func assistScore(_ candidate: Ship, helper: Ship, radius: Int, host: OriginalAIHost) -> Int {
         guard let helperLeaderID = leader(of: helper), let helperLeader = host.ship(helperLeaderID) else { return 0 }
         let candLeader = leader(of: candidate)
@@ -550,8 +508,7 @@ extension OriginalAI {
         return (d.x * d.x + d.y * d.y).rounded(.towardZero)
     }
 
-    /// `Ship_FindBestAssistTargetForShip` (0x00412030): radius 0x226 (550 px)
-    /// for Defend, −1 (unlimited) for Attack.
+    /// 0x00412030: radius 550 for Defend, -1 for Attack.
     func bestAssistTarget(_ helper: Ship, radius: Int, host: OriginalAIHost) -> Int? {
         var best: Int?
         var bestScore = Int.max
@@ -562,9 +519,7 @@ extension OriginalAI {
         return best
     }
 
-    /// `Ship_EnterShipAiState0x04_TargetRandomRelativeToSquadLeader`
-    /// (0x00410900): a uniformly random same-system ship pressing the leader's
-    /// squad. A formation escort uses it only to pick a turret target.
+    /// 0x00410900
     func randomTargetPressingLeader(_ rec: OriginalAIShipState, ship: Ship, host: OriginalAIHost) {
         let leaderID = leader(of: ship)
         let leaderShip = leaderID.flatMap { host.ship($0) }
@@ -583,8 +538,7 @@ extension OriginalAI {
         rec.state = OriginalAIState.attack
     }
 
-    /// `Ship_EscortFireAtUnprovokedTarget` (0x00411540): an escort keeps its
-    /// turrets on a live, enabled primary target.
+    /// 0x00411540
     func escortFire(_ rec: OriginalAIShipState, ship: Ship, host: OriginalAIHost) {
         guard rec.behavior >= 5, let pid = rec.primary else { return }
         guard let target = host.ship(pid), target.isAlive, !target.disabled else {
@@ -595,9 +549,7 @@ extension OriginalAI {
     }
 
 
-    /// Compass bearing (0 = up, clockwise) from `a` to `b`: the original's
-    /// whole-degree table bearing (`Math_BearingFromPointToPoint` 0x0043b670,
-    /// C-1), in [0, 360).
+    /// 0x0043b670 (C-1): whole degrees 0 = up, clockwise, [0, 360).
     static func bearingDeg(_ a: Vec2, _ b: Vec2) -> Double {
         Double(OriginalMath.bearing(from: a, to: b))
     }
@@ -608,7 +560,7 @@ extension OriginalAI {
         return deg
     }
 
-    /// Signed shortest angle from `from` to `to`, degrees in [−180, 180].
+    /// Degrees, [-180, 180].
     static func deltaDeg(from: Double, to: Double) -> Double {
         remainder(to - from, 360)
     }

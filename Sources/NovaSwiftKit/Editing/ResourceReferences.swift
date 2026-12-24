@@ -1,6 +1,5 @@
 import Foundation
 
-/// Identifies one resource: its type code and id.
 public struct ResourceKey: Hashable, Comparable, Sendable, CustomStringConvertible {
     public let type: FourCharCode
     public let id: Int
@@ -11,35 +10,22 @@ public struct ResourceKey: Hashable, Comparable, Sendable, CustomStringConvertib
     }
 }
 
-/// One link between two resources.
 public struct ResourceReference: Hashable, Sendable {
     public enum Kind: Sendable {
-        /// A schema field stores the target's id (directly or range-encoded).
         case field
-        /// The target is owned by id arithmetic (e.g. `shïp` N → `shän` N),
-        /// so it may legitimately not exist.
+        /// Owned by id arithmetic (`shïp` N → `shän` N); may not exist.
         case implicit
-        /// An NCB expression names the target (`S781`, `o210`, …).
         case script
     }
     public let source: ResourceKey
-    /// Schema field key (or, for implicit links, the relation's label).
     public let fieldKey: String
-    /// Element index for array fields; 0 otherwise.
     public let index: Int
     public let target: ResourceKey
     public let kind: Kind
 
-    /// Missing optional targets are not errors.
     public var isOptional: Bool { kind == .implicit }
 }
 
-/// The reference graph over a resource collection: for every resource, what it
-/// points at (`outgoing`) and what points at it (`incoming`, the editor's
-/// "used by" list). Built from the schema `ref` fields, range-encoded ids
-/// (govt classes, `mïsn` AvailStel bands, …), contextual values (`oütf` ModVal),
-/// implicit id-arithmetic relations (`dësc`/`PICT`/`shän` companions), NCB
-/// script operands, and the `NSgx` → `NSbl` blob link.
 public struct ResourceReferences: Sendable {
     public private(set) var outgoing: [ResourceKey: [ResourceReference]] = [:]
     public private(set) var incoming: [ResourceKey: [ResourceReference]] = [:]
@@ -55,7 +41,6 @@ public struct ResourceReferences: Sendable {
     public func uses(_ key: ResourceKey) -> [ResourceReference] { outgoing[key] ?? [] }
     public func usedBy(_ key: ResourceKey) -> [ResourceReference] { incoming[key] ?? [] }
 
-    /// Re-index after `keys` changed in `collection` (added, edited or removed).
     public mutating func update(_ keys: Set<ResourceKey>, in collection: ResourceCollection) {
         for key in keys { remove(key) }
         for key in keys { if let r = collection.resource(key.type, key.id) { insert(r) } }
@@ -78,19 +63,16 @@ public struct ResourceReferences: Sendable {
     }
 
 
-    /// Types whose absence can be covered by an alternative with the same id:
-    /// a sprite id resolves to an `rlëD`, an `rlë8`, or a PICT sheet.
+    /// A sprite id may resolve to `rlëD`, `rlë8` or PICT.
     static let alternates: [FourCharCode: [FourCharCode]] = [
         NovaType.rleD: [NovaType.rle8, NovaType.pict],
     ]
 
-    /// Whether `key` (or an accepted alternative) exists in `collection`.
     public static func exists(_ key: ResourceKey, in collection: ResourceCollection) -> Bool {
         if collection.resource(key.type, key.id) != nil { return true }
         return (alternates[key.type] ?? []).contains { collection.resource($0, key.id) != nil }
     }
 
-    /// Every outgoing reference one resource makes.
     public static func references(of r: Resource) -> [ResourceReference] {
         let source = ResourceKey(r.type, r.id)
         var out: [ResourceReference] = []
@@ -148,15 +130,13 @@ public struct ResourceReferences: Sendable {
         return out
     }
 
-    /// `blob` id of an `NSgx` JSON descriptor, if it has one.
     static func nsgxBlobID(_ data: Data) -> Int? {
         guard let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
         return (obj["blob"] as? NSNumber)?.intValue
     }
 
 
-    /// `r` with every reference to `from` replaced by `to`, or nil when nothing
-    /// pointed at it. Implicit (id-arithmetic) relations can't be rewritten.
+    /// Implicit relations can't be rewritten.
     public static func rewritten(_ r: Resource, from: ResourceKey, to newID: Int) -> Resource? {
         guard let schema = ResourceSchemas.schema(for: r.type) else { return nil }
         var data = schema.padded(r.data)

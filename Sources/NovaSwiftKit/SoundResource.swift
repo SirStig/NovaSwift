@@ -8,25 +8,19 @@ import Foundation
 /// only ever uses two sample encodings — raw 8-bit unsigned PCM and IMA-4 (ADPCM)
 /// compression — wrapped in a "sampled sound" header behind a single immediate
 /// `bufferCmd`. This decoder handles exactly those, matching NovaJS
-/// `SndResource.ts` and the classic Sound Manager layout. See docs/DATA_FORMAT.md.
+/// `SndResource.ts` and the classic Sound Manager layout. See docs/reverse-engineering/DATA_FORMAT.md.
 public struct NovaSound {
-    /// Native sample rate in Hz (e.g. 11025, 22050).
     public let sampleRate: Double
-    /// Mono samples, normalized to roughly [-1, 1].
     public let samples: [Float]
 
     public var frameCount: Int { samples.count }
     public var duration: Double { sampleRate > 0 ? Double(samples.count) / sampleRate : 0 }
 }
 
-/// Decoder for the classic Macintosh `snd ` (sampled sound) resource, restricted
-/// to the two encodings EV Nova actually ships.
 public enum SndDecoder {
-    // Sound Manager command ids we care about.
     private static let bufferCmd: UInt16 = 81
     private static let soundCmd: UInt16 = 80
 
-    /// Sampled-sound header encodings.
     private static let stdEncoding: UInt8 = 0x00      // standard header (8-bit PCM)
     private static let extEncoding: UInt8 = 0xFF      // extended header
     private static let cmpEncoding: UInt8 = 0xFE      // compressed header (IMA-4 etc.)
@@ -51,21 +45,8 @@ public enum SndDecoder {
         }
     }
 
-    /// Decode a `snd ` resource body into a `NovaSound`, by the original's
-    /// rules (`FUN_004d6d30` header offset, `NovaSound_DecodePayload` 0x004d6e60):
-    ///
-    /// - format 1 skips `numModifiers × 6` bytes, format 2 its reference count;
-    ///   any other format is rejected.
-    /// - The first command that is `bufferCmd` (0x8051) **or** `soundCmd`
-    ///   (0x8050) with the data-offset bit gives the header offset.
-    /// - Standard header: 8-bit, data at +0x16. Extended (0xFF): must be mono,
-    ///   sample size at +0x30, data at +0x40. Compressed (0xFE): mono, format
-    ///   `NONE` or `ima4`, sample size at +0x3E, data at +0x40. A multi-channel
-    ///   sound, or any other compression, plays **nothing**.
-    /// - The sample bytes are everything from the data start to the end of the
-    ///   resource; the header's own length/frame fields are ignored, so a short
-    ///   or over-long count never fails the decode.
-    /// - Loop points are never used (the mixer has none).
+    /// `snd ` decode by the original's rules (0x004d6d30, 0x004d6e60). Format 1 skips numModifiers×6, format 2 the ref count. First bufferCmd 0x8051 or soundCmd 0x8050 gives the header.
+    /// Data at +0x16 (standard) or +0x40 (ext/compressed: mono, NONE or ima4 only, else silent). Length fields are ignored; no looping.
     public static func decode(_ data: Data) throws -> NovaSound {
         let r = BinaryReader(data, bigEndian: true)
 
@@ -155,7 +136,6 @@ public enum SndDecoder {
         return NovaSound(sampleRate: rate, samples: out)
     }
 
-    /// ITU-T G.711 μ-law byte to a sample in about [-1, 1].
     private static func decodeULaw(_ u: UInt8) -> Float {
         let v = ~u
         let t = ((Int(v) & 0x0F) << 3) + 0x84
@@ -185,12 +165,12 @@ public enum SndDecoder {
         return ((v >> 3) != 0 ? -1.0 : 1.0) * (Double(v & 7) + 0.5)
     }
 
-    /// 34-byte packets (2-byte preamble + 32 bytes) → 64 samples each.
+    /// 34-byte packets (2 preamble + 32) give 64 samples.
     private static func decodeIMA4(_ bytes: [UInt8], packets: Int) -> [Float] {
         var out = [Float](); out.reserveCapacity(packets * 64)
         var p = 0
         for _ in 0..<packets {
-            // 2-byte preamble: predictor (top 9 bits) + step index (low 7 bits).
+            // Preamble: predictor (top 9 bits) + step index (low 7).
             let c = Int(Int16(bitPattern: UInt16(bytes[p]) << 8 | UInt16(bytes[p+1])))
             p += 2
             var si = c & 0x7F
@@ -215,8 +195,6 @@ public enum SndDecoder {
 
 
 public extension NovaSound {
-    /// The samples as signed 16-bit little-endian mono PCM bytes (what a WAV
-    /// `data` chunk or a Godot `AudioStreamWAV` FORMAT_16_BITS holds).
     func pcm16LE() -> [UInt8] {
         var out = [UInt8]()
         out.reserveCapacity(samples.count * 2)
@@ -227,7 +205,6 @@ public extension NovaSound {
         return out
     }
 
-    /// Encode as a 16-bit mono PCM WAV file.
     func wavData() -> Data {
         let rate = UInt32(sampleRate.rounded())
         let pcm: [Int16] = samples.map { Int16(max(-1, min(1, $0)) * 32767) }

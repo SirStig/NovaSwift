@@ -15,7 +15,6 @@ final class StellarAnimatorTests: XCTestCase {
         var frame = 0
         for _ in 0..<4 { frame = a.step(ticks: 1, engaged: true) { _ in 0 } }
         XCTAssertEqual(frame, 4)
-        // Closing runs on through the open frames to the end, wraps to T-1, then steps down.
         for _ in 0..<7 { frame = a.step(ticks: 1, engaged: false) { _ in 0 } }
         XCTAssertEqual(frame, 0)
     }
@@ -37,7 +36,7 @@ final class PixelMaskAbutTests: XCTestCase {
         for x in opaque { w |= 1 << UInt64(x) }
         return SpriteMaskSet(width: width, height: 1, frameCount: 1, bits: [w])
     }
-    /// Oracle (0x00472190): A opaque 0...3 with B opaque from 4 is a hit; the reverse is not.
+    /// Oracle 0x00472190: hit depends on order.
     func testAbuttingRunsHitOnlyInOneOrder() {
         let a = mask(0...3), b = mask(0...3)
         XCTAssertTrue(a.overlaps(frame: 0, left: 0, top: 0, b, otherFrame: 0, otherLeft: 4, otherTop: 0))

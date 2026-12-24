@@ -1,10 +1,5 @@
-# The star backdrop -- GameScene.buildOriginalStarfield / buildStarfield / updateMurkFog's star level.
-#
-# Classic and Enhanced draw the original's ambient field (0x0046ebf0): at most 20 opaque spïn-700
-# stars at native size (count from the view height), each streaming past at (1 + Random(35)*0.01)x
-# the world's scroll (0 extra when the Parallax Starfield preference is off), wrapped across the view,
-# darkened by the system's murk and hidden while murk < 0. Nova Swift keeps the port's own dot field.
-# Stars live in screen space: under a turned camera their offsets are turned with the world.
+# Original ambient field (0x0046ebf0): at most 20 spïn-700 stars, speed (1 + Random(35)*0.01)x scroll (no extra with Parallax off), hidden when murk < 0.
+# Screen space.
 extends RefCounted
 
 const Sprites = preload("res://flight/FlightSprites.gd")
@@ -47,23 +42,17 @@ func _rebuild_original(vp: Vector2, count: int) -> void:
 func draw(ci: CanvasItem, vp: Vector2, center: Vector2) -> void:
 	ci.draw_set_transform_matrix(Transform2D.IDENTITY)   # screen space
 	var cam: Vector2 = r.cam_base
-	# The original's ambient stars are drawn by `draw_original_add` (an additive layer, see there); only
-	# the plain dot field is drawn here.
 	if not original_active():
 		_draw_plain(ci, stars_far, cam, 0.35, COLOR_STAR_FAR, 1.0, vp)
 		_draw_plain(ci, stars_near, cam, 0.7, COLOR_STAR_NEAR, 1.5, vp)
 	ci.draw_set_transform_matrix(r.base_xf)
 
 
-## Whether the original's spïn-700 starfield is what's drawn (Classic / Enhanced with game data).
 func original_active() -> bool:
 	return r.has_data and r.classic_world and r.sprites.entry(Sprites.STARFIELD, 0) != null
 
 
-## The original's stars on the renderer's ADDITIVE layer: the system's BkgndColor is not black (nebula
-## systems are tinted), and an opaque murk-darkened star sprite drawn normally came out DARKER than that
-## background (dark specks). Added on top of the background a star can only lighten it, and with a black
-## background (the original's) it is identical to the opaque blit.
+## Additive: drawn normally, darkened stars show as dark specks on tinted nebula backgrounds. On black it's identical.
 func draw_original_add(ci: CanvasItem, vp: Vector2, center: Vector2) -> void:
 	if not original_active():
 		return
@@ -107,5 +96,4 @@ func _draw_plain(ci: CanvasItem, stars: PackedVector2Array, cam: Vector2, parall
 		var p := Vector2(fposmod(s.x + offset.x, vp.x), fposmod(s.y + offset.y, vp.y))
 		if rot != 0.0:
 			p = center + (p - center).rotated(rot)
-		# A 2-3 px dot: a quad batches with its neighbours; draw_circle tessellates a fan per star per frame.
 		ci.draw_rect(Rect2(p.x - radius, p.y - radius, radius * 2.0, radius * 2.0), col)

@@ -2,33 +2,26 @@ import Foundation
 import NovaSwiftKit
 import NovaSwiftEngine
 
-/// The original's landed-service rules (FIDELITY_PLAN.md Batch 4): landing
+/// The original's landed-service rules (ENGINE_RULES.md Batch 4): landing
 /// clearance and fees, refuelling, the commodity price scale, shipyard pricing,
 /// planetary bribes and the bar's racing bets. Pure functions over a
 /// `PlayerState`, like `PilotEconomy`; the frontends own the windows.
 public enum LandedServices {
 
 
-    /// The player's reputation in `system` — the value the original keeps per
-    /// system (`system_reputation[]`, EC-02) and reads for landing, the trade
-    /// center's price scale and the bribe button.
-    ///
-    /// Read straight from the pilot's per-system record; an independent system
-    /// has a record like any other. `game` is unused and kept for callers.
+    /// The per-system record (independent systems too). `game` is unused.
     public static func systemReputation(_ state: PlayerState, system: Int, game: NovaGame) -> Int {
         state.reputation(atSystem: system)
     }
 
-    /// Whether `spob` is dominated by the player (`spöb` +0x46 in the original).
+    /// spöb +0x46.
     public static func isDominated(_ spob: SpobRes, _ state: PlayerState) -> Bool {
         state.hasDominated(spob.id)
     }
 
     // MARK: Trade center (EC-03)
 
-    /// The trade center's price scale at `spob` (0x0048c730): 1.25, or 1.1 at a
-    /// governed stellar whose system reputation is negative, or 1.5 when the
-    /// stellar is dominated (tested last, so it wins).
+    /// 0x0048c730: 1.25, 1.1 if governed with negative reputation, 1.5 if dominated (wins).
     public static func commodityScale(spob: SpobRes, state: PlayerState, game: NovaGame) -> Double {
         var scale = 1.25
         if spob.government >= 128, let system = game.owningSystem(ofSpob: spob.id, state: state),
@@ -39,30 +32,15 @@ public enum LandedServices {
         return scale
     }
 
-    /// One row of the trade center: a standard good (rows 0–5) or the two junk
-    /// rows (6: a junk this stellar buys, priced high; 7: one it sells, priced
-    /// low). The original allows both Buy and Sell on every row.
     public struct TradeRow: Equatable, Sendable {
         public let cargoID: Int
-        /// Low/Medium/High; the junk rows read High (bought here) and Low
-        /// (sold here).
         public let level: PriceLevel
         public let price: Int
         public let disaster: Bool
     }
 
-    /// The trade center's rows at `spob` (0x0048c730):
-    /// - each traded good at `trunc(base / scale)` (Low), `base` (Medium) or
-    ///   `trunc(base × scale)` (High), floored at 5;
-    /// - an active `öops` at this stellar *replaces* that price with
-    ///   `base + delta`, floored at 5 (the last matching disaster wins);
-    /// - row 6: the highest-id junk whose BoughtAt lists this stellar and whose
-    ///   BuyOn passes, at `trunc(base × scale)`; row 7: the highest-id junk whose
-    ///   SoldAt lists it and whose SellOn passes, at `trunc(base / scale)`. Junk
-    ///   prices take no floor. (The match exits only the inner stellar loop, so
-    ///   a later junk overwrites an earlier one.)
-    ///
-    /// Rank `PriceMod` never reaches commodities (EC-10).
+    /// 0x0048c730: trunc(base/scale), base or trunc(base×scale), min 5; an active öops replaces it with base+delta. Junk rows take the highest-id match, no floor.
+    /// Rank PriceMod never applies.
     public static func tradeRows(at spob: SpobRes, state: PlayerState, game: NovaGame) -> [TradeRow] {
         guard spob.hasCommodityExchange else { return [] }
         let scale = Float(commodityScale(spob: spob, state: state, game: game))
@@ -101,8 +79,6 @@ public enum LandedServices {
         return rows
     }
 
-    /// The price delta of each active disaster at `spobID`, the highest-id one
-    /// winning per commodity (the original's last match).
     static func activeDisasterDeltas(at spobID: Int, state: PlayerState, game: NovaGame) -> [Commodity: Int] {
         var out: [Commodity: Int] = [:]
         for id in (state.activeDisasters ?? [:]).keys.sorted() {
@@ -113,19 +89,13 @@ public enum LandedServices {
         return out
     }
 
-    /// Names of the disasters active at `spobID`, for the trade center's
-    /// banner (the `öops` name doubles as its label).
     public static func activeDisasterNames(at spobID: Int, state: PlayerState, game: NovaGame) -> [String] {
         (state.activeDisasters ?? [:]).keys.sorted().compactMap { game.oops($0) }
             .filter { disasterStellar($0, state: state) == spobID }
             .map(\.name)
     }
 
-    /// The trade center's status strip (0x0048d6f0, DITL item 12): a summary
-    /// of the mission cargo and the junk not on the two junk rows ("#363 N
-    /// tons #391 #367 #392 #368"), a blank line, then the player ship's free
-    /// space ("#364 [#365]: N ton(s)") and — with freighter escorts — the
-    /// escorts' ("#364 #366: N ton(s)"). Junk on `junkRows` is left out.
+    /// 0x0048d6f0, DITL item 12; STR# 2002 #363-#368. Junk on `junkRows` is left out.
     public static func tradeStatus(state: PlayerState, game: NovaGame, shipCapacity own: Int,
                                    fleetCapacity fleet: Int, junkRows: Set<Int>) -> String {
         let text = OriginalText(game: game)
@@ -170,9 +140,6 @@ public enum LandedServices {
         return s
     }
 
-    /// The trade center's disaster line (0x0048d6f0, DITL item 15): the first
-    /// active disaster at this stellar — "<name> #192 #193|#194 #181
-    /// <commodity>." (#194 when it lowers the price). nil when none.
     public static func tradeDisasterLine(at spobID: Int, state: PlayerState, game: NovaGame) -> String? {
         let text = OriginalText(game: game)
         guard let o = (state.activeDisasters ?? [:]).keys.sorted().compactMap({ game.oops($0) })
@@ -182,8 +149,6 @@ public enum LandedServices {
             + " " + text.misc(0xb5) + " " + commodity + "."
     }
 
-    /// Whether the disaster at `spobID` raised (true) or lowered (false) the
-    /// price of trade row `cargoID`; nil without one (STR# 2002 #204 / #205).
     public static func disasterRaised(cargoID: Int, at spobID: Int, state: PlayerState, game: NovaGame) -> Bool? {
         for (c, delta) in activeDisasterDeltas(at: spobID, state: state, game: game) where c.cargoID == cargoID {
             return delta > 0
@@ -191,17 +156,13 @@ public enum LandedServices {
         return nil
     }
 
-    /// The stellar an active disaster affects: its own `Stellar`, or for
-    /// `Stellar = −1` the one picked when it activated.
     public static func disasterStellar(_ o: OopsRes, state: PlayerState) -> Int? {
         if o.stellar >= 128 { return o.stellar }
         if o.stellar == -1 { return state.disasterStellars?[o.id] }
         return nil
     }
 
-    /// Tons one trade-center click moves (0x0048c730): a plain click moves at
-    /// most 10; the quantity prompt is capped at 32000. Buying is also capped by
-    /// `trunc(credits / price)` and the free hold.
+    /// 0x0048c730: a click moves at most 10, the prompt caps at 32000.
     public static func tradeQuantity(buying: Bool, prompted: Int?, credits: Int, price: Int,
                                      cargoFree: Int, held: Int) -> Int {
         if buying {
@@ -217,28 +178,14 @@ public enum LandedServices {
 
     // MARK: Landing (EC-04, EC-05)
 
-    /// The outcome of asking to land, in the original's order (0x00457580).
     public enum LandingClearance: Equatable, Sendable {
         case granted
-        /// "Landing request denied." (STR# 2002 #81–83)
         case denied
-        /// The landing fee is more than the player has (STR# 2002 #61 + #62–64).
         case cannotPayFee(Int)
     }
 
-    /// Whether the player may land on `spob`, or use it when it is a hypergate or wormhole
-    /// (0x00457580 runs this one ladder before `Stellar_EnterHypergate` 0x00456480 and
-    /// `Stellar_EnterWormhole` 0x00456ca0 as well, EC-04/EC-05; there is no Flags2 0x2000
-    /// exemption and no free pass for a government id under 128):
-    /// - a fee > 0 at a stellar that is not dominated, with fewer credits than the fee,
-    ///   refuses outright;
-    /// - otherwise it is cleared when the system reputation meets `MinStatus` (or `MinStatus`
-    ///   is −32767, and never when it is 32767), the stellar is dominated, or the approach
-    ///   timer holds a bribe (`bribed`, EC-25: timer above 0x2ed), or it is an uninhabited
-    ///   non-gate stellar (the original sets that timer itself);
-    /// - a failed government `Require` mask then denies, even over those waivers;
-    /// - being an active mission's travel or return stellar, or an AlwaysLand rank
-    ///   (`ränk` 0x0200, `RankPrivilege`) reaching the stellar's government, clears it again.
+    /// 0x00457580, also used for gates: an unaffordable fee refuses; else MinStatus (-32767 always, 32767 never), domination, bribe timer or uninhabited non-gate clears.
+    /// A failed govt Require overrides those; mission stellar or AlwaysLand rank clears again.
     public static func landingClearance(spob: SpobRes, system: Int, state: PlayerState, game: NovaGame,
                                         diplomacy: Diplomacy?, contributedBits: UInt64,
                                         bribed: Bool = false) -> LandingClearance {
@@ -262,9 +209,7 @@ public enum LandedServices {
         return cleared ? .granted : .denied
     }
 
-    /// Pay a gate's fee at entry (EC-05): the same block that charges a planet fee runs before
-    /// `Stellar_EnterHypergate` / `Stellar_EnterWormhole`, so the fee is taken even when the
-    /// hypergate then refuses (no links) or the wormhole fails. The balance clamps at 0.
+    /// The fee is taken even if the gate then fails. Balance clamps at 0.
     @discardableResult
     public static func chargeGateFee(spob: SpobRes, state: inout PlayerState) -> Int {
         let fee = landingFee(spob: spob, state: state)
@@ -273,14 +218,12 @@ public enum LandedServices {
         return fee
     }
 
-    /// The landing fee actually charged on touchdown: the full `spöb` fee, or
-    /// nothing at a dominated stellar (0x00457580). The balance is clamped at 0.
+    /// Free at a dominated stellar (0x00457580).
     public static func landingFee(spob: SpobRes, state: PlayerState) -> Int {
         guard spob.landingFee > 0, !isDominated(spob, state) else { return 0 }
         return spob.landingFee
     }
 
-    /// The HUD line for a refused landing, from STR# 2002.
     public static func refusalMessage(_ clearance: LandingClearance, spob: SpobRes, game: NovaGame) -> String? {
         let list = game.stringList(2002)
         func s(_ i: Int, _ fallback: String) -> String { list?.string(at: i) ?? fallback }
@@ -302,10 +245,7 @@ public enum LandedServices {
 
     // MARK: Refuel (EC-23)
 
-    /// Fuel units the Refuel button buys, and their cost (0x00491f30 item 4).
-    /// Nothing at an uninhabited stellar. Fuel truncates to whole units first;
-    /// at a dominated stellar the top-up is free, otherwise it costs 1 credit a
-    /// unit and stops when the credits run out.
+    /// 0x00491f30: whole units only, free if dominated, else 1 cr a unit while credits last. Nothing if uninhabited.
     public static func refuel(fuel: Double, capacity: Int, credits: Int,
                               dominated: Bool, uninhabited: Bool) -> (fuel: Double, cost: Int)? {
         guard !uninhabited else { return nil }
@@ -317,10 +257,7 @@ public enum LandedServices {
 
     // MARK: Shipyard pricing (EC-09, EC-10)
 
-    /// The rank price scale at a stellar of government `govt` (0x00491f30): the
-    /// product of `PriceMod × 0.01` over every active rank whose government is
-    /// allied with (or is) the stellar's, kept in single precision like the
-    /// original. `PriceMod < 1` loads as 100. 1 at an ungoverned stellar.
+    /// 0x00491f30: product of PriceMod×0.01 over allied ranks, single precision. PriceMod < 1 loads as 100.
     public static func rankPriceScale(_ state: PlayerState, stellarGovt govt: Int, game: NovaGame,
                                       diplomacy: Diplomacy?) -> Float {
         guard govt >= 128 else { return 1 }
@@ -334,12 +271,8 @@ public enum LandedServices {
         return scale
     }
 
-    /// `Outfit_ComputeScaledPurchasePrice` 0x0049d640, the shipyard's price:
-    /// a tech markdown of 3 % a level (only when both techs are below 6, the
-    /// item's is lower, and the base is over 99), then the rank scale, then
-    /// prices over 100 truncated to a multiple of 10 (≤ 10,000), 100
-    /// (≤ 100,000) or 1000, never below 1. The products run in double precision
-    /// on a single-precision scale, which the oracle pins (14,000 × 0.9 → 12,500).
+    /// 0x0049d640: 3% per tech level (both below 6, item lower, base > 99), rank scale, then truncate over 100 to 10, 100 or 1000; min 1.
+    /// Double products on a single-precision scale (14,000 × 0.9 gives 12,500).
     public static func scaledPurchasePrice(_ base: Int, scale: Float, itemTech: Int, stellarTech: Int) -> Int {
         guard base > 0 else { return 0 }
         var price = base
@@ -353,9 +286,7 @@ public enum LandedServices {
         return max(1, price)
     }
 
-    /// `Ship_ComputeTradeInValue` 0x00469100 before scaling: a quarter of the
-    /// hull's cost, plus half the purchase price of every owned outfit that does
-    /// not stay with the player (`oütf` Flags 0x0004), truncating at each step.
+    /// 0x00469100: quarter hull cost plus half of non-persistent outfits (Flags 0x0004 stay), truncating each step.
     public static func rawTradeInValue(_ state: PlayerState, game: NovaGame) -> Int {
         guard let hull = game.ship(state.shipType) else { return 0 }
         var total = Int(Double(hull.cost) * 0.25)
@@ -366,8 +297,7 @@ public enum LandedServices {
         return max(0, total)
     }
 
-    /// The shipyard's credit for the current ship: `rawTradeInValue` run through
-    /// `scaledPurchasePrice` twice with the current hull's tech (0x00492f30).
+    /// `scaledPurchasePrice` applied twice (0x00492f30).
     public static func tradeInValue(_ state: PlayerState, game: NovaGame, scale: Float, stellarTech: Int) -> Int {
         let tech = game.ship(state.shipType)?.techLevel ?? 0
         let once = scaledPurchasePrice(rawTradeInValue(state, game: game), scale: scale,
@@ -375,23 +305,17 @@ public enum LandedServices {
         return scaledPurchasePrice(once, scale: scale, itemTech: tech, stellarTech: stellarTech)
     }
 
-    /// The shipyard price of `ship` at a stellar of tech `stellarTech`.
     public static func shipPrice(_ ship: ShipRes, scale: Float, stellarTech: Int) -> Int {
         scaledPurchasePrice(ship.cost, scale: scale, itemTech: ship.techLevel, stellarTech: stellarTech)
     }
 
-    /// The bar's hire price: a tenth of the scaled shipyard price (0x00492f30).
     public static func hirePrice(_ ship: ShipRes, scale: Float, stellarTech: Int) -> Int {
         Int(Double(shipPrice(ship, scale: scale, stellarTech: stellarTech)) * 0.1)
     }
 
     // MARK: Planetary bribe (EC-25)
 
-    /// The bribe a stellar asks when its comm window opens (0x00480030):
-    /// `cost = Rand(max(1, trunc(credits × 1e-6))) × 1000 + 3000`, × 1.5
-    /// (truncated) for government Flags 0x8000, capped at `trunc(credits × 0.333)`,
-    /// floored to a multiple of 1000 and clamped to [1000, 900000]. `rand(n)`
-    /// draws `0..<n`.
+    /// 0x00480030: Rand(max(1, trunc(credits×1e-6)))×1000+3000, ×1.5 for Flags 0x8000, cap trunc(credits×0.333), floor to 1000, clamp [1000, 900000].
     public static func planetaryBribeCost(credits: Int, govtFlags: UInt16, rand: (Int) -> Int) -> Int {
         let n = max(1, Int(Double(credits) * 1e-6))
         var cost = rand(n) * 1000 + 3000
@@ -401,9 +325,7 @@ public enum LandedServices {
         return min(900_000, max(1000, cost))
     }
 
-    /// Whether a stellar takes bribes at all: governments with Flags 0x8000
-    /// always do; otherwise the per-jump latch roll must exceed 30 and the
-    /// stellar be ungoverned or its government carry Flags 0x4000.
+    /// Flags 0x8000 always; else latch roll > 30 and ungoverned or Flags 0x4000.
     public static func stellarTakesBribes(govt: GovtRes?, latchRoll: Int) -> Bool {
         if let govt, govt.flags1 & 0x8000 != 0 { return true }
         guard latchRoll > 30 else { return false }
@@ -413,14 +335,8 @@ public enum LandedServices {
 
     // MARK: Bar gambling (EC-26)
 
-    /// The bar's Galaxy Racing Network bet (`FUN_0047dc50`). The wager is
-    /// `min(credits, 1000)`, or an amount the player types (at most
-    /// `min(credits, 10000)`) with the modifier key. The race rolls `rand(4)`;
-    /// when that matches the previous race's winner it re-rolls until it
-    /// differs from both that winner and the player's pick, so the bet is lost.
-    /// A win pays four times the wager (STR# 2002 #370).
+    /// `FUN_0047dc50`: wager min(credits, 1000), or typed up to 10000. A repeat winner rerolls to lose. Wins pay 4×.
     public struct RaceBet: Sendable, Equatable {
-        /// The previous race's winner (0–3), −1 before the first race.
         public var lastWinner = -1
 
         public init() {}
@@ -428,8 +344,6 @@ public enum LandedServices {
         public static func standardWager(credits: Int) -> Int { min(max(0, credits), 1000) }
         public static func maxPromptedWager(credits: Int) -> Int { min(max(0, credits), 10000) }
 
-        /// Runs one race on `pick` (0–3) with `wager` already validated; returns
-        /// the winner and the credits paid back (0 on a loss).
         public mutating func race(pick: Int, wager: Int, rand: (Int) -> Int) -> (winner: Int, payout: Int) {
             var winner = rand(4)
             if winner == lastWinner {

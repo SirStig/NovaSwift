@@ -2,16 +2,13 @@ import SwiftUI
 
 /// NovaSwift's own pre-game screen: branding + a bring-your-own-data setup
 /// guide. Shown only until the player supplies their own EV Nova data (see
-/// `docs/GET_THE_DATA.md`) — the instant data loads, `RootView` advances
+/// `docs/players/GET_THE_DATA.md`) — the instant data loads, `RootView` advances
 /// straight to the authentic EV Nova main menu (`AuthenticMainMenuView`), so
 /// there is no "demo" state here: without data, this screen's only job is to
 /// explain the model and get the player to Import Data.
 struct LauncherView: View {
     @EnvironmentObject private var model: AppModel
     @State private var sheet: Sheet?
-    /// Open the wizard directly on its Import step — set when resuming a
-    /// partial import (the guide steps are already done) and by the
-    /// dev/automation hook in the DEBUG onAppear.
     @State private var wizardStartsAtImport = false
 
     private enum Sheet: String, Identifiable {
@@ -23,11 +20,7 @@ struct LauncherView: View {
         ZStack {
             StarfieldBackground()
             #if os(tvOS)
-            // Room-distance readability: the phone-sized column is far too
-            // small on a TV. The content fits a TV screen at 1.5×, so skip the
-            // ScrollView (scaling inside one clips the top — the scroll
-            // geometry doesn't know about the visual transform) and centre
-            // the scaled column directly.
+            // tvOS skips the ScrollView: scaling inside one clips the top.
             column
                 .cursorScaleEffect(1.5)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -40,19 +33,14 @@ struct LauncherView: View {
         .overlay { dialogOverlay }
         .onAppear {
             #if os(tvOS)
-            // A partial import can only be finished over Wi-Fi, and the
-            // receiver (with the address to type into a browser) only runs
-            // while the wizard's Import step is on screen — so landing here
-            // with files missing reopens that step immediately instead of
-            // parking the player on a card.
+            // The Wi-Fi receiver only runs on the Import step, so reopen it.
             if model.data.hasBaseData, !model.data.isBaseDataComplete, sheet == nil {
                 wizardStartsAtImport = true
                 sheet = .importData
             }
             #endif
             #if DEBUG
-            // Dev/automation: open the import wizard immediately so scripted
-            // simulator runs can screenshot it without navigating.
+            // Dev/automation hook for simulator screenshots.
             if let mode = ProcessInfo.processInfo.environment["NOVASWIFT_OPEN_IMPORT"] {
                 wizardStartsAtImport = (mode == "import")
                 sheet = .importData
@@ -61,8 +49,6 @@ struct LauncherView: View {
         }
     }
 
-    /// Full-screen dialog overlay (not a macOS `.sheet`, whose fixed card would
-    /// double the panel) — matches `AuthenticMainMenuView.dialogOverlay`.
     @ViewBuilder private var dialogOverlay: some View {
         if let which = sheet {
             Group {
@@ -74,15 +60,11 @@ struct LauncherView: View {
             }
             .transition(.opacity)
             .preferredColorScheme(.dark)
-            // The dialog covers the menu: only it is pressable, and Ⓑ closes it
-            // (dialogs with their own Ⓑ register later and win).
             .cursorCancel { sheet = nil }
             .cursorModal()
         }
     }
 
-    /// The launcher's single content column, shared by the scrolling (phone/
-    /// desktop) and fixed 1.5×-scaled (tvOS) presentations.
     private var column: some View {
         VStack(spacing: 18) {
             hero
@@ -119,8 +101,6 @@ struct LauncherView: View {
     }
 
 
-    /// The launcher's only job without data is to invite the player into the
-    /// full setup assistant (`DataSetupWizard`), which does the real teaching.
     private var guideCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label("Bring your own game data", systemImage: "externaldrive.badge.person.crop")
@@ -130,8 +110,7 @@ struct LauncherView: View {
             Text("NovaSwift runs your own legally-obtained EV Nova — nothing copyrighted is bundled in. The setup guide walks you through it step by step, whatever device you're on.")
                 .novaFont(.caption)
                 .foregroundStyle(.secondary)
-                // Wrap fully rather than truncate: at tvOS's larger text scale
-                // the proposed height comes up short and clipped to "…".
+                // tvOS text scale truncates to "…" otherwise.
                 .fixedSize(horizontal: false, vertical: true)
 
             setUpButton
@@ -173,11 +152,6 @@ struct LauncherView: View {
     }
 
 
-    /// Behind the auto-reopened wizard on tvOS, and the manual route back into
-    /// the Import step everywhere else. Says exactly what's still missing
-    /// (`status` carries the list) and keeps the door to the importer open —
-    /// this state used to render `dataFoundCard`, a button-less spinner that
-    /// could never advance.
     private var partialDataCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label("Import incomplete", systemImage: "exclamationmark.triangle.fill")
@@ -197,10 +171,6 @@ struct LauncherView: View {
     }
 
 
-    /// Only ever on screen for a beat: `RootView` watches `isBaseDataComplete`
-    /// and advances to `.mainMenu` as soon as it flips true. Kept as real
-    /// content (not just a blank frame) in case that transition ever races a
-    /// render.
     private var dataFoundCard: some View {
         VStack(spacing: 10) {
             Image(systemName: "checkmark.seal.fill")
@@ -224,9 +194,7 @@ struct LauncherView: View {
         VStack(spacing: 12) {
             HStack(spacing: 12) {
                 linkPill("About", "info.circle") { sheet = .about }
-                // Not on tvOS: `Link` is a focusable system button (the focus
-                // engine would inflate it — see CursorButton) and there's no
-                // browser to open the URL in anyway.
+                // No `Link` on tvOS: the focus engine inflates it and there's no browser.
                 #if !os(tvOS)
                 Link(destination: NovaLinks.repo) {
                     linkPillLabel("GitHub", "chevron.left.forwardslash.chevron.right")
@@ -257,7 +225,6 @@ struct LauncherView: View {
     }
 }
 
-/// A subtle animated starfield used behind menus.
 struct StarfieldBackground: View {
     var body: some View {
         ZStack {

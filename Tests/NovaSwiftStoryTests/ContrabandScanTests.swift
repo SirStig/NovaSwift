@@ -2,7 +2,6 @@ import XCTest
 import NovaSwiftKit
 @testable import NovaSwiftStory
 
-/// Government scan → fine / smuggling-penalty enforcement against a live pilot.
 final class ContrabandScanTests: XCTestCase {
 
     private func put16(_ b: inout [UInt8], _ off: Int, _ v: Int) {
@@ -64,8 +63,7 @@ final class ContrabandScanTests: XCTestCase {
         XCTAssertEqual(p.credits, 20550 - 2000, "trunc(20550 × 10 × 0.0001) × 100")
     }
 
-    /// EC-15: mission contraband is fined but never costs standing (an
-    /// original quirk); an illegal outfit does.
+    /// EC-15: mission contraband is fined but costs no standing (original quirk).
     func testSmugglingPenaltyComesFromOutfitsNotMissions() {
         var p = PlayerState(currentSystem: 128); p.credits = 20000
         p.activeMissions = [ActiveMission(missionID: 400, acceptedDate: p.date, deadline: nil,
@@ -78,13 +76,11 @@ final class ContrabandScanTests: XCTestCase {
         p.outfits = [200: 1]
         let o = ContrabandScan.enforce(on: &p, game: game(scanFine: 1000, smug: 50), govtID: 128)
         XCTAssertEqual(o?.smugglingPenalty, 50)
-        // Smuggling is a crime event: the SmugPenalty flood (EC-02) — full
-        // here, ×0.65 (truncated) next door.
         XCTAssertEqual(p.reputation(atSystem: 128), -50, "detected smuggling makes you more wanted here")
         XCTAssertEqual(p.reputation(atSystem: 129), -32)
     }
 
-    /// EC-15: no CrimeTol gate, and no scan at all where SmugPenalty is 0.
+    /// EC-15: no scan where SmugPenalty is 0.
     func testCriminalsAreStillFinedButZeroPenaltyGovtsDontScan() {
         var p = PlayerState(currentSystem: 128); p.credits = 20000; p.outfits = [200: 1]
         p.systemReputation = [128: -150]   // evilness 150 ≥ CrimeTol 100: still scanned and fined

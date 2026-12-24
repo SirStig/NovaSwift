@@ -14,7 +14,6 @@ final class SoundCuesTests: XCTestCase {
         XCTAssertEqual(SoundCues.cues(for: .explosion(at: at, radius: 30, soundID: 300, boomID: 1), game: nil),
                        [SoundCue(soundID: 300, priority: OriginalAudio.Priority.explosion, position: at)])
         XCTAssertTrue(SoundCues.cues(for: .explosion(at: at, radius: 30, soundID: nil, boomID: 1), game: nil).isEmpty)
-        // Player weapon fire is centred; an NPC's is positional at priority 4.
         let player = SoundCues.cues(for: .weaponFired(shooterID: 0, at: at, heading: 0, soundID: 200, weaponID: -1), game: nil)
         XCTAssertNil(player.first?.position)
         let npc = SoundCues.cues(for: .weaponFired(shooterID: 7, at: at, heading: 0, soundID: 200, weaponID: -1), game: nil)
@@ -30,19 +29,17 @@ final class SoundCuesTests: XCTestCase {
         let board = SoundVoiceBoard()
         let origin = Vec2()
         XCTAssertTrue(board.play(SoundCues.hyperspaceArrive, listener: origin, duration: 2, now: 0))
-        // Warp out is guarded while one sounds.
         XCTAssertFalse(board.play(SoundCues.hyperspaceArrive, listener: origin, duration: 2, now: 0.5))
-        // More than 8 voices: only the first 8 are audible.
+        // Only 8 voices are audible.
         for _ in 0..<10 { board.play(SoundCue(soundID: 200, priority: 4), listener: origin, duration: 1, now: 0.6) }
         let cmds = board.commands(now: 0.6)
         XCTAssertEqual(cmds.count, 11)
         XCTAssertEqual(cmds.filter { $0.gain > 0 }.count, 8)
         XCTAssertTrue(cmds.allSatisfy { $0.action == .start })
-        // Far sounds never drop below the 1/8 floor.
+        // 1/8 volume floor.
         let far = SoundVoiceBoard()
         far.play(SoundCue(soundID: 200, priority: 4, position: Vec2(100_000, 0)), listener: origin, duration: 1, now: 0)
         XCTAssertEqual(far.commands(now: 0).first?.gain ?? 0, 1.0 / 8, accuracy: 0.01)
-        // Voices free at their sample end; stop emits a stop row.
         XCTAssertEqual(board.activeCount(soundID: 0, now: 100), 0)
         board.play(SoundCue(soundID: 5, priority: 4), listener: origin, duration: 5, now: 100)
         _ = board.commands(now: 100)

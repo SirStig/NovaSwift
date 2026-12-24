@@ -1,7 +1,4 @@
-# Headless check of the Classic reskins: authentic main menu, pilot dialogs, framed galaxy map,
-# HUD extras, plus the modern toggles still producing the old screens. Also composes PNG previews
-# (headless draws nothing) from the real PICTs / button art with Image.blend_rect.
-#   NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/classic_reskin_selfcheck.gd
+# Also composes PNG previews. Run: NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/classic_reskin_selfcheck.gd
 extends SceneTree
 
 const Prefs = preload("res://Prefs.gd")
@@ -94,7 +91,6 @@ func _init() -> void:
 	_ok(got == ["new", "settings", "quit", "enter"], "menu choices map to the menu's signals (Preferences -> NovaSwift Settings) " + str(got))
 	cm.set_pilot(pdir, "")
 	_ok(cm._readout.data.get("centred", "") == "No Pilot File Loaded", "no-pilot readout: " + str(cm._readout.data.get("centred", "")))
-	# readout with a real pilot
 	var sc = JSON.parse_string(nova.pilot_scenarios())
 	var pid: String = nova.pilot_create(pdir, int(sc[0].id), "Ada", true, "Ace", "Hopeful")
 	cm.set_pilot(pdir, pid)
@@ -150,8 +146,7 @@ func _init() -> void:
 	pm2.setup(nova, pdir, false)
 	await process_frame
 	await process_frame
-	# The roster is a port addition (the original used the OS file dialog): like the Apple app it is
-	# a NovaDialog -- here in the original's PICT frame -- with kit rows, in both presentations.
+	# The roster is a port addition (the original used the OS file dialog).
 	_ok(pm2._ndlg.mode == "classic" and pm2._pilots.size() == 1, "Open Pilot lists the pilot in the NovaDialog (classic PICT frame)")
 	var roster_btns := pm2.find_children("*", "BaseButton", true, false).map(func(b): return str(b.get("text")))
 	_ok(roster_btns.has("New Pilot") and roster_btns.has("Import EV Nova Pilot…"), "Select a Pilot footer: New Pilot / Import EV Nova Pilot…")
@@ -253,7 +248,6 @@ func _compose_menu_png(cm, rd: Dictionary) -> void:
 	if int(rd["pict"]) >= 0:
 		var p := _img(int(rd["pict"]))
 		_put(img, p, Vector2i(512 - p.get_width() / 2, 384 + 0x118))
-	# readout text positions (no font rendering headless): a 2px marker per line
 	for l in rd["lines"]:
 		var col := Color(0.5, 0, 0) if l["label"] else Color(1, 0, 0)
 		img.fill_rect(Rect2i(512 + int(l["dx"]), 384 + int(l["baseline"]) - 2, maxi(8, str(l["text"]).length() * 5), 2), col)

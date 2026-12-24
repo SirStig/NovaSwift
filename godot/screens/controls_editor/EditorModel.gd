@@ -1,23 +1,15 @@
-# NOVA Swift — Controls Editor model: the pure (UI-free) queries the editor views share.
-#
-# The editor is a new *view* over Controls.gd: nothing here owns binding data. It answers
-# "which action does key X trigger in group G on layer L?", "which pad button does what?",
-# categorises actions (the tint of a keycap / pad control) and holds the picker choices that
-# Prefs persists ([input] ctl_preset / ctl_pad_style).
-#
-# Loaded with preload() (no class_name), like Controls.gd.
+# UI-free queries over Controls.gd; owns no binding data.
 extends RefCounted
 
 const Controls = preload("res://Controls.gd")
 const Prefs = preload("res://Prefs.gd")
 
-## Modifier layers of the keyboard tab -> the Controls.gd field each edits.
+## Modifier layer -> Controls.gd field.
 const LAYERS := ["Base", "Shift", "Alt"]
 const LAYER_FIELDS := ["keys", "shift_keys", "alt_keys"]
 
 const GROUP_NAMES := ["Flight", "Docked", "Galaxy map"]
 
-## Category id -> [display name, tint]. One fixed colour each, shown in the legend.
 const CATEGORIES := {
 	"flight": ["Flight", Color(0.30, 0.62, 1.0)],
 	"combat": ["Combat", Color(1.0, 0.36, 0.34)],
@@ -44,7 +36,7 @@ const _CAT := {
 		"map_pan_down", "map_zoom_in", "map_zoom_out", "map_center"],
 }
 
-## Pairs the original never has live at once (nav stellars vs escort groups): not conflicts.
+## Never live at once in the original, so not conflicts.
 const _CONTEXT_PAIRS := {"nav_stellar_1": "escort_group_1", "nav_stellar_2": "escort_group_2",
 	"nav_stellar_3": "escort_group_3", "nav_stellar_4": "escort_group_4"}
 
@@ -88,7 +80,6 @@ const _SHORT := {
 }
 
 
-## A short name for a keycap (fits a 1u key in one or two lines).
 static func short_label(action: String) -> String:
 	return str(_SHORT.get(action, label_of(action)))
 
@@ -102,8 +93,7 @@ static func key_name(code: int) -> String:
 	return OS.get_keycode_string(code)
 
 
-## The key field an action is bound through right now (so the layer selector follows the action),
-## else the one it is declared with, else "keys".
+## The field currently bound, else declared, else "keys".
 static func field_of(action: String) -> String:
 	var spec: Dictionary = Controls.effective(action)
 	for f in ["keys", "shift_keys", "alt_keys"]:
@@ -119,7 +109,6 @@ static func layer_of_field(field: String) -> int:
 	return maxi(0, LAYER_FIELDS.find(field))
 
 
-## key code -> Array of actions of `group` bound to it through `field`, in GROUPS order.
 static func key_map(group: String, field: String) -> Dictionary:
 	var out: Dictionary = {}
 	for action in Controls.GROUPS.get(group, []):
@@ -130,7 +119,7 @@ static func key_map(group: String, field: String) -> Dictionary:
 	return out
 
 
-## key code -> true when `group` binds it through a field other than `field` (the corner dot).
+## Drives the corner dot.
 static func other_layer_codes(group: String, field: String) -> Dictionary:
 	var out: Dictionary = {}
 	for f in LAYER_FIELDS:
@@ -141,7 +130,6 @@ static func other_layer_codes(group: String, field: String) -> Dictionary:
 	return out
 
 
-## JoyButton -> Array of actions of `group` bound to it.
 static func pad_map(group: String) -> Dictionary:
 	var out: Dictionary = {}
 	for action in Controls.GROUPS.get(group, []):
@@ -152,7 +140,6 @@ static func pad_map(group: String) -> Dictionary:
 	return out
 
 
-## action -> true for rows sharing a key (or pad button) with another action of the group.
 static func conflicts(group: String, field: String) -> Dictionary:
 	var out: Dictionary = {}
 	var maps: Array = [key_map(group, field), pad_map(group)] if field != "buttons" else [pad_map(group)]
@@ -168,7 +155,6 @@ static func conflicts(group: String, field: String) -> Dictionary:
 	return out
 
 
-## Remove a single physical input from an action's binding of `field`.
 static func unbind(action: String, field: String, code: int) -> void:
 	var arr: Array = (Controls.effective(action).get(field, []) as Array).duplicate()
 	arr.erase(code)
@@ -178,7 +164,7 @@ static func unbind(action: String, field: String, code: int) -> void:
 	Controls.register()
 
 
-## Bind `code` to `action` (swap-on-conflict, Controls.rebind). Returns the swapped action or "".
+## Returns the swapped action or "".
 static func assign(action: String, field: String, code: int) -> String:
 	var swapped := Controls.rebind(action, field, code)
 	Controls.register()
@@ -203,7 +189,6 @@ static func pad_style() -> String:
 	return detect_pad_style()
 
 
-## Style from the connected pad's name; Steam Deck first; fallback Xbox.
 static func detect_pad_style() -> String:
 	if OS.get_environment("SteamDeck") == "1":
 		return "deck"

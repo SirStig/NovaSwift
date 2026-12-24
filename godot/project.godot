@@ -1,7 +1,7 @@
 ; Godot 4 project — NOVA Swift desktop (Linux/Windows/macOS) frontend.
 ; This is the Godot frontend that drives the Swift engine through the
 ; NovaSwiftGodot GDExtension. Boot.tscn is the main scene: a tiny error-boundary that checks the
-; extension and Main.tscn before handing over (docs/GODOT_LAYER.md "Errors and crash reporting"). See docs/GODOT_LAYER.md.
+; extension and Main.tscn before handing over (godot/README.md "Errors and crash reporting").
 ;
 ; Engine floor: Godot 4.6. It is not a taste call — it tracks whatever Godot
 ; release SwiftGodot's pinned `main` revision generates its bindings against

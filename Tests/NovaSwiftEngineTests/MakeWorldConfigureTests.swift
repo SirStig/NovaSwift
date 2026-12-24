@@ -2,9 +2,6 @@ import XCTest
 @testable import NovaSwiftKit
 @testable import NovaSwiftEngine
 
-/// `GameSession.makeWorld(configure:)` runs BEFORE the initial population, so
-/// pilot-dependent spawn gates (përs `ActiveOn`, shïp `AppearOn`) already govern
-/// the very first fill of a system — not just later respawns.
 final class MakeWorldConfigureTests: XCTestCase {
 
     private func put16(_ b: inout [UInt8], _ off: Int, _ v: Int) {
@@ -67,12 +64,10 @@ final class MakeWorldConfigureTests: XCTestCase {
     }
 
     func testConfigureHookGatesInitialPopulation() {
-        // Baseline: ungated, the pinned përs and the AppearOn hull both populate.
         let open = build(configure: nil)
         XCTAssertTrue(open.npcs.contains { $0.personID == 128 }, "pinned përs spawns when eligible")
         XCTAssertTrue(open.npcs.contains { $0.shipTypeID == 129 }, "AppearOn hull spawns when eligible")
 
-        // The hook closes both gates before the first fill.
         let gated = build(configure: { w in
             w.persSpawnEligible = { _ in false }
             w.shipSpawnEligible = { _ in false }

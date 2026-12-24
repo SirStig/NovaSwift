@@ -1,21 +1,6 @@
 #!/usr/bin/env bash
-# Build thin Godot 4.7.2 *release export templates* with unused engine modules
-# disabled. NovaSwift's Godot frontend is 2D + GL Compatibility only; the stock
-# template still ships 3D/Jolt/XR/etc. and is ~70–100 MB of the package.
-#
-# Output (git-ignored):
-#   godot/export_templates/linux_release.x86_64
-#   godot/export_templates/windows_release_x86_64.exe
-#   godot/export_templates/macos_template.app  (then zip as needed)
-#
-# package-linux.sh / package-windows.ps1 / package-macos.sh pick these up when
-# present; otherwise they keep using the official templates. Layout and updater
-# contract stay identical — only the host binary gets smaller.
-#
-#   scripts/build-godot-template.sh [linux|windows|macos|all]
-#
-# Needs: git, python3, scons, a C++ toolchain matching the target. First run
-# clones Godot 4.7.2-stable into .godot-src/ (git-ignored, ~1 GB).
+# Thin Godot 4.7.2 export templates, output in godot/export_templates/; package scripts use them if present.
+# scripts/build-godot-template.sh [linux|windows|macos|all]  (needs scons; clones ~1 GB)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -24,9 +9,7 @@ SRC="${GODOT_SRC:-$PWD/.godot-src}"
 OUT="$PWD/godot/export_templates"
 TARGET="${1:-all}"
 
-# Modules NovaSwift does not use. Keep 2D, text servers, GL Compatibility,
-# navigation-lite pieces Godot may still reference, and regular expression /
-# JSON / etc. that GDScript needs. When unsure, leave a module ON.
+# When unsure, leave a module on.
 DISABLE_MODULES=(
   module_csg_enabled=no
   module_gridmap_enabled=no
@@ -106,7 +89,7 @@ build_macos() {
   ( cd "$SRC" && scons -j"$(sysctl -n hw.ncpu 2>/dev/null || nproc)" platform=macos target=template_release arch=arm64 "${common_scons[@]}" )
   BIN="$(find "$SRC/bin" -maxdepth 1 -type f -name 'godot.macos.template_release*' | head -1)"
   [ -n "$BIN" ] || { echo "error: macOS template binary not found in $SRC/bin" >&2; exit 1; }
-  # Godot expects an .app-shaped template for macOS exports; wrap the binary.
+  # macOS exports need an .app-shaped template.
   APP="$OUT/macos_template.app"
   rm -rf "$APP"
   mkdir -p "$APP/Contents/MacOS"
@@ -131,7 +114,6 @@ case "$TARGET" in
   macos) build_macos ;;
   all)
     build_linux
-    # windows/macos builds need their host toolchains; skip quietly when absent.
     if command -v x86_64-w64-mingw32-g++ >/dev/null 2>&1 || [ "$(uname -s)" = "Windows_NT" ]; then
       build_windows || echo "warn: windows template build failed (continuing)"
     else

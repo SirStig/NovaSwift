@@ -1,18 +1,5 @@
-# NOVA Swift updater -- file-level install machinery (no networking, no UI, no GDExtension).
-#
-#   extract(archive, dest)        .zip (ZIPReader) / .tar.gz (system `tar`) into an empty staging dir
-#   payload_root(staging)         the folder holding the files (descends one wrapper folder, e.g. NovaSwift/)
-#   missing_required(root, list)  required files that are absent or empty
-#   apply(install, payload, opts) per-file swap with a backup folder and a journal; rolls back on any failure
-#   rollback(install)             put the backed-up files back (also used to recover a crashed swap)
-#   state                         user://update/state.json -- the updater's note to the next game start
-#
-# The swap works file by file, not by renaming the install folder: it only needs the install folder itself to
-# be writable (a read-only parent, a launcher whose cwd is the folder, or a Windows indexer holding the folder
-# open would all break a directory rename). Each replaced file is first MOVED to <install>/.update_bak/<rel>,
-# then the new file is moved in; the journal lists both sets so a rollback (or a recovery after a crash) is
-# exact and idempotent. Files in the install folder that the new package does not contain are left alone.
-# Loaded with preload() (no class_name).
+# File-level install. Swaps file by file, so only the install folder needs to be writable.
+# Replaced files move to <install>/.update_bak first; a journal makes rollback exact and idempotent. Extra files are left alone.
 extends RefCounted
 
 const UpdateConfig = preload("res://updater/UpdateConfig.gd")
@@ -48,7 +35,7 @@ static func remove_tree(path: String) -> void:
 	DirAccess.remove_absolute(p)
 
 
-## Copy a file in 4 MiB steps, keeping the unix permission bits (the exec bit matters). Returns an Error.
+## Keeps unix permission bits.
 static func copy_file(src: String, dst: String) -> int:
 	var a: FileAccess = FileAccess.open(src, FileAccess.READ)
 	if a == null:
@@ -71,7 +58,7 @@ static func copy_file(src: String, dst: String) -> int:
 	return OK
 
 
-## Rename, falling back to copy + delete across filesystems. `retries` x 250 ms for transient locks (Windows).
+## Copies across filesystems; retries for Windows locks.
 static func move_file(src: String, dst: String, retries: int = 0) -> int:
 	DirAccess.make_dir_recursive_absolute(dst.get_base_dir())
 	var err: int = FAILED
@@ -91,7 +78,6 @@ static func move_file(src: String, dst: String, retries: int = 0) -> int:
 	return err
 
 
-## All files under `root` as relative paths ("a/b.txt"), sorted.
 static func list_files(root: String) -> PackedStringArray:
 	var out: PackedStringArray = PackedStringArray()
 	_walk(root, "", out)
@@ -110,7 +96,7 @@ static func _walk(root: String, rel: String, out: PackedStringArray) -> void:
 		_walk(root, sub if rel == "" else rel + "/" + sub, out)
 
 
-## Extract `archive` (.zip or .tar.gz / .tgz) into `dest`. Blocking: run it on a Thread. {ok, error}.
+## Blocking: run on a Thread.
 static func extract(archive: String, dest: String) -> Dictionary:
 	DirAccess.make_dir_recursive_absolute(dest)
 	var lower: String = archive.to_lower()
@@ -156,7 +142,7 @@ static func _extract_zip(archive: String, dest: String) -> Dictionary:
 static func _extract_tar(archive: String, dest: String) -> Dictionary:
 	if OS.get_name() == "Windows":
 		return {"ok": false, "error": "tar archives are not used on Windows."}
-	# Run the system tar by absolute path, not whatever "tar" comes first on PATH.
+	# Absolute path, not the first tar on PATH.
 	var tar_bin := ""
 	for candidate in ["/usr/bin/tar", "/bin/tar"]:
 		if FileAccess.file_exists(candidate):
@@ -168,14 +154,13 @@ static func _extract_tar(archive: String, dest: String) -> Dictionary:
 	var code: int = OS.execute(tar_bin, ["-xzf", archive, "-C", dest, "--no-same-owner"], out, true)
 	if code != 0:
 		return {"ok": false, "error": "Unpacking the update failed (tar exit code %d)." % code}
-	# GNU tar already refuses ".." members and strips leading "/"; verify nothing escaped by walking dest.
+	# GNU tar refuses ".." and strips "/"; verify anyway.
 	for rel in list_files(dest):
 		if not UpdateManifest.safe_rel(rel):
 			return {"ok": false, "error": "The update archive contains an unsafe path and was rejected."}
 	return {"ok": true, "error": ""}
 
 
-## The folder that actually holds the package files: `staging`, or its only child folder (NovaSwift/).
 static func payload_root(staging: String) -> String:
 	var d: DirAccess = DirAccess.open(staging)
 	if d == null:
@@ -188,7 +173,6 @@ static func payload_root(staging: String) -> String:
 	return staging
 
 
-## Required files (relative) that are missing or empty under `root`.
 static func missing_required(root: String, required: Array) -> PackedStringArray:
 	var out: PackedStringArray = PackedStringArray()
 	for r in required:
@@ -219,9 +203,7 @@ static func _read_json(path: String) -> Dictionary:
 	return v if v is Dictionary else {}
 
 
-## Replace the install folder's files with the payload's. opts: retries (int, per file), progress (Callable
-## (done, total)), fail_after (int, tests: inject a failure after N files were installed).
-## Returns {ok, error, rolled_back}. On failure everything is restored before returning.
+## opts: retries, progress, fail_after (tests). Restores everything on failure.
 static func apply(install: String, payload: String, opts: Dictionary = {}) -> Dictionary:
 	var retries: int = int(opts.get("retries", 0))
 	var fail_after: int = int(opts.get("fail_after", -1))
@@ -273,7 +255,7 @@ static func _fail(install: String, message: String) -> Dictionary:
 	return {"ok": false, "error": message, "rolled_back": rolled}
 
 
-## Undo an unfinished swap from the journal. Idempotent. Removes the backup folder when it succeeded.
+## Idempotent.
 static func rollback(install: String) -> bool:
 	var backup: String = backup_dir(install)
 	var j: Dictionary = _read_json(backup.path_join(JOURNAL))
@@ -297,7 +279,7 @@ static func rollback(install: String) -> bool:
 	return ok
 
 
-## If a previous swap died half-way (journal still says "swapping"), roll it back. True if it did.
+## Rolls back a swap that died half-way.
 static func recover(install: String) -> bool:
 	var j: Dictionary = _read_json(backup_dir(install).path_join(JOURNAL))
 	if str(j.get("state", "")) == "swapping":
@@ -305,12 +287,11 @@ static func recover(install: String) -> bool:
 	return false
 
 
-## True while a journal says a swap is unfinished (the backup folder is then the only copy of some files).
+## While true the backup is the only copy of some files.
 static func is_swapping(install: String) -> bool:
 	return str(_read_json(backup_dir(install).path_join(JOURNAL)).get("state", "")) == "swapping"
 
 
-## Delete the backup of a swap that completed (the new game started fine).
 static func discard_backup(install: String) -> void:
 	remove_tree(backup_dir(install))
 

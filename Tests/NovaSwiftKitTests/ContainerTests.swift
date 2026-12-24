@@ -7,13 +7,10 @@ final class ContainerTests: XCTestCase {
     // MARK: FourCharCode / Mac Roman
 
     func testFourCharCodeMacRoman() throws {
-        // EV Nova ship type is the raw Mac Roman bytes for "shïp".
         let ship = try XCTUnwrap(FourCharCode("shïp"))
         XCTAssertEqual(ship.stringValue, "shïp")
         XCTAssertEqual(ship.bytes.count, 4)
-        // Round-trip through raw bytes.
         XCTAssertEqual(FourCharCode(bytes: ship.bytes), ship)
-        // 'ï' in Mac Roman is 0x95 — proves we are not treating codes as ASCII.
         XCTAssertEqual(ship.bytes[2], 0x95)
     }
 
@@ -39,8 +36,6 @@ final class ContainerTests: XCTestCase {
 
     // MARK: Classic resource fork round-trip
 
-    /// Build a minimal but valid classic resource fork containing two resources
-    /// of one type, then parse it and assert the round-trip.
     func testClassicResourceForkRoundTrip() throws {
         let fork = ClassicForkBuilder.build(type: "shïp", resources: [
             (id: 128, name: "Shuttle", payload: Data([0xAA, 0xBB])),
@@ -82,9 +77,7 @@ final class ContainerTests: XCTestCase {
 
     // MARK: Optional test against a real downloaded fixture
 
-    /// If NOVASWIFT_FIXTURE points to a real .rez/.ndat file (e.g. a downloaded
-    /// community plug-in), parse it and assert it produced resources. Skipped
-    /// when the env var is unset so the suite stays hermetic.
+    /// NOVASWIFT_FIXTURE: path to a real .rez/.ndat; skipped when unset.
     func testRealFixtureIfProvided() throws {
         guard let path = ProcessInfo.processInfo.environment["NOVASWIFT_FIXTURE"] else {
             throw XCTSkip("Set NOVASWIFT_FIXTURE to a real .rez/.ndat file to run this test")
@@ -95,8 +88,6 @@ final class ContainerTests: XCTestCase {
     }
 }
 
-/// Test helper: assembles a valid classic resource fork from scratch so the
-/// parser can be exercised without any copyrighted game data.
 enum ClassicForkBuilder {
     static func build(type typeString: String, resources: [(id: Int, name: String, payload: Data)]) -> Data {
         func u16(_ v: Int) -> [UInt8] { [UInt8(truncatingIfNeeded: v >> 8), UInt8(truncatingIfNeeded: v)] }
@@ -106,7 +97,6 @@ enum ClassicForkBuilder {
         }
         let typeBytes = MacRoman.encode(typeString)!
 
-        // --- Data section: each resource = u32 length + payload ---
         let dataOffset = 256
         var dataSection: [UInt8] = []
         var dataOffsets: [Int] = []
@@ -116,7 +106,6 @@ enum ClassicForkBuilder {
             dataSection += [UInt8](r.payload)
         }
 
-        // --- Name list: Pascal strings; record each name's offset ---
         var nameList: [UInt8] = []
         var nameOffsets: [Int] = []
         for r in resources {
@@ -126,17 +115,8 @@ enum ClassicForkBuilder {
             nameList += nb
         }
 
-        // --- Map ---
-        // Map layout (all offsets relative to the map's start):
-        //   [0..16)  header copy (zeros permitted)
-        //   [16..20) next-map handle
-        //   [20..22) file reference number
-        //   [22..24) fork attributes
-        //   [24..26) offset to type list   ── the parser reads these two u16s at map+24
-        //   [26..28) offset to name list
-        //   [28..)   type list, then ref lists, then name list
+        // Map layout: [0..16) header copy, [16..24) handle/refnum/attributes, [24..26) type list offset, [26..28) name list offset.
         let numTypes = 1
-        // Type list: u16(count-1) + per-type(4cc + u16(count-1) + u16 refListOffset) = 2 + 8 bytes.
         let typeListLength = 2 + numTypes * 8
 
         var typeList: [UInt8] = []
@@ -171,7 +151,6 @@ enum ClassicForkBuilder {
         finalMap += refList
         finalMap += nameList
 
-        // --- Assemble file: [256 header pad][data][map] ---
         let mapOffset = dataOffset + dataSection.count
         var header: [UInt8] = []
         header += u32(dataOffset)

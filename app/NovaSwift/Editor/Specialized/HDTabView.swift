@@ -6,7 +6,6 @@ import UniformTypeIdentifiers
 import NovaSwiftKit
 import NovaSwiftHD
 
-/// Renders a model attachment on demand (SceneKit work stays on the main actor).
 @MainActor
 final class HDModelPreviewer: ObservableObject {
     private var baker: ModelBaker?
@@ -27,10 +26,6 @@ final class HDModelPreviewer: ObservableObject {
     }
 }
 
-/// "HD / 3D" tab: attachments for a resource's sprite, classic vs HD side by side at
-/// the same rotation frame, attach/remove PNG atlases and USDZ models (bake options),
-/// export the plug-in's HD layer as a `.nsx` pack. All edits go through the document
-/// (grouped, undoable).
 struct HDTabView: View {
     @ObservedObject var model: EditorModel
     let env: EditorEnv
@@ -44,11 +39,8 @@ struct HDTabView: View {
     }
 
     @State private var target: Target?
-    /// The classic sheet as a ready-to-crop image, built once per load (not per body pass).
     @State private var classicSprite: EditorDecodedSprite?
-    /// Attachments in this plug-in's own layer (for the Export button).
     @State private var layerAttachmentCount = 0
-    /// First load has landed (until then: skeleton, not "no sprite to upgrade").
     @State private var loaded = false
     @State private var attachments: [HDPackAuthoring.Attachment] = []
     @State private var heading = 0
@@ -143,8 +135,6 @@ struct HDTabView: View {
         }
     }
 
-    /// Resolve the sprite, scan attachments (JSON-decodes every descriptor) and decode the
-    /// classic sheet + HD atlas — all off the main actor.
     private func refresh() async {
         let k = key
         let layer = model.document.layer
@@ -409,8 +399,6 @@ struct HDTabView: View {
         apply("Remove HD art from #\(spriteID)") { c in _ = HDPackAuthoring.remove(spriteID: spriteID, from: &c) }
     }
 
-    /// Run an authoring mutation on a copy of the plug-in layer, then replay the NSgx / NSbl
-    /// differences through the document as one undo step.
     private func apply(_ label: String, _ mutate: (inout ResourceCollection) throws -> Void) {
         let before = model.document.layer
         var c = before

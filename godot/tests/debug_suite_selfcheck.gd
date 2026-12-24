@@ -1,5 +1,4 @@
-# Headless self-check for the Debug Suite (godot/debug/ + bridge Debug.swift). Run:
-#   NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/debug_suite_selfcheck.gd
+# Run: NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/debug_suite_selfcheck.gd
 extends SceneTree
 
 const Prefs = preload("res://Prefs.gd")
@@ -21,7 +20,6 @@ func _init() -> void:
 	_check("make_world", nova.make_world(-1))
 	_check("NovaDebug class", ClassDB.class_exists("NovaDebug"))
 
-	# Gating: off by default, nothing opens; on, the console opens.
 	var tools = DevTools.new()
 	root.add_child(tools)
 	await process_frame
@@ -36,7 +34,6 @@ func _init() -> void:
 	tools.close()
 	_check("closed", not tools.is_open)
 
-	# Console: credits exact, errors, history, completion.
 	tools.run("credits set 1000")
 	tools.run("credits add 234")
 	_check("credits exact (1234)", nova.player_credits() == 1234)
@@ -67,7 +64,6 @@ func _init() -> void:
 	tools.run("killhostiles")
 	tools.run("heal")
 
-	# Classic HD viewer catalog + non-mutating pick (the context menu's query).
 	var cat = JSON.parse_string(dbg.hd_catalog())
 	_check("hd catalog is classic-only", cat is Dictionary and cat.hd == false and cat.entries is Array)
 	var pick = JSON.parse_string(nova.dbg_pick(0.0, 0.0))
@@ -81,7 +77,6 @@ func _init() -> void:
 	tools.dismiss_context()
 	_check("context menu dismisses", tools._ctx == null)
 
-	# Log capture: engine/console lines plus Godot's own log.
 	print("selfcheck marker line")
 	push_warning("selfcheck warning")
 	await process_frame
@@ -113,7 +108,6 @@ func _init() -> void:
 	var info = JSON.parse_string(dbg.console_run("bit info %d" % bit))
 	_check("bit info", str(info[-1].text).begins_with("Bit %d [" % bit))
 
-	# Diagnostics + behavioural tests.
 	var dg = JSON.parse_string(dbg.diagnostics_run())
 	_check("diagnostics run", dg.sections.size() == 4 and int(dg.pass) > 5)
 	var tr = JSON.parse_string(dbg.tests_run())
@@ -124,7 +118,6 @@ func _init() -> void:
 	_check("outfits browser", JSON.parse_string(dbg.outfits_json("", 10)).size() == 10)
 	_check("govts browser", JSON.parse_string(dbg.govts_json("", 10)).size() > 0)
 
-	# Panes build without errors.
 	tools.open_tab("tools")
 	for t in ["console", "tools", "state", "bits", "ships", "outfits", "govts", "checks", "report"]:
 		tools.open_tab(t)
@@ -134,7 +127,6 @@ func _init() -> void:
 	_check("all panes built", tools._panes.size() == 9)
 	tools.close()
 
-	# Bug report zip.
 	var r = ReportPane.make_report(dbg, "selfcheck note", report_dir)
 	_check("bug report written", r.ok and FileAccess.file_exists(r.path))
 	var zr = ZIPReader.new()

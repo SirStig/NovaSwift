@@ -3,16 +3,7 @@ import NovaSwiftKit
 import NovaSwiftEngine
 import NovaSwiftStory
 
-/// The debug suite's **in-game self-tests**: a behavioral test battery you run
-/// on-device from the running app. Unlike the static `DebugDiagnostics` sweep
-/// (which inspects data and current state), these actually *drive the engine* —
-/// each test builds its own throwaway `World`/`Ship`, steps the simulation, and
-/// asserts on the outcome. They exercise the real damage model, flight physics,
-/// projectile combat, and regen exactly as gameplay does.
-///
-/// Everything runs against isolated worlds, so a test run never touches the
-/// player's live session — safe to fire mid-flight. Adding a test is one entry
-/// in the relevant section of `DebugLiveTests`.
+/// Each test drives its own throwaway `World`, never the live session.
 struct DebugTestsView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
@@ -80,7 +71,6 @@ struct DebugTestsView: View {
     }
 }
 
-/// Shared result row used by both the diagnostics and self-test panels.
 struct DebugResultRow: View {
     let result: DiagnosticResult
     var body: some View {
@@ -100,5 +90,3 @@ struct DebugResultRow: View {
         .padding(.vertical, 2)
     }
 }
-
-// `DebugLiveTests` moved to NovaSwiftStory/DebugLiveTests.swift (shared with the Godot debug suite).

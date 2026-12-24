@@ -1,9 +1,7 @@
 import XCTest
 @testable import NovaSwiftNet
 
-/// Trade handshake: signal delivery over the session, and codec fidelity for the
-/// offer's Int-keyed item bundles (which JSON can't key as an object — Swift
-/// encodes them as arrays, so round-tripping is worth pinning).
+/// Int-keyed bundles encode as arrays in JSON.
 final class TradeTests: XCTestCase {
 
     private func makeSessions(_ ids: [String]) -> [NetSession] {

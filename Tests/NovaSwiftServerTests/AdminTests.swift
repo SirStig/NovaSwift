@@ -61,7 +61,6 @@ final class AdminTests: XCTestCase {
         for _ in 0..<5 { XCTAssertEqual(a.handle(req("POST", "/api/login", body: ["password": "x"], ip: "203.0.113.9")).status, 401) }
         let locked = a.handle(req("POST", "/api/login", body: ["password": "hunter22hunter"], ip: "203.0.113.9"))
         XCTAssertEqual(locked.status, 429)
-        // Another address is unaffected.
         XCTAssertEqual(a.handle(req("POST", "/api/login", body: ["password": "hunter22hunter"], ip: "203.0.113.10")).status, 200)
     }
 
@@ -88,10 +87,8 @@ final class AdminTests: XCTestCase {
         XCTAssertEqual(save.status, 200, String(decoding: save.body, as: UTF8.self))
         s = json(r.admin.handle(req("GET", "/api/settings", cookie: c)))
         XCTAssertEqual(s["name"] as? String, "Renamed"); XCTAssertEqual(s["maxPlayers"] as? Int, 5); XCTAssertEqual(s["rulesPreset"] as? String, "full")
-        // Saved to disk
         let onDisk = ServerConfig.parse(try String(contentsOf: r.paths.configFile, encoding: .utf8)).config
         XCTAssertEqual(onDisk.name, "Renamed"); XCTAssertEqual(onDisk.password, "pw1")
-        // Invalid values are refused in plain language and change nothing.
         let bad = r.admin.handle(req("POST", "/api/settings", body: ["port": 80], cookie: c))
         XCTAssertEqual(bad.status, 400)
         XCTAssertTrue((json(bad)["error"] as? String ?? "").contains("game port"))
@@ -185,7 +182,6 @@ final class HTTPServerTests: XCTestCase {
         XCTAssertEqual(big.0, 200)
         XCTAssertEqual((try JSONSerialization.jsonObject(with: big.1) as? [String: Any])?["bytes"] as? Int, 20_000, "large uploads are spooled to disk")
         XCTAssertEqual(fetch(base + "/big", method: "POST", body: Data(repeating: 2, count: 60_000)).0, 413)
-        // spooled temp files are cleaned up
         XCTAssertEqual((try? FileManager.default.contentsOfDirectory(atPath: srv.tempDirectory.path))?.count ?? 0, 0)
     }
 

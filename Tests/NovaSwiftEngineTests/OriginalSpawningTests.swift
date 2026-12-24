@@ -2,7 +2,7 @@ import XCTest
 @testable import NovaSwiftKit
 @testable import NovaSwiftEngine
 
-/// The original engine's population rules (FIDELITY_PLAN AI-09..AI-12, AI-17):
+/// The original engine's population rules (ENGINE_RULES AI-09..AI-12, AI-17):
 /// `Spawner`'s default `.original` model.
 final class OriginalSpawningTests: XCTestCase {
 
@@ -57,7 +57,6 @@ final class OriginalSpawningTests: XCTestCase {
         return w
     }
 
-    /// One trader dude flying hull 128, in an independent system.
     private func dudeOnlyGalaxy(fuel: Int = 300) -> Galaxy {
         var col = ResourceCollection()
         col.add(ship(128, fuel: fuel))
@@ -68,11 +67,10 @@ final class OriginalSpawningTests: XCTestCase {
     // MARK: Pure rules
 
     func testJumpInRadiusIsTheOriginalBrakeSum() {
-        // 1000 + Σ (50 − 1.165 k) over the 43 positive float speeds.
+        // 43 positive float speeds.
         XCTAssertEqual(OriginalSpawnRules.jumpInRadius, 2098.004, accuracy: 0.001)
-        // AI-38: the player's escorts drop in Σ(45 − 1.165k) behind their slot.
         XCTAssertEqual(OriginalSpawnRules.escortJumpLag, 892, accuracy: 1)
-        // 1.165 per raw call, 47.62 raw calls a second: 1.165 / 0.63 per tick.
+        // 1.165 per raw call at 47.62 calls/s = 1.165 / 0.63 per tick.
         XCTAssertEqual(OriginalSpawnRules.arrivalBrakePerSecondSquared, 1048.5 / 0.63, accuracy: 1e-6)
     }
 
@@ -97,7 +95,6 @@ final class OriginalSpawningTests: XCTestCase {
         XCTAssertTrue(matches(20003))               // any but govt 131
         XCTAssertFalse(matches(20002))
         XCTAssertTrue(matches(25022))               // hostile govt 150
-        // Independent systems: only the plain bands, and the përs-only 9999.
         XCTAssertFalse(matches(20003, govt: independentGovt))
         XCTAssertFalse(matches(9999, govt: independentGovt))
         XCTAssertTrue(matches(9999, govt: independentGovt, pers: true))
@@ -126,8 +123,7 @@ final class OriginalSpawningTests: XCTestCase {
     // MARK: Population (AI-09)
 
     func testInitialFillMakesExactlyAvgShipsAttempts() {
-        // With no përs and no fleets, a përs (1/7) or sweep (6/49) attempt
-        // spawns nothing, so the fill lands at or below AvgShips, never above.
+        // A përs (1/7) or sweep (6/49) attempt spawns nothing here.
         let galaxy = dudeOnlyGalaxy()
         var total = 0
         for seed in UInt32(1)...40 {
@@ -142,7 +138,6 @@ final class OriginalSpawningTests: XCTestCase {
                 XCTAssertEqual(npc.velocity.length, npc.stats.maxSpeed, accuracy: 1e-6, "moving at class speed")
             }
         }
-        // 8 × 36/49 ≈ 5.88 a system.
         XCTAssertEqual(Double(total) / 40, 8 * 36.0 / 49, accuracy: 0.6)
     }
 
@@ -159,9 +154,7 @@ final class OriginalSpawningTests: XCTestCase {
     }
 
     func testRefillRateIsTwoInFiveHundredCallsTimesTheDudeShare() {
-        // Rand(500) == 0, or == 1 with no pinned fleet, gives one attempt; of
-        // those 36/49 are dude spawns. So a lost ship takes ~340 calls (7 s)
-        // on average to replace, not one tick.
+        // Rand(500) 0 or 1 gives an attempt, 36/49 dude: ~340 calls per replacement.
         let galaxy = dudeOnlyGalaxy()
         let w = world(galaxy, seed: 11)
         let spawner = Spawner(galaxy: galaxy, table: SpawnTable(dudes: [(128, 100)], averageShips: 4, systemID: 500))
@@ -259,7 +252,7 @@ final class OriginalSpawningTests: XCTestCase {
     }
 
     func testPinnedFleetsNeedTheOneInFiveHundredRoll() {
-        // No dude table: only Rand(500) == 1 && Rand(100) + 1 <= Σ%Prob spawns.
+        // No dudes: Rand(500) == 1 && Rand(100) + 1 <= Σ%Prob.
         var col = ResourceCollection()
         col.add(ship(128))
         col.add(govt(128))
@@ -294,7 +287,7 @@ final class OriginalSpawningTests: XCTestCase {
             XCTAssertLessThanOrEqual(abs(e.position.y - lead.position.y), 150)
             XCTAssertEqual(e.brain?.leaderID, lead.entityID)
         }
-        // The fleet "random cargo" flag does nothing in the original: empty holds.
+        // The fleet random-cargo flag does nothing in the original.
         for s in w.npcs { XCTAssertTrue(s.cargo.isEmpty) }
     }
 
@@ -323,9 +316,9 @@ final class OriginalSpawningTests: XCTestCase {
         XCTAssertEqual(ship.shipTypeID, 140)
         XCTAssertEqual(ship.brain?.aiType, .warship)
         XCTAssertEqual(ship.government, independentGovt)
-        // The slot draw is Rand(1022): one eligible përs hits about 1 in 1022.
+        // Rand(1022) slot draw.
         XCTAssertGreaterThan(attempts, 20)
-        // Same-name dedup (known bug #128): once it's here it can't spawn again.
+        // Known bug #128.
         w.addNPC(ship)
         for _ in 0..<5_000 { XCTAssertNil(spawner.originalSpawnPers(w, maintenance: true, forcedID: nil)) }
         XCTAssertNil(spawner.originalSpawnPers(w, maintenance: false, forcedID: 128))
@@ -381,7 +374,6 @@ final class OriginalSpawningTests: XCTestCase {
             XCTAssertEqual(npc.brain?.aiType, .warship, "forced to behavior 3 whatever the dude says")
             XCTAssertEqual(npc.velocity.length, npc.stats.maxSpeed, accuracy: 1e-6)
         }
-        // Knock the wave out; the trickle replaces at most one per raw call.
         for npc in w.npcs { npc.armor = 0 }
         w.step(1.0 / 30.0)
         XCTAssertLessThanOrEqual(w.liveDefenders(of: 128), w.rawCallsThisStep)
@@ -445,22 +437,21 @@ final class OriginalSpawningTests: XCTestCase {
         w.systemContext = SystemContext(bodies: [
             StellarBody(id: 128, position: Vec2(400, -300), radius: 40, canLand: true),
             StellarBody(id: 129, position: Vec2(-900, 50), radius: 40, canLand: true)])
-        // ShipStart −2: exactly on this system's second nav stellar.
+        // ShipStart -2: on the second nav stellar.
         for id in w.spawnMissionShips(missionID: 1, dudeID: 128, count: 2, goal: .destroy,
                                       arrival: .populate, navStellarIndex: 1) {
             XCTAssertEqual(w.ship(id: id)?.position, Vec2(-900, 50))
         }
-        // ShipStart 1: a jump-in at the original radius, ±256 px.
+        // ShipStart 1: jump-in radius, ±256 px.
         for id in w.spawnMissionShips(missionID: 2, dudeID: 128, count: 3, goal: .destroy, arrival: .hyperspace) {
             let d = w.ship(id: id)!.position.length
             XCTAssertLessThanOrEqual(abs(d - OriginalSpawnRules.jumpInRadius), 256 * 2.0.squareRoot())
         }
-        // An escort objective sits within ±256 px of the origin.
         for id in w.spawnMissionShips(missionID: 3, dudeID: 128, count: 3, goal: .escort, arrival: .populate) {
             let p = w.ship(id: id)!.position
             XCTAssertLessThanOrEqual(max(abs(p.x), abs(p.y)), 256)
         }
-        // A rescue wreck: a third of its armor less one, no shields.
+        // A third of armor less one, no shields.
         for id in w.spawnMissionShips(missionID: 4, dudeID: 128, count: 1, goal: .rescue, arrival: .populate) {
             let ship = w.ship(id: id)!
             XCTAssertEqual(ship.armor, Double(Float(ship.maxArmor) * 0.33 - 1), accuracy: 1e-4)
@@ -468,9 +459,7 @@ final class OriginalSpawningTests: XCTestCase {
         }
     }
 
-    /// AI-14: a ShipStart-1 batch waits out its rearm delay in raw calls, then
-    /// jumps in from the previous system's side; auxiliary ships report their
-    /// arrival; ShipStart 2 enters its cloak at once.
+    /// AI-14: ShipStart 1 and 2.
     func testDelayedMissionJumpInComesFromThePreviousSystemSide() {
         let galaxy = dudeOnlyGalaxy()
         let w = world(galaxy)
@@ -501,8 +490,7 @@ final class OriginalSpawningTests: XCTestCase {
         XCTAssertEqual(w.ship(id: cloaked[0])?.cloakEngaged, true)
     }
 
-    /// AI-31: a scooping miner (hull Flags3 0x0002 with a scoop) heads for a
-    /// box adrift (state 0x11) and scoops it into its hold.
+    /// AI-31: Flags3 0x0002 with a scoop; state 0x11.
     func testScoopingMinerCollectsAFreeflightBox() {
         var col = ResourceCollection()
         var b = [UInt8](repeating: 0, count: 2000)
@@ -534,8 +522,7 @@ final class OriginalSpawningTests: XCTestCase {
         XCTAssertTrue(w.freeflightObjects.isEmpty)
     }
 
-    /// AI-39: a përs replaced by its mission's escort ship isn't linked to
-    /// the player until the next jump (known bug #119).
+    /// AI-39: known bug #119.
     func testPersReplacementEscortLinksOnlyAtTheNextJump() {
         let galaxy = dudeOnlyGalaxy()
         do {
@@ -554,8 +541,7 @@ final class OriginalSpawningTests: XCTestCase {
         }
     }
 
-    /// 0x00440aa0: released mission ships stay in the system, untagged, and a
-    /// ship flying in a group leaves it for its class's default AI.
+    /// 0x00440aa0.
     func testReleasedMissionShipsStayWithTheirDefaultAI() {
         let w = world(dudeOnlyGalaxy())
         let ids = w.spawnMissionShips(missionID: 7, dudeID: 128, count: 2, goal: .escort, arrival: .populate)

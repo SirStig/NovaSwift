@@ -15,8 +15,7 @@ func editorIntRange(_ w: IntWidth, signed: Bool) -> ClosedRange<Int> {
     }
 }
 
-/// Integer text field with optional stepper. Keeps its own text while focused so
-/// partial input ("-", "0x") doesn't fight the model.
+/// Keeps its own text while focused so partial input ("-", "0x") doesn't fight the model.
 struct NumberField: View {
     let value: Int
     var range: ClosedRange<Int> = Int(Int32.min)...Int(Int32.max)
@@ -101,7 +100,6 @@ struct FlagsEditor: View {
     }
 }
 
-/// 64-bit Contribute / Require word.
 struct Mask64Editor: View {
     let value: UInt64
     var onSet: (UInt64) -> Void
@@ -144,7 +142,7 @@ struct Mask64Editor: View {
 
 struct StringField: View {
     let value: String
-    /// Max Mac Roman bytes the field holds.
+    /// Mac Roman bytes.
     let maxBytes: Int
     var monospaced = false
     var onSet: (String) -> Void
@@ -162,7 +160,6 @@ struct StringField: View {
     }
 }
 
-/// NCB expression with live syntax checking and a red-underlined echo.
 struct NCBField: View {
     let value: String
     let kind: NCBKind
@@ -236,7 +233,6 @@ struct ColorField: View {
     private func fmt() -> String { String(format: "#%02X%02X%02X", r, g, b) }
 }
 
-/// Space-separated hex bytes for fixed-size blob fields.
 struct BlobField: View {
     let value: Data
     var onSet: (Data) -> Void
@@ -268,16 +264,12 @@ struct BlobField: View {
 }
 
 
-/// Picker for ref fields and for numeric fields with named values or id-encoding
-/// ranges (`ValueOption`). `value` is the stored number; with `refType`, the
-/// resource id is `value + base`.
+/// With `refType`, resource id = value + base.
 struct ValuePicker: View {
     let env: EditorEnv
     let refType: NovaSwiftKit.FourCharCode?
     var base: Int = 0
-    /// Value written for "None".
     var noneValue: Int = -1
-    /// Stored values below/at which the field means "no reference".
     var isNone: (Int) -> Bool = { $0 <= 0 }
     var options: [ValueOption] = []
     var range: ClosedRange<Int> = -32768...32767
@@ -286,8 +278,6 @@ struct ValuePicker: View {
 
     @State private var open = false
     @State private var query = ""
-    /// Candidate resources for `refType`, built off-main by the shared browse cache
-    /// (one build per type per revision, shared by every picker).
     @State private var candidates: BrowseList?
 
     private var matchedOption: ValueOption? { options.first { $0.contains(value) } }
@@ -382,7 +372,6 @@ struct ValuePicker: View {
     private func set(_ v: Int) { onSet(v); open = false }
     private func matches(_ s: String) -> Bool { query.isEmpty || s.lowercased().contains(query.lowercased()) }
 
-    /// First 300 matches over the prebuilt rows (lowercase names are precomputed).
     private func filtered(_ all: BrowseList) -> [PluginDocument.BrowserEntry] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         var out: [PluginDocument.BrowserEntry] = []

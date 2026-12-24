@@ -1,17 +1,6 @@
 import SwiftUI
 import NovaSwiftKit
 
-/// The dev console's **tools** pane: the live performance readout plus the
-/// switches and one-shot actions that used to make up the debug suite.
-///
-/// Every control here submits a console command rather than mutating state
-/// directly, so the action lands in the scrollback and the pane doubles as
-/// documentation for the command line. The command name is shown beside each
-/// row for exactly that reason.
-///
-/// Presentation (matching the Godot port): collapsible cards with icon tiles, a
-/// nine-tile performance grid with sparklines, per-phase frame bars and a
-/// spike warning.
 struct DevToolsPane: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var console: ConsoleController
@@ -30,21 +19,11 @@ struct DevToolsPane: View {
             }
             .padding(12)
         }
-        // The HD viewer is a turntable, not a form — it stays a sheet (also
-        // opened by the `hd view` command).
         .sheet(isPresented: $debug.showHDViewer) {
             HDViewerView(debug: debug)
                 .environmentObject(model)
         }
     }
-
-    //
-    // The same Destroy/Disable/Capture/Conquer actions the right-click
-    // (macOS) / long-press (iOS/tvOS) context menu offers on a ship/planet in
-    // the live scene (`DevContextMenu` below), surfaced here too — necessary
-    // on tvOS (no right-click/long-press path today) and generally the
-    // fastest way to act once something is already targeted. `debug.selection`
-    // mirrors whatever `GameScene.selectShip`/`selectPlanet` last set.
 
     private var selectedSection: some View {
         section("SELECTED", "Selected", "scope", accent: devConsoleBlue) {
@@ -119,9 +98,6 @@ struct DevToolsPane: View {
         }
     }
 
-    /// Per-phase frame-time breakdown, longest-first, plus a synthetic
-    /// "render/other" bar for the time SpriteKit's own pass ate. Read it
-    /// top-down: the first row is what to go fix.
     @ViewBuilder private var frameBreakdown: some View {
         if !debug.phaseBreakdown.isEmpty {
             let renderRow = PerfPhase(name: "render/other", avgMs: debug.renderMsAvg,
@@ -242,7 +218,7 @@ struct DevToolsPane: View {
     }
 
     //
-    // The HD graphics layer (docs/HD_PIPELINE.md): A/B the packs' art against
+    // The HD graphics layer (docs/development/HD_PACKS.md): A/B the packs' art against
     // the originals live, check model alignment, and open the turntable viewer.
 
     private var hdSection: some View {
@@ -266,10 +242,6 @@ struct DevToolsPane: View {
         }
     }
 
-    //
-    // The old sheets (Game State, Diagnostics, Self-Tests, Bug Report) are now
-    // full tabs of the console; these rows jump there.
-
     private var deepToolsSection: some View {
         section("EDITORS", "Editors", "wrench.and.screwdriver.fill") {
             sheetRow("Game State", "person.text.rectangle", tab: .state)
@@ -280,8 +252,6 @@ struct DevToolsPane: View {
     }
 
 
-    /// A switch that submits `<command> on|off` instead of writing the flag —
-    /// so flipping it shows up in the log exactly like typing it would.
     private func commandToggle(_ title: String, note: String, command: String, isOn: Bool) -> some View {
         CursorButton { console.submit("\(command) \(isOn ? "off" : "on")") } label: {
             HStack(spacing: 10) {
@@ -307,7 +277,6 @@ struct DevToolsPane: View {
         }
     }
 
-    /// A one-shot action chip; its label is cosmetic, the command is the truth.
     private func commandChip(_ title: String, _ command: String, symbol: String? = nil,
                              tint: Color = devConsoleGreen) -> some View {
         DevChip(title: title, symbol: symbol, tint: tint, expand: true) {
@@ -315,7 +284,6 @@ struct DevToolsPane: View {
         }
     }
 
-    /// Entry to one of the editor tabs.
     private func sheetRow(_ title: String, _ symbol: String, tab: DevConsoleTab,
                           selfTests: Bool = false) -> some View {
         CursorButton {
@@ -340,8 +308,7 @@ struct DevToolsPane: View {
         }
     }
 
-    /// Section ids the user has folded away, remembered between sessions. The
-    /// stored key is the original upper-case title so existing preferences hold.
+    /// Keys are the original upper-case titles so existing preferences hold.
     @AppStorage("devTools.collapsedSections") private var collapsedSections = ""
 
     private func isCollapsed(_ id: String) -> Bool {
@@ -384,8 +351,6 @@ struct DevToolsPane: View {
         .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(devHairline))
     }
 
-    /// One metric tile: big monospaced value, dim caption and (for the series
-    /// the controller keeps history for) a sparkline.
     private func metric(_ label: String, _ value: String, color: Color,
                         spark: [Double]? = nil, sparkColor: Color = devConsoleGreen) -> some View {
         VStack(alignment: .leading, spacing: 1) {
@@ -412,7 +377,7 @@ struct DevToolsPane: View {
     }
 
     private var cpuColor: Color {
-        // Over ~13ms of CPU alone risks missing a 60fps frame before render runs.
+        // Over ~13 ms CPU alone risks missing a 60fps frame.
         debug.cpuMsAvg > 13 ? devConsoleOrange : .white
     }
 
@@ -425,14 +390,11 @@ struct DevToolsPane: View {
     }
 
     private var worstColor: Color {
-        // A single frame over ~33ms (below 30fps) is a visible hitch.
+        // Over ~33 ms is a visible hitch.
         debug.frameMsMax > 33 ? devConsoleRed : .white
     }
 }
 
-/// A compact always-on performance chip shown in the corner while debug mode
-/// is active — an at-a-glance fps/ship read-out without opening the console.
-/// Tapping it opens the console on the tools pane.
 struct DebugMetricsChip: View {
     @ObservedObject var debug: DebugController
     var onTap: () -> Void
@@ -468,11 +430,6 @@ struct DebugMetricsChip: View {
     }
 }
 
-/// The floating Destroy/Disable/Capture/Conquer menu a right-click (macOS) or
-/// long-press (iOS/tvOS) on a ship/planet opens — `GameContainerView` shows
-/// this at `DebugController.contextMenuRequest.screenPoint` when debug mode
-/// is on. Every action submits a console command, same as everything else in
-/// the dev console, so it's logged and there's exactly one execution path.
 struct DevContextMenu: View {
     let ref: DevEntityRef
     @ObservedObject var console: ConsoleController

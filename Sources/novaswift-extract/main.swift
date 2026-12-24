@@ -3,11 +3,8 @@ import NovaSwiftKit
 import NovaSwiftStory
 import NovaSwiftEngine
 
-// novaswift-extract — inspect EV Nova resource containers (classic fork / .ndat / BRGR .rez).
-//
-//   novaswift-extract types <file>            Summary: each resource type and count
-//   novaswift-extract list  <file> <TYPE>     List resources of a type (id, name, size)
-//   novaswift-extract info  <file>            Format + totals
+// Inspect EV Nova resource containers (classic fork, .ndat, BRGR .rez).
+// novaswift-extract types|list|info <file> [TYPE]
 
 func usage() -> Never {
     let name = "novaswift-extract"
@@ -88,8 +85,6 @@ private func ditlTypeName(_ raw: Int) -> String {
     }
 }
 
-/// Decode a DITL resource body and print each item's rect (top,left,bottom,right),
-/// type, enabled flag, and payload (text, or a 2-byte resource ID for icon/pic/ctl).
 private func printDITL(_ res: Resource) {
     let d = res.data
     print("DITL #\(res.id) \"\(res.name)\"  \(d.count) bytes")
@@ -132,7 +127,6 @@ private func printDITL(_ res: Resource) {
     }
 }
 
-/// Byte offset / size table for a DLOG resource, ending in the itemsID field.
 private func dlogItemsID(_ res: Resource) -> Int? {
     let d = res.data
     guard d.count >= 20 else { return nil }
@@ -179,7 +173,6 @@ case "types":
     print(String(repeating: "-", count: 32))
     for entry in collection.typeCounts {
         let code = entry.type.stringValue
-        // Some codes are non-printable; show hex alongside for clarity.
         print(String(format: "  %@  (%@)  x%d", code, entry.type.hexValue, entry.count))
     }
 
@@ -202,7 +195,6 @@ case "list":
     }
 
 case "dump":
-    // novaswift-extract dump <file> <TYPE> <id>   Hex dump one resource's raw bytes.
     guard args.count == 4 else { usage() }
     let (collection, _) = loadCollection(args[1])
     guard let type = FourCharCode(args[2]) else {
@@ -274,13 +266,12 @@ case "library":
         let baseOnly = try GameLibrary.merge(baseFiles: baseFiles)
         print("\nbase only:            \(baseOnly.totalCount) resources, \(baseOnly.types.count) types")
         if !plugins.isEmpty {
-            // The original's load: every installed plug-in, ordered by file name
-            // (total conversions and subfolder sub-items are opt-in).
+            // Load order by file name; TCs and subfolder sub-items are opt-in.
             let enabled = GameLibrary.originalPluginOrder(plugins)
             let merged = try GameLibrary.merge(baseFiles: baseFiles, plugins: enabled)
             let delta = merged.totalCount - baseOnly.totalCount
             print("base + all plug-ins:  \(merged.totalCount) resources, \(merged.types.count) types  (\(delta >= 0 ? "+" : "")\(delta) net after overrides)")
-            // Each bundle on its own (a TC replaces the base), to show load errors per plug-in.
+            // Each bundle alone, to show per-plug-in load errors.
             var failed = 0
             for p in plugins {
                 var one = p; one.isEnabled = true
@@ -300,15 +291,12 @@ case "library":
     }
 
 case "merged-counts":
-    // Reference for the Godot plug-in self-check: the exact discover -> arrange -> merge path both
-    // frontends use (original load rule; `enableId` selects a total conversion / optional sub-item
-    // under manual order). Prints {"total":N,"types":{"shïp":N,...},"plugins":[ids enabled]}.
+    // Reference output for the Godot plug-in self-check.
     guard args.count == 3 || args.count == 4 else { usage() }
     let mcBase = URL(fileURLWithPath: args[1])
     let mcBaseFiles = GameLibrary.discoverResourceFiles(in: mcBase)
     var mcPlugins = GameLibrary.discoverPlugins(in: URL(fileURLWithPath: args[2]))
-    // `enableIds` (comma list) = manual order with exactly those bundles on; none = the original rule
-    // (everything loads) with the first total conversion selected, as the Godot self-check does.
+    // No `enableIds`: load everything with the first TC, as the Godot self-check does.
     let mcIDs = args.count == 4 ? args[3].split(separator: ",").map(String.init) : []
     let mcManual = !mcIDs.isEmpty
     var mcLists: TCAddOns.Lists = [:]
@@ -336,8 +324,7 @@ case "merged-counts":
     }
 
 case "desc-movies":
-    // Every dësc that names a movie (and its Flags), and whether the file resolves in the media folders the
-    // frontends search ("Nova Plug-ins" first, then "Nova Files"; a TC's own folders under a TC).
+    // Media search order: "Nova Plug-ins", then "Nova Files"; a TC's own folders first.
     guard args.count == 3 || args.count == 4 else { usage() }
     let dmBase = URL(fileURLWithPath: args[1])
     let dmBaseFiles = GameLibrary.discoverResourceFiles(in: dmBase)
@@ -384,7 +371,6 @@ case "ship":
     }
 
     if args.count == 2 {
-        // No id: list all ships with a few stats.
         let ships = game.ships()
         print("\(ships.count) ships:")
         for s in ships.prefix(60) {
@@ -405,7 +391,6 @@ case "ship":
       cargo \(s.cargoSpace)t  freeMass \(s.freeMass)t  guns \(s.maxGuns)  turrets \(s.maxTurrets)  crew \(s.crew)  cost \(s.cost)
       fuel \(s.fuelCapacity) (\(s.fuelCapacity / 100) jumps)
     """)
-    // The full ship system: aggregate preinstalled outfits into effective stats.
     if let lo = Galaxy(game: game).loadout(shipID: s.id) {
         print("  loadout: shield \(Int(lo.maxShield))  armor \(Int(lo.maxArmor))  fuel \(Int(lo.maxFuel)) (\(lo.jumpRange) jumps)  cargo \(lo.cargoCapacity)t  freeMass \(lo.freeMass)/\(lo.massCapacity)t\(lo.afterburner != nil ? "  +afterburner" : "")")
         if !lo.outfits.isEmpty {
@@ -496,7 +481,6 @@ case "weapon":
     }
 
 case "strings":
-    // novaswift-extract strings <baseDir> <STR# id>  — dump a string list, 1-based.
     guard args.count == 3, let strID = Int(args[2]) else { usage() }
     let strFiles = GameLibrary.discoverResourceFiles(in: URL(fileURLWithPath: args[1]))
     let strGame: NovaGame
@@ -577,8 +561,6 @@ case "system":
     }
 
 case "char":
-    // List every starting scenario (chär), or with an id, fully decode one and
-    // preview the pilot PilotFactory would create from it.
     guard args.count == 2 || args.count == 3 else { usage() }
     let baseFiles = GameLibrary.discoverResourceFiles(in: URL(fileURLWithPath: args[1]))
     let game: NovaGame
@@ -660,9 +642,7 @@ case "sound":
     }
 
 case "raw":
-    // Dev tool: dump a resource body as signed 16-bit big-endian words, to
-    // reverse-check field offsets against the EV Nova Bible.
-    //   novaswift-extract raw <baseDir> <TYPE> <id>
+    // novaswift-extract raw <baseDir> <TYPE> <id>: signed big-endian int16 words.
     guard args.count == 4, let type = FourCharCode(args[2]), let id = Int(args[3]) else { usage() }
     let rawBaseFiles = GameLibrary.discoverResourceFiles(in: URL(fileURLWithPath: args[1]))
     let rawCol: ResourceCollection
@@ -686,7 +666,6 @@ case "raw":
         rawOff += 2
     }
     print(rawLine)
-    // ASCII view: printable bytes as-is, others as '.', 64 cols, offset-labelled.
     print("\n  --- ascii ---")
     var aOff = 0
     var aLine = ""
@@ -699,41 +678,13 @@ case "raw":
     print(aLine)
 
 case "tmpl":
-    // Dev tool: parse a ResForge/EVN TMPL resource (label PString + 4-char type
-    // code pairs) and print each field with its correct running byte offset.
-    // Authoritative field layout for the on-disk resource bodies — mirrors the
-    // real ResForge TemplateParser's offset semantics (see
-    // third_party/ResForge/Plugins/Sources/TemplateEditor/TemplateParser.swift
-    // and Elements/*.swift), specifically:
-    //   - "Rnnn" (single letter + 3 hex digits) repeats the *next* field nnn
-    //     times (hex, not decimal — e.g. R010 = 16, not 10).
-    //   - "Cnnn"/"Pnnn"/lowercase-n+hex (NCB strings) are fixed-size string
-    //     fields whose *total byte width* is the hex value (Pnnn: value+1).
-    //   - A run of consecutive bit-field elements (BBnn/WBnn/LBnn/QBnn, e.g.
-    //     the six BB04 commodity-price nibbles in spöb) shares ONE underlying
-    //     read of size matching its letter (BB=1, WB=2, LB=4, QB=8 bytes) —
-    //     only the first element in the run advances the offset; siblings
-    //     that don't fully consume the underlying width leave the reader mid
-    //     group until enough sibling bits fill it.
-    //   - "PACK"/"DVDR"/"CASE"/"CASR"/"RREF" are structural/cosmetic and cost
-    //     zero bytes; they may be printed *before* the concrete field(s) they
-    //     describe (ResForge allows a PACK label to preview fields that are
-    //     physically declared later in the stream — trust declaration order,
-    //     not proximity to the PACK line).
-    // NOT handled (rare in the resource types this repo cares about — none of
-    // crön/flët/gövt/jünk/öops/oütf/përs/ränk/spöb/sÿst/wëap need them at the
-    // top level except oütf's mod-type union and wëap's included Projectile
-    // templates): nested "TMPL <name>" includes, and KEYB/KEYE keyed
-    // (union-style) sections where only the section matching the preceding
-    // key field's value is actually present on disk. Fields after an
-    // unhandled construct are printed with "?" rather than a wrong number.
-    //   novaswift-extract tmpl <Templates.rsrc> <id>
+    // Field offsets from a TMPL resource, per ResForge TemplateParser: Rnnn repeats the next field (hex); Cnnn/Pnnn strings are that many bytes (Pnnn +1); consecutive bit fields share one BB=1/WB=2/LB=4/QB=8 read; PACK/DVDR/CASE/CASR/RREF take no bytes.
+    // Nested TMPL and KEYB/KEYE are unhandled; later fields print "?".
     guard args.count == 3, let id = Int(args[2]) else { usage() }
     let (tcol, _) = loadCollection(args[1])
     guard let tr = tcol.resource(FourCharCode("TMPL")!, id) else {
         FileHandle.standardError.write(Data("error: no TMPL #\(id)\n".utf8)); exit(1)
     }
-    // Byte size of a template field type code (variable/unhandled ones return nil).
     func tmplSize(_ code: String) -> Int? {
         switch code {
         case "DBYT", "UBYT", "HBYT", "CHAR", "BFLG", "FBYT", "BOOL", "BORV": return 1
@@ -750,7 +701,6 @@ case "tmpl":
             return nil // PSTR/CSTR/HEXD/OCNT/LSTB/LSTE/ZCNT/TMPL/KEYB/KEYE etc — variable/structural/unhandled
         }
     }
-    // Bit-field byte width by leading letter(s): BB=1(UInt8) WB=2(UInt16) LB=4(UInt32) QB=8(UInt64).
     func bitFieldGroupWidth(_ code: String) -> Int? {
         guard code.count == 4, let n = Int(code.suffix(2)), n >= 1, n <= 64 else { return nil }
         switch code.prefix(2) {
@@ -781,7 +731,6 @@ case "tmpl":
     var sawUnhandled = false
     while fi < rawFields.count {
         let f = rawFields[fi]
-        // "Rnnn": repeat the *next* field nnn times (hex).
         if f.code.first == "R", f.code.count == 4, let count = Int(f.code.dropFirst(), radix: 16) {
             guard fi + 1 < rawFields.count else { break }
             let target = rawFields[fi + 1]
@@ -814,9 +763,7 @@ case "tmpl":
     print("\ntotal (as computed): \(tByteOff) bytes" + (sawUnhandled ? "  (⚠️ contains TMPL-include/KEYB or another unhandled construct — treat as a lower bound, verify against `raw`)" : ""))
 
 case "strscan":
-    // Dev tool: across all resources of a type, find printable ASCII runs (>=3
-    // chars) and tally their START offsets — reveals fixed string-field offsets.
-    //   novaswift-extract strscan <baseDir> <TYPE>
+    // novaswift-extract strscan <baseDir> <TYPE>: tally start offsets of ASCII runs.
     guard args.count == 3, let type = FourCharCode(args[2]) else { usage() }
     let ssBase = GameLibrary.discoverResourceFiles(in: URL(fileURLWithPath: args[1]))
     let ssCol: ResourceCollection
@@ -886,10 +833,7 @@ case "cicn":
     }
 
 case "ditl":
-    // Dev tool: decode a classic Mac DITL (dialog item list) resource into its
-    // item rects, types, and text/resource-ID payloads — the authoritative pixel
-    // layout for a dialog, straight from the game's own resource fork.
-    //   novaswift-extract ditl <file> <id>
+    // novaswift-extract ditl <file> <id>
     guard args.count == 3, let ditlId = Int(args[2]) else { usage() }
     let (ditlCol, _) = loadCollection(args[1])
     guard let ditlRes = ditlCol.resource(FourCharCode("DITL")!, ditlId) else {
@@ -898,9 +842,7 @@ case "ditl":
     printDITL(ditlRes)
 
 case "dlog":
-    // Dev tool: decode a classic Mac DLOG (dialog window template) resource —
-    // bounds rect, title, and the DITL id it references.
-    //   novaswift-extract dlog <file> <id>
+    // novaswift-extract dlog <file> <id>
     guard args.count == 3, let dlogId = Int(args[2]) else { usage() }
     let (dlogCol, _) = loadCollection(args[1])
     guard let dlogRes = dlogCol.resource(FourCharCode("DLOG")!, dlogId) else {
@@ -913,10 +855,7 @@ case "dlog":
     }
 
 case "ai":
-    // Headless AI simulation: load a real system, populate it with NPCs from its
-    // düde/flët spawn table, run the full engine (diplomacy + behaviors + combat)
-    // for N seconds, and report what happened. Proves the AI works on real data.
-    //   novaswift-extract ai <baseDir> [systemID] [seconds]
+    // novaswift-extract ai <baseDir> [systemID] [seconds]: headless AI simulation.
     guard args.count >= 2 else { usage() }
     let aiBase = GameLibrary.discoverResourceFiles(in: URL(fileURLWithPath: args[1]))
     let aiGame: NovaGame
@@ -949,7 +888,6 @@ case "ai":
         }
     }
 
-    // A player ship at the centre (using the system's dominant hull if we can).
     let playerHull = sys.spawns.first.flatMap { s in aiGame.ship(s.id).map { _ in s.id } } ?? 128
     let player = galaxy.makeShip(playerHull, government: independentGovt, at: Vec2())
         ?? Ship(name: "Player", stats: ShipStats(speed: 300, acceleration: 300, turnRate: 100))
@@ -959,7 +897,7 @@ case "ai":
     world.systemContext = galaxy.systemContext(for: sys.id)
     world.spawner = Spawner(galaxy: galaxy, table: SpawnTable(system: sys))
     world.spawner?.populate(world)
-    // NOVASWIFT_SIM_CROWD=N: N more ambient ships for a stress benchmark.
+    // NOVASWIFT_SIM_CROWD=N: N extra ships for stress benchmarking.
     if let crowd = ProcessInfo.processInfo.environment["NOVASWIFT_SIM_CROWD"].flatMap(Int.init), crowd > 0 {
         world.spawner?.stressFill(world, count: crowd)
     }
@@ -974,9 +912,7 @@ case "ai":
     let aiTrace = ProcessInfo.processInfo.environment["NOVASWIFT_AI_TRACE"] == "1"
     let dt = 1.0 / 30.0
     let steps = Int(seconds / dt)
-    // NOVASWIFT_SIM_DIGEST=1: after every step phase print the RNG state and a
-    // digest of every ship's pose, so two runs can be diffed to the first
-    // phase that diverges (determinism checks).
+    // NOVASWIFT_SIM_DIGEST=1: per-phase RNG and pose digest for determinism diffs.
     var digestTick = 0
     if ProcessInfo.processInfo.environment["NOVASWIFT_SIM_DIGEST"] == "1" {
         world.profiler = { [unowned world] phase, _ in
@@ -990,8 +926,7 @@ case "ai":
             print("DIGEST \(digestTick) \(phase) rng \(world.rng.seed) n \(world.allShips.count) h \(String(h, radix: 16))")
         }
     }
-    // NOVASWIFT_SIM_PROFILE=1: per-phase totals and the per-step cost
-    // distribution (mean / p99 / max) — the sim's share of a 60 fps frame.
+    // NOVASWIFT_SIM_PROFILE=1: per-phase totals and mean/p99/max step cost.
     let simProfile = ProcessInfo.processInfo.environment["NOVASWIFT_SIM_PROFILE"] == "1"
     var phaseTotals: [String: Double] = [:]
     var stepCosts: [Double] = []
@@ -1034,7 +969,7 @@ case "ai":
         if i % (steps / 4 == 0 ? 1 : steps / 4) == 0 {
             for npc in world.npcs { stateHistogram[npc.brain?.state.rawValue ?? "?", default: 0] += 1 }
         }
-        // NOVASWIFT_AI_TRACE=1: dump every NPC's original-AI record every 5 s.
+        // NOVASWIFT_AI_TRACE=1: dump AI records every 5 s.
         if aiTrace, i % 150 == 0 {
             print(String(format: "  t=%5.1fs", Double(i) * dt))
             for npc in world.npcs {
@@ -1047,7 +982,6 @@ case "ai":
                              rec?.cadence ?? -1, npc.weapons.count, npc.position.x, npc.position.y))
             }
         }
-        // Mutually hostile NPC pairs in the system (the potential fights).
         if i % 30 == 0, let dip = world.diplomacy {
             let live = world.npcs.filter { $0.isAlive && $0.government >= govtResourceBase }
             var pairs = 0
@@ -1056,7 +990,6 @@ case "ai":
             } }
             maxHostilePairs = max(maxHostilePairs, pairs)
         }
-        // The original AI's state codes, sampled every tick.
         for npc in world.npcs {
             guard let rec = world.originalAI.record(for: npc.entityID) else { continue }
             originalStates[rec.state, default: 0] += 1
@@ -1082,7 +1015,6 @@ case "ai":
         let gov = aiGame.govt(npc.government)?.name ?? "indep"
         let tgt = npc.currentTargetID.map { " → target #\($0)" } ?? ""
         let ab = npc.afterburner != nil ? " AB" : ""
-        // Show fleet role: leader id + this ship's formation slot when escorting.
         let wing = npc.brain?.leaderID.map { " wing→#\($0) slot \(npc.brain?.formationSlot ?? 0)" } ?? ""
         let fit = String(format: "wpn %d fuel %3.0f spd %3.0f%@",
                          npc.weapons.count, npc.maxFuel, npc.stats.maxSpeed, ab)
@@ -1093,10 +1025,7 @@ case "ai":
     }
 
 case "mission-spawn":
-    // Headless proof for mission-driven spawning + ShipBehav overrides: build a
-    // live system, spawn `count` mission ships of a dude with a goal/behavior,
-    // run the sim, and report the objective events + how the ships behaved.
-    //   novaswift-extract mission-spawn <baseDir> <sysID> <dudeID> <count> [goal] [behav] [secs]
+    // novaswift-extract mission-spawn <baseDir> <sysID> <dudeID> <count> [goal] [behav] [secs]
     guard args.count >= 5,
           let msSysID = Int(args[2]), let msDudeID = Int(args[3]), let msCount = Int(args[4])
     else { usage() }
@@ -1118,13 +1047,10 @@ case "mission-spawn":
     print("System #\(msSys.id) \"\(msSys.name)\"  spawning \(msCount)× dude #\(msDudeID) \"\(msDude.name)\" (AI \(msDude.aiType))")
     print("  goal: \(msGoal)   behavior: \(msBehav)")
 
-    // A player with a real hull + weapons so attack/protect behaviors have teeth.
     let msPlayerHull = msDude.ships.first?.shipID ?? 128
     let msPlayer = msGalaxy.makeLoadedShip(msPlayerHull, government: independentGovt, at: Vec2())
         ?? Ship(name: "Player", stats: ShipStats(speed: 300, acceleration: 300, turnRate: 100))
-    // God-mode the harness player so it doesn't "die" mid-run (player death is
-    // app-owned and would just make attackers disengage); this keeps attack/
-    // protect behaviors observable for the full window.
+    // Keeps attackers from disengaging on player death.
     msPlayer.invulnerable = true
     let msWorld = World(player: msPlayer)
     msWorld.diplomacy = msGalaxy.makeDiplomacy()
@@ -1136,8 +1062,7 @@ case "mission-spawn":
 
     let msIDs = msWorld.spawnMissionShips(missionID: 9999, dudeID: msDudeID, count: msCount,
                                           goal: msGoal, behavior: msBehav)
-    // The spawn event is emitted now; the first `step` clears the event buffer,
-    // so read it before the loop.
+    // Read now: the first `step` clears the event buffer.
     var spawnedEvents = msWorld.events.reduce(0) { if case .missionShipsSpawned = $1 { return $0 + 1 }; return $0 }
     print("  ambient NPCs \(ambient); placed mission ships \(msIDs) (entity ids)")
 
@@ -1159,9 +1084,7 @@ case "mission-spawn":
             default: break
             }
         }
-        // Demonstrate "escorts leave at a plot point": halfway through, an escort
-        // objective clears its ships via the despawn seam. Counted from the return
-        // value (the event it emits is cleared by the next `step` before the scan).
+        // Counted from the return value; the next `step` clears the event.
         if !didMidDespawn, msGoal == .escort, i >= msSteps / 2 {
             didMidDespawn = true
             let gone = msWorld.despawnMissionShips(missionID: 9999)
@@ -1183,12 +1106,7 @@ case "mission-spawn":
     }
 
 case "tribute":
-    // Headless proof for Demand Tribute / planetary domination: find a defended
-    // stellar, show its defense config, demand tribute at a low rating (laughed
-    // off), then at a sufficient rating — launching defense waves. Simulate the
-    // player defeating each wave until the pool is exhausted, then demand again
-    // to dominate. Reports the whole flow.
-    //   novaswift-extract tribute <baseDir> <systemID> [spobID] [rating]
+    // novaswift-extract tribute <baseDir> <systemID> [spobID] [rating]
     guard args.count >= 3, let trSysID = Int(args[2]) else { usage() }
     let trBase = GameLibrary.discoverResourceFiles(in: URL(fileURLWithPath: args[1]))
     let trGame: NovaGame
@@ -1198,8 +1116,6 @@ case "tribute":
     guard let trSys = trGame.system(trSysID) else {
         FileHandle.standardError.write(Data("error: no system \(trSysID)\n".utf8)); exit(1)
     }
-    // Pick the target stellar: an explicit id, else the first in-system stellar
-    // that actually fields a defense fleet.
     let trSpobID: Int
     if args.count >= 4, let sid = Int(args[3]) { trSpobID = sid }
     else if let s = trSys.spobs.compactMap({ trGame.spob($0) }).first(where: { $0.hasDefenseFleet }) {
@@ -1215,7 +1131,6 @@ case "tribute":
     print("  defense: dude #\(trSpob.defenseDude) \"\(ddName)\"  total \(trSpob.defenseTotal) ships, \(trSpob.defenseWaveSize)/wave  (DefCount raw \(trSpob.defenseCountRaw))")
     print("  tribute: \(trSpob.dailyTributeAmount) cr/day  (Tribute field \(trSpob.tribute), techLevel \(trSpob.techLevel))")
 
-    // A god-mode player so it survives the waves for the full demo.
     let trPlayer = trGalaxy.makeLoadedShip(trSpob.defenseDude >= 128 ? (trGame.dude(trSpob.defenseDude)?.ships.first?.shipID ?? 128) : 128,
                                            government: independentGovt, at: Vec2()) ?? Ship(name: "Player", stats: ShipStats(speed: 300, acceleration: 300, turnRate: 100))
     trPlayer.invulnerable = true
@@ -1228,34 +1143,25 @@ case "tribute":
     print("  rating gate: need combat rating ≥ \(required)")
     print(String(repeating: "-", count: 44))
 
-    // 1) Demand with too-low a rating → laughed off.
     trWorld.playerCombatRating = max(0, required - 1)
     let low = trWorld.demandTribute(spobID: trSpobID)
     print("demand @ rating \(trWorld.playerCombatRating): \(low)")
 
-    // 2) Demand with a sufficient rating → the planet fights.
     let rating = args.count >= 5 ? (Int(args[4]) ?? required) : required
     trWorld.playerCombatRating = rating
     let first = trWorld.demandTribute(spobID: trSpobID)
     print("demand @ rating \(rating): \(first)")
 
-    // 3) Simulate the player defeating every wave. Each frame, destroy the
-    // living defenders (stand-in for the player winning the fight), step the
-    // world so the next wave scrambles, and count as we go.
     var wavesLaunched = 0, defendersDefeated = 0, dominatedAt = -1
     let trDt = 1.0 / 30.0
     for i in 0..<20000 {
         for e in trWorld.events {
             if case .stellarDefendersLaunched(_, let c, _) = e { wavesLaunched += 1; defendersDefeated += 0; _ = c }
         }
-        // Destroy any live defenders this frame (disabled hulks already count as
-        // down, so they need no further hits here).
         for npc in trWorld.npcs where npc.spobDefenderOf == trSpobID && npc.isAlive && !npc.disabled {
             npc.armor = 0; defendersDefeated += 1
         }
         trWorld.step(trDt)
-        // Once the field is clear (every defender destroyed or disabled), try to
-        // dominate; if the trickle has replaced them, keep fighting.
         if trWorld.npcs.allSatisfy({ $0.spobDefenderOf != trSpobID || !$0.isAlive || $0.disabled }) {
             let out = trWorld.demandTribute(spobID: trSpobID)
             if case .dominated = out { dominatedAt = i; break }
@@ -1274,9 +1180,7 @@ case "tribute":
     print("  final-frame stellarDominated event present: \(dominatedEvents)")
 
 case "mission":
-    // Decode a single mission and print its resolved fields + text. Validates
-    // the mïsn decoder against real data.
-    //   novaswift-extract mission <baseDir> <id>
+    // novaswift-extract mission <baseDir> <id>
     guard args.count == 3, let id = Int(args[2]) else { usage() }
     let mBase = GameLibrary.discoverResourceFiles(in: URL(fileURLWithPath: args[1]))
     let mGame: NovaGame
@@ -1322,9 +1226,7 @@ case "mission":
     """)
 
 case "missions":
-    // Parse ALL missions and report aggregate stats — a bulk validation that the
-    // decoder handles every real mission without producing garbage.
-    //   novaswift-extract missions <baseDir>
+    // novaswift-extract missions <baseDir>
     guard args.count == 2 else { usage() }
     let msBase = GameLibrary.discoverResourceFiles(in: URL(fileURLWithPath: args[1]))
     let msGame: NovaGame
@@ -1339,7 +1241,6 @@ case "missions":
         if !m.onSuccess.isEmpty { withSuccess += 1 }
         if m.hasShipObjective { withShips += 1 }
         if m.pay != 0 { withPay += 1 }
-        // Sanity: control-bit strings should be ASCII-ish, not binary garbage.
         if m.availBits.unicodeScalars.contains(where: { $0.value > 0x7E || ($0.value < 0x20 && $0 != " ") }) {
             badBits += 1
         }
@@ -1353,17 +1254,13 @@ case "missions":
       with pay:         \(withPay)
       garbled bit-str:  \(badBits)   (should be 0)
     """)
-    // Show a handful so a human can eyeball correctness.
     for m in all.prefix(6) {
         print(String(format: "  #%-4d %-32@ bits=%@", m.id, m.name as NSString,
                      m.availBits.isEmpty ? "—" : m.availBits))
     }
 
 case "story":
-    // End-to-end story-engine playthrough on REAL data: drive the actual first
-    // Vell-os storyline missions through the engine and show the control-bit
-    // chain advancing. Proves the mission runtime works on shipping game data.
-    //   novaswift-extract story <baseDir> [firstMissionID]
+    // novaswift-extract story <baseDir> [firstMissionID]
     guard args.count >= 2 else { usage() }
     let stBase = GameLibrary.discoverResourceFiles(in: URL(fileURLWithPath: args[1]))
     let stGame: NovaGame
@@ -1400,15 +1297,12 @@ case "story":
     print("bits after success: [\(bitsSet())]")
     print("credits: \(engine.player.credits)   completed: \(engine.player.completedMissions.sorted())")
 
-    // Show the chain: the very next storyline mission and whether its gate now
-    // passes (the engine evaluating a real, hand-authored NCB expression).
     if let next = stGame.mission(firstID + 1) {
         print("\n-- next storyline mission #\(next.id): \(next.name) --")
         print("  gate: \(next.availBits.isEmpty ? "(none)" : next.availBits)")
         let ok = engine.evaluate(test: next.availBits)
         print("  gate passes now? \(ok)")
         if !ok {
-            // Explain which sub-clauses are blocking, so the gate is legible.
             let blockers = next.availBits
                 .split(whereSeparator: { "()&|! ".contains($0) })
                 .compactMap { tok -> String? in
@@ -1425,9 +1319,7 @@ case "story":
     for line in services.log { print("  · \(line)") }
 
 case "storylines":
-    // Reconstruct every campaign from the mission bit-graph and show a pilot's
-    // progress + next-step guidance (the data behind the in-game story guide).
-    //   novaswift-extract storylines <baseDir> [setBits: b350,b6666,...]
+    // novaswift-extract storylines <baseDir> [setBits: b350,b6666,...]
     guard args.count >= 2 else { usage() }
     let slBase = GameLibrary.discoverResourceFiles(in: URL(fileURLWithPath: args[1]))
     let slGame: NovaGame
@@ -1463,11 +1355,7 @@ case "storylines":
     }
 
 case "alltext":
-    // Dev tool: dump every player-facing text resource (dësc narrative blocks,
-    // STR# indexed strings, mïsn briefing/reward summaries with their linked
-    // dësc text resolved, and përs hail/comm quotes) for offline prose analysis.
-    //   novaswift-extract alltext <baseDir> [section]
-    //   section: all (default) | desc | str | missions | pers
+    // novaswift-extract alltext <baseDir> [all|desc|str|missions|pers]
     guard args.count >= 2 else { usage() }
     let atBase = GameLibrary.discoverResourceFiles(in: URL(fileURLWithPath: args[1]))
     let atGame: NovaGame

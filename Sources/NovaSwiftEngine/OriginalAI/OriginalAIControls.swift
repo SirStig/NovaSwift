@@ -1,12 +1,8 @@
 import Foundation
 
-/// `Ship_ApplyShipAiControls` (0x00408150) turns the control mode into a
-/// desired heading (whole degrees), a thrust command and a desired speed, and
-/// arms weapon groups; `integrate` then applies the thrust the way
-/// `Ship_HandleShip` (0x00433050) does. Speeds here are px/tick.
+/// 0x00408150 turns control mode into heading, thrust and speed; `integrate` applies them as 0x00433050. Speeds are px/tick.
 extension OriginalAI {
 
-    /// Effective top speed, thrust and turn in the original's per-tick units.
     struct Flight {
         let maxSpeed: Double
         let thrust: Double
@@ -43,9 +39,7 @@ extension OriginalAI {
             break
 
         case M.freeflightAnchor:
-            // Steer for the nearest box (truncated squared distance); thrust
-            // inside turn + 15°, else bleed each axis by 1.75 × thrust per
-            // tick. No box: mode 0.
+            // Nearest box by truncated squared distance; thrust within turn + 15°, else brake 1.75 × thrust per axis. No box: mode 0.
             var best: Vec2?
             var bestD = 0
             for p in host.freeflightPositions {
@@ -136,8 +130,7 @@ extension OriginalAI {
                 rec.modeStart60 = clock60
             }
             rec.jumpTimer += ticks
-            // The spin-up lasts the "Warp up" cue at the hull's multiplier
-            // (FL-04), timed from alignment.
+            // FL-04: timed from alignment.
             if clock60 - rec.modeStart60 >= host.jumpCueTicks60 / host.jumpMultiplier(ship) {
                 rec.jumpTimer = 0
                 rec.thrustCommand = 0
@@ -152,8 +145,7 @@ extension OriginalAI {
         case M.strafeAway:
             guard !disabled, let target else { break }
             if rec.swarmMate != nil { moveTowardFormationOffset(rec, ship: ship, ticks: ticks) }
-            // The original reverses the bearing helper's arguments here: the
-            // ship heads away from its target.
+            // The original swaps the bearing arguments: the ship heads away.
             rec.desiredHeadingDeg = Int(Self.bearingDeg(target.position, ship.position))
             if delta() < f.turnDeg + 20 { thrust() }
             if rec.state == OriginalAIState.retreat || rec.state == OriginalAIState.attack { rec.fire.insert(.turret) }
@@ -196,7 +188,7 @@ extension OriginalAI {
             guard !disabled, let target else { break }
             if rec.swarmMate != nil { moveTowardFormationOffset(rec, ship: ship, ticks: ticks) }
             let bearing = Self.bearingDeg(ship.position, target.position)
-            // AI-02: lead with the live bank (`Ship_AimWeaponPredictive`).
+            // AI-02
             rec.desiredHeadingDeg = Int(host.leadBearingDeg(ship, target: target, bank: rec.activeBank))
             if delta() < f.turnDeg * 3 { rec.fire.formUnion([.direct, .turret]) }
             if delta() < f.turnDeg * 4 {
@@ -282,9 +274,7 @@ extension OriginalAI {
             }
             vel = Vec2(ramp(vel.x, tv.x), ramp(vel.y, tv.y))
             ship.velocity = vel * OriginalClock.ticksPerSecond
-            // The ship also creeps toward the rock until within 150 px on each
-            // axis, then is pushed out of an 80 px window around it
-            // (0x00408150, B-7).
+            // 0x00408150 (B-7): creep to within 150 px per axis, then push out of an 80 px window.
             func creep(_ pos: Double, _ goal: Double) -> Double {
                 var p = pos
                 if goal + 150 < p { p -= step } else if p < goal - 150 { p += step }
@@ -303,10 +293,7 @@ extension OriginalAI {
         }
     }
 
-    /// `Ship_AimWeaponLeadVelocity` (0x0043b8c0): the bearing to the rock,
-    /// led by `dist / Speed` ticks of relative velocity when the active bank
-    /// is an unguided, turret, quadrant or point-defense weapon; the plain
-    /// bearing with no bank.
+    /// 0x0043b8c0: leads `dist / Speed` ticks for unguided, turret, quadrant or PD banks.
     static func rockLeadBearingDeg(ship: Ship, rock: (position: Vec2, velocity: Vec2), bank: Int?) -> Double {
         let straight = bearingDeg(ship.position, rock.position)
         guard let bank, ship.weapons.indices.contains(bank) else { return straight }
@@ -328,7 +315,6 @@ extension OriginalAI {
         let M = OriginalAIMode.self
         let current = Self.headingDeg(ship)
         let bearing = Self.bearingDeg(ship.position, target.position)
-        // AI-02: lead with the live bank (`Ship_AimWeaponPredictive`).
         rec.desiredHeadingDeg = Int(host.leadBearingDeg(ship, target: target, bank: rec.activeBank))
         rec.fire.insert(.turret)
         let delta = abs(Self.deltaDeg(from: current, to: Double(rec.desiredHeadingDeg)))
@@ -345,9 +331,7 @@ extension OriginalAI {
             if ship.inertialess, dx < 100, dy < 100, targetSpeed < ourSpeed { rec.desiredSpeed = targetSpeed }
         }
         if dx < 165 || dy < 165 || !ship.inertialess {
-            // A light fighter meeting a head-on target breaks ± 135°. Against
-            // the player it needs the combat-rating gate; otherwise half the
-            // time it skips the gate.
+            // Light fighters break ±135° head-on; against NPCs half skip the rating gate.
             let allowed: Bool
             if target.isPlayer {
                 allowed = ratingGate(host)
@@ -375,8 +359,7 @@ extension OriginalAI {
         }
     }
 
-    /// `NovaAi_PlayerCombatRatingGate` (0x0046b330): passes with chance rising
-    /// from 0 at 256 rating points to 1 at 1599.
+    /// 0x0046b330: chance 0 at 256 rating points to 1 at 1599.
     func ratingGate(_ host: OriginalAIHost) -> Bool {
         host.random(0x540) + 0x100 <= host.playerCombatRating
     }
@@ -398,9 +381,7 @@ extension OriginalAI {
             rec.thrustCommand = f.thrust
             rec.desiredSpeed = 0
         }
-        // Outside the escort sprite span the ship creeps onto its leader at
-        // thrust × 10 per tick; inside, the carrier recovers it
-        // (`World.updateFighterBays` docks a recalled fighter within 75 px).
+        // Inside the sprite span the carrier recovers it (`updateFighterBays`, within 75 px).
         if !Self.inBox(ship.position, goal.position, 75) {
             let step = f.thrust * 10 * ticks
             if let leaderID = leader(of: ship), leaderID > 0, let lead = host.ship(leaderID) {
@@ -410,8 +391,6 @@ extension OriginalAI {
         }
     }
 
-    /// Per-axis creep toward `goal`: each axis moves `step` while more than
-    /// `deadzone` away.
     static func creep(_ p: Vec2, toward goal: Vec2, step: Double, deadzone: Double) -> Vec2 {
         var out = p
         if out.x <= goal.x - deadzone { out.x += step } else if goal.x + deadzone <= out.x { out.x -= step }
@@ -480,8 +459,7 @@ extension OriginalAI {
             ship.position += Vec2.heading(Self.bearingDeg(ship.position, goal.position) * .pi / 180) * ticks
             return
         }
-        // Within 3 px: latch the victim and pause 100–179 ticks before the
-        // boarding; a repairing ship instead lifts it back above the line.
+        // Within 3 px: latch and pause 100-179 ticks; a repairing ship lifts it above the disable line.
         if rec.maneuverTimer <= 0 {
             if rec.state != OriginalAIState.coast {
                 setBoarded(goal.entityID, true)
@@ -491,8 +469,7 @@ extension OriginalAI {
             setBoarded(goal.entityID, false)
             let wasDisabled = goal.disabled
             host.repairAboveDisable(goal)
-            // "<class>:  Repairs complete, <ship>." when the patient is the
-            // player (0x00408150: #384, 0xf0 raw calls, snd 151).
+            // 0x00408150: #384, 0xf0 raw calls, snd 151.
             if wasDisabled, goal === host.player, let world = (host as? WorldAIHost)?.world {
                 world.emit(.assistanceDelivered(entityID: ship.entityID, refuel: false))
             }
@@ -509,7 +486,6 @@ extension OriginalAI {
         rec.desiredHeadingDeg = Int(leaderHeading)
         if leaderJump > 1 {
             if rec.jumpTimer > 30, !leaderShip.isPlayer {
-                // Released: the escort jumps out on its own.
                 rec.desiredHeadingDeg = leaderDesired
                 setLeader(ship, nil)
                 rec.behavior = host.hull(of: ship).inherentAI
@@ -541,8 +517,6 @@ extension OriginalAI {
     }
 
 
-    /// Apply this frame's thrust command and the jump ramp, count the coast
-    /// timer down, and hand `Ship.step` the heading to turn to.
     func integrate(_ rec: OriginalAIShipState, ship: Ship, host: OriginalAIHost, ticks: Double) -> ControlIntent {
         var intent = ControlIntent()
         let f = Flight(ship)
@@ -561,12 +535,7 @@ extension OriginalAI {
             } else if desired > 0 {
                 applyThrust(ship, step: step, cap: desired)
             } else {
-                // The arrival override (0x00433050): each raw call sets the
-                // velocity to heading × |desired| (moved × the 0.63 frame
-                // scale), then adds |command| to desired with no frame scale.
-                // The step flies at the first call's speed and counts the
-                // calls it held, so the slide and the speed left at hand-back
-                // (the last call's) match the original at its 21 ms floor.
+                // 0x00433050 arrival: each raw call sets velocity = heading × |desired|, then adds |command| unscaled. The step flies at the first call's speed to match the 21 ms floor.
                 var threshold = f.maxSpeed
                 if let leaderID = leader(of: ship), let lead = host.ship(leaderID) {
                     threshold = min(threshold, Flight(lead).maxSpeed)
@@ -599,8 +568,7 @@ extension OriginalAI {
             }
         }
 
-        // The departure ramp: once aligned the position (not the velocity)
-        // steps along the nose by the cue's progress, capped at 50 px/tick.
+        // Jump ramp moves position, not velocity; capped at 50 px/tick.
         if rec.jumpTimer > 0,
            [OriginalAIState.departJump, OriginalAIState.retreat, OriginalAIState.squadJump].contains(rec.state),
            rec.mode == OriginalAIMode.jumpSpinUp || rec.mode == OriginalAIMode.squadJumpHold, !ship.disabled {
@@ -611,8 +579,7 @@ extension OriginalAI {
             } else {
                 let mult = host.jumpMultiplier(ship)
                 let offset = leader(of: ship) == World.playerEntityID ? 45.0 : 35.0
-                // Speed scale of the wall-clock term: 0.667 / 0.5 in the original's 2x mode
-                // (0x00433050 ~558 / ~585), generalised to N.
+                // 2x mode: 0.667 / 0.5 (0x00433050), generalised to N.
                 let followsPlayer = leader(of: ship) == World.playerEntityID
                 let speedScale = GameSpeedRules.departureProgressScale(multiplier: host.timeScale,
                                                                         followsPlayer: followsPlayer)
@@ -626,8 +593,7 @@ extension OriginalAI {
         return intent
     }
 
-    /// A per-axis clamped thrust step (`Math_AddPolarVelocityWithClamp`), or
-    /// the scalar speed of an inertialess hull.
+    /// `Math_AddPolarVelocityWithClamp`, or scalar speed if inertialess.
     private func applyThrust(_ ship: Ship, step: Double, cap: Double) {
         if ship.inertialess {
             ship.throttleSpeed = min(max(ship.throttleSpeed + OriginalClock.perSecond(step), 0),

@@ -1,16 +1,7 @@
 import SwiftUI
 
-/// Controller-operable replacement for SwiftUI's `.alert` / `.confirmationDialog`.
-///
-/// System alerts are invisible to the controller cursor — they're drawn by the
-/// OS in their own window/controller, so a pad player could open one (a delete
-/// confirm, "Land here?", a notice) and then never press anything in it. This
-/// draws the same choice as a `NovaDialog` (authentic chrome, cursor targets,
-/// Ⓑ = cancel, Menu = default) instead.
-///
-/// Requests are presented by the cursor host they were raised in (`RootView`
-/// or a sheet's `.cursorHost()`), full-surface and above every other layer,
-/// so an alert raised from inside a small panel still covers the screen.
+/// System alerts are invisible to the controller cursor, so this draws them as a `NovaDialog`.
+/// Shown by the cursor host that raised it.
 struct NovaAlertButton {
     enum Role { case normal, cancel, destructive }
     let title: String
@@ -67,7 +58,6 @@ private struct NovaAlertModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onChange(of: isPresented, initial: true) { _, shown in sync(shown) }
-            // Keep a showing alert's text current if the caller re-renders it.
             .onChange(of: title) { _, _ in if isPresented { sync(true) } }
             .onChange(of: message) { _, _ in if isPresented { sync(true) } }
             .onDisappear { NovaAlertCenter.shared.remove(id) }
@@ -84,9 +74,7 @@ private struct NovaAlertModifier: ViewModifier {
 }
 
 extension View {
-    /// A controller-operable alert (see `NovaAlertButton`). Every button runs
-    /// its action and then dismisses the alert, like a system alert. With no
-    /// buttons it shows a single OK.
+    /// No buttons means a single OK.
     func novaAlert(_ title: String, isPresented: Binding<Bool>, message: String? = nil,
                    text: Binding<String>? = nil, buttons: [NovaAlertButton] = []) -> some View {
         modifier(NovaAlertModifier(title: title, isPresented: isPresented, message: message,
@@ -94,8 +82,6 @@ extension View {
     }
 }
 
-/// Draws the current host's alerts. Mounted by `RootView` and every
-/// `.cursorHost()`; the newest request is on top.
 struct NovaAlertLayer: View {
     let host: UUID
     @ObservedObject private var center = NovaAlertCenter.shared
@@ -117,14 +103,12 @@ struct NovaAlertLayer: View {
                 .transition(.opacity)
             }
         }
-        // Above every in-hierarchy modal the screen might already have up.
         .environment(\.cursorLayer, 1000)
         .environment(\.cursorHost, host)
         .animation(.easeInOut(duration: 0.15), value: center.requests.map(\.id))
     }
 
-    /// Cancel first (leftmost), then the rest in order. The default (Return /
-    /// Menu) is the last non-cancel, non-destructive button — never a delete.
+    /// Default is the last non-cancel, non-destructive button.
     private func dialogButtons(_ request: NovaAlertCenter.Request) -> [NovaDialogButton] {
         let ordered = request.buttons.filter { $0.role == .cancel }
             + request.buttons.filter { $0.role != .cancel }
@@ -132,9 +116,7 @@ struct NovaAlertLayer: View {
         return ordered.enumerated().map { i, b in
             NovaDialogButton(title: b.title, isDefault: i == defaultIndex,
                              cancelRole: b.role == .cancel) {
-                // Action first, then dismiss — the order SwiftUI's own alerts
-                // use, so `Binding(get: { item != nil } …)` callers still see
-                // their item inside the action.
+                // Action before dismiss, so `Binding(get:)` callers still see their item.
                 b.action()
                 request.dismiss()
                 NovaAlertCenter.shared.remove(request.id)

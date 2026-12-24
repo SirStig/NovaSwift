@@ -4,10 +4,7 @@ import NovaSwiftNet
 import FoundationNetworking
 #endif
 
-/// Downloads and caches the community server list (`servers/servers.json` in SirStig/NovaSwift-Plugins),
-/// the same file the Godot build reads (`godot/net/ServerDirectory.gd`): HTTPS only, cached with its `ETag`,
-/// refreshed at most every 24 h (a revalidation answered `304` just renews the timestamp), and the cached copy is
-/// shown when offline. The file is only a list of addresses; everything live comes from `ServerStatusQuery`.
+/// Community server list from SirStig/NovaSwift-Plugins, same file as ServerDirectory.gd: HTTPS only, ETag cached, refreshed daily.
 public final class ServerDirectoryClient {
     public enum Status: Equatable, Sendable {
         case idle
@@ -47,8 +44,7 @@ public final class ServerDirectoryClient {
         loadCache()
     }
 
-    /// Shared, never deallocated: a per-request URLSession can abort the process on Linux when it is freed
-    /// ("_MultiHandle deallocated with non-zero retain count", swift-corelibs-foundation).
+    /// Shared and never freed: freeing a URLSession can abort the process on Linux.
     private static let session = URLSession(configuration: .ephemeral)
 
     public static var defaultCacheURL: URL? {
@@ -56,7 +52,6 @@ public final class ServerDirectoryClient {
             .appendingPathComponent("novaswift_server_directory.json")
     }
 
-    /// Load from cache and fetch when stale (or `force`). `completion` runs on whatever thread URLSession uses.
     public func refresh(force: Bool = false, completion: @escaping (Status, [DirectoryServer]) -> Void) {
         let age = fetchedAt.map { now().timeIntervalSince($0) } ?? .infinity
         if !force, age < Self.maxAge, !servers.isEmpty {

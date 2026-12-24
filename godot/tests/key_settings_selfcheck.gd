@@ -1,7 +1,4 @@
-# Headless check of the original Key Settings window (C1, DLOG/DITL 4002): the 34-cell table,
-# click-select + key capture stepping on, conflict refusal at OK, Cancel restoring, Set Default
-# previewing, OK persisting through Controls.overrides, and the Preferences button opening it.
-#   NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/key_settings_selfcheck.gd
+# Run: NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/key_settings_selfcheck.gd
 extends SceneTree
 
 const Prefs = preload("res://Prefs.gd")
@@ -113,7 +110,6 @@ func _run() -> void:
 	ks2._cancel()
 	_ok(Controls.effective("turn_right")["keys"] == [KEY_RIGHT], "Cancel discards the edit")
 
-	# Preferences' Key Settings button opens it
 	Controls.reset_defaults()
 	Prefs.save()
 	Controls.register()

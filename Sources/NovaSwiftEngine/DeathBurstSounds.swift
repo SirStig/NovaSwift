@@ -1,16 +1,10 @@
 import Foundation
 import NovaSwiftKit
 
-/// The staggered explosion sounds of an NPC ship breaking up. A dying ship does
-/// not make one bang: `GameScene.beginNPCDeathSequence` fires nine bursts 0.2 s
-/// apart, each at a point jittered ±22 px around the hull and each playing the
-/// ship's bööm sound, then a final big blast after the ninth interval — ten
-/// sounds over two seconds. This is the sound half of that table, free of any
-/// audio or scene API so the Godot bridge plays exactly the same schedule.
+/// NPC death sounds matching `GameScene.beginNPCDeathSequence`; no audio or scene API so Godot can share it.
 public struct DeathBurstSounds {
     public static let burstCount = 9
     public static let burstInterval = 0.2
-    /// Per-axis jitter of each of the nine bursts around the hull (px).
     public static let jitter = 22.0
 
     private struct Pending {
@@ -20,12 +14,10 @@ public struct DeathBurstSounds {
 
     private var clock = 0.0
     private var pending: [Pending] = []
-    /// Entities whose sequence has started (one sequence per ship).
     private var started: Set<Int> = []
 
     public init() {}
 
-    /// Forget every queued burst (a new world was built).
     public mutating func reset() {
         pending.removeAll()
         started.removeAll()
@@ -34,9 +26,7 @@ public struct DeathBurstSounds {
 
     public var isEmpty: Bool { pending.isEmpty }
 
-    /// A ship began dying at `at` with bööm `boomID`; schedule its ten cues.
-    /// A repeat for the same entity is ignored. Without a bööm sound the ship
-    /// is silent, as in `playBoomSound`.
+    /// Repeats are ignored; silent without a bööm sound.
     public mutating func begin(entityID: Int, at: Vec2, boomID: Int?, game: NovaGame?,
                                jitter: () -> Double = { Double.random(in: -DeathBurstSounds.jitter...DeathBurstSounds.jitter) }) {
         guard started.insert(entityID).inserted else { return }
@@ -50,7 +40,6 @@ public struct DeathBurstSounds {
                                cue: SoundCue(soundID: sound, priority: OriginalAudio.Priority.explosion, position: at)))
     }
 
-    /// Advance `dt` seconds and return the cues that came due.
     public mutating func advance(dt: Double) -> [SoundCue] {
         clock += max(0, dt)
         guard !pending.isEmpty else { return [] }

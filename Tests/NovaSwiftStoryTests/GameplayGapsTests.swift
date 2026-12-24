@@ -3,9 +3,6 @@ import NovaSwiftKit
 import NovaSwiftEngine
 @testable import NovaSwiftStory
 
-/// The logic extracted from Apple SwiftUI views for the Godot port: gambling
-/// (`RaceSession`), the bar's Hire Escort list (`EscortHire`), the in-flight
-/// scan consequence (`ContrabandScan.scanPlayer`).
 final class GameplayGapsTests: XCTestCase {
 
     // MARK: Gambling (GamblingView / FUN_0047dc50, EC-26)
@@ -30,8 +27,6 @@ final class GameplayGapsTests: XCTestCase {
     func testRepeatWinnerIsAGuaranteedLoss() {
         var s = RaceSession(); var credits = 100_000
         _ = s.place(pick: .green, amount: 1000, credits: &credits, rand: { _ in 0 })   // blue wins, remembered
-        // The next roll repeats blue; the original re-rolls until it differs
-        // from both the last winner and the player's pick — betting on blue loses.
         var rolls = [0, 0, 1, 0, 2].makeIterator()
         let o = s.place(pick: .blue, amount: 1000, credits: &credits, rand: { _ in rolls.next() ?? 3 })
         XCTAssertEqual(o?.payout, 0)
@@ -82,8 +77,6 @@ final class GameplayGapsTests: XCTestCase {
         XCTAssertEqual(out.result?.fine, 3000)
         XCTAssertEqual(p.credits, 17_000)
         XCTAssertEqual(out.result?.smugglingPenalty, 5, "illegal junk costs SmugPenalty standing")
-        // The status line uses the original STR# 2002 #375-380 wording (ContrabandScan.scanLines);
-        // this fixture carries no STR# 2002, so only the outcome is checked here.
         XCTAssertFalse(out.messages.contains { $0.contains("fined you") }, "no invented sentence")
     }
 
@@ -126,7 +119,6 @@ final class GameplayGapsTests: XCTestCase {
         XCTAssertEqual(state.credits, 5_000 - price)
         XCTAssertEqual(state.escortWing.count, 1)
         XCTAssertEqual(state.escortWing.first?.origin, .hired)
-        // Too poor, wing full: refused and not charged.
         var poor = PlayerState(credits: price - 1)
         XCTAssertFalse(EscortHire.hire(&poor, ship, spob: spob, galaxy: galaxy))
         XCTAssertEqual(poor.credits, price - 1)

@@ -3,15 +3,12 @@ import SwiftUI
 import NovaSwiftKit
 
 extension EditorModel {
-    /// Apply (once) the setup a tool queued for the test run that just started.
     @MainActor func runSessionSetup(_ session: EditorTestSession) {
         let s = sessionSetup
         sessionSetup = nil
         s?(session)
     }
 
-    /// Test-run a mission: start in a system where it is offered, force its
-    /// availability bits, start it. Rides on the shell's `testRunRequest`.
     func requestMissionTest(_ id: Int) {
         let key = ResourceKey(NovaType.mission, id)
         var system: Int?

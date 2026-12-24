@@ -2,8 +2,6 @@ import XCTest
 @testable import NovaSwiftEngine
 import NovaSwiftKit
 
-/// Weapons, projectiles, shields-then-hull damage, beams, and death — the
-/// substance behind an NPC's "attack".
 final class CombatTests: XCTestCase {
 
     private func gun(shield: Double = 50, armor: Double = 50, range: Double = 4000,
@@ -24,21 +22,17 @@ final class CombatTests: XCTestCase {
     }
 
     func testShieldsAbsorbFullyThenHullTakesDamage() {
-        // WP-12 (`Ship_ApplyDamageToShip` 0x004192d0): energy comes off the
-        // shields; once they're at or below zero — this hit included — mass
-        // comes off the armor, and the shields bottom out at −10 % of max.
+        // WP-12 (0x004192d0): once shields are <= 0 (this hit included), mass hits armor; shields floor at −10 % of max.
         let s = makeShip("x", govt: 1, at: Vec2())
         XCTAssertFalse(s.applyDamage(shield: 60, armor: 40))
         XCTAssertEqual(s.shield, 40, accuracy: 1e-9)
         XCTAssertEqual(s.armor, 100, accuracy: 1e-9)
-        // The hit that breaks the shields lands its mass damage too.
         XCTAssertFalse(s.applyDamage(shield: 60, armor: 30))
         XCTAssertEqual(s.shield, -10, accuracy: 1e-9, "a broken shield floors at −10 % of max")
         XCTAssertEqual(s.armor, 70, accuracy: 1e-9)
         XCTAssertFalse(s.applyDamage(shield: 60, armor: 30))
         XCTAssertEqual(s.shield, -10, accuracy: 1e-9)
         XCTAssertEqual(s.armor, 40, accuracy: 1e-9)
-        // A mass-only hit reaches the armor until the shields regenerate past 0.
         s.shield = -5
         s.applyDamage(shield: 0, armor: 10)
         XCTAssertEqual(s.armor, 30, accuracy: 1e-9)
@@ -47,8 +41,7 @@ final class CombatTests: XCTestCase {
         XCTAssertEqual(s.armor, 30, accuracy: 1e-9, "positive shields absorb a mass-only hit")
     }
 
-    /// `wëap` Flags 0x0020 — a shield-penetrating weapon applies only its mass
-    /// damage, straight to the armor; the shields are untouched (WP-12).
+    /// `wëap` Flags 0x0020 (WP-12).
     func testShieldPenetratingWeaponReachesHullThroughShields() {
         let s = makeShip("x", govt: 1, at: Vec2())
         XCTAssertFalse(s.applyDamage(shield: 20, armor: 30, piercing: true))
@@ -56,8 +49,7 @@ final class CombatTests: XCTestCase {
         XCTAssertEqual(s.armor, 70, accuracy: 1e-9)
     }
 
-    /// A non-lethal hit (`wëap` Flags2 0x1000) that would take armor to zero
-    /// leaves exactly 1 (OQ B6).
+    /// `wëap` Flags2 0x1000 (OQ B6).
     func testNonLethalHitLeavesOneArmor() {
         let s = makeShip("x", govt: 1, at: Vec2())
         s.shield = 0
@@ -71,8 +63,6 @@ final class CombatTests: XCTestCase {
         let world = World(player: attacker)
         let target = makeShip("B", govt: 2, at: Vec2(0, 300))       // 300px north
         let tid = world.addNPC(target)
-        // Already disabled (crossed the 33%-armor threshold earlier): the next
-        // hit that zeroes its armor is a real kill, not another disable roll.
         target.disabled = true
         target.armor = 20; target.shield = 0                        // one solid hit kills
 
@@ -91,11 +81,10 @@ final class CombatTests: XCTestCase {
         XCTAssertTrue(world.npcs.isEmpty, "dead ship is removed from the roster")
     }
 
-    // MARK: player death (SESSION_AUDIT_FOLLOWUPS.md §C — escape-pod survival)
+    // MARK: player death (escape-pod survival)
 
     func testPlayerDeathRunsItsSequenceThenReportsTheLossOnce() {
-        // OS-02: `.playerDying` at once; `.playerDestroyed` once the
-        // death sequence runs out with no eject — exactly once.
+        // OS-02: `.playerDestroyed` after the death sequence, exactly once.
         let player = makeShip("Player", govt: 0, at: Vec2())
         player.armor = 0; player.shield = 0
         let world = World(player: player)
@@ -122,14 +111,7 @@ final class CombatTests: XCTestCase {
     }
 
     func testPlayerUnderSustainedFireDiesDespiteShieldRegen() {
-        // Regression for the reported "zero hull/shields but still alive under
-        // attack" bug. A player pinned at zero shields by continuous fire used to
-        // be immortal: shield regen runs before damage each frame, so a hull gate
-        // keyed on "shields were up *before* this shot" read as up every frame
-        // (the regen sliver), and the incoming fire never bled into armor. With the
-        // gate keyed on shields *after* the shot, the hull takes damage and the
-        // player dies. The per-frame `applyDamage` here stands in for the beam; the
-        // brisk regen inside `world.step` is exactly what previously hid the hull.
+        // Regression: shield regen runs before damage, so the hull gate must use shields after the shot.
         let player = makeShip("Player", govt: 0, at: Vec2())
         player.shieldRechargePerSec = 40   // brisk regen — the sliver that hid the bug
         let world = World(player: player)
@@ -150,8 +132,7 @@ final class CombatTests: XCTestCase {
     }
 
     func testDisableIsDerivedFromArmorNotLatched() {
-        // WP-02 (`Ship_IsShipDisabled` 0x004687b0): `armor × 100 < max × 33.333`
-        // (10.0 with hull Flags 0x0010), evaluated every time it's asked.
+        // WP-02 (0x004687b0): `armor × 100 < max × 33.333`, or 10.0 with hull Flags 0x0010.
         let world = World(player: makeShip("A", govt: 1, at: Vec2()))
         let target = makeShip("B", govt: 2, at: Vec2(0, 300))
         _ = world.addNPC(target)
@@ -164,8 +145,6 @@ final class CombatTests: XCTestCase {
         target.armor = 34
         XCTAssertFalse(target.disabled, "repairing above the line brings it back")
 
-        // A hit taking it from 40 % to 25 % disables it; the hulk keeps its
-        // real armor, and 25 more points of damage destroy it.
         target.armor = 40
         world.applyHit(to: target, shield: 0, armor: 15, ownerID: 0)
         XCTAssertTrue(target.disabled)
@@ -176,7 +155,6 @@ final class CombatTests: XCTestCase {
         world.applyHit(to: target, shield: 0, armor: 2, ownerID: 0)
         XCTAssertFalse(target.isAlive)
 
-        // One hit can go straight from healthy to destroyed.
         let other = makeShip("C", govt: 2, at: Vec2(0, 500))
         _ = world.addNPC(other)
         other.shield = 0; other.armor = 50
@@ -185,9 +163,7 @@ final class CombatTests: XCTestCase {
     }
 
     func testPlayerCanBeDisabled() {
-        // WP-03: no player exemption in 0x004687b0. A disabled player gets a
-        // 300-tick post-disable window, whole-number armor, and loses its
-        // thrust and fire (only face-target turning remains).
+        // WP-03: no player exemption; 300-tick post-disable window.
         let player = makeShip("A", govt: 1, at: Vec2())
         let world = World(player: player)
         player.shield = 0; player.armor = 40.7
@@ -209,8 +185,7 @@ final class CombatTests: XCTestCase {
     }
 
     func testPlayerArmorRegenWaitsOutPostDisableWindow() {
-        // 0x0044aa70 counts DAT_0073549c down every player frame; 0x0044c8d0
-        // only regenerates the player's armor once it is below zero.
+        // 0x0044c8d0 regenerates player armor only once DAT_0073549c (0x0044aa70) is below zero.
         let player = makeShip("A", govt: 1, at: Vec2())
         let world = World(player: player)
         player.maxArmor = 100; player.armor = 50
@@ -223,8 +198,7 @@ final class CombatTests: XCTestCase {
     }
 
     func testPointDefenseShootsDownIncomingGuidedProjectile() {
-        // Guidance 9/10 (Bible): "fires automatically at incoming guided
-        // weapons" — independent of the defender's own currentTargetID.
+        // Guidance 9/10: PD fires regardless of current target.
         let missile = WeaponSpec(id: 140, name: "Missile", shieldDamage: 50, armorDamage: 50,
                                  reloadSeconds: 1, projectileSpeed: 400, range: 3000,
                                  accuracyRadians: 0, isBeam: false, isGuided: true, turnRate: 2,
@@ -250,8 +224,7 @@ final class CombatTests: XCTestCase {
     }
 
     func testPointDefenseIgnoresPDImmuneProjectiles() {
-        // wëap.Flags 0x0080 -> vulnerableToPD = false: some guided weapons
-        // simply can't be shot down.
+        // `wëap` Flags 0x0080.
         let missile = WeaponSpec(id: 140, name: "Missile", shieldDamage: 50, armorDamage: 50,
                                  reloadSeconds: 1, projectileSpeed: 400, range: 3000,
                                  accuracyRadians: 0, isBeam: false, isGuided: true, turnRate: 2,
@@ -275,7 +248,6 @@ final class CombatTests: XCTestCase {
     }
 
     func testNoFriendlyFire() {
-        // An NPC's shots pass through its own government's ships.
         let world = World(player: makeShip("P", govt: 1, at: Vec2(5000, 5000)))
         let attacker = makeShip("A", govt: 133, at: Vec2())
         attacker.government = 133
@@ -324,7 +296,7 @@ final class CombatTests: XCTestCase {
 
     func testMuzzleUsesRotatedExitPoint() {
         let s = makeShip("A", govt: 1, at: Vec2())
-        // One gun hardpoint 10px to the right, 20px toward the nose (math coords).
+        // 10 px right, 20 px toward the nose (math coords).
         s.exitPoints = ShipExitPoints(gun: [Vec2(10, 20)], turret: [], guided: [], beam: [])
         s.weapons = [WeaponMount(spec: exitGun())]
 
@@ -341,7 +313,7 @@ final class CombatTests: XCTestCase {
 
     func testExitPointZNudgesScreenVertical() {
         let s = makeShip("A", govt: 1, at: Vec2())
-        // Gun 3px right, 10 forward, with a +4 z (screen-up) nudge.
+        // z is screen-up.
         s.exitPoints = ShipExitPoints(gun: [Vec2(3, 10)], turret: [], guided: [], beam: [],
                                       gunZ: [4])
         s.weapons = [WeaponMount(spec: exitGun())]
@@ -360,8 +332,7 @@ final class CombatTests: XCTestCase {
     }
 
     func testMultipleCopiesStaggerAndCycleBarrels() {
-        // One gun *type*, two copies, reload 0.2s → one shot every 0.1s from
-        // alternating barrels (not a 2-shot volley every 0.2s).
+        // Two copies of one gun alternate barrels rather than volley.
         let s = makeShip("A", govt: 1, at: Vec2())
         s.exitPoints = ShipExitPoints(gun: [Vec2(-10, 0), Vec2(10, 0)], turret: [], guided: [], beam: [])
         s.angle = 0
@@ -376,7 +347,6 @@ final class CombatTests: XCTestCase {
         XCTAssertEqual(world.projectiles.count, 1, "a 2-copy group fires one barrel at a time, not a volley")
         XCTAssertEqual(world.projectiles[0].position.x, -10, accuracy: 2, "first shot from the first barrel")
 
-        // Next barrel becomes ready after reload/count = 0.1s.
         for _ in 0..<8 { world.step(1.0 / 60.0) }
         XCTAssertGreaterThanOrEqual(world.projectiles.count, 2, "the group refires after reload/count, not reload")
         XCTAssertTrue(world.projectiles.contains { abs($0.position.x - 10) < 2 },
@@ -394,12 +364,10 @@ final class CombatTests: XCTestCase {
         XCTAssertEqual(world.activeBeams.count, 1, "a held continuous beam yields one live beam")
         XCTAssertEqual(world.activeBeams[0].from.x, 0, accuracy: 1e-6)
 
-        // Teleport the shooter: the beam origin must follow it, not stay put.
         attacker.position = Vec2(500, 0)
         world.step(1.0 / 30.0)
         XCTAssertEqual(world.activeBeams[0].from.x, 500, accuracy: 5, "beam origin tracks the ship")
 
-        // Releasing the trigger tears the beam down.
         world.intent.firePrimary = false
         world.step(1.0 / 30.0)
         XCTAssertTrue(world.activeBeams.isEmpty, "beam ends when the trigger releases")
@@ -421,7 +389,6 @@ final class CombatTests: XCTestCase {
         world.step(1.0 / 30.0)
         XCTAssertTrue(world.projectiles.isEmpty, "a turret with no target holds fire")
 
-        // Target directly behind the ship (south): a turret still engages it.
         let target = makeShip("B", govt: 2, at: Vec2(0, -300))
         attacker.currentTargetID = world.addNPC(target)
         world.step(1.0 / 30.0)
@@ -483,8 +450,7 @@ final class CombatTests: XCTestCase {
     }
 
     func testIonizationWeakensThrustAndCoastingTurn() {
-        // WP-11: I = min(0.7, charge / capacity). Thrust × (1 − I); the turn
-        // × (1 − I) only while not thrusting.
+        // WP-11: I = min(0.7, charge / capacity); turn is scaled only while not thrusting.
         let s = makeShip("x", govt: 1, at: Vec2())
         s.ionizeMax = 100
         s.ionCharge = 50
@@ -502,13 +468,12 @@ final class CombatTests: XCTestCase {
         var coast = ControlIntent()
         coast.turnLeft = true
         c.step(1.0 / 30.0, intent: coast, tuning: .default)
-        // The player's turn then truncates: 6°/tick × 0.3 = 1.8 → 1°.
+        // Turn truncates: 6 × 0.3 = 1.8 → 1°.
         XCTAssertEqual(c.angle, -.pi / 180, accuracy: 1e-9, "a coasting turn × 0.3 at ≥ 70 %")
     }
 
     func testIonizationDragsSpeedTowardTheReducedCap() {
-        // The charge drags each axis toward (1 − I) × top speed by 0.025
-        // px/tick every tick.
+        // Each axis drags toward (1 − I) × top speed by 0.025 px/tick.
         let s = makeShip("x", govt: 1, at: Vec2())
         s.ionizeMax = 100
         s.ionCharge = 50
@@ -528,9 +493,7 @@ final class CombatTests: XCTestCase {
         XCTAssertFalse(s.isIonized, "charge dropped back below the threshold")
     }
 
-    /// A hulk recovers no shields/armor/fuel, but ionization is an externally
-    /// applied charge dissipating on its own — it must still fade, or a ship
-    /// ionized and then disabled glows (and pulses) at full strength forever.
+    /// Ionization must fade on hulks too.
     func testIonizationDissipatesOnADisabledHulk() {
         let world = World(player: makeShip("P", govt: 1, at: Vec2()))
         let hulk = makeShip("x", govt: 1, at: Vec2(500, 0))
@@ -547,9 +510,7 @@ final class CombatTests: XCTestCase {
         XCTAssertNil(hulk.ionizeColor, "the glow clears once the charge is gone")
     }
 
-    /// The loader reads a hull's `Deionize` as charge per 1/30 s tick × 0.01,
-    /// and a 0 (most stock hulls) as a full 1.0 per tick — so a 0-Deionize hull
-    /// sheds 30 points a second rather than never fading.
+    /// `Deionize` × 0.01 per 1/30 s tick; 0 reads as 1.0.
     func testDeionizeUsesTheLoaderRate() {
         func hull(deionize: Int) -> ShipRes {
             var b = [UInt8](repeating: 0, count: 1860)
@@ -570,8 +531,6 @@ final class CombatTests: XCTestCase {
         XCTAssertNil(s.ionizeColor, "and the glow clears with it")
     }
 
-    /// A hulk has no attitude control: it coasts on the momentum it had, on the
-    /// heading it had. It must not steer itself.
     func testDisabledHulkDriftsWithoutTurning() {
         let world = World(player: makeShip("P", govt: 1, at: Vec2()))
         let hulk = makeShip("x", govt: 1, at: Vec2(500, 0))
@@ -605,9 +564,9 @@ final class CombatTests: XCTestCase {
         XCTAssertTrue(world.projectiles.isEmpty, "a Seeker-0x0020 weapon should refuse to fire while its ship is ionized")
     }
 
-    // MARK: Seeker jamming/interference (0x0008/0x0010, SESSION_AUDIT_FOLLOWUPS.md §B)
+    // MARK: Seeker jamming/interference (0x0008/0x0010)
 
-    /// A minimal `gövt` with `InhJam1-4` set (offset 92, 4×16-bit).
+    /// `InhJam1-4` at offset 92, 4×int16.
     private func govtWithJamming(id: Int, jamming: [Int]) -> GovtRes {
         var d = [UInt8](repeating: 0, count: 100)
         func putW(_ off: Int, _ v: Int) {
@@ -618,7 +577,6 @@ final class CombatTests: XCTestCase {
         return GovtRes(Resource(type: NovaType.govt, id: id, name: "G\(id)", data: Data(d)))
     }
 
-    /// A seeker vulnerable to one jammer type, as `wëap.JamVuln1-4` describes.
     private func seeker(vulnerableTo type: Int, percent: Int = 100) -> WeaponSpec {
         var flags = WeaponBehaviorFlags()
         flags.jamVulnerability = (0..<4).map { $0 == type ? percent : 0 }
@@ -629,10 +587,7 @@ final class CombatTests: XCTestCase {
     }
 
     func testJammedSeekerKeepsItsTargetButStopsTurning() {
-        // WP-09: a channel jams when `jamScore > 100 − lock`, lock rolled
-        // `rand(JamVuln + 1)` at launch. The jam score is the hull's inherent
-        // government InhJam plus its jammers. A jammed seeker flies straight
-        // (Seeker 0x0010 turns away) but keeps its target.
+        // WP-09: jams when `jamScore > 100 − lock`, lock = `rand(JamVuln + 1)` at launch. A jammed seeker keeps its target.
         let missile = seeker(vulnerableTo: 0)
         let attacker = makeShip("A", govt: 1, at: Vec2())
         let world = World(player: attacker)
@@ -652,7 +607,6 @@ final class CombatTests: XCTestCase {
         let start = shot.facing
         for _ in 0..<60 { world.step(1.0 / 30.0) }
         XCTAssertEqual(shot.targetID, tid, "the jammed seeker keeps its target")
-        // Turning away: the heading moves *away* from the target's bearing.
         XCTAssertLessThan(angleDelta(from: start, to: shot.facing), 0,
                           "Seeker 0x0010 turns away from a target off to its right")
     }
@@ -676,15 +630,11 @@ final class CombatTests: XCTestCase {
         XCTAssertEqual(world.projectiles.first?.targetID, tid, "zero jamming should never shake the lock")
     }
 
-    /// The point of decoding `wëap.JamVuln1-4`: jamming is **per type**. A target
-    /// running a type-2 jammer at full strength is no defence at all against a
-    /// seeker that only answers to type 1 — which the old model (all four
-    /// strengths summed into one scalar, clamped 0-100) got exactly backwards.
+    /// Jamming is per type.
     func testJammingOfTheWrongTypeNeverShakesTheLock() {
         let missile = seeker(vulnerableTo: 0)      // vulnerable to jam type 1 only
         let attacker = makeShip("A", govt: 1, at: Vec2())
         let world = World(player: attacker)
-        // Type 2 jammer, maxed — and three more types the seeker ignores.
         world.diplomacy = Diplomacy(govts: [govtWithJamming(id: 140, jamming: [0, 100, 100, 100])])
         let target = makeShip("B", govt: 2, at: Vec2(0, 2000))
         target.inherentJamGovt = 140
@@ -701,39 +651,29 @@ final class CombatTests: XCTestCase {
                        "300% of the wrong jammer types must not touch a type-1 seeker")
     }
 
-    /// A ship's own `oütf` ModType 33-36 jammers stack onto its government's
-    /// inherent `InhJam1-4`, per type.
     func testShipJammersStackOntoGovernmentJammingPerType() {
         let ship = makeShip("B", govt: 2, at: Vec2())
         ship.jamming = [40, 0, 0, 0]
         let combined = ship.combinedJamming(govtJamming: [30, 90, 0, 0])
         XCTAssertEqual(combined, [70, 90, 0, 0])
 
-        // And each type is clamped, so a heavily-jammed government plus a fitted
-        // jammer can't exceed certainty on that type.
         ship.jamming = [80, 0, 0, 0]
         XCTAssertEqual(ship.combinedJamming(govtJamming: [50, 0, 0, 0]), [100, 0, 0, 0])
     }
 
-    /// `WeaponBehaviorFlags.jamChance` combines the matched types as independent
-    /// trials — several partial jammers stack toward, but never past, certainty.
     func testJamChanceCombinesMatchedTypesIndependently() {
         var flags = WeaponBehaviorFlags()
         flags.jamVulnerability = [50, 50, 0, 0]
-        // 50% strength × 50% vulnerability = 25% per type; union of two = 43.75%.
+        // Union of two 25% trials = 43.75%.
         XCTAssertEqual(flags.jamChance(against: [50, 50, 0, 0]), 0.4375, accuracy: 1e-9)
-        // A type the weapon ignores contributes nothing.
         XCTAssertEqual(flags.jamChance(against: [0, 0, 100, 100]), 0, accuracy: 1e-9)
-        // Full jammer strength is still capped by the weapon's own vulnerability.
         XCTAssertEqual(flags.jamChance(against: [100, 0, 0, 0]), 0.5, accuracy: 1e-9)
-        // Full strength against full vulnerability is certain.
         var total = WeaponBehaviorFlags()
         total.jamVulnerability = [100, 0, 0, 0]
         XCTAssertEqual(total.jamChance(against: [100, 0, 0, 0]), 1, accuracy: 1e-9)
     }
 
-    /// Turret blind arcs (`wëap.Flags` 0x1000/0x2000/0x4000) tile the circle:
-    /// front and rear are ±45° cones, the sides are everything between.
+    /// `wëap.Flags` 0x1000/0x2000/0x4000: front and rear are ±45° cones.
     func testTurretBlindArcs() {
         var front = WeaponBehaviorFlags(); front.turretBlindFront = true
         XCTAssertFalse(front.turretCanBear(relativeBearing: 0))
@@ -750,7 +690,6 @@ final class CombatTests: XCTestCase {
         XCTAssertFalse(sides.turretCanBear(relativeBearing: .pi / 2))
         XCTAssertFalse(sides.turretCanBear(relativeBearing: -.pi / 2))
 
-        // No flags: bears everywhere.
         XCTAssertTrue(WeaponBehaviorFlags().turretCanBear(relativeBearing: .pi / 2))
     }
 
@@ -764,8 +703,6 @@ final class CombatTests: XCTestCase {
                                accuracyRadians: 0, isBeam: false, isGuided: true, turnRate: 4,
                                blastRadius: 0, ammoPerShot: 0)
 
-        // Target well off-axis so the lead angle requires real steering, and
-        // moving so the intercept keeps demanding correction frame to frame.
         func fireOneAndMeasureFacingDrift(_ spec: WeaponSpec, interference: Int) -> Double {
             let attacker = makeShip("A", govt: 1, at: Vec2())
             let world = World(player: attacker)
@@ -792,8 +729,7 @@ final class CombatTests: XCTestCase {
 
     // MARK: legal-record wiring (disable/kill dent standing, shooting alone does not)
 
-    /// A minimal `gövt` with `DisabPenalty@12`/`KillPenalty@16`/`ShootPenalty@18`
-    /// set to distinct, recognizable values so a test can tell which one fired.
+    /// `DisabPenalty@12`, `KillPenalty@16`, `ShootPenalty@18`.
     private func govtWithPenalties(id: Int, disablePenalty: Int, killPenalty: Int, shootPenalty: Int) -> GovtRes {
         var d = [UInt8](repeating: 0, count: 60)
         func putW(_ off: Int, _ v: Int) {
@@ -855,21 +791,10 @@ final class CombatTests: XCTestCase {
 
     // MARK: whole-government provocation (independent of legal-record threshold)
 
-    /// Hitting one ship of a government must immediately provoke every OTHER
-    /// same-government ship present in the system too, and mark the
-    /// government reinforcement-eligible via `World.provokedGovernments` —
-    /// without needing to cross `Diplomacy.isHostileToPlayer`'s legal-record
-    /// (CrimeTol) threshold at all. Ratings/penalties (covered by the
-    /// `testDisabling.../testDestroying...` tests above) must stay untouched
-    /// by mere provocation.
     func testHittingOneGovernmentShipProvokesAllOthersInSystem() {
         let attacker = makeShip("A", govt: 1, at: Vec2())
         let world = World(player: attacker)
-        // A govt with a sky-high CrimeTolerance: shooting one ship can never
-        // cross the legal-record threshold on its own.
-        // Real resource-defined governments are id >= 128 (the same
-        // convention `Spawner.governmentUnderAttackAndOutmatched`'s `>= 128`
-        // guard uses) — use one here so the propagation guard doesn't reject it.
+        // Govt ids must be >= 128 to propagate.
         world.diplomacy = Diplomacy(govts: [govtWithPenalties(id: 128, disablePenalty: 1,
                                                                killPenalty: 1, shootPenalty: 0)])
         let hit = makeShip("Hit", govt: 128, at: Vec2(0, 300))
@@ -881,8 +806,6 @@ final class CombatTests: XCTestCase {
         _ = world.addNPC(hit)
         _ = world.addNPC(bystander)
 
-        // A single, non-disabling, non-lethal graze — well short of any
-        // rating-affecting outcome.
         attacker.weapons = [WeaponMount(spec: gun(shield: 1, armor: 0))]
         attacker.currentTargetID = hit.entityID
         world.intent.firePrimary = true
@@ -901,12 +824,6 @@ final class CombatTests: XCTestCase {
                        "mere provocation must not dent the legal record — only disable/kill/board do")
     }
 
-    /// `independentGovt` (-1) and any below-128 placeholder government id
-    /// aren't real organized "sides" — mirroring the same `>= 128` guard
-    /// `Spawner.governmentUnderAttackAndOutmatched` already uses for
-    /// reinforcement eligibility, a hit against such a ship must not be
-    /// recorded as a provoked government (there's nothing coherent to
-    /// reinforce or rally).
     func testIndependentGovernmentIsNeverMarkedProvoked() {
         let attacker = makeShip("A", govt: 1, at: Vec2())
         let world = World(player: attacker)
@@ -930,9 +847,7 @@ final class CombatTests: XCTestCase {
     }
 
     func testDeadPlayerFreezesStopsAndReleasesBeamLoop() {
-        // On death the wreck must stop dead (not fly on under live input, looking
-        // alive) and its own continuous-fire beam loop must be released (else it
-        // keeps sounding into the menu).
+        // The wreck stops and releases its beam loop.
         let player = makeShip("P", govt: 5, at: Vec2())
         player.velocity = Vec2(500, 0)          // was flying
         player.activeBeamLoopMounts = [0]        // holding a beam trigger as it dies

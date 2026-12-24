@@ -1,12 +1,10 @@
-# NOVA Swift -- crash/error report helpers shared by Boot, the ErrorScreen and Settings > Support.
-# Depends only on CrashLogger.gd (no game scripts, no kit, no bridge), so it works when everything else is
-# broken. Loaded with preload() (no class_name). All static.
+# Depends only on CrashLogger.gd, so it works when everything else is broken.
 extends RefCounted
 
 const CrashLogger = preload("res://ui/CrashLogger.gd")
 
 const ISSUES_URL := "https://github.com/SirStig/NovaSwift/issues/new"
-## GitHub rejects very long query strings; stay comfortably under ~8 KB.
+## GitHub rejects very long query strings (~8 KB).
 const MAX_URL_LENGTH := 6500
 const ISSUE_LOG_LINES := 30
 const REPORT_DIR := "user://reports"
@@ -23,14 +21,13 @@ static func renderer_name() -> String:
 	return "%s / %s" % [method, RenderingServer.get_video_adapter_name()]
 
 
-## "NovaSwift 0.7.0 · Godot 4.7.2 · macOS 15.1 · arm64 · gl_compatibility / Apple M2"
 static func system_info() -> String:
 	return "NovaSwift %s · Godot %s · %s %s · %s · %s" % [version(),
 		str(Engine.get_version_info().get("string", "?")), OS.get_name(), OS.get_version(),
 		Engine.get_architecture_name(), renderer_name()]
 
 
-## Replace the user's home directory and account name with `~` so a pasted report never carries it.
+## Strips home directory and account name.
 static func sanitize(text: String) -> String:
 	var out: String = text
 	for env in ["HOME", "USERPROFILE"]:
@@ -47,7 +44,6 @@ static func sanitize(text: String) -> String:
 	return out
 
 
-## The multi-line text of a report (also what "Copy details" copies).
 static func report_text(summary: String, detail: String, lines: PackedStringArray) -> String:
 	var t: String = "%s\n\n%s\n" % [system_info(), summary]
 	if detail.strip_edges() != "":
@@ -61,7 +57,7 @@ static func _url(title: String, body: String) -> String:
 	return "%s?title=%s&body=%s" % [ISSUES_URL, title.uri_encode(), body.uri_encode()]
 
 
-## A prefilled GitHub "new issue" link. Drops the oldest log lines, then truncates, until the URL fits `max_len`.
+## Drops oldest log lines, then truncates, to fit.
 static func build_issue_url(title: String, summary: String, lines: PackedStringArray, max_len: int = MAX_URL_LENGTH) -> String:
 	var t: String = sanitize(title).left(120)
 	var head: String = "**What happened**\n(please describe what you were doing)\n\n**Error**\n```\n%s\n```\n\n**System**\n%s\n" % [sanitize(summary).left(600), sanitize(system_info())]
@@ -78,7 +74,6 @@ static func build_issue_url(title: String, summary: String, lines: PackedStringA
 		if kept.is_empty():
 			break
 		kept.pop_front()
-	# Even the bare head is too long: shorten the error text hard.
 	var short_head: String = "**Error**\n```\n%s\n```\n\n**System**\n%s\n" % [sanitize(summary).left(200), sanitize(system_info())]
 	var u: String = _url(t.left(60), short_head)
 	if u.length() > max_len:
@@ -105,7 +100,6 @@ static func _read_text(path: String) -> String:
 	return s
 
 
-## The newest existing pilot save recorded in settings.cfg [pilots] recent, or "".
 static func active_pilot_path() -> String:
 	var cfg: ConfigFile = ConfigFile.new()
 	if cfg.load("user://settings.cfg") != OK:
@@ -119,8 +113,7 @@ static func active_pilot_path() -> String:
 	return ""
 
 
-## Zip report.txt + the logs + settings.cfg + the active pilot into user://reports and return
-## {ok, path (absolute), error}. `extra_pilot` (optional) overrides the pilot detection.
+## Returns {ok, path, error}.
 static func save_bundle(summary: String, detail: String, extra_pilot: String = "") -> Dictionary:
 	var dir: String = ProjectSettings.globalize_path(REPORT_DIR)
 	DirAccess.make_dir_recursive_absolute(dir)

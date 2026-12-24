@@ -1,38 +1,23 @@
-# NOVA Swift -- Godot action wheels: the data side (mirrors app/NovaSwift/Input/ActionWheels.swift).
-#
-# Steam-style radial menus: HOLD a wheel's trigger button, flick the right stick toward a slot, release to use
-# it; a quick tap still does the button's normal bound action (fired on release by ui/ActionWheel.gd, because
-# Controls.register strips the trigger buttons off the Flight-group actions they used to drive).
-#
-# A wheel is a Dictionary {id, title, trigger: JoyButton, slots: Array[String] (action names, 4..12, clockwise from
-# the top), anchor: "left" | "right"}. The player's edits persist in settings.cfg [wheels] (Prefs.gd): only wheels that
-# differ from the defaults are written, one key per wheel id, plus `pause` (game pauses while a wheel is open).
-#
-# Preloaded (no class_name), like Controls.gd. Controls.gd must not preload this file (this one preloads Controls);
-# the trigger set reaches Controls through Controls.wheel_triggers via sync().
+# Action wheel data (mirrors ActionWheels.swift): hold a trigger, flick right stick, release; a tap does the button's normal action.
+# Controls.gd must not preload this file (cycle); triggers reach it via `sync()`.
 extends RefCounted
 
 const Controls = preload("res://Controls.gd")
 
 const MIN_SLOTS := 4
 const MAX_SLOTS := 12
-## Hold this long (s) and the wheel opens; release sooner and it was a tap.
 const HOLD_DELAY := 0.22
 
-## Actions that are held controls: they can't be a one-shot slot (self_destruct is latched instead) and a button
-## bound to one can't be a trigger.
+## Held actions can't be one-shot slots (self_destruct is latched instead) or triggers.
 const CONTINUOUS := Controls.HELD_ACTIONS
-## Right-stick aim actions are analog, never slots.
 const STICK_ACTIONS := ["aim_left", "aim_right", "aim_up", "aim_down"]
 
-## While the Escort Commands panel is up, a wheel containing `escort_panel` is replaced by this one so a pad can pick
-## escort group 1-5 (the keyboard presses 1-5). Not editable.
+## Replaces the `escort_panel` wheel while the panel is up (keyboard 1-5).
 const ESCORT_WHEEL := {"id": "escort_groups", "title": "Escort Groups", "trigger": -1, "anchor": "left",
 	"slots": ["escort_group_1", "escort_group_2", "escort_group_3", "escort_group_4", "escort_group_5",
 		"escort_panel"]}
 
 static var wheels: Array = defaults()
-## "Pause while a wheel is open" (settings.cfg [wheels] pause); mirrored here by Prefs.
 static var pause_while_open := true
 
 
@@ -79,7 +64,7 @@ static func trigger_buttons() -> Array:
 	return out
 
 
-## Push the trigger set onto Controls (so register() strips them off the Flight actions) and re-register.
+## So register() strips triggers off Flight actions.
 static func sync(register_now: bool = true) -> void:
 	Controls.wheel_triggers = trigger_buttons()
 	if register_now:
@@ -95,7 +80,6 @@ static func is_slot_eligible(action: String) -> bool:
 	return action in Controls.GROUPS["Flight"] and (not (action in CONTINUOUS) or action == "self_destruct")
 
 
-## Whether `button` may become a wheel trigger: not bound to a held Flight control.
 static func can_trigger(button: int) -> bool:
 	for a in CONTINUOUS:
 		if button in Controls.effective(a).get("buttons", []):
@@ -103,8 +87,6 @@ static func can_trigger(button: int) -> bool:
 	return true
 
 
-## Actions the pad can't reach: a Flight action with no pad button/axis, in no wheel slot. Escort groups count as
-## reachable when the Escort Commands panel is (the escort wheel swaps in while it's open).
 static func uncovered() -> Array:
 	var in_wheel: Dictionary = {}
 	for w in wheels:
@@ -124,7 +106,7 @@ static func uncovered() -> Array:
 	return out
 
 
-## Slot for a compass angle (radians, 0 = up, clockwise positive).
+## Radians, 0 = up, clockwise.
 static func slot_for_angle(angle: float, count: int) -> int:
 	if count <= 0:
 		return 0
@@ -133,16 +115,13 @@ static func slot_for_angle(angle: float, count: int) -> int:
 	return ((i % count) + count) % count
 
 
-## Slot under a stick vector (x right, y DOWN as Godot reports it); -1 inside the threshold.
+## y down, as Godot reports it; -1 inside the threshold.
 static func slot_for_stick(v: Vector2, count: int, threshold: float = 0.5) -> int:
 	if count <= 0 or v.length() <= threshold:
 		return -1
 	return slot_for_angle(atan2(v.x, -v.y), count)
 
 
-# MARK: Persistence ------------------------------------------------------------------------------------------
-
-## Only wheels that differ from the defaults: id -> {trigger, slots, anchor}.
 static func to_store() -> Dictionary:
 	var out: Dictionary = {}
 	var defs: Array = defaults()
@@ -160,8 +139,7 @@ static func to_store() -> Dictionary:
 	return out
 
 
-## Start from the defaults and lay the stored wheels over them. Unknown actions drop out; a wheel left with too
-## few slots, or whose trigger can't be one, keeps its default.
+## Unknown actions drop out; a wheel left with too few slots or a bad trigger keeps its default.
 static func from_store(store: Dictionary) -> void:
 	wheels = defaults()
 	for i in wheels.size():

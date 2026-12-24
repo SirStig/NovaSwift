@@ -19,20 +19,16 @@ public enum PluginCatalogError: Error, LocalizedError, Equatable {
     }
 }
 
-/// Where a loaded catalog came from.
 public enum PluginCatalogSource: String, Sendable { case remote, cache, bundled }
 
 public struct PluginCatalogResult: Sendable {
     public let document: PluginCatalogDocument
     public let source: PluginCatalogSource
-    /// Why the remote fetch failed, when we fell back.
     public let remoteError: String?
-    /// True when the online list could not be reached; what's shown is a saved copy.
     public var isOffline: Bool { remoteError != nil }
 }
 
-/// Loads the catalog: remote first, then the on-disk copy of the last good
-/// download, then the copy bundled with the app.
+/// Remote, then last good download, then the bundled copy.
 public struct PluginCatalogProvider: Sendable {
     public typealias Fetch = @Sendable (URL) async throws -> Data
 
@@ -67,7 +63,6 @@ public struct PluginCatalogProvider: Sendable {
         return data
     }
 
-    /// Decodes and sanity-checks catalog JSON.
     public static func decode(_ data: Data) throws -> PluginCatalogDocument {
         let doc = try JSONDecoder().decode(PluginCatalogDocument.self, from: data)
         guard doc.schemaVersion >= 1, doc.schemaVersion <= PluginCatalogDocument.supportedSchemaVersion else {
@@ -81,8 +76,7 @@ public struct PluginCatalogProvider: Sendable {
         return doc
     }
 
-    /// The online catalog as it is, except that a remote entry with no checksum borrows the bundled one when both
-    /// point at the same file (same first URL and size), so downloads can still be verified.
+    /// A remote entry with no checksum borrows the bundled one if first URL and size match.
     public static func merge(remote: PluginCatalogDocument, bundled: PluginCatalogDocument) -> PluginCatalogDocument {
         let byID = Dictionary(bundled.plugins.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var out = remote
@@ -95,13 +89,11 @@ public struct PluginCatalogProvider: Sendable {
         return out
     }
 
-    /// The catalog saved by the last successful download, if readable.
     public func cached() -> PluginCatalogDocument? {
         guard let data = try? Data(contentsOf: cacheFile) else { return nil }
         return try? Self.decode(data)
     }
 
-    /// Fast path for startup: whatever we can show right now without network.
     public func offline(error: String? = nil) -> PluginCatalogResult {
         if let doc = cached() { return PluginCatalogResult(document: Self.merge(remote: doc, bundled: bundled), source: .cache, remoteError: error) }
         return PluginCatalogResult(document: bundled, source: .bundled, remoteError: error)

@@ -1,15 +1,10 @@
 import SwiftUI
 import GameController
 
-/// The Controller tab's "Action Wheels" page: each wheel's trigger button and
-/// slots, plus a live warning for any action the current setup leaves
-/// unreachable from the pad. Everything is a `CursorButton` /
-/// `NovaMenuPicker`, so it works with the pad alone.
 struct ActionWheelsEditor: View {
     @EnvironmentObject private var model: AppModel
     let pad: GCExtendedGamepad?
 
-    /// The slot being re-assigned: pick an action from the chooser list.
     @State private var choosing: SlotRef?
 
     private struct SlotRef: Equatable { var wheel: String; var slot: Int }
@@ -109,7 +104,6 @@ struct ActionWheelsEditor: View {
     }
 
 
-    /// Every eligible action grouped by category, tap to assign.
     private func chooser(_ ref: SlotRef) -> some View {
         let wheel = wheels.first { $0.id == ref.wheel }
         let current = wheel.flatMap { $0.slots.indices.contains(ref.slot) ? $0.slots[ref.slot] : nil }
@@ -160,8 +154,6 @@ struct ActionWheelsEditor: View {
     }
 
 
-    /// Buttons that may trigger `wheel`: not bound to a held control and not
-    /// already another wheel's trigger.
     private func triggerOptions(for wheel: ActionWheel) -> [PadButton] {
         let others = Set(wheels.filter { $0.id != wheel.id }.map(\.trigger))
         return PadButton.allCases.filter {
@@ -214,8 +206,6 @@ struct ActionWheelsEditor: View {
         }
     }
 
-    /// Appends the first action the pad can't otherwise reach (else any
-    /// eligible one not already on this wheel) and opens the chooser on it.
     private func addSlot(to wheel: ActionWheel) {
         guard wheel.slots.count < ActionWheel.slotRange.upperBound else { return }
         let missing = ActionWheels.uncovered(bindings: model.padBindings, wheels: model.actionWheels)

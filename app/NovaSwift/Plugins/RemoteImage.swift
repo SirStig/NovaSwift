@@ -2,12 +2,6 @@ import SwiftUI
 import ImageIO
 import NovaSwiftPluginStore
 
-/// An image loaded from a catalog URL through `RemoteImageCache` (memory + disk),
-/// with a placeholder while loading or when the URL is missing or fails.
-///
-/// Decoding is the slow part (screenshots are full-size PNG/WebP), so it runs off the
-/// main thread, is shrunk to `maxPixelSize`, and the result is kept: a card scrolling
-/// back into a grid shows its picture at once instead of decoding it again.
 struct RemoteImage<Placeholder: View>: View {
     let url: URL?
     var contentMode: ContentMode = .fill
@@ -43,8 +37,7 @@ struct RemoteImage<Placeholder: View>: View {
     }
 }
 
-/// Decoded catalog pictures for this session, keyed by URL and size. NSCache drops
-/// entries under memory pressure; the bytes stay in `RemoteImageCache` on disk.
+/// Decodes off main, downscaled to `maxPixelSize`, and cached.
 final class DecodedImageCache: @unchecked Sendable {
     static let shared = DecodedImageCache()
     private let cache: NSCache<NSString, CGImage> = {
@@ -61,7 +54,6 @@ final class DecodedImageCache: @unchecked Sendable {
         cache.setObject(image, forKey: key(url, maxPixelSize), cost: image.bytesPerRow * image.height)
     }
 
-    /// Decode PNG/JPEG/GIF/WebP and shrink so the longest side is at most `maxPixelSize`.
     static func decode(_ data: Data, maxPixelSize: Int) -> CGImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let options: [CFString: Any] = [

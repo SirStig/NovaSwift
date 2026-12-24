@@ -1,18 +1,5 @@
-# NOVA Swift — Data Setup wizard: the Godot port of the Apple app's DataSetupWizard
-# (app/NovaSwift/Launcher/DataSetupWizard.swift) over the shared importer (NovaSwiftPluginStore.GameDataImport,
-# reached through the bridge's data_import_* methods).
-#
-# Bring-your-own-data: NOVA Swift never ships or fetches EV Nova's data; it copies a set the player already
-# owns into a managed folder (Prefs.managed_data_dir) and plays from there. With no valid data this is the ONLY
-# screen the app shows (plus Quit and Settings); after a successful import the shell goes
-# straight to the main menu. Settings > Data & Advanced > "Re-import / Change Game Data" opens it again.
-#
-#   welcome -> ownership -> [acquire_intro -> acquire_register -> acquire_run] -> locate -> source
-#           -> inspect (results) -> import (progress / cancel) -> success
-#
-# "I already have my files" jumps from welcome (or Re-import opens straight) to `source`. Picking a source: an
-# in-app, controller-friendly browser (ui/novaswift/DataFileBrowser.gd), the native file dialog on desktops,
-# a typed path, installs the background scanner found, and recently used sources.
+# Godot port of DataSetupWizard over `GameDataImport`. BYO data: copies the player's files into Prefs.managed_data_dir.
+# With no valid data this is the only screen.
 extends CanvasLayer
 
 const Prefs = preload("res://Prefs.gd")
@@ -23,18 +10,16 @@ const Importer = preload("res://DataImporter.gd")
 const Scanner = preload("res://DataScanner.gd")
 const Browser = preload("res://ui/novaswift/DataFileBrowser.gd")
 
-## The import finished and the managed folder is ready (path). The shell loads it.
 signal data_found(dir: String)
 signal quit
-## Esc / B pressed on the first page of a re-import (never emitted while gated).
+## Never emitted while gated.
 signal back
-## The Settings button (display / controls / audio are usable without data).
 signal settings_requested
 
 const PLATFORMS := ["windows", "mac", "steamdeck", "linux"]
 const PLATFORM_LABELS := ["Windows", "Mac", "Steam Deck", "Linux"]
 
-## No valid data exists: nothing may be dismissed (only Quit / Settings / Plug-in Editor).
+## No valid data: nothing may be dismissed.
 var gated := false
 var dialog: Dictionary
 var first_button: Control
@@ -64,7 +49,6 @@ var _dots := 0.0
 var _load_error := ""
 
 
-## opts: {gated: bool, start_at_source: bool}
 func setup(nova: Object, opts: Dictionary = {}) -> void:
 	_nova = nova
 	layer = 55
@@ -102,7 +86,6 @@ func _back() -> void:
 	_show(prev)
 
 
-## Rebuild the dialog for `s` (footer buttons differ per step, so it is rebuilt, not mutated).
 func _show(s: String) -> void:
 	_teardown_dialog()
 	step = s
@@ -137,7 +120,6 @@ func _teardown_dialog() -> void:
 	_scan_label = null
 
 
-## A fresh dialog for this step. `buttons` use the NovaDialog spec ({text, default, cancel, enabled, cb}).
 func _dlg(title: String, buttons: Array, width := 640.0) -> VBoxContainer:
 	var seq := _sequence()
 	dialog = Chrome.dialog(self, {"title": title, "width": width, "buttons": buttons})
@@ -173,7 +155,6 @@ func _link(box: Node, label: String, url: String) -> void:
 
 
 func _extras(box: Node) -> void:
-	# Things allowed without data: Settings (display / controls / audio).
 	if not gated:
 		return
 	var row := HBoxContainer.new()
@@ -357,7 +338,6 @@ func _close_browser() -> void:
 		Chrome.T_focus(first_button)
 
 
-## A path was picked / typed: inspect it (deep, off the main thread) and show what was found.
 func try_source(path: String) -> bool:
 	path = path.strip_edges()
 	if path == "" or not (FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(path)):
@@ -393,7 +373,7 @@ func _build_inspect() -> void:
 
 
 func _line(box: Node, ok: int, text: String) -> void:
-	# ok: 1 good, 0 note/warn, -1 problem
+	# 1 good, 0 note/warn, -1 problem.
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	box.add_child(row)
@@ -453,7 +433,7 @@ func _fill_results(box: VBoxContainer) -> void:
 		NC.label(box, "Looks good. Importing copies these files (your originals stay untouched).", "caption", "regular", T.SECONDARY, true)
 
 
-## Free bytes on the drive that holds `path` (-1 if unknown).
+## -1 if unknown.
 func _free_space(path: String) -> float:
 	var p := path
 	while p != "" and not DirAccess.dir_exists_absolute(p):
@@ -521,7 +501,6 @@ func _build_failure() -> void:
 	_text(box, "Your previous data (if any) is untouched. Check that you picked the whole game folder, its Nova Files folder or the Windows .zip.", true)
 
 
-## Called by the shell if loading the imported folder failed.
 func show_load_failure(msg: String) -> void:
 	_load_error = msg
 	_show("failure")
@@ -583,6 +562,6 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	# Esc / B is routed by the dialog's cancel button; this only keeps it from leaking to the shell.
+	# Only keeps Esc / B from leaking to the shell.
 	if event.is_action_pressed("ui_cancel") and (gated or _browser != null):
 		get_viewport().set_input_as_handled()

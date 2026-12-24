@@ -2,15 +2,11 @@ import XCTest
 @testable import NovaSwiftEngine
 import NovaSwiftKit
 
-/// Exercises the NPC AI end-to-end (the original AI drives every brained NPC):
-/// perception, firing, disabling, and a full deterministic duel driven only by
-/// governments + AI.
 final class AIBehaviorTests: XCTestCase {
 
     // MARK: helpers
 
-    /// `maxOdds` defaults high: the original reads 0 as "almost never engage"
-    /// (× 0.01, floored at 0.01), so tests about engaging set a real ceiling.
+    /// The original reads maxOdds 0 as almost never engage, so default high.
     private func govtData(classes: [Int], enemies: [Int] = [], flags1: UInt16 = 0, maxOdds: Int = 1000) -> Data {
         var d = [UInt8](repeating: 0, count: 60)
         func putW(_ off: Int, _ v: Int) {
@@ -67,11 +63,7 @@ final class AIBehaviorTests: XCTestCase {
     }
 
     func testSelfDefenseHitDoesNotProvokeAttackersGovernment() {
-        // Regression: the player returning fire on a ship that attacked them
-        // first used to run the full "player aggression" reaction — marking
-        // the player an aggressor for the police and flipping the attacker's
-        // whole (otherwise neutral) government hostile in-system. Self-defense
-        // must not.
+        // Self-defense must not mark the player an aggressor.
         let player = Ship(name: "P", stats: ShipStats(maxSpeed: 10, acceleration: 10, turnRate: 3))
         player.maxShield = 4000; player.shield = 4000; player.maxArmor = 4000; player.armor = 4000
         player.weapons = [WeaponMount(spec: gun())]
@@ -81,19 +73,16 @@ final class AIBehaviorTests: XCTestCase {
             bodies: [StellarBody(id: 128, position: Vec2(0, 3000), radius: 90, canLand: true)],
             center: Vec2(), jumpRadius: 6000, spawnRadius: 5000)
 
-        // The attacker shot first (its provocation flag is what the reverse
-        // rule in `applyHit` sets when its first hit lands on the player).
+        // `applyHit` sets the flag on its first hit.
         let attacker = warship("Grudge", govt: 600, at: Vec2(0, 150))
         let abrain = AIBrain(aiType: .warship, govt: 600)
         abrain.provokedByPlayer = true
         attacker.brain = abrain
         world.addNPC(attacker)
-        // An uninvolved same-government bystander, well out of the line of fire.
         let bystander = warship("Bystander", govt: 600, at: Vec2(-600, -400), armed: false)
         bystander.brain = AIBrain(aiType: .wimpyTrader, govt: 600)
         world.addNPC(bystander)
 
-        // The player defends themselves; run until a return hit actually lands.
         player.currentTargetID = attacker.entityID
         world.intent.firePrimary = true
         var hitLanded = false
@@ -114,11 +103,7 @@ final class AIBehaviorTests: XCTestCase {
         let leaver = warship("Leaver", govt: 300, at: Vec2(0, 1200), armed: false) // already past the edge
         leaver.wantsToDepart = true
         let brain = AIBrain(aiType: .warship, govt: 300)
-        // Actually departing, not just carrying the flag: the brain now clears
-        // a stale `wantsToDepart` whenever it isn't flying an exit (an
-        // interrupted departure used to leave it set forever, silently eating
-        // the ship the next time it strayed near a gate or the edge), so the
-        // despawn sweep only honors the flag while the departure is real.
+        // `wantsToDepart` is honored only while actually departing.
         brain.state = .departing
         leaver.brain = brain
         world.addNPC(leaver)
@@ -129,8 +114,6 @@ final class AIBehaviorTests: XCTestCase {
     }
 
     func testDisabledHulkIsIgnoredAndDrifts() {
-        // A hostile warship should leave a disabled hulk alone, and the hulk should
-        // bleed off its momentum instead of flying under power.
         let hunter = warship("Hunter", govt: 210, at: Vec2(0, -300), angle: 0)
         let world = World(player: Ship(name: "P", stats: ShipStats(maxSpeed: 300, acceleration: 200, turnRate: 3),
                                        position: Vec2(9_000, 9_000)))
@@ -155,10 +138,7 @@ final class AIBehaviorTests: XCTestCase {
     }
 
     func testLethalDamageDisablesAtThresholdThenDestroysOnFurtherDamage() {
-        // EV Nova disables a ship the instant its armor crosses a fixed
-        // percentage of max armor (33% default) — a deterministic threshold, not
-        // a random roll — and only a *further* hit on the now-disabled hulk
-        // actually destroys it.
+        // Disable at 33% armor is deterministic; only a further hit destroys.
         func bigGun() -> WeaponSpec {
             WeaponSpec(id: 129, name: "Cannon", shieldDamage: 25, armorDamage: 25, reloadSeconds: 0.1,
                        projectileSpeed: 3000, range: 6000, accuracyRadians: 0, isBeam: false,
@@ -195,7 +175,6 @@ final class AIBehaviorTests: XCTestCase {
     }
 
     func testDeterministicDuelResolves() {
-        // Two mutually hostile warships, armed, closing head-on. Pure AI + combat.
         let world = World(player: Ship(name: "P", stats: ShipStats(maxSpeed: 300, acceleration: 200, turnRate: 3),
                                        position: Vec2(9_000, 9_000)))
         world.diplomacy = Diplomacy(govts: [
@@ -220,8 +199,7 @@ final class AIBehaviorTests: XCTestCase {
     // MARK: government-gated patrols + scanning
 
     func testWorldWrapRecentresThePlayerAndCarriesNeighbours() {
-        // FL-21 (0x0045baa0): crossing x = 15000 shifts the player — and every
-        // ship within 15000 px of them — back 25000 px; distant ships stay put.
+        // FL-21 (0x0045baa0): crossing x = 15000 shifts the player and ships within 15000 px back 25000.
         let player = Ship(name: "P", stats: ShipStats(maxSpeed: 300, acceleration: 200, turnRate: 3),
                           position: Vec2(15005, 40))
         let world = World(player: player)
@@ -242,10 +220,7 @@ final class AIBehaviorTests: XCTestCase {
     // MARK: fleet spawn eligibility (the LinkSyst govt-index → resource-id fix)
 
     func testFleetGovtBandEligibilityUsesResourceBase() {
-        // A fleet with LinkSyst 10000 means "any system of government *index 0*",
-        // and governments are resources 128+, so index 0 = resource id 128. The
-        // fleet must be eligible in a system owned by govt 128 and ineligible in
-        // one owned by govt 129 — the off-by-128 bug made it eligible in neither.
+        // LinkSyst 10000 = government index 0, i.e. resource 128.
         func fleet(linkSystem: Int) -> FleetRes {
             var d = [UInt8](repeating: 0, count: 306)
             func putW(_ off: Int, _ v: Int) {
@@ -269,17 +244,16 @@ final class AIBehaviorTests: XCTestCase {
                        "…and not in a govt-129 system")
     }
 
-    // MARK: pêrs Aggress/Coward tuning (SESSION_AUDIT_FOLLOWUPS.md §A)
+    // MARK: pêrs Aggress/Coward tuning
 
-    /// AI-21: a përs's cadence is its Aggress, 3 or more clamped to 4.
+    /// AI-21.
     func testPersCadenceFromAggress() {
         XCTAssertEqual(AIBrain.cadence(forAggress: 1), 1)
         XCTAssertEqual(AIBrain.cadence(forAggress: 2), 2)
         XCTAssertEqual(AIBrain.cadence(forAggress: 3), 4)
     }
 
-    /// AI-05: the player is picked up by reputation only inside the
-    /// `cadence × 600` px box on each axis.
+    /// AI-05: `cadence × 600` px box per axis.
     func testPlayerAcquisitionBoxIsCadenceTimes600() {
         let player = Ship(name: "P", stats: ShipStats(maxSpeed: 300, acceleration: 200, turnRate: 3),
                           position: Vec2(1100, 1150))
@@ -305,9 +279,7 @@ final class AIBehaviorTests: XCTestCase {
         XCTAssertFalse(brain.flagsPlayer(npc, player: player, world))
     }
 
-    /// AI-02: an NPC fires only its selected bank — with a gun and a missile
-    /// launcher aboard and the target in range of both, the homing launcher
-    /// (the first guided bank that can track) is the one armed.
+    /// AI-02.
     func testNPCFiresOneSelectedBank() {
         let world = World(player: Ship(name: "P", stats: ShipStats(maxSpeed: 300, acceleration: 200, turnRate: 3),
                                        position: Vec2(9_000, 9_000)))
@@ -322,12 +294,9 @@ final class AIBehaviorTests: XCTestCase {
         shooter.weapons = [WeaponMount(spec: gun()), WeaponMount(spec: heavyGun)]
         let target = warship("Target", govt: 2, at: Vec2(0, 500))
         world.addNPC(shooter); world.addNPC(target)
-        // Shields up: the gun with the most energy damage wins.
         XCTAssertEqual(world.npcSelectedMounts(for: shooter, target: target), [1])
-        // Shields down (negative): the most mass damage.
         target.shield = -1
         XCTAssertEqual(world.npcSelectedMounts(for: shooter, target: target), [0])
-        // A trackable homing launcher in range takes precedence.
         let m = WeaponMount(spec: missile); m.ammo = 4
         shooter.weapons.append(m)
         XCTAssertEqual(world.npcSelectedMounts(for: shooter, target: target), [2])

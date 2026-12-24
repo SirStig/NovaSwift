@@ -1,8 +1,7 @@
 import Foundation
 import NovaSwiftNet
 
-/// Append-only record of what administrators did (panel and console): who, what, from where. `logs/audit.log`,
-/// rotated at 1 MB. Never records passwords or other secrets.
+/// `logs/audit.log`, rotated at 1 MB. No secrets.
 public final class AuditLog {
     public struct Entry: Equatable {
         public var time: Date
@@ -30,7 +29,6 @@ public final class AuditLog {
         bytes = ((try? fm.attributesOfItem(atPath: file.path))?[.size] as? Int) ?? 0
     }
 
-    /// Strip anything that could forge a second log line.
     static func clean(_ s: String, _ limit: Int) -> String {
         String(String(String.UnicodeScalarView(s.unicodeScalars.filter { !CrossPlayProtocol.isInvisibleScalar($0) })).prefix(limit))
     }
@@ -61,8 +59,7 @@ public final class AuditLog {
     }
 }
 
-/// Chat vetting and vote-kick bookkeeping for the dedicated server. Pure state + decisions (no sockets), so it is unit
-/// tested directly; `GameServer` applies the outcomes. Not thread-safe: use on the server's core queue.
+/// Chat vetting and vote-kick state. Not thread-safe: use on the server's core queue.
 public final class ModerationCenter {
     public struct Config: Equatable {
         public var voteKick = true
@@ -73,11 +70,8 @@ public final class ModerationCenter {
 
     public enum Outcome: Equatable {
         case nothing
-        /// Send this private line to the player who typed the command.
         case reply(String)
-        /// A vote passed: remove `target`.
         case kick(target: Int, reason: String)
-        /// A report was filed (already logged); `reply` thanks the reporter.
         case report(target: Int, reason: String, detail: String, reply: String)
     }
 
@@ -97,7 +91,6 @@ public final class ModerationCenter {
     }
 
 
-    /// Final check of a chat line: word filter and duplicate-spam. nil = drop it.
     public func vet(id: Int, text: String, now: Double) -> String? {
         var list = (recentLines[id] ?? []).filter { now - $0.at < 10 }
         if list.filter({ $0.text == text }).count >= 2 { recentLines[id] = list; return nil }
@@ -124,7 +117,6 @@ public final class ModerationCenter {
 
     public static let helpText = "Commands: /votekick <player>, /report <player> [why], /votes, /help"
 
-    /// Handle "/command args" typed by `from`. `players` = current (id, name) roster.
     public func command(_ text: String, from: Int, players: [(id: Int, name: String)], now: Double) -> Outcome {
         let parts = text.dropFirst().split(separator: " ", maxSplits: 1).map(String.init)
         guard let cmd = parts.first?.lowercased() else { return .reply(Self.helpText) }
@@ -172,7 +164,6 @@ public final class ModerationCenter {
         }
     }
 
-    /// Votes needed to remove somebody.
     public func needed(_ online: Int) -> Int {
         max(2, Int((Double(online) * Double(config.voteKickPercent) / 100.0).rounded(.up)))
     }
@@ -186,20 +177,17 @@ public final class ModerationCenter {
         for (t, var v) in votes where v.voters.contains(id) { v.voters.remove(id); votes[t] = v }
     }
 
-    /// Distinct reporters of `target` in the last minute (reports from the panel's players count once each).
     public func reportCount(target: Int, now: Double) -> Int {
         Set((reports[target] ?? []).filter { now - $0.at < 60 }.map(\.reporter)).count
     }
 
-    /// Distinct reporters needed to act on "invalid data" reports about one player, given how many players are
-    /// online: at least two, half of the others on a small server, never more than four.
+    /// At least two, half of the others on small servers, at most four.
     public static func invalidReportsNeeded(online: Int) -> Int {
         let others = max(0, online - 1)
         return max(2, min(4, (others + 1) / 2))
     }
 
-    /// A client noticed invalid data from `target`. True once enough DISTINCT reporters did so within the last
-    /// minute (one client repeating itself can never get anybody kicked).
+    /// Distinct reporters only, so one client can't get anybody kicked.
     public func noteInvalidReport(target: Int, reporter: Int, now: Double, online: Int) -> Bool {
         var list = (invalidReports[target] ?? []).filter { now - $0.at < 60 }
         if !list.contains(where: { $0.reporter == reporter }) { list.append((reporter, now)) }
@@ -207,7 +195,7 @@ public final class ModerationCenter {
         return Set(list.map(\.reporter)).count >= Self.invalidReportsNeeded(online: online)
     }
 
-    /// Record a non-command report (K_REPORT control packet); returns the number of distinct reporters in the last minute.
+    /// K_REPORT packet; returns distinct reporters in the last minute.
     public func noteReport(target: Int, reporter: Int, now: Double) -> Int {
         var list = (reports[target] ?? []).filter { now - $0.at < 60 }
         if !list.contains(where: { $0.reporter == reporter }) { list.append((reporter, now)) }
@@ -223,21 +211,15 @@ public final class ModerationCenter {
     }
 }
 
-/// Inspects the game bytes a client relays to others (a JSON `NetMessage`, whose first key names the case) so a
-/// malicious client cannot speak as someone else, announce another player's presence, or issue host-only messages.
-/// Everything else passes through untouched; the receivers validate it again.
+/// Checks relayed `NetMessage` JSON (first key names the case) so a client can't spoof identity or send host-only messages. Receivers validate again.
 public final class RelayInspector {
     public struct Context {
         public var name: String
         public var ip: String
     }
-    /// Roster lookup (core queue).
     public var context: (Int) -> Context? = { _ in nil }
-    /// Chat from the relay path, already cleaned: return the final text or nil to drop it.
     public var chat: (Int, Context, String) -> String? = { _, _, t in t }
-    /// A "/command" typed as chat.
     public var command: (Int, Context, String) -> Void = { _, _, _ in }
-    /// Something forbidden was sent (for the abuse counters).
     public var violation: (Int, String) -> Void = { _, _ in }
 
     public init() {}
@@ -246,7 +228,7 @@ public final class RelayInspector {
         guard payload.count > 4, payload.count <= NetLimits.maxData, payload[0] == UInt8(ascii: "{"), payload[1] == UInt8(ascii: "\"") else {
             violation(id, "sent a malformed message"); return nil
         }
-        // The key of the single-entry object, e.g. {"chat":{...}} / {"presenceRequest":{}}
+        // The key of the single-entry object, e.g. {"chat":{...}}.
         guard let end = payload[2...min(payload.count - 1, 40)].firstIndex(of: UInt8(ascii: "\"")) else {
             violation(id, "sent a malformed message"); return nil
         }
@@ -276,7 +258,7 @@ public final class RelayInspector {
             let msg = ChatMessage(playerID: String(id), senderName: ctx.name, text: final)
             return (try? NetCodec.encode(.chat(msg))).map { [UInt8]($0) }
         default:
-            // "sessionRules" and "kick" are the server's alone; anything else is not a message this protocol has.
+            // "sessionRules" and "kick" are server-only; other keys are unknown.
             violation(id, "sent a host-only or unknown message (\(key.prefix(16)))")
             return nil
         }

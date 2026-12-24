@@ -2,10 +2,7 @@ import XCTest
 import NovaSwiftKit
 @testable import NovaSwiftStory
 
-/// UI-11 closing pass (2026-10-13): the in-flight status lines are the original's
-/// STR# 2002 / 137 sentences (contraband scan 0x00401800, plunder 0x00482940,
-/// assistance 0x00408150, nonlethal bomb), and the new-pilot travel hint chain
-/// (STR# 2002 #22-31, 0x00451f8f) follows the original's state machine.
+/// STR# 2002/137 lines (0x00401800, 0x00482940, 0x00408150); travel hints #22-31 (0x00451f8f).
 final class FlightStatusTextTests: XCTestCase {
 
     private func strList(_ id: Int, _ items: [String]) -> Resource {
@@ -14,7 +11,6 @@ final class FlightStatusTextTests: XCTestCase {
         return Resource(type: NovaType.strList, id: id, name: "STR#\(id)", data: Data(b))
     }
 
-    /// STR# 2002 with the entries these lines read, every other one "#n".
     private func game(extra: [Int: String] = [:]) -> NovaGame {
         var strings: [Int: String] = [
             1: "ton", 2: "tons", 6: "No fit", 4: "Filled", 5: "Partial",
@@ -50,7 +46,6 @@ final class FlightStatusTextTests: XCTestCase {
         XCTAssertEqual(
             text.scanDetected(scanner: "Capt. Vex", pilot: "Ann", finding: .junk("luxury goods"), fine: 1),
             "Capt. Vex:  Ann, your attempt to smuggle luxury goods through this system has been detected. You have been fined 1 credit.")
-        // One outfit takes "a/an" by its first letter; several take the plural.
         XCTAssertEqual(
             text.scanDetected(scanner: "Cruiser", pilot: "Ann", finding: .outfit(singular: "illegal gun", plural: "illegal guns", count: 1), fine: 1500),
             "Cruiser:  Ann, your posession of an illegal gun has been detected. You have been fined 1,500 credits.")
@@ -73,8 +68,6 @@ final class FlightStatusTextTests: XCTestCase {
         XCTAssertTrue(ContrabandScan.scanLines(failed: false, result: nil, state: player, game: g, scanner: "Cruiser").isEmpty)
     }
 
-    /// Play-test report (build 462): a scan addresses the player's ship, not
-    /// the pilot, as in the original.
     func testScanLinesAddressTheShipNotThePilot() {
         let g = game()
         var player = PlayerState(pilotName: "Aurelian", shipName: "Starfall", currentSystem: 128)
@@ -84,7 +77,6 @@ final class FlightStatusTextTests: XCTestCase {
         XCTAssertEqual(named.count, 1)
         XCTAssertTrue(named[0].hasPrefix("Cruiser:  Starfall, "), named[0])
         XCTAssertEqual(player.shipAddressName(game: g), "Starfall")
-        // No ship name and no hull record: the pilot's name.
         player.shipName = "  "
         XCTAssertEqual(player.shipAddressName(game: g), "Aurelian")
         XCTAssertTrue(ContrabandScan.scanLines(failed: false, result: result, state: player, game: g,
@@ -148,7 +140,6 @@ final class FlightStatusTextTests: XCTestCase {
         player.cargo = [0: 1, 1: 3]    // commodities 0 and 1
         let pages = PlayerInfoPages(game: game(), player: player)
         let text = pages.cargo(shipCapacity: 30, fleetCapacity: 30)
-        // Header, blank line, "One ton of …, three tons of …", footer.
         XCTAssertTrue(text.hasPrefix("Current cargo in your ship:\n\n"), text)
         XCTAssertTrue(text.contains("One ton of "), text)
         XCTAssertTrue(text.contains(" and three tons of "), text)
@@ -185,7 +176,6 @@ final class FlightStatusTextTests: XCTestCase {
         XCTAssertEqual(hint?.rawCalls, 0x200)
         XCTAssertEqual(hint?.beep, 5)
         XCTAssertEqual(t.state, -2)
-        // A station takes the docking lead.
         let t2 = TravelHintTracker(); t2.beginNewPilot()
         XCTAssertEqual(t2.evaluate(distanceSquared: 0, disabled: false, nearest: dock, keys: keys, text: text)?.text,
                        "Dock at Dock and look around. Hit 'L' to land.")
@@ -200,11 +190,9 @@ final class FlightStatusTextTests: XCTestCase {
         let hint = t.evaluate(distanceSquared: 0, disabled: false, nearest: earth, keys: keys, text: text)
         XCTAssertEqual(hint?.text, "Now hyperspace. Hit 'M' for the map, then 'J' to jump.")
         XCTAssertEqual(t.state, 0)
-        // The quirk: every further launch before the first jump does it again.
         XCTAssertFalse(t.launched())
         XCTAssertEqual(t.state, -1)
         XCTAssertNotNil(t.evaluate(distanceSquared: 0, disabled: false, nearest: earth, keys: keys, text: text))
-        // A jump (or a loaded pilot) latches it: the launch line shows again.
         t.latch()
         XCTAssertTrue(t.launched())
         XCTAssertEqual(t.state, TravelHintTracker.latched)
@@ -215,14 +203,12 @@ final class FlightStatusTextTests: XCTestCase {
         let t = TravelHintTracker(); t.beginNewPilot()
         let text = OriginalText(game: game())
         _ = t.evaluate(distanceSquared: 0, disabled: false, nearest: earth, keys: keys, text: text)   // -2
-        // Inside 2,000,000 nothing; outside, #30 and state 1 — unless disabled.
         XCTAssertNil(t.evaluate(distanceSquared: 1_900_000, disabled: false, nearest: earth, keys: keys, text: text))
         XCTAssertNil(t.evaluate(distanceSquared: 3_000_000, disabled: true, nearest: earth, keys: keys, text: text))
         XCTAssertEqual(t.state, -2)
         XCTAssertEqual(t.evaluate(distanceSquared: 3_000_000, disabled: false, nearest: earth, keys: keys, text: text)?.text,
                        "Beyond range")
         XCTAssertEqual(t.state, 1)
-        // State 1 waits for 10,000,000; then #31 ends the chain.
         XCTAssertNil(t.evaluate(distanceSquared: 9_000_000, disabled: false, nearest: earth, keys: keys, text: text))
         XCTAssertEqual(t.evaluate(distanceSquared: 11_000_000, disabled: false, nearest: earth, keys: keys, text: text)?.text,
                        "Nothing out here")
@@ -245,7 +231,6 @@ final class FlightStatusTextTests: XCTestCase {
         XCTAssertEqual(t.state, -3)
         XCTAssertNotNil(t.tick(rawCalls: 31, distanceSquared: 0, disabled: false, nearest: earth, keys: keys, text: text))
         XCTAssertEqual(t.state, -2)
-        // The next evaluation only comes after another 60.
         XCTAssertNil(t.tick(rawCalls: 20, distanceSquared: 3_000_000, disabled: false, nearest: earth, keys: keys, text: text))
         XCTAssertEqual(t.state, -2)
         XCTAssertNotNil(t.tick(rawCalls: 50, distanceSquared: 3_000_000, disabled: false, nearest: earth, keys: keys, text: text))

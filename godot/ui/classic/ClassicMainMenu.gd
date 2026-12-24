@@ -1,20 +1,4 @@
-# NOVA Swift — Classic UI kit: the authentic EV Nova main menu.
-#
-# Port of the Apple app's AuthenticMainMenuView: the 1024x768 title picture (PICT 8000)
-# with the game logo (spïn 606), the three shutter strips (spïn 608-610, played once on
-# entry with snd 602/603), the six real menu buttons (spïn 600-605: New Pilot, Open Pilot,
-# Quit | Enter Ship, Preferences, About) at the cölr #128 coordinates, the rollover icon
-# (spïn 607) and the loaded-pilot readout (STR# 2002 labels in MenuColor2, values in
-# MenuColor1, the cölr menu font; the ship's targeting PICT added below the centre knob),
-# all through the bridge's `classic_main_menu` / `classic_spin_*` / `classic_menu_readout`
-# (layout and text rules are the shared MainMenuReadout).
-#
-# It only reports the choice (`chosen(action)`: new_pilot / open_pilot / quit / enter_ship /
-# prefs / about / game_data); the host decides. The keys are the original's (N O Q E P A).
-# Gamepad / keyboard focus moves between the two button columns and the focused button
-# shows its highlighted frame, like a held mouse press.
-#
-# Loaded with preload() (no class_name), like Controls.gd.
+# The original main menu (AuthenticMainMenuView): PICT 8000, spïn 600-610, cölr #128. Reports `chosen(action)`; keys N O Q E P A.
 extends Control
 
 const Theme_ := preload("res://ui/classic/ClassicTheme.gd")
@@ -29,7 +13,6 @@ const KEYS := {KEY_N: "new_pilot", KEY_O: "open_pilot", KEY_Q: "quit", KEY_E: "e
 
 var nova: Object
 var layout := {}
-## While a dialog is over the menu (or a sub-screen), buttons and keys are inert.
 var blocked := false:
 	set(v):
 		blocked = v
@@ -86,7 +69,7 @@ func _build() -> void:
 
 	_add_rect(Theme_.pict(int(layout.get("bg", 8000))), Vector2.ZERO)
 
-	# Shutter strips: frame 0 is the retracted state (identical to the backdrop).
+	# Frame 0 is retracted, identical to the backdrop.
 	for s in layout.get("slides", []):
 		var frames: Array = []
 		for f in int(s["count"]):
@@ -95,13 +78,12 @@ func _build() -> void:
 		_slide_rects.append(_add_rect(frames[0] if not frames.is_empty() else null, Vector2(s["x"], s["y"])))
 		_slide_last = maxi(_slide_last, frames.size() - 1)
 
-	# The logo, opaque at its authored origin so its baked surroundings land on the backdrop's.
 	var lg = layout.get("logo")
 	if lg is Dictionary:
 		_add_rect(_tex(int(lg["w"]), int(lg["h"]), nova.classic_spin_tile_rgba(int(lg["spin"]), int(lg["frame"]), 1)),
 			Vector2(lg["x"], lg["y"]))
 
-	# Buttons (two frames each: up, highlighted).
+	# Two frames each: up, highlighted.
 	var idx := 0
 	for b in layout.get("buttons", []):
 		var up := _tex(int(b["w"]), int(b["h"]), nova.classic_spin_tile_rgba(int(b["spin"]), 0, 0))
@@ -117,9 +99,7 @@ func _build() -> void:
 		tb.visible = false
 		var act := str(b["action"])
 		var i := idx
-		# The mouse (`FUN_004861b0`): the press landing on a button sounds snd 600, leaving it with
-		# the button still held sounds 601, and the release over it sounds 601 and acts at once.
-		# Keys / pad (Enter, A) take the `FUN_0048bc20` path in press(): 600, wait, 601, act.
+		# Mouse (`FUN_004861b0`): press snd 600, drag off 601, release 601 and act. Keys use press().
 		tb.button_down.connect(func():
 			if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not blocked and not _busy:
 				_mouse_down = act
@@ -150,7 +130,6 @@ func _build() -> void:
 	Theme_.on_nav_changed(func(_on): _sync_nav())
 	_sync_nav()
 
-	# Rollover indicator: the gold ATMOS wordmark at rest, the hovered button's icon otherwise.
 	var ro: Dictionary = layout.get("rollover", {})
 	if not ro.is_empty() and int(ro["count"]) > 0:
 		for f in int(ro["count"]):
@@ -158,7 +137,7 @@ func _build() -> void:
 		_roll_default = _roll_tex.size() - 1
 		_roll_rect = _add_rect(_roll_tex[_roll_default], Vector2(ro["x"], ro["y"]))
 
-	# The pilot's targeting PICT: transfer mode addOver, the black ground adds nothing.
+	# Transfer mode addOver: black adds nothing.
 	_pilot_pict = TextureRect.new()
 	_pilot_pict.stretch_mode = TextureRect.STRETCH_KEEP
 	var mat := CanvasItemMaterial.new()
@@ -177,7 +156,7 @@ func _build() -> void:
 	fit.call_deferred()
 
 
-## Like Apple's menu: a keyboard/pad-focused button shows its highlighted frame; the mouse never does.
+## The mouse never shows the highlighted frame.
 func _sync_nav() -> void:
 	for b in buttons.values():
 		b.texture_focused = b.get_meta("down_tex") if Theme_.nav_active else b.texture_normal
@@ -193,7 +172,6 @@ func _add_rect(tex: Texture2D, pos: Vector2) -> TextureRect:
 	return tr
 
 
-## Scale the 1024x768 design space into the viewport (Apple's NovaCanvas .fit) and centre it.
 func fit() -> void:
 	if _canvas == null:
 		return
@@ -203,8 +181,6 @@ func fit() -> void:
 	_canvas.position = ((vp - DESIGN * s) / 2.0).round()
 
 
-## Left column New/Open/Quit and right column Enter/Prefs/About: up/down inside a column,
-## left/right across to the same row.
 func _wire_focus() -> void:
 	for i in order.size():
 		var b: TextureButton = buttons[order[i]]
@@ -255,7 +231,6 @@ func _process(dt: float) -> void:
 		_set_slide_frame(_slide_frame + 1)
 
 
-## Jump straight to a frame of the run (the timer calls it; a test can too).
 func _set_slide_frame(f: int) -> void:
 	_slide_frame = clampi(f, 0, _slide_last)
 	for i in _slide_rects.size():
@@ -265,7 +240,7 @@ func _set_slide_frame(f: int) -> void:
 		_slide_rects[i].texture = frames[mini(_slide_frame, frames.size() - 1)]
 		if _slide_frame == frames.size() - 1 and f == _slide_frame:
 			_menu_sound(603)
-	# A button appears once the strip of its row has landed.
+	# A button appears once its row's strip lands.
 	for i in order.size():
 		buttons[order[i]].visible = _strip_settled(i % 3)
 	if _slide_frame >= _slide_last:
@@ -289,7 +264,7 @@ func _finish_slides() -> void:
 		focus_default.call_deferred()
 
 
-## A snd's length in seconds (0.12 when the data has none): the key path waits this long.
+## 0.12 s without data.
 func _sound_seconds(id: int) -> float:
 	if nova != null and nova.has_method("sound_info"):
 		var info: PackedInt32Array = nova.sound_info(id)
@@ -303,9 +278,7 @@ func _menu_sound(id: int) -> void:
 		nova.sound_menu(id)
 
 
-## Show the readout for save `id` in `dir` ("" = no pilot loaded). `state`: "" (the normal readout),
-## "killed" ("<name> has been killed", or the Kenny line) or "creating" ("Creating Pilot...") -- the
-## two single-line states of Apple's AuthenticMainMenuView.pilotStatus.
+## `state`: "", "killed" or "creating".
 func set_pilot(dir: String, id: String, state := "") -> void:
 	var raw: String = nova.classic_menu_readout_state(dir, id, state) if state != "" \
 			else nova.classic_menu_readout(dir, id)
@@ -327,8 +300,7 @@ class _Readout extends Control:
 	var data := {}
 	var _os := 0.0
 
-	## The canvas is scaled to fit the window; hand-drawn text gets that scale as font oversampling
-	## (draw_string doesn't pick up oversampling_with_scale) and redraws when it changes.
+	## draw_string doesn't pick up oversampling_with_scale.
 	func _ready() -> void:
 		set_notify_transform(true)
 
@@ -353,13 +325,12 @@ class _Readout extends Control:
 			draw_string(font, Vector2(cx + float(line["dx"]), cy + float(line["baseline"])), str(line["text"]),
 				HORIZONTAL_ALIGNMENT_LEFT, -1, fs, dim if bool(line["label"]) else bright, 3, 0, 0, _os)
 		var centred := str(data.get("centred", ""))
-		# "No Pilot File Loaded" waits for the bottom shutter to land.
 		if centred != "" and menu._strip_settled(2):
 			var w := font.get_string_size(centred, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 			draw_string(font, Vector2(cx - w / 2.0, cy + 0x136), centred, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, dim, 3, 0, 0, _os)
 
 
-## A menu command: snd 600, then 601, then the choice (`FUN_0048bc20`).
+## `FUN_0048bc20`.
 func press(action: String) -> void:
 	if blocked or _busy:
 		return

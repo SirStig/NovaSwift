@@ -3,8 +3,7 @@ import SwiftUI
 import AppKit
 import NovaSwiftKit
 
-/// Per-(graph, selection, filters) derived flags, memoized so panning never
-/// re-evaluates filters. Reference type: mutated from inside `Canvas`.
+/// Reference type: mutated from inside `Canvas`.
 final class StoryGraphScene {
     struct Key: Equatable {
         var generation: Int; var inspect: StoryInspect; var search: String
@@ -12,7 +11,6 @@ final class StoryGraphScene {
     }
     var key: Key?
     var hidden: [Bool] = []
-    /// Dimmed (non-matching search / not in selection neighbourhood).
     var dim: [Bool] = []
     var hotEdge: [Bool] = []
     var hotNode: [Bool] = []
@@ -162,8 +160,6 @@ struct StoryGraphView: View {
                      bitRefs: { b in Set(idx.references(bit: b).map(\.key)) })
     }
 
-    /// Government colours are computed off-main (NovaGame + palette) and applied
-    /// when ready; nodes show neutral grey until then.
     private func loadGovtColors() {
         guard ui.colorMode == .government, govtRevision != model.revision else { return }
         let rev = model.revision
@@ -214,7 +210,6 @@ struct StoryGraphView: View {
         let selected: Int? = ui.selectedNode.flatMap { g.indexByKey[$0] }
         let anySel = ui.inspect != .none || !ui.graphSearch.isEmpty
 
-        // Edges (culled by their bounding box).
         for (ei, e) in g.edges.enumerated() {
             let a = g.nodes[e.from], b = g.nodes[e.to]
             if scene.hidden[e.from] || scene.hidden[e.to] { continue }
@@ -306,8 +301,7 @@ struct StoryGraphView: View {
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: 6) {
-            // Two flexible rows: the graph column can be narrow (side panes take
-            // the rest), so nothing here may demand a fixed total width.
+            // Graph column can be narrow; nothing here may demand a fixed width.
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     HStack(spacing: 4) {

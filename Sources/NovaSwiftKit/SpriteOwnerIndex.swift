@@ -1,15 +1,6 @@
 import Foundation
 
-/// Which game objects draw with each sprite id: hulls (and which `shän` layer),
-/// stellars (and the systems they sit in), weapon shots, explosions, asteroids,
-/// and the remaining `spïn`s. It walks the resource tables only — no sprite is
-/// decoded — so building it once per loaded game is cheap. The HD viewer uses
-/// it to show real names instead of bare sprite ids.
-///
-/// The id each type resolves to is the one the game itself draws with:
-/// `shän` layer ids directly; `spöb` → `spïn` (Graphic + 1000, falling back to
-/// an `rlëD` of that id, as `NovaGame.collisionMask` does); `wëap` → `spïn`
-/// (+3000); `bööm` → `spïn` (+400); `röid` → `spïn` (röidID + 672).
+/// Which objects draw with each sprite id, resolved as the game does: spöb Graphic+1000 (else `rlëD`), wëap +3000, bööm +400, röid +672.
 public struct SpriteOwnerIndex: Sendable {
     public enum Category: String, CaseIterable, Sendable, Identifiable {
         case ships = "Ships", stellars = "Stellars", weapons = "Weapons"
@@ -17,21 +8,16 @@ public struct SpriteOwnerIndex: Sendable {
         public var id: String { rawValue }
     }
 
-    /// Which `shän` layer a hull draws a sprite with.
     public enum ShipLayer: String, CaseIterable, Sendable {
         case base, alt, engine, lights, weapons, shield
     }
 
     public struct Owner: Hashable, Sendable {
         public let category: Category
-        /// The owning resource's id (shïp / spöb / wëap / bööm / röid / spïn).
         public let resourceID: Int
         public let name: String
-        /// Set for ships only.
         public let layer: ShipLayer?
-        /// Systems a stellar sits in (id, name), sorted by id.
         public let systems: [SystemRef]
-        /// The `spïn` the sprite was reached through, nil for ship layers.
         public let spinID: Int?
 
         public struct SystemRef: Hashable, Sendable {
@@ -43,21 +29,16 @@ public struct SpriteOwnerIndex: Sendable {
     public struct Entry: Identifiable, Sendable {
         public var id: Int { spriteID }
         public let spriteID: Int
-        /// Every owner, primary-category owners first, then by id.
         public let owners: [Owner]
         public var category: Category { owners.first?.category ?? .other }
-        /// One owner per resource of the entry's own category (what the title
-        /// counts; a hull using the sprite on two layers counts once).
         public var primaryOwners: [Owner] {
             var seen = Set<Int>()
             return owners.filter { $0.category == category && seen.insert($0.resourceID).inserted }
         }
 
-        /// "Kestrel", "Kestrel (+3 variants)", "Earth (+1 more)".
         public var title: String {
             SpriteOwnerIndex.title(names: primaryOwners.map(\.name), category: category)
         }
-        /// Lower-cased text the search field matches: names, ids, system names.
         public var searchText: String {
             var parts = ["\(spriteID)", "#\(spriteID)"]
             for o in owners {
@@ -72,11 +53,9 @@ public struct SpriteOwnerIndex: Sendable {
             for s in owners.flatMap(\.systems) where seen.insert(s.id).inserted { out.append(s) }
             return out.sorted { $0.id < $1.id }
         }
-        /// Distinct hull ids that draw this sprite (any layer), by id.
         public var shipIDs: [Int] {
             Array(Set(owners.filter { $0.category == .ships }.map(\.resourceID))).sorted()
         }
-        /// The `spïn` this sprite was reached through, if any.
         public var spinID: Int? { owners.lazy.compactMap(\.spinID).first }
     }
 
@@ -86,7 +65,6 @@ public struct SpriteOwnerIndex: Sendable {
 
     public subscript(spriteID: Int) -> Entry? { entries[spriteID] }
 
-    /// Entries sorted by category, then name, then id.
     public var sorted: [Entry] {
         entries.values.sorted {
             if $0.category != $1.category { return Category.allCases.firstIndex(of: $0.category)! < Category.allCases.firstIndex(of: $1.category)! }
@@ -111,10 +89,9 @@ public struct SpriteOwnerIndex: Sendable {
             guard sprite > 0 else { return }
             owners[sprite, default: []].append(owner)
         }
-        /// A spïn's sprite id, or nil when the spïn doesn't exist.
         func spinSprite(_ spinID: Int) -> Int? { game.spin(spinID)?.spriteID }
 
-        // Hulls, per shän layer. A shän shares its id with its shïp.
+        // A shän shares its id with its shïp.
         for ship in game.ships() {
             guard let shan = game.shan(ship.id) else { continue }
             let layers: [(ShipLayer, Int)] = [
@@ -128,7 +105,6 @@ public struct SpriteOwnerIndex: Sendable {
             }
         }
 
-        // Stellars, with the systems that place them.
         var systemsOf: [Int: [Owner.SystemRef]] = [:]
         for s in game.systems() {
             for spob in s.spobs { systemsOf[spob, default: []].append(.init(id: s.id, name: s.displayName)) }
@@ -159,7 +135,6 @@ public struct SpriteOwnerIndex: Sendable {
             add(sprite, Owner(category: .asteroids, resourceID: a.id, name: a.name, layer: nil, systems: [], spinID: spin))
         }
 
-        // Every other spïn (UI art, starfield, …), named by its own resource.
         for r in game.resources.resources(of: NovaType.spin) {
             let sprite = SpinRes(r).spriteID
             guard sprite > 0, owners[sprite] == nil else { continue }
@@ -169,7 +144,6 @@ public struct SpriteOwnerIndex: Sendable {
 
         var entries: [Int: Entry] = [:]
         for (sprite, list) in owners {
-            // Primary category: first by Category order, preferring hulls' base layer.
             let sorted = list.sorted { a, b in
                 let ai = Category.allCases.firstIndex(of: a.category)!, bi = Category.allCases.firstIndex(of: b.category)!
                 if ai != bi { return ai < bi }

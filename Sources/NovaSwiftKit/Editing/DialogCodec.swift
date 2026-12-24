@@ -1,17 +1,9 @@
 import Foundation
 
-/// Byte-level editing and encoding for `DITL` / `DLOG`, the inverse of
-/// `DITLRes` / `DLOGRes` (DialogModels.swift). The walk below mirrors the
-/// decoder exactly — same item sizes, same even-offset padding, same "unknown
-/// kinds build no item" rule — so item indices mean the same thing in both.
-///
-/// Editing a rectangle patches the 8 rect bytes in place (`setRect`), which
-/// leaves everything else in the resource (payload padding, stray length bytes
-/// on user items, trailing data) byte-identical. `encode` builds a list from
-/// scratch for the cases where items are added or removed.
+/// Walks items exactly like the decoder so indices match. `setRect` patches in place and keeps other bytes; `encode` rebuilds.
 public enum DialogCodec {
 
-    /// The DITL type byte (without the disabled bit) for a kind; nil for unknown kinds.
+    /// Without the disabled bit.
     public static func rawType(of kind: DITLItemKind) -> Int? {
         switch kind {
         case .userItem: return 0
@@ -26,8 +18,7 @@ public enum DialogCodec {
         }
     }
 
-    /// Start offset (the 4-byte handle placeholder) of every item the game builds,
-    /// in item-index order.
+    /// Offsets of the 4-byte handle placeholder.
     public static func itemOffsets(in d: Data) -> [Int] {
         guard d.count >= 2 else { return [] }
         let base = d.startIndex
@@ -58,7 +49,6 @@ public enum DialogCodec {
         return out
     }
 
-    /// `data` with item `index`'s rectangle replaced; nil if the index doesn't exist.
     public static func setRect(_ rect: NovaRect, ofItem index: Int, in data: Data) -> Data? {
         let offsets = itemOffsets(in: data)
         guard offsets.indices.contains(index) else { return nil }
@@ -67,7 +57,6 @@ public enum DialogCodec {
         return d
     }
 
-    /// `data` (a `DLOG`) with its window bounds replaced; nil if it's too short.
     public static func setBounds(_ rect: NovaRect, inDLOG data: Data) -> Data? {
         guard data.count >= 8 else { return nil }
         var d = data
@@ -75,8 +64,7 @@ public enum DialogCodec {
         return d
     }
 
-    /// A full `DITL` for `items` (unknown kinds are dropped). Decoding the result
-    /// yields the same rects, kinds, enabled flags, text and resource ids.
+    /// Unknown kinds are dropped.
     public static func encode(items: [DITLItem]) -> Data {
         let kept = items.filter { rawType(of: $0.kind) != nil }
         var d = Data()

@@ -2,26 +2,17 @@ import SwiftUI
 import NovaSwiftKit
 import NovaSwiftEngine
 
-/// "Named System" search — DITL #2000 idx8 (`novaswift-extract ditl "data/EV Nova/Nova.rez" 2000`,
-/// item 8, 130×25, bottom-left of the Map dialog's button row). The real dialog has no room to
-/// spell out every system name, so it opens this as a searchable picker; selecting a result plots
-/// a course the same way tapping the system on the starmap does (`nav.plotCourse(to:)`).
-///
-/// Only systems the player actually knows about are listed — the same fog-of-war rule the map
-/// canvas itself draws under (`NavigationModel.visibility(of:explored:adjacent:charted:)`):
-/// merely-adjacent (glimpsed-but-unvisited) systems are left off since their real name hasn't
-/// been learned in-fiction, same as the map hides their label.
+/// DITL #2000 item 8. Lists only known systems, not merely adjacent ones.
 struct SystemFinderView: View {
     @ObservedObject var nav: NavigationModel
     @ObservedObject var pilot: PilotStore
-    /// Called after a course has been plotted, so the presenter can also recentre the map.
     var onSelect: (SystRes) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var model: AppModel
     @State private var query = ""
 
-    /// Discovery level > 0 (visited, revealed or charted), in system order.
+    /// Discovery level > 0.
     private var known: [SystRes] {
         guard nav.game != nil else { return [] }
         return nav.systems().filter { pilot.state.isSystemExplored($0.id) }
@@ -34,8 +25,7 @@ struct SystemFinderView: View {
             .sorted { $0.displayName < $1.displayName }
     }
 
-    /// Return in the search field is the original's Find: the longest-common-
-    /// prefix winner (0x004aab30), or a failure beep.
+    /// Longest common prefix wins (0x004aab30).
     private func submit() {
         if let id = StarMapFind.find(query, in: known.map { ($0.id, $0.displayName) }),
            let system = nav.system(id) {
@@ -47,8 +37,7 @@ struct SystemFinderView: View {
     }
 
     private func pick(_ system: SystRes) {
-        // The original's Find only selects the system and re-centres; the
-        // `autoRoutePlotting` enhancement plots a course there too.
+        // The original's Find only selects and centres.
         if nav.autoRoutePlotting { nav.plotCourse(to: system.id) }
         nav.selectedSystemID = system.id
         onSelect(system)
@@ -58,7 +47,7 @@ struct SystemFinderView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-            // In-view field (not `.searchable`) so Ⓐ can open the pad keyboard.
+            // Not `.searchable`, so Ⓐ can open the pad keyboard.
             TextField("System name", text: $query)
                 #if !os(tvOS)
                 .textFieldStyle(.roundedBorder)

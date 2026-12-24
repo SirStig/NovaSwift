@@ -1,14 +1,5 @@
-# NOVA Swift -- player-to-player trade window (Godot form of the Apple TradeView).
-#
-# A modal card over flight: "YOU GIVE" (amber, editable from what you carry: credits, cargo, outfits - streamed live
-# to the partner) next to "YOU RECEIVE" (green, a live mirror of the partner's offer), and a confirm bar. Changing
-# either offer clears both confirmations; when both sides confirm, each applies the swap to its OWN pilot save
-# (shared TradeRules in Swift). The state machine lives in the bridge (net_trade_* / TradeCoordinator); this node
-# only draws net_trade_state() and calls net_trade_offer / net_trade_accept / net_trade_cancel.
-#
-# Owned by NetService (created on the first `trade` bridge event, freed when the trade ends). Esc / pad B cancels.
-#
-# Loaded with preload() (no class_name), like Controls.gd.
+# Trade window (Apple TradeView). Changing either offer clears both confirms; each side applies the swap to its own save (`TradeRules`).
+# State lives in the bridge; this only draws it.
 extends CanvasLayer
 
 const Proto = preload("res://net/NetProto.gd")
@@ -83,7 +74,7 @@ func _cancel() -> void:
 	closed.emit()
 
 
-## Re-read the bridge state and redraw. `force` rebuilds the editable side even if the partner is unchanged.
+## `force` rebuilds the editable side.
 func refresh(force: bool = false) -> void:
 	if nova == null or not nova.has_method("net_trade_state"):
 		return
@@ -95,7 +86,7 @@ func refresh(force: bool = false) -> void:
 	if inventory.is_empty() or force:
 		var iv: Variant = JSON.parse_string(str(nova.net_trade_inventory()))
 		inventory = iv if iv is Dictionary else {}
-	# Our own offer, as the bridge holds it (it also resets when the deal changes).
+	# The bridge resets it when the deal changes.
 	var mo: Dictionary = state.get("my_offer", {}) as Dictionary
 	my_offer = {"credits": Proto.num_int(mo.get("credits", 0), 0, 1000000000000), "cargo": _to_map(mo.get("cargo", []), "tons"), "outfits": _to_map(mo.get("outfits", []), "count")}
 	_build()

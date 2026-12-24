@@ -2,7 +2,7 @@ import XCTest
 @testable import NovaSwiftKit
 @testable import NovaSwiftEngine
 
-/// OS-02 in flight: eject, the derelict wreck, the pod's 350 ticks.
+/// OS-02.
 final class EscapePodTests: XCTestCase {
 
     private let tick = 1.0 / 30.0
@@ -43,7 +43,6 @@ final class EscapePodTests: XCTestCase {
     }
 
     func testWithoutAnEjectThePilotIsLostWhenTheDeathSequenceRunsOut() throws {
-        // A pod but no auto-eject and no key press: the pilot dies.
         let world = try world(outfits: [200: 1])
         XCTAssertTrue(world.player.hasEscapePod)
         kill(world)
@@ -89,8 +88,7 @@ final class EscapePodTests: XCTestCase {
     }
 
     func testAutoEjectGoesOnceHalfTheDeathSequenceHasRun() throws {
-        // DeathDelay 30: the player's timer starts at 90 raw calls; auto-eject
-        // once it's down to 30 (≤ 15 or ≤ 30 calls), i.e. after 60 calls ≈ 1.26 s.
+        // DeathDelay 30 = 90 raw calls; auto-eject at 30, about 1.26 s.
         let world = try world(outfits: [200: 1, 201: 1])
         kill(world)
         var steps = 0
@@ -112,8 +110,7 @@ final class EscapePodTests: XCTestCase {
         XCTAssertTrue(wreck.isAlive && wreck.disabled, "a disabled hull is left as a hulk")
     }
 
-    /// UI-15: holding the self-destruct command arms a 150-tick countdown and
-    /// blows the ship at 1; letting go first aborts it.
+    /// UI-15: 150-tick countdown, fires at 1.
     func testSelfDestructNeedsTheCommandHeldFiveSeconds() throws {
         let world = try world(outfits: [:])
         var hold = ControlIntent()

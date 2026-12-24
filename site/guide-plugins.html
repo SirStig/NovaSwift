@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Saira+Semi+Condensed:wght@500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Saira+Semi+Condensed:wght@500;600;700&display=swap" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=22" />
+  <link rel="stylesheet" href="styles.css?v=23" />
 </head>
 <body data-page="guides">
   <div class="space-bg" aria-hidden="true"></div>
@@ -55,7 +55,7 @@
       <div class="wrap">
         <div class="crumbs"><a href="guides.html">Guides</a> / Plug-ins</div>
         <h1>Installing plug-ins</h1>
-        <p class="lead">Add ships, stories, art and whole new games to NOVA Swift. Install from the catalog in one tap, or bring in your own files.</p>
+        <p class="lead">Install from the catalog, or import your own files.</p>
       </div>
     </header>
 
@@ -79,63 +79,61 @@
       <!-- guidenav:end -->
 
       <article class="prose">
-        <div class="toc"><b>On this page</b><ol><li><a href="#screen">The Plug-ins screen</a></li><li><a href="#catalog">Installing from the catalog</a></li><li><a href="#import">Importing your own files</a></li><li><a href="#order">Load order</a></li><li><a href="#tc">Total conversions</a></li><li><a href="#hd">HD art packs</a></li><li><a href="#multiplayer">In multiplayer</a></li><li><a href="#where">Where files live</a></li><li><a href="#suggest">Suggest a plug-in</a></li></ol></div>
+        <div class="toc"><b>On this page</b><ol><li><a href="#screen">The Plug-ins screen</a></li><li><a href="#catalog">Install from the catalog</a></li><li><a href="#import">Import your own files</a></li><li><a href="#order">Load order</a></li><li><a href="#tc">Total conversions</a></li><li><a href="#hd">HD art packs</a></li><li><a href="#multiplayer">In multiplayer</a></li><li><a href="#where">Where files live</a></li><li><a href="#suggest">Suggest a plug-in</a></li></ol></div>
 
         <h2 id="screen">The Plug-ins screen</h2>
-        <p>Open <b>Plug-ins</b> from the main menu (it is also reachable from Settings on Linux and Steam Deck). It has three tabs: <b>Browse</b>, <b>Installed</b> and <b>Load order</b>.</p>
+        <p>Open <b>Plug-ins</b> from the main menu (also in Settings on Linux and Steam Deck). You need <a href="guide-getting-started.html">EV Nova's data</a> first.</p>
         <figure><img src="assets/screenshots/plugin-store.webp?v=2" width="1800" height="1131" loading="lazy" alt="The Plug-ins store with featured total conversions and a grid of community plug-ins." /></figure>
         <ul>
-          <li><b>Browse</b> is the community catalog: search, filter chips (Popular, Recent, Total conversions, Ships, Story, Graphics, Gameplay, Installed, Updates) and a card for each plug-in with a detail page. A copy of the catalog is kept for offline browsing.</li>
-          <li><b>Installed</b> lists what you have, with enable switches, reveal and delete.</li>
-          <li><b>Load order</b> shows the order plug-ins load in (see below).</li>
+          <li><b>Browse:</b> the community catalog, also <a href="plugins.html">on this site</a>.</li>
+          <li><b>Installed:</b> enable, reveal or delete.</li>
+          <li><b>Load order:</b> the order plug-ins load in.</li>
         </ul>
-        <p>You can also browse the same catalog on the website: <a href="plugins.html">Plug-in catalog</a>.</p>
 
-        <h2 id="catalog">Installing from the catalog</h2>
+        <h2 id="catalog">Install from the catalog</h2>
         <ol class="steps">
-          <li><h3>Find a plug-in</h3><p>Search, or use a filter chip. Open a card for the description, author, size and screenshots.</p></li>
-          <li><h3>Tap Install</h3><p>The app downloads the file straight from the author's own link (or the project's archive), checks it, unpacks it and puts it in your plug-ins folder. If the plug-in depends on another one, that is installed first.</p></li>
-          <li><h3>Apply</h3><p>Changes take effect by reloading the game data, and a loading screen shows while that runs. The Apple app reloads after each change. On Linux and Steam Deck changes are batched and applied when you press <b>Apply</b>, leave the screen, or an install finishes.</p></li>
+          <li><h3>Find</h3><p>Search or filter. Open a card for details.</p></li>
+          <li><h3>Install</h3><p>Dependencies install first.</p></li>
+          <li><h3>Apply</h3><p>Apple reloads at once. Linux and Steam Deck: press <b>Apply</b> or leave the screen.</p></li>
         </ol>
-        <p>Downloads are HTTPS only, and the app never copies or mirrors files itself. When a new version is released, the card shows an <b>Update</b> button.</p>
-        <div class="callout"><p><b>You need EV Nova's data first.</b> Plug-ins sit on top of the original game's data files, which you supply yourself. See <a href="guide-getting-started.html">Getting started</a>.</p></div>
+        <p>New versions show an <b>Update</b> button.</p>
 
-        <h2 id="import">Importing your own files</h2>
-        <p>Use <b>Import</b> (top bar) to add plug-ins you downloaded elsewhere. NOVA Swift reads:</p>
+        <h2 id="import">Import your own files</h2>
+        <p>Press <b>Import</b>. Supported:</p>
         <ul>
-          <li>Windows-style <code>.rez</code> and <code>.ndat</code> files;</li>
-          <li>classic Mac plug-ins with a resource fork, including old <code>.sit</code> (StuffIt), <code>.hqx</code> (BinHex) and related archives, which are unpacked with the resource fork kept;</li>
-          <li><code>.zip</code> archives and plug-in folders.</li>
+          <li><code>.rez</code> and <code>.ndat</code></li>
+          <li>Classic Mac plug-ins, including <code>.sit</code> and <code>.hqx</code> (not <code>.sitx</code>)</li>
+          <li><code>.zip</code> archives and folders</li>
         </ul>
-        <p>The Linux and Steam Deck Import dialog is labelled for <code>.zip</code>, <code>.rez</code>, <code>.ndat</code> or a folder. StuffIt X (<code>.sitx</code>) is proprietary and is not supported. On iPhone, iPad and Apple TV, files can also come in from the Files app, the share sheet or AirDrop.</p>
-        <div class="callout tip"><p><b>Tip.</b> Imported plug-ins show an <i>Imported</i> badge and can be deleted. Plug-ins that live in the game's own "Nova Plug-ins" folder are marked <i>Built in</i> and are read-only here.</p></div>
+        <p>On iPhone, iPad and Apple TV you can also use Files, the share sheet or AirDrop.</p>
+        <p>Plug-ins in the game's own "Nova Plug-ins" folder are marked <i>Built in</i> and are read-only.</p>
 
-        <h2 id="order">Enabling, disabling and load order</h2>
-        <p>By default NOVA Swift follows the original game: every installed plug-in loads automatically, in alphabetical order, and later plug-ins override earlier ones where they define the same resource. To toggle or reorder individual plug-ins, turn on the <b>Manual plug-in order</b> enhancement in Settings, under Enhancements (it is off by default). Then each plug-in gets an enable switch and Up and Down buttons (or drag to reorder) on the Load order tab.</p>
-        <p>If two plug-ins fight over the same ship or system, the one lower in the order wins. Put the plug-in you care about last.</p>
+        <h2 id="order">Load order</h2>
+        <p>By default every plug-in loads alphabetically, as in the original. Later ones override earlier ones.</p>
+        <ol class="steps">
+          <li><h3>Turn on manual order</h3><p>Settings, Enhancements, <b>Manual plug-in order</b>.</p></li>
+          <li><h3>Arrange</h3><p>On the Load order tab, enable, disable or drag. Put your favourite last.</p></li>
+        </ol>
 
         <h2 id="tc">Total conversions</h2>
-        <p>A total conversion (TC) replaces the whole scenario, not just a bit of it. While a TC is on, only its own plug-ins load, as in the original game. To play one:</p>
+        <p>A total conversion replaces the whole scenario. Only one can be active.</p>
         <ol class="steps">
-          <li><h3>Install and switch it on</h3><p>From the Plug-ins screen. Only one TC can be active, and it is the only plug-in type that can be switched on or off without Manual plug-in order.</p></li>
-          <li><h3>Start a new pilot</h3><p>With the conversion switched on, create a new pilot so you start in its scenario.</p></li>
-          <li><h3>Optional add-ons</h3><p>The Installed tab can show an <b>Add-ons for</b> list for the selected TC. Plug-ins you add there load after the conversion's own files, in the order shown. The app flags how likely each is to work with it.</p></li>
+          <li><h3>Install and switch it on</h3><p>Manual order isn't needed.</p></li>
+          <li><h3>Start a new pilot</h3><p>This starts you in its scenario.</p></li>
+          <li><h3>Add-ons (optional)</h3><p>Use <b>Add-ons for</b> on the Installed tab.</p></li>
         </ol>
 
         <h2 id="hd">HD art packs</h2>
-        <p>Plug-ins can include high-resolution sprites and 3D models in an optional layer that the original game ignores. It is shipped as a <code>.nsx</code> folder (with a <code>manifest.json</code>), or embedded in the plug-in file. Gameplay, hit boxes and frame counts never change.</p>
-        <ul>
-          <li>HD art is off by default. Turn it on in Settings, under Graphics, as <b>HD graphics from plug-ins</b>. If HD art turns up while it is off, the game asks once if you want to enable it.</li>
-          <li>Put a <code>.nsx</code> folder inside the plug-in's folder, or loose in your plug-ins folder for a standalone pack. It is found up to four folders deep, and a pack inside a plug-in turns on and off with that plug-in.</li>
-          <li>HD art and 3D models are currently an Apple-platform feature. Anything not ready draws the classic sprite.</li>
-        </ul>
+        <p>Optional HD sprites and 3D models, in a <code>.nsx</code> folder or inside the plug-in file. Apple platforms only. Gameplay doesn't change.</p>
+        <ol class="steps">
+          <li><h3>Add the pack</h3><p>Put the <code>.nsx</code> folder in your plug-ins folder, or inside a plug-in's folder (up to four deep).</p></li>
+          <li><h3>Turn it on</h3><p>Settings, Graphics, <b>HD graphics from plug-ins</b>.</p></li>
+        </ol>
 
-        <h2 id="multiplayer">Plug-ins in multiplayer</h2>
-        <p>Players in a game must have the same <b>gameplay</b> plug-ins, matched by content hash. Plug-ins that only change art, sound, music, movies, fonts or text are <b>cosmetic</b> and never block a join. A plug-in that mixes both counts as gameplay.</p>
-        <p>If a server needs plug-ins you do not have, Linux and Steam Deck offer <b>Install &amp; Join</b> when they are all in the catalog. Otherwise the join screen lists what to install, update or disable. Details are in <a href="guide-multiplayer.html#match">Join &amp; host games</a>.</p>
+        <h2 id="multiplayer">In multiplayer</h2>
+        <p>Players need the same <b>gameplay</b> plug-ins. Art, sound, music, movie, font and text plug-ins don't matter. See <a href="guide-multiplayer.html#match">what has to match</a>.</p>
 
-        <h2 id="where">Where the files live</h2>
-        <p>Imports and downloads go to a plug-ins folder inside the app's own data folder. On Linux and Steam Deck the data folder is below, with plug-ins in its <code>Plug-ins</code> subfolder.</p>
+        <h2 id="where">Where files live</h2>
         <div class="tabs" data-os-tabs>
           <div role="tablist" aria-label="Platform">
             <button role="tab" id="t-where-apple" aria-controls="p-where-apple" data-key="apple">Mac, iPhone, iPad, Apple TV</button>
@@ -143,21 +141,21 @@
             <button role="tab" id="t-where-deck" aria-controls="p-where-deck" data-key="deck">Steam Deck</button>
             <button role="tab" id="t-where-windows" aria-controls="p-where-windows" data-key="windows">Windows</button>
           </div>
-          <div role="tabpanel" id="p-where-apple" aria-labelledby="t-where-apple"><p>The app keeps its plug-ins in its own container, so use <b>Import</b> or the catalog rather than copying files by hand. On iPhone, iPad and Apple TV, bring files in through Import.</p></div>
-          <div role="tabpanel" id="p-where-linux" aria-labelledby="t-where-linux" hidden><pre class="code"><code>~/.local/share/NovaSwift/Plug-ins        <span class="c"># or $XDG_DATA_HOME/NovaSwift/Plug-ins</span></code></pre><p>A "Nova Plug-ins" folder inside or next to your chosen EV Nova data folder is also scanned, which matches the original install layout.</p></div>
-          <div role="tabpanel" id="p-where-deck" aria-labelledby="t-where-deck" hidden><p>Same as Linux, in Desktop or Game mode: <code>~/.local/share/NovaSwift/Plug-ins</code>. Use the Import button in Game mode and the file picker.</p></div>
-          <div role="tabpanel" id="p-where-windows" aria-labelledby="t-where-windows" hidden><pre class="code"><code>%APPDATA%\NovaSwift\Plug-ins</code></pre><p>This is where the Windows build looks.</p></div>
+          <div role="tabpanel" id="p-where-apple" aria-labelledby="t-where-apple"><p>Inside the app. Use <b>Import</b> or the catalog.</p></div>
+          <div role="tabpanel" id="p-where-linux" aria-labelledby="t-where-linux" hidden><pre class="code"><code>~/.local/share/NovaSwift/Plug-ins        <span class="c"># or $XDG_DATA_HOME/NovaSwift/Plug-ins</span></code></pre><p>A "Nova Plug-ins" folder inside or next to your EV Nova data folder is also scanned.</p></div>
+          <div role="tabpanel" id="p-where-deck" aria-labelledby="t-where-deck" hidden><p><code>~/.local/share/NovaSwift/Plug-ins</code>. In Game Mode, use Import.</p></div>
+          <div role="tabpanel" id="p-where-windows" aria-labelledby="t-where-windows" hidden><pre class="code"><code>%APPDATA%\NovaSwift\Plug-ins</code></pre></div>
         </div>
 
-        <h2 id="suggest">Suggest a plug-in for the catalog</h2>
-        <p>The catalog is a list in a public GitHub repo, <a href="https://github.com/SirStig/NovaSwift-Plugins">SirStig/NovaSwift-Plugins</a>. The app reads its <code>catalog.json</code>. There are no plug-in files in the repo; each entry points at a public download. Rules:</p>
+        <h2 id="suggest">Suggest a plug-in</h2>
+        <p>The catalog is <code>catalog.json</code> in <a href="https://github.com/SirStig/NovaSwift-Plugins">SirStig/NovaSwift-Plugins</a>. Rules:</p>
         <ul>
-          <li><b>Link to a public, direct download.</b> The link must open the file itself (<code>.zip</code>, <code>.rez</code>, <code>.ndat</code>, or a classic <code>.sit</code>, <code>.hqx</code>, <code>.sea</code> or <code>.bin</code>), not a web page with a button, and nothing behind a login, captcha or click-through. HTTPS only.</li>
-          <li><b>Do not rehost without the author's permission.</b> That includes icons and screenshots.</li>
-          <li><b>No EV Nova base data</b> and no art taken from it. Plug-ins that need the base game are fine.</li>
-          <li><b>Self-hosted copies are rare.</b> The project only hosts a copy (marked <code>rehosted</code>) when the author's own readme says it may be redistributed, and the entry must quote those words.</li>
+          <li>Direct HTTPS link to the file (<code>.zip</code>, <code>.rez</code>, <code>.ndat</code>, <code>.sit</code>, <code>.hqx</code>, <code>.sea</code>, <code>.bin</code>). No web pages, logins or captchas.</li>
+          <li>No rehosting without the author's permission, including icons and screenshots.</li>
+          <li>No EV Nova base data or art taken from it.</li>
+          <li>The project hosts a copy only if the author's readme allows it, quoted in the entry.</li>
         </ul>
-        <p>To add one, fork the repo, add an entry to <code>catalog.json</code>, run <code>python3 scripts/validate.py</code>, and open a pull request. Not comfortable with JSON? Open a "Plug-in request" issue instead. The field list is in <a href="guide-making-plugins.html#share">Making a plug-in</a>. Authors can ask for an entry to be removed or corrected at any time.</p>
+        <p><a href="guide-making-plugins.html#share">Add an entry</a>, or open a "Plug-in request" issue. Authors can ask for changes or removal.</p>
 
         <nav class="next-prev" aria-label="More guides">
           <a href="guide-multiplayer.html"><small>Previous</small><b>Join &amp; host games</b></a>
@@ -205,7 +203,7 @@
           <a href="https://github.com/SirStig/NovaSwift" target="_blank" rel="noopener">GitHub</a>
           <a href="https://github.com/SirStig/NovaSwift/issues" target="_blank" rel="noopener">Report a bug</a>
           <a href="https://github.com/SirStig/NovaSwift/releases" target="_blank" rel="noopener">Releases</a>
-          <a href="https://github.com/SirStig/NovaSwift/blob/main/docs/CHARTER.md" target="_blank" rel="noopener">Charter</a>
+          <a href="https://github.com/SirStig/NovaSwift/blob/main/docs/development/CONTRIBUTING.md" target="_blank" rel="noopener">Contributing</a>
         </div>
       </div>
       <p class="legal">

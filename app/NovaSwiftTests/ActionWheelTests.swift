@@ -47,7 +47,6 @@ final class ActionWheelTests: XCTestCase {
     }
 
     func testSlotIndexFromAngle() {
-        // 8 slots: slot 0 up, then clockwise every 45 degrees.
         XCTAssertEqual(ActionWheels.slotIndex(x: 0, y: 1, count: 8), 0)
         XCTAssertEqual(ActionWheels.slotIndex(x: 1, y: 1, count: 8), 1)
         XCTAssertEqual(ActionWheels.slotIndex(x: 1, y: 0, count: 8), 2)

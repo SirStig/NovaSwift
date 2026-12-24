@@ -1,14 +1,11 @@
 import Foundation
 
-/// Bidirectional hyperlink / nav-slot editing on `sÿst` records, shared by the
-/// galaxy-map and star-system editors. All mutations are wrapped in one undo
-/// group. Platform-neutral plain data code.
 public enum SystemLinkEditing {
 
     public enum LinkResult: Equatable, Sendable {
         case linked
         case alreadyLinked
-        /// The named system has no free hyperlink slot (16 max).
+        /// 16 max.
         case full(systemID: Int)
         case invalid
     }
@@ -16,14 +13,13 @@ public enum SystemLinkEditing {
     public static let maxLinks = 16
     public static let maxStellars = 16
 
-    /// The (up to 16) slot values of an array field; missing → all -1.
+    /// Missing = all -1.
     public static func slots(_ doc: PluginDocument, _ type: FourCharCode, _ id: Int, field: String) -> [Int] {
         guard let schema = ResourceSchemas.schema(for: type), let r = doc.resource(type, id),
               case let .array(vs)? = schema.read(field, from: schema.padded(r.data)) else { return [] }
         return vs.map { $0.intValue ?? -1 }
     }
 
-    /// Valid (>= 128... any non-negative real id) entries of a slot array.
     public static func ids(_ slots: [Int]) -> [Int] { slots.filter { $0 >= 128 } }
 
     public static func links(of doc: PluginDocument, _ id: Int) -> [Int] {
@@ -40,7 +36,6 @@ public enum SystemLinkEditing {
         doc.setValue(.array(slots.map { .int($0) }), field: field, of: type, id)
     }
 
-    /// Link `a` ↔ `b` in free slots of both systems.
     @discardableResult
     public static func link(_ doc: PluginDocument, _ a: Int, _ b: Int) -> LinkResult {
         guard a != b, doc.resource(NovaType.syst, a) != nil, doc.resource(NovaType.syst, b) != nil else { return .invalid }
@@ -57,7 +52,6 @@ public enum SystemLinkEditing {
         return .linked
     }
 
-    /// Remove the link between `a` and `b` in both directions.
     @discardableResult
     public static func unlink(_ doc: PluginDocument, _ a: Int, _ b: Int) -> Bool {
         var sa = slots(doc, NovaType.syst, a, field: "links")
@@ -70,16 +64,14 @@ public enum SystemLinkEditing {
         return true
     }
 
-    /// Remove every link pointing at `id` from other systems (used before deleting a system).
     public static func unlinkAll(_ doc: PluginDocument, _ id: Int) {
         for other in links(of: doc, id) { unlink(doc, id, other) }
-        // Also catch one-way links from systems that point at `id`.
+        // Also one-way links.
         for r in doc.effective.resources(of: NovaType.syst) where r.id != id {
             if slots(doc, NovaType.syst, r.id, field: "links").contains(id) { unlink(doc, r.id, id) }
         }
     }
 
-    /// Put `spobID` in the first free nav slot of the system. False when full or already present.
     @discardableResult
     public static func addStellar(_ doc: PluginDocument, system: Int, spob: Int) -> Bool {
         var s = slots(doc, NovaType.syst, system, field: "navDefaults")
@@ -89,7 +81,6 @@ public enum SystemLinkEditing {
         return true
     }
 
-    /// Clear the system's nav slot(s) holding `spobID`.
     @discardableResult
     public static func removeStellar(_ doc: PluginDocument, system: Int, spob: Int) -> Bool {
         var s = slots(doc, NovaType.syst, system, field: "navDefaults")

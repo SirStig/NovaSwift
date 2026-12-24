@@ -4,13 +4,6 @@ import ImageIO
 import UniformTypeIdentifiers
 import NovaSwiftKit
 
-/// HD / 3D tester: every sprite the game uses (or, by default, just those the
-/// loaded graphics packs enhance), named after what draws it — hull, planet,
-/// weapon, explosion — with its HD state and memory, and a turntable showing
-/// the classic sprite against its HD replacement: scrub, spin or step the
-/// frames, fire the engines, light the running lights, flip / crossfade the
-/// two versions at matched scale — plus "Spawn…" to see a hull in flight.
-/// Opened from the dev console's HD / 3D section (or `hd view`).
 struct HDViewerView: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var debug: DebugController
@@ -30,8 +23,6 @@ struct HDViewerView: View {
     @State private var exportName = "sprite"
     @StateObject private var stage = HDViewerStage()
 
-    /// One list row, built once per index/status change so typing in the
-    /// search field only filters.
     struct Row: Identifiable {
         let id: Int
         let category: SpriteOwnerIndex.Category
@@ -98,9 +89,7 @@ struct HDViewerView: View {
         stage.load(spriteID: id, entry: index?[id], game: game)
     }
 
-    /// The owner index walks every resource table, so it is built once per
-    /// loaded game (cached by a cheap fingerprint of the tables it reads) and
-    /// off the main thread.
+    /// The index walks every resource table: built once per loaded game, off-main.
     private func buildIndex() async {
         guard index == nil, let game = model.data.game else { return }
         let key = HDViewerIndexCache.fingerprint(game)
@@ -136,7 +125,6 @@ struct HDViewerView: View {
                             state: st?.state, search: e.searchText + " " + (st?.origin.lowercased() ?? "")))
             seen.insert(e.spriteID)
         }
-        // Enhancements for sprite ids nothing in the data names (or while the index is still building).
         for st in status.entries where !seen.contains(st.spriteID) {
             rows.append(Row(id: st.spriteID, category: .other, title: "Sprite #\(st.spriteID)",
                             subtitle: detail(st.spriteID, "other", st), state: st.state,
@@ -145,7 +133,6 @@ struct HDViewerView: View {
         allRows = rows
     }
 
-    /// The rows the search and filters leave.
     private var rows: [Row] {
         let q = search.trimmingCharacters(in: .whitespaces).lowercased()
         return allRows.filter { r in
@@ -204,7 +191,6 @@ struct HDViewerView: View {
         .searchable(text: $search, prompt: "Name, sprite id, system")
     }
 
-    /// "Ships: 112/170 enhanced" per category — what a pack author still has to make.
     private var coverageSummary: some View {
         VStack(alignment: .leading, spacing: 2) {
             ForEach(SpriteOwnerIndex.Category.allCases) { cat in
@@ -240,7 +226,7 @@ struct HDViewerView: View {
                 ZStack {
                     SpriteView(scene: stage.scene)
                     #if !os(tvOS)
-                    // Drag horizontally to rotate; the overlay keeps the gesture off SpriteView's own event handling.
+                    // Gesture on an overlay, clear of SpriteView's own event handling.
                     Color.clear.contentShape(Rectangle())
                         .gesture(DragGesture(minimumDistance: 2)
                             .onChanged { v in
@@ -253,8 +239,7 @@ struct HDViewerView: View {
                 .frame(maxWidth: .infinity, minHeight: 240, maxHeight: .infinity)
                 .focusable()
                 .focusEffectDisabled()
-                // Key handlers run inside a view update; defer the @Published
-                // writes to the next main-actor turn.
+                // Defer @Published writes: key handlers run inside a view update.
                 .onKeyPress(.leftArrow) { deferred { stage.step(-1) } }
                 .onKeyPress(.rightArrow) { deferred { stage.step(1) } }
                 .onKeyPress(.upArrow) { deferred { stage.stepSet(1) } }
@@ -421,8 +406,6 @@ struct HDViewerView: View {
     }
 
 
-    /// One menu for every hull that uses the sprite, each with the three
-    /// dispositions `debugSpawnShip(hull:as:)` offers.
     private func spawnMenu(_ entry: SpriteOwnerIndex.Entry) -> some View {
         Menu {
             ForEach(entry.shipIDs, id: \.self) { hull in
@@ -460,13 +443,10 @@ struct HDViewerView: View {
     }
 }
 
-/// The owner index for the loaded game, kept across viewer openings.
 @MainActor
 enum HDViewerIndexCache {
     static var cached: (key: String, index: SpriteOwnerIndex)?
 
-    /// Table sizes and id sums of everything the index reads: changes whenever
-    /// a different game or plug-in set is loaded.
     static func fingerprint(_ game: NovaGame) -> String {
         [NovaType.ship, NovaType.shan, NovaType.spob, NovaType.syst, NovaType.weapon,
          NovaType.boom, NovaType.roid, NovaType.spin].map { t -> String in
@@ -476,8 +456,7 @@ enum HDViewerIndexCache {
     }
 }
 
-/// A PNG for `fileExporter` (save panel on macOS, Files on iOS; tvOS has no
-/// document export, so there it is just the bytes).
+/// tvOS has no document export.
 #if os(tvOS)
 struct PNGDocument {
     var data: Data
@@ -497,9 +476,6 @@ private final class ViewerScene: SKScene {
     override func didChangeSize(_ oldSize: CGSize) { onResize?() }
 }
 
-/// The viewer's turntable: classic frame on the left, HD on the right (or
-/// flipped / crossfaded in one spot), both with the hull's effect layers
-/// stacked the way the game stacks them.
 @MainActor
 final class HDViewerStage: ObservableObject {
     enum Compare: String, CaseIterable, Identifiable {
@@ -568,8 +544,7 @@ final class HDViewerStage: ObservableObject {
 
     func load(spriteID: Int, entry: SpriteOwnerIndex.Entry?, game: NovaGame) {
         self.spriteID = spriteID
-        // The sheet the way the game draws this sprite: a hull's shän base,
-        // else the spïn that reaches it, else the bare id (rlëD / PICT).
+        // As the game draws it: a hull's shän base, else the spïn reaching it, else the bare id (rlëD / PICT).
         let hull = entry?.owners.first { $0.category == .ships && $0.layer == .base }
         let shan = hull.flatMap { game.shan($0.resourceID) }
         var sheet: SpriteSheet?
@@ -622,7 +597,6 @@ final class HDViewerStage: ObservableObject {
         hasLights = !classic.lights.isEmpty || !hd.lights.isEmpty
         hasWeaponGlow = !classic.weapons.isEmpty || !hd.weapons.isEmpty
         hasShield = !classic.shield.isEmpty || !hd.shield.isEmpty
-        // Explosions play once; everything else loops.
         loop = entry?.category != .explosions
         thrust = false; weaponGlow = false; shield = false
         heading = 0; set = 0
@@ -653,7 +627,7 @@ final class HDViewerStage: ObservableObject {
         spinning.toggle()
     }
 
-    /// Drag-to-rotate: about 6 points per frame, from the heading at drag start.
+    /// About 6 points per frame.
     func scrub(from start: Int, dx: CGFloat) {
         let n = max(1, framesPerSet)
         heading = ((start + Int((dx / 6).rounded())) % n + n) % n
@@ -735,7 +709,7 @@ final class HDViewerStage: ObservableObject {
     }
 
     private func layoutBackdrop() {
-        // The bitmap is drawn at half size and doubled, so cells / stars are 2 pt.
+        // Drawn at half size and doubled.
         backdrop?.size = CGSize(width: max(2048, scene.size.width + 64), height: max(1536, scene.size.height + 64))
         backdrop?.position = .zero
     }
@@ -774,7 +748,6 @@ final class HDViewerStage: ObservableObject {
         layoutBackdrop()
         let frame = set * framesPerSet + heading
         let spacing = scene.size.width / 4
-        // Where each side sits, whether it shows, and how opaque it is.
         let sides: [(name: String, data: Side, x: CGFloat, visible: Bool, alpha: CGFloat)]
         switch compare {
         case .sideBySide:
@@ -793,7 +766,7 @@ final class HDViewerStage: ObservableObject {
             for (layer, frames, on) in layers {
                 guard let n = nodes["\(s.name).\(layer)"] else { continue }
                 guard s.visible, on, !frames.isEmpty else { n.isHidden = true; continue }
-                // Shield bubbles hold one frame per heading, whatever the bank set.
+                // Shield bubbles have one frame per heading regardless of bank set.
                 let t = frames[OriginalRendering.wrappedFrame(layer == "shield" ? heading : frame, count: frames.count)]
                 n.texture = t
                 n.size = t.size()

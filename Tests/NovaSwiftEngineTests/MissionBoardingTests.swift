@@ -13,8 +13,6 @@ final class MissionBoardingTests: XCTestCase {
         bytes[offset + 1] = UInt8(word & 0xff)
     }
 
-    /// The Take Sample mission's important resource properties: a Wraith hull
-    /// supplied by a dude whose government starts its ships disabled.
     private func derelictMissionWorld(count: Int = 1) -> (World, [Int]) {
         var hull = [UInt8](repeating: 0, count: 2000)
         put16(&hull, 2, 675)

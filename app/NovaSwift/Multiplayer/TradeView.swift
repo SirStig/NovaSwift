@@ -2,12 +2,6 @@ import SwiftUI
 import NovaSwiftKit
 import NovaSwiftNet
 
-/// The trade / item hand-off window: a two-sided deal between the local pilot and
-/// a session partner. Your side (left, amber "GIVE") is editable from what you're
-/// carrying — credits, cargo, outfits — and streams live to the partner; their
-/// side (right, green "RECEIVE") mirrors what they're offering. When both tap
-/// Accept, the swap applies to each save. Responsive: side-by-side on wide
-/// screens, stacked on a phone.
 struct TradeView: View {
     @EnvironmentObject private var model: AppModel
 
@@ -49,7 +43,6 @@ struct TradeView: View {
             }
             .onAppear { offer = trade.myOffer }
             .onChange(of: offer) { _, new in session.updateMyOffer(new) }
-            // The scrim covers the flight HUD: only the trade card is live, Ⓑ cancels.
             .cursorCancel { session.cancelTrade() }
             .cursorModal()
         }
@@ -253,7 +246,6 @@ struct TradeView: View {
     }
 
 
-    /// Binding into `offer.cargo`/`offer.outfits` for a given id (0 when absent).
     private func binding(_ keyPath: WritableKeyPath<TradeOffer, [Int: Int]>, _ id: Int) -> Binding<Int> {
         Binding(
             get: { offer[keyPath: keyPath][id] ?? 0 },
@@ -263,7 +255,6 @@ struct TradeView: View {
             })
     }
 
-    /// A sensible credit increment based on how much you hold.
     private func creditStep(_ held: Int) -> Int {
         switch held {
         case ..<1_000: return 100
@@ -279,8 +270,6 @@ struct TradeView: View {
     private func outfitName(_ id: Int) -> String { game?.outfit(id)?.name ?? "Outfit #\(id)" }
 }
 
-/// The incoming trade-invite prompt shown in flight when another player asks to
-/// trade. Accept opens the trade window; Decline sends a polite no.
 struct TradeInvitePromptView: View {
     @EnvironmentObject private var model: AppModel
     let invite: MultiplayerSession.TradeInvite

@@ -2,15 +2,9 @@ import SwiftUI
 import NovaSwiftKit
 import NovaSwiftPluginStore
 
-// Shared visual pieces for the Plug-ins hub: procedural space art, tinted banners,
-// section headers, fact tiles, illustrations. Pure SwiftUI shapes and SF Symbols.
-
-/// Accent used across the hub (matches the rest of the app's amber).
 let pluginAccent = novaAmber
-/// Colour for total conversions.
 let pluginTCTint = Color(red: 0.45, green: 0.45, blue: 1.0)
 
-/// Stable (not per-launch) seed so a plug-in keeps its sky.
 func pluginArtSeed(_ id: String) -> Int {
     id.unicodeScalars.reduce(7) { ($0 &* 31 &+ Int($1.value)) % 9973 } % 97 + 1
 }
@@ -31,8 +25,7 @@ extension PluginFilter {
     }
 }
 
-/// Procedural backdrop: deep gradient, a big planet, a ring and a field of stars.
-/// Deterministic for a given `seed` so a plug-in always gets the same sky.
+/// Stable across launches.
 struct PluginSpaceArt: View {
     var tint: Color = pluginTCTint
     var seed: Int = 1
@@ -40,7 +33,6 @@ struct PluginSpaceArt: View {
     var body: some View {
         Canvas { ctx, size in
             let w = size.width, h = size.height
-            // Planet and ring sit toward the right.
             let r = min(h * 0.62, w * 0.3)
             let c = CGPoint(x: w * (0.78 + 0.05 * Double(seed % 3) / 2), y: h * 0.42)
             let planet = CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)
@@ -51,11 +43,9 @@ struct PluginSpaceArt: View {
             let mr = r * 0.22
             let moon = CGRect(x: w * 0.42 - mr, y: h * 0.58 - mr, width: mr * 2, height: mr * 2)
             ctx.fill(Path(ellipseIn: moon), with: .color(tint.opacity(0.18)))
-            // Ring: a tilted ellipse.
             var ring = Path(ellipseIn: CGRect(x: -r * 1.5, y: -r * 0.38, width: r * 3, height: r * 0.76))
             ring = ring.applying(CGAffineTransform(rotationAngle: -0.28).concatenating(CGAffineTransform(translationX: c.x, y: c.y)))
             ctx.stroke(ring, with: .color(tint.opacity(0.65)), lineWidth: max(1.5, r * 0.035))
-            // Stars from a tiny LCG.
             var state = UInt64(truncatingIfNeeded: seed) &* 2862933555777941757 &+ 3037000493
             func next() -> Double {
                 state = state &* 6364136223846793005 &+ 1442695040888963407
@@ -76,7 +66,6 @@ struct PluginSpaceArt: View {
     }
 }
 
-/// Icon + title (+ optional trailing note) heading a section.
 struct PluginSectionHeader: View {
     let symbol: String
     let title: String
@@ -94,7 +83,6 @@ struct PluginSectionHeader: View {
     }
 }
 
-/// Tinted full-width card: offline, refreshing, update-all, failures.
 struct PluginBanner<Trailing: View>: View {
     let symbol: String
     var tint: Color = pluginAccent
@@ -129,7 +117,6 @@ extension PluginBanner where Trailing == EmptyView {
     }
 }
 
-/// One fact on the detail page: icon tile, small label, bold value.
 struct PluginFactTile: View {
     let symbol: String
     let label: String
@@ -156,7 +143,6 @@ struct PluginFactTile: View {
     }
 }
 
-/// Card surface used for grouped content.
 struct PluginCardSurface: ViewModifier {
     var tint: Color?
     func body(content: Content) -> some View {
@@ -174,7 +160,6 @@ extension View {
     func pluginCardSurface(tint: Color? = nil) -> some View { modifier(PluginCardSurface(tint: tint)) }
 }
 
-/// Puzzle piece in orbit: the empty-state illustration.
 struct PluginEmptyIllustration: View {
     var symbol = "puzzlepiece.extension.fill"
     var tint: Color = pluginAccent
@@ -194,7 +179,6 @@ struct PluginEmptyIllustration: View {
     }
 }
 
-/// Three stacked layers with an arrow: base game, plug-ins, later wins.
 struct PluginLayerDiagram: View {
     private func diamond(_ rect: CGRect) -> Path {
         var p = Path()
@@ -218,7 +202,6 @@ struct PluginLayerDiagram: View {
                 ctx.fill(path, with: .color(color.opacity(0.18)))
                 ctx.stroke(path, with: .color(color), lineWidth: 1.5)
             }
-            // Arrow pointing "later wins".
             var arrow = Path()
             arrow.move(to: CGPoint(x: 8, y: h - 8)); arrow.addLine(to: CGPoint(x: 8, y: 8))
             arrow.move(to: CGPoint(x: 2, y: 15)); arrow.addLine(to: CGPoint(x: 8, y: 7)); arrow.addLine(to: CGPoint(x: 14, y: 15))
@@ -229,7 +212,6 @@ struct PluginLayerDiagram: View {
     }
 }
 
-/// Small pill label ("Enhancement", "Loads automatically", "Base").
 struct PluginChip: View {
     let text: String
     var symbol: String?
@@ -248,7 +230,6 @@ struct PluginChip: View {
     }
 }
 
-/// Download progress bar with a percentage, used on cards and in the detail action bar.
 struct PluginProgressBar: View {
     let progress: Double?
     var body: some View {
@@ -266,7 +247,6 @@ struct PluginProgressBar: View {
 }
 
 
-/// Where an installed plug-in lives: its folder, else the folder holding its first file.
 func pluginRevealURL(_ bundle: PluginBundle, pluginsRoot: URL) -> URL? {
     let fm = FileManager.default
     if let folder = bundle.folderURL, fm.fileExists(atPath: folder.path) { return folder }
@@ -275,7 +255,6 @@ func pluginRevealURL(_ bundle: PluginBundle, pluginsRoot: URL) -> URL? {
     return bundle.allFileURLs.first
 }
 
-/// Short "where it came from" text: the folder name its files sit in.
 func pluginSourceFolderName(_ bundle: PluginBundle) -> String {
     if let folder = bundle.folderURL { return folder.lastPathComponent }
     if let first = bundle.allFileURLs.first { return first.deletingLastPathComponent().lastPathComponent }

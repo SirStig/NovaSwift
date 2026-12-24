@@ -2,11 +2,7 @@ import XCTest
 import Foundation
 @testable import NovaSwiftKit
 
-/// Pins the `DITL`/`DLOG`/`STR#` decoders to the byte layouts documented in
-/// Inside Macintosh, using synthetic resources plus the exact numbers observed
-/// in the shipped `Nova.rez` (see the fixtures below, transcribed from
-/// `novaswift-extract ditl/dlog`). If someone "fixes" a rect field order, these
-/// fail loudly.
+/// Byte layouts per Inside Macintosh, with values from the shipped `Nova.rez`.
 final class DialogModelsTests: XCTestCase {
 
     // MARK: Builders
@@ -16,8 +12,7 @@ final class DialogModelsTests: XCTestCase {
         return [UInt8(u >> 8), UInt8(u & 0xFF)]
     }
 
-    /// Assemble a DITL body from (rect, type, payload) triples.
-    /// rect is given the way the resource stores it: top, left, bottom, right.
+    /// Stored as top, left, bottom, right.
     private func makeDITL(_ items: [(t: Int, l: Int, b: Int, r: Int, type: UInt8, payload: [UInt8])]) -> Data {
         var out: [UInt8] = be16(items.count - 1)
         for it in items {
@@ -46,10 +41,7 @@ final class DialogModelsTests: XCTestCase {
 
     // MARK: DITL
 
-    /// A rect stored as (top, left, bottom, right) must not come back transposed.
-    /// This is the bug that would silently misplace every control on every screen.
     func testDITLRectFieldOrder() {
-        // DITL #1011 "Plunder Dialog" item 6, as shipped: 146 wide × 25 tall at (129, 138).
         let data = makeDITL([(t: 138, l: 129, b: 163, r: 275, type: 0, payload: [])])
         let ditl = DITLRes(Resource(type: NovaType.ditl, id: 1011, name: "Plunder Dialog", data: data))
 
@@ -59,8 +51,7 @@ final class DialogModelsTests: XCTestCase {
         XCTAssertEqual(item.rect.height, 25, "height must be bottom-top, not right-left")
     }
 
-    /// The high bit of the type byte marks an item EV Nova draws but never
-    /// hit-tests. Panels and backdrops rely on it.
+    /// High bit of type = drawn but never hit-tested.
     func testDITLDisabledFlagAndKinds() {
         let data = makeDITL([
             (t: 7, l: 11, b: 103, r: 298, type: 0x80, payload: []),        // disabled userItem (panel)
@@ -84,8 +75,7 @@ final class DialogModelsTests: XCTestCase {
         XCTAssertEqual(ditl[3]?.resourceID, 0x2134)
     }
 
-    /// Odd-length payloads pad to an even offset; a decoder that forgets this
-    /// walks off by one byte and every subsequent rect is garbage.
+    /// Odd payloads pad to even.
     func testDITLOddPayloadPadding() {
         let data = makeDITL([
             (t: 1, l: 2, b: 3, r: 4, type: 8, payload: Array("abc".utf8)),   // 3 bytes → pad 1
@@ -98,7 +88,6 @@ final class DialogModelsTests: XCTestCase {
                        "second item misread ⇒ odd-payload padding was skipped")
     }
 
-    /// A truncated resource must degrade to the items it could read, not trap.
     func testDITLTruncatedResourceDegrades() {
         var data = makeDITL([
             (t: 1, l: 2, b: 3, r: 4, type: 0, payload: []),
@@ -110,7 +99,6 @@ final class DialogModelsTests: XCTestCase {
         XCTAssertNil(ditl[5], "out-of-range subscript must be nil, not a trap")
     }
 
-    /// `itemBounds` drives the design size, so it must be a true union.
     func testDITLItemBoundsUnion() {
         let data = makeDITL([
             (t: 3, l: 3, b: 288, r: 615, type: 0x80, payload: []),
@@ -124,7 +112,6 @@ final class DialogModelsTests: XCTestCase {
     // MARK: DLOG
 
     func testDLOGDecode() {
-        // DLOG #1000 "Spaceport", exactly as shipped: top=-201 left=60 bottom=316 right=678.
         let data = makeDLOG(t: -201, l: 60, b: 316, r: 678,
                             procID: 2, visible: 0, goAway: 0,
                             refCon: 0, itemsID: 1000, title: "")
@@ -139,8 +126,7 @@ final class DialogModelsTests: XCTestCase {
         XCTAssertEqual(dlog.title, "")
     }
 
-    /// Spaceport is the case that proves the union matters: its items reach
-    /// y=579 while its window is only 517 tall.
+    /// Spaceport items reach y=579 while its window is 517 tall.
     func testDialogDesignSizeUnionsWindowAndItems() {
         let ditl = DITLRes(Resource(type: NovaType.ditl, id: 1000, name: "Spaceport",
                                     data: makeDITL([
@@ -157,7 +143,6 @@ final class DialogModelsTests: XCTestCase {
                        "design space must contain both the window (618×517) and the items (→579)")
     }
 
-    /// With no DLOG, the items alone define the space.
     func testDialogDesignSizeWithoutWindow() {
         let ditl = DITLRes(Resource(type: NovaType.ditl, id: 1, name: "t",
                                     data: makeDITL([(t: 7, l: 11, b: 103, r: 298, type: 0, payload: [])])))
@@ -167,8 +152,6 @@ final class DialogModelsTests: XCTestCase {
 
     // MARK: Original parser rules (Dialog_ParseItemList 0x004cef50)
 
-    /// Raw item bytes, so the length byte can disagree with the payload the
-    /// original actually consumes.
     private func rawItem(t: Int, l: Int, b: Int, r: Int, type: UInt8, length: UInt8, body: [UInt8]) -> [UInt8] {
         var out: [UInt8] = [0, 0, 0, 0]
         out += be16(t) + be16(l) + be16(b) + be16(r)
@@ -177,9 +160,7 @@ final class DialogModelsTests: XCTestCase {
         return out
     }
 
-    /// User items and unknown kinds take a fixed 14 bytes whatever the length
-    /// byte says; controls/icons/pictures a fixed 2-byte id; unknown kinds
-    /// build no item, so the next item takes their index.
+    /// Original: user items and unknown kinds take 14 bytes whatever the length byte says; unknown kinds build no item.
     func testDITLParserFixedSizesAndUnknownKinds() {
         var bytes: [UInt8] = be16(3 - 1)
         bytes += rawItem(t: 0, l: 0, b: 10, r: 10, type: 0, length: 6, body: [])        // user, bogus length
@@ -194,8 +175,6 @@ final class DialogModelsTests: XCTestCase {
         XCTAssertEqual(ditl[1]?.rect, NovaRect(top: 2, left: 2, bottom: 12, right: 12))
     }
 
-    /// Radio buttons are built as checkboxes; focus starts on the first item
-    /// that isn't a user/static/icon/picture item.
     func testDITLRadioIsCheckboxAndInitialFocus() {
         let data = makeDITL([
             (t: 0, l: 0, b: 10, r: 10, type: 8, payload: Array("Hi".utf8)),   // static
@@ -212,8 +191,6 @@ final class DialogModelsTests: XCTestCase {
     // MARK: Layout lookup (C I-1)
 
     private func plunderGame(itemThreeShift: Int) -> NovaGame {
-        // DITL #1011 "Plunder Dialog" as shipped, with item 3 (the third
-        // 89×25 button of row 1) optionally moved right.
         let s = itemThreeShift
         let ditl = makeDITL([
             (t: 166, l: 91, b: 191, r: 217, type: 0, payload: []),
@@ -232,7 +209,6 @@ final class DialogModelsTests: XCTestCase {
         return NovaGame(col)
     }
 
-    /// A plug-in's replacement DITL moves the control; the layout follows it.
     func testDITLLayoutFollowsReplacementDITL() {
         let stock = NovaRect(top: 110, left: 204, bottom: 135, right: 293)
         let moved = plunderGame(itemThreeShift: 40).ditlLayout(1011).rect(3, fallback: stock)
@@ -241,7 +217,6 @@ final class DialogModelsTests: XCTestCase {
         XCTAssertEqual(shipped, stock)
     }
 
-    /// No resource, or an item index past the list: the stock rect is used.
     func testDITLLayoutFallsBackWhenMissing() {
         let stock = NovaRect(top: 1, left: 2, bottom: 3, right: 4)
         let empty = NovaGame(ResourceCollection()).ditlLayout(1011)
@@ -251,7 +226,7 @@ final class DialogModelsTests: XCTestCase {
         XCTAssertEqual(game.rect(40, fallback: stock), stock)
     }
 
-    /// The window is the DLOG's size, centred; its position is ignored.
+    /// DLOG position is ignored.
     func testDITLLayoutWindowIsDLOGSizeCentred() {
         let l = plunderGame(itemThreeShift: 0).ditlLayout(1011)
         XCTAssertEqual(l.windowSize(fallback: NovaSize(width: 1, height: 1)), NovaSize(width: 309, height: 198))

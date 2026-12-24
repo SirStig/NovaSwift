@@ -10,14 +10,9 @@ import Crypto
 #endif
 import _CryptoExtras
 
-/// Trust rules for self-update. The server only ever replaces its program with a file that
-///  1. is a GitHub release asset of SirStig/NovaSwift (tag `server-v<version>`),
-///  2. is named in `server-update.json`, whose RSA signature (`server-update.json.sig`, made with the same key that
-///     signs the game's updates: scripts/release-sign.sh) verifies against the public key built into this program, and
-///  3. matches the size and SHA-256 recorded in that signed manifest.
-/// An unsigned or mis-signed release is refused, never installed "just this once".
+/// Self-update only installs a release asset of SirStig/NovaSwift named in `server-update.json`, RSA signature verified against the built-in key (scripts/release-sign.sh), with matching size and SHA-256.
 public enum ServerUpdateTrust {
-    /// The game updater's public key (godot/updater/update_pubkey.pem). Keep equal; a test checks it.
+    /// Keep equal to godot/updater/update_pubkey.pem; a test checks.
     public static let publicKeyPEM = """
 -----BEGIN PUBLIC KEY-----
 MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAsxd+RqoocTHT5QSLrR3b
@@ -45,7 +40,7 @@ x0PUhioQ/sZlrBFjpsrdKew7aOJtFbF+uQeBiHJ4OZK+DQwVWAoPA7+atejV6Szq
         public var platforms: [String: AssetInfo]
     }
 
-    /// RSA PKCS#1 v1.5 + SHA-256 over the exact bytes of the manifest (what `openssl dgst -sha256 -sign` produces).
+    /// RSA PKCS#1 v1.5 + SHA-256, as `openssl dgst -sha256 -sign`.
     public static func verify(manifest: Data, signature: Data, publicKeyPEM pem: String = ServerUpdateTrust.publicKeyPEM) -> Bool {
         guard manifest.count <= maxManifestBytes, signature.count >= 128, signature.count <= 1024,
               let key = try? _RSA.Signing.PublicKey(pemRepresentation: pem) else { return false }
@@ -66,8 +61,7 @@ x0PUhioQ/sZlrBFjpsrdKew7aOJtFbF+uQeBiHJ4OZK+DQwVWAoPA7+atejV6Szq
         return Manifest(version: version, platforms: out)
     }
 
-    /// Only https://github.com/SirStig/NovaSwift/releases/download/server-v<version>/<file> (GitHub then redirects to its
-    /// CDN; the signature and checksum, not the host, are what make the bytes trustworthy).
+    /// Only github.com release download URLs; signature and checksum make the bytes trustworthy.
     public static func isTrustedAssetURL(_ s: String) -> Bool {
         guard let u = URL(string: s), u.scheme == "https", u.host == "github.com" else { return false }
         let p = u.path

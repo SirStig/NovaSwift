@@ -1,16 +1,4 @@
-# NOVA Swift — world-space debug overlays drawn over the flight view (port of GameScene's
-# "AI overlay" and the UI measurement grid, `uiDebugOverlay`).
-#
-#   AI overlay (console `ai`)      per-NPC state label above the hull, a red line to its combat
-#                                  target, a green line from an escort to its leader. State
-#                                  colours: red combat, amber flee/depart, cyan travel,
-#                                  green escort/assist, grey idle. Rows come from the bridge
-#                                  (NovaDebug.ai_overlay_rows, engine coordinates) and are mapped
-#                                  to the screen by Main.gd's callable, the same mapping its own
-#                                  drawing uses. Pure visualisation; never mutates the sim.
-#   UI measurement grid (`uidebug`) 50/100 px grid with labelled 100 px lines, the viewport size
-#                                  and a cursor read-out, for checking layouts against the
-#                                  original's pixel positions.
+# World-space debug overlays: AI (console `ai`) and measurement grid (`uidebug`). Never mutates the sim.
 extends Control
 
 const DevUI = preload("res://debug/DevUI.gd")

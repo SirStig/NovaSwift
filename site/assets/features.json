@@ -800,7 +800,7 @@
     {
      "name": "Auto-updater (signed releases, Skip / Later / Update Now, rollback)",
      "status": "partial",
-     "where": "godot/updater/, docs/UPDATER.md; signed manifests ship with releases, an installed build updating itself not yet verified end to end"
+     "where": "godot/updater/, docs/development/RELEASING.md; signed manifests ship with releases, an installed build updating itself not yet verified end to end"
     },
     {
      "name": "Experimental update channel and return to stable",
@@ -1065,7 +1065,7 @@
     {
      "name": "HD art and 3D models in plug-ins",
      "status": "done",
-     "where": "docs/HD_PIPELINE.md"
+     "where": "docs/development/HD_PACKS.md"
     },
     {
      "name": "Total-conversion intro movies and GIFs",
@@ -1115,7 +1115,7 @@
     {
      "name": "Pack format keyed to original sprite ids (in-file or .nsx folder)",
      "status": "done",
-     "where": "docs/HD_PIPELINE.md"
+     "where": "docs/development/HD_PACKS.md"
     },
     {
      "name": "Falls back to the classic art",

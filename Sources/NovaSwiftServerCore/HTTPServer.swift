@@ -5,10 +5,9 @@ public struct HTTPRequest {
     public var method: String
     public var path: String
     public var query: [String: String]
-    /// Header names are lower-cased.
     public var headers: [String: String]
     public var body: Data
-    /// Large bodies (plug-in uploads) are spooled to this temp file instead of memory.
+    /// Large uploads are spooled here, not held in memory.
     public var bodyFile: URL?
     public var remoteIP: String
 
@@ -45,7 +44,7 @@ public struct HTTPResponse: Error {
         return HTTPResponse(status: status, headers: ["Content-Type": "application/json; charset=utf-8"], body: d)
     }
 
-    /// Turn Swift optionals (`nil` boxed in `Any`) into JSON null, recursively.
+    /// Optionals boxed in `Any` become JSON null, recursively.
     static func clean(_ v: Any) -> Any {
         let m = Mirror(reflecting: v)
         if m.displayStyle == .optional { return m.children.first.map { clean($0.value) } ?? NSNull() }
@@ -68,8 +67,7 @@ public struct HTTPResponse: Error {
     }
 }
 
-/// A deliberately small HTTP/1.1 server: one request per connection, thread per connection, bodies by Content-Length.
-/// Enough for an admin panel; not a general web server.
+/// Minimal HTTP/1.1 for the admin panel: one request and thread per connection, Content-Length bodies.
 public final class HTTPServer {
     public typealias Handler = (HTTPRequest) -> HTTPResponse
 
@@ -82,19 +80,16 @@ public final class HTTPServer {
     private var active = 0
     private var running = false
     private let maxConnections = 48
-    /// Most simultaneous connections from one address (the panel is used by one person).
     public var maxConnectionsPerIP = 8
     private var perIP: [String: Int] = [:]
-    /// Seconds a client gets to send a complete request head (slow-loris defence) / a non-upload body.
+    /// Seconds; slow-loris defence.
     public var headTimeout: TimeInterval = 10
     public var bodyTimeout: TimeInterval = 30
-    /// Largest body held in memory.
     public var maxMemoryBody = 4 * 1024 * 1024
-    /// Largest body accepted for paths in `uploadPaths` (spooled to disk).
+    /// Spooled to disk.
     public var maxUploadBody = 600 * 1024 * 1024
     public var uploadPaths: Set<String> = []
-    /// Asked once the head of an upload has arrived, before any of its body is read: return a response to refuse it
-    /// (not signed in, cross-site...), so nobody can make the server spool hundreds of MB without logging in.
+    /// Runs before an upload body is read, so nobody can spool hundreds of MB unauthenticated.
     public var preflightUpload: ((HTTPRequest) -> HTTPResponse?)?
     public var tempDirectory = FileManager.default.temporaryDirectory
 
@@ -104,7 +99,6 @@ public final class HTTPServer {
 
     public enum StartError: Error, Equatable { case inUse(Int), failed(String) }
 
-    /// The port actually bound (useful with port 0 in tests).
     public private(set) var boundPort = 0
 
     public func start() throws {
@@ -149,8 +143,7 @@ public final class HTTPServer {
                 lock.unlock(); Self.write(c, HTTPResponse.error("Too many connections.", status: 503)); Sock.close(c); continue
             }
             active += 1; perIP[ip, default: 0] += 1; lock.unlock()
-            // Default QoS on purpose: asking for an elevated QoS makes libdispatch try to raise thread priority, which an
-            // unprivileged service (systemd, containers) is refused with a "Failed to set thread priority" log line.
+            // Default QoS on purpose: elevated QoS logs "Failed to set thread priority" under systemd/containers.
             DispatchQueue.global().async { [weak self] in
                 self?.serve(c, ip: ip)
                 self?.lock.lock(); self?.active -= 1

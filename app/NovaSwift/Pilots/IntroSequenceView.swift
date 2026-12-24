@@ -1,21 +1,16 @@
 import SwiftUI
 import NovaSwiftKit
 
-/// The story intro shown when a new pilot is created: the scenario's `chär`
-/// intro PICTs as a timed slideshow (tap or click to advance early), followed by
-/// the intro `dësc` text. Rendered from the player's own data via the existing
-/// `PICT` decoder. `onFinish` fires when the sequence completes or is skipped.
 struct IntroSequenceView: View {
     @EnvironmentObject private var model: AppModel
     let scenario: CharRes
     var onFinish: () -> Void
 
-    /// Slideshow pages: the intro PICTs, then an optional text page (id = -1).
+    /// The text page has id -1.
     private struct Page: Identifiable { let id: Int; let pictID: Int?; let delay: Double }
 
     @State private var index = 0
-    /// The intro text's `dësc` movie (EV Classic's `EV Intro.mp4`, EV Override's `Override Intro.mp4`):
-    /// `IntroCinematic_Run` 0x0048adc0 shows that dësc through the generic text dialog, which plays it.
+    /// `IntroCinematic_Run` 0x0048adc0 shows this dësc in the text dialog, which plays its movie.
     @StateObject private var movie = DescMoviePlayback()
 
     private var pages: [Page] {
@@ -50,11 +45,9 @@ struct IntroSequenceView: View {
         .novaResponsive()
         .contentShape(Rectangle())
         .onTapGesture { advance() }
-        // Menu advances like a tap; Ⓑ skips like the Skip button.
         .cursorDefault { advance() }
         .cursorCancel { model.audio.play(.uiSelect); leave() }
         .animation(.easeInOut(duration: 0.4), value: index)
-        // Auto-advance picture pages after their delay; text waits for a tap.
         .task(id: index) {
             guard let page = pages.indices.contains(index) ? pages[index] : nil,
                   page.pictID != nil, page.delay > 0 else { return }
@@ -70,7 +63,6 @@ struct IntroSequenceView: View {
                 .resizable().interpolation(.high).aspectRatio(contentMode: .fit)
                 .padding(20)
         } else if let pid = page.pictID {
-            // PICT missing/undecodable — keep the sequence moving with a placeholder.
             Color.black.onAppear { _ = pid }
         } else {
             ScrollView {
@@ -118,7 +110,7 @@ struct IntroSequenceView: View {
         else { index += 1 }
     }
 
-    /// Leaves the intro, after the text's movie when its Flags put it last.
+    /// After the movie when Flags put it last.
     private func leave() {
         if movie.isPlaying { return }
         let text = pages.last.map { $0.pictID == nil } ?? false

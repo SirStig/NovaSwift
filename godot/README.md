@@ -1,160 +1,73 @@
-# NOVA Swift — Godot desktop frontend (Linux / Windows / macOS)
+# Godot frontend
 
-This directory is the cross-platform desktop frontend for NOVA Swift. It hosts
-the game in **Godot 4** and drives the existing Swift engine through a
-**SwiftGodot GDExtension**. It's the path to Linux and Windows, which the Apple
-SwiftUI/SpriteKit app (`app/NovaSwift/`) can't reach.
+The Linux, Steam Deck and Windows version (it also runs on macOS). Godot handles the window,
+input, audio and drawing. The simulation and story code are the same Swift packages as the Apple
+app, loaded through a SwiftGodot GDExtension in `bridge/`.
 
-Full design: [`../docs/GODOT_LAYER.md`](../docs/GODOT_LAYER.md).
+## Build and run
+
+Needs a Swift 6 toolchain and Godot 4.6 or later (developed on 4.7).
+
+```
+scripts/build-gdextension.sh          # builds the bridge into godot/bin/
+godot --path godot                    # or open godot/project.godot
+```
+
+On first run, import your game data in the Data Setup wizard. In a checkout `data/base` is used
+automatically, and `NOVA_DATA_DIR` overrides it.
+
+Self-checks in `tests/` run headless:
+
+```
+godot --headless --path godot -s res://tests/<name>.gd
+```
+
+`scripts/plugins-check.sh` loads real plug-ins. Packaging is in
+[RELEASING](../docs/development/RELEASING.md).
+
+## Versions
+
+SwiftGodot tracks `main`, locked by `bridge/Package.resolved`. The minimum Godot version in
+`project.godot` and `NovaSwift.gdextension` must be at least the one SwiftGodot's bindings were
+generated from, or the editor crashes. Change them together.
 
 ## Layout
 
-```
-godot/
-  project.godot          Godot 4 project (main scene: Boot.tscn)
-  NovaSwift.gdextension  loads the native bridge library per platform
-  Boot.tscn / Boot.gd    boot guard, then Main (run/main_scene)
-  Main.tscn / Main.gd    the flight frontend (ships, shots, beams, rocks, HUD)
-  Prefs.gd               settings store (user://settings.cfg: volumes, video, dead zone, rebinds, data dir)
-  screens/Shell.gd       app shell flow: data setup -> main menu -> pilot menu; pause menu; settings
-  screens/MainMenu.gd    New Pilot / Open Pilot / Settings / Game Data / Quit (+ title music)
-  screens/Settings.gd    Audio / Video / Controls (full key + pad rebinding)
-  screens/PauseMenu.gd   Esc / Start in flight: Resume / Settings / Save & Quit to Menu / Quit
-  screens/DataSetup.gd   Data Setup wizard (import your EV Nova data)
-  DataImporter.gd        wizard glue: platform guide and likely install folders
-  DataScanner.gd         time-sliced search for installs and game zips
-  ui/novaswift/DataFileBrowser.gd   in-app file browser
-  screens/ShellUI.gd     shared theme (visible focus ring) + builders
-  screens/PilotMenu.gd   pilot screen (list / new / load / delete)
-  screens/Spaceport.gd   docked UI: landing, Bar, Mission BBS, Trade Center, Outfitter, Shipyard, Recharge
-  screens/StoryScreens.gd story texts, mission offers, Player Info / Mission Info (P / I)
-  screens/Interactions.gd  in-flight hail, board/plunder, capture and escort dialogs + Escort Commands panel
-  net/                   multiplayer hub: LAN browser, direct IP, public server browser, trade (Godot ENet)
-  editor/                plug-in editor (early; reachable from the main menu)
-  updater/               signed auto-updater (see ../docs/UPDATER.md)
-  audio/TitleMusic.gd    main-menu music (STR# 130 #2 mp3; .mov/missing = silence)
-  audio/GameAudio.gd     sound: snd -> AudioStreamWAV cache + 16-voice player pool
-  tests/                 headless self-checks (godot --headless -s res://tests/…)
-  icon.png               app icon
-  bin/                   built bridge libraries land here (git-ignored)
-  bridge/                the Swift ↔ Godot bridge (its own SPM package)
-    Package.swift
-    Sources/NovaSwiftGodot/
-      NovaSwiftGodot.swift   GDExtension entry point
-      NovaWorld.swift        Godot node wrapping the engine's World
+| Path | Contents |
+|---|---|
+| `Main.gd` | Flight |
+| `screens/` | Menus, spaceport, map, settings, multiplayer |
+| `ui/classic/` | The original UI, built from the player's data |
+| `ui/novaswift/` | The modern UI |
+| `flight/`, `audio/`, `net/`, `updater/`, `debug/`, `editor/` | As named |
+| `Prefs.gd` | Settings (`user://settings.cfg`) |
+| `bridge/` | Swift side; `NovaWorld` is the node GDScript talks to |
+
+## Classic UI kit
+
+`ui/classic/` draws the original DLOG/DITL dialogs (`ClassicDialog.gd`), three-state buttons
+(`ClassicButton.gd`), theme (`ClassicTheme.gd`) and the `ïntf` status bar (`AuthenticHUD.gd`).
+Item indices are 0-based DITL indices. A screen checks `ClassicTheme.classic("dialogs")` and
+builds the classic or modern version. Classic is the default.
+
+```gdscript
+var d = ClassicDialog.from_ditl(nova, 1011, {"frame_pict": 8531, "labels": {0: "Done"},
+    "actions": {0: func(): done()}})
+ClassicDialog.modal(layer, d, 0.55)
 ```
 
-## Build & run
+## Errors and crash reporting
 
-Requires a [Swift toolchain](https://swift.org/download/) (6.3) and
-[Godot 4.6+](https://godotengine.org/download) — developed against 4.7. The
-floor tracks the Godot release SwiftGodot's pinned revision binds to; see the
-version matrix in [`../docs/GODOT_LAYER.md`](../docs/GODOT_LAYER.md).
+`Boot.gd` loads the main scene and shows `ui/ErrorScreen.gd` if that fails. `ui/CrashLogger.gd`
+and `ui/ErrorWatch.gd` capture script and engine errors at runtime. Players can export a report
+from Settings.
 
-```bash
-# 1 · build the native bridge into godot/bin/
-scripts/build-gdextension.sh          # from the repo root (release by default; pass 'debug' for a debug build)
+## Rules for editing
 
-# 2 · open this folder in Godot 4.6+ and press Play (F5),
-#     or run headless-less from the CLI:
-godot --path godot
-```
+People play from the live tree. Parse-check after editing GDScript. Do not use `:=` where the
+type cannot be inferred.
 
-### App shell
+## Real plug-in verification
 
-Startup shows the **main menu** (Open Pilot / New Pilot / Settings / Game Data… /
-Quit) when data is found, else ONLY the **Data Setup wizard** (welcome, platform guide,
-controller-friendly file browser, inspect, import with progress). The wizard copies your
-data into a managed folder. Data is searched in: `NOVA_DATA_DIR`, the folder saved in
-settings, the repo's `data/base`, the managed folder (`Prefs.managed_data_dir`), `user://data`,
-and `~/.local/share/NovaSwift/data` (Linux / Steam Deck). **Esc** / pad **Start** in flight opens the pause menu
-(Resume · Settings · Save & Quit to Menu · Quit). Settings
-(`user://settings.cfg`) cover volumes + mute, fullscreen / vsync / window scale,
-stick dead zone, and rebinding of every action's key and pad button (conflicts
-swap; Defaults resets). Everything is focus-navigable (d-pad / A / B). Headless
-check: `godot --headless --path godot -s res://tests/shell_selfcheck.gd`.
-`NOVA_SKIP_PILOT_MENU=1` bypasses the shell (needs data).
-
-### Data
-
-- **Real data** — point it at your own EV Nova data and it renders **actual hull
-  and planet sprites** in a real system:
-  ```bash
-  NOVA_DATA_DIR=/path/to/your/EVNova/data godot --path godot
-  ```
-  If `NOVA_DATA_DIR` is unset it also checks the repo's git-ignored `data/base/`.
-- **No data** — only the Data Setup wizard is shown until your data is imported
-  (there is no demo mode).
-
-With real data a **pilot screen** comes first (up/down or d-pad to move, Enter /
-A to select, Esc / B to go back): pick a pilot to Play or Delete, or create a
-New Pilot (choose scenario, type a name or press Random name). Pilots are saved
-as `.evpilot` files in Godot's `user://pilots` (same format as the Apple app) at
-each launch and on quit. `NOVA_SKIP_PILOT_MENU=1` skips the screen (throwaway
-pilot).
-
-Controls are the original's keys, exactly as the Apple app ships them: **arrows** fly
-(you swing the nose and keep drifting — that's the engine's real physics), **Z**
-afterburner, **Space** fire primary, **Ctrl** fire secondary, **W** / **Alt-W** next /
-previous secondary (**S** clears it), **`** / **Shift-`** / **Alt-`** cycle ship targets
-(escorts only with Alt), **R** nearest hostile, **Alt-R** nearest ship, **N** clear the
-travel selection (**Alt-N** the ship target), **1–4** select the system's nav stellars,
-**L** land, **Y** / **Alt-Y** hail the target / the selected stellar, **B** board, **H**
-re-arm the route, **E** the Escort Commands panel (then **1–5** pick a group) with
-**F** attack · **D** defend · **V** hold · **C** formation · **Alt-C** return to hangar,
-**P** Player Info, **I** Mission Info. Settings → Controls has a "Modern key layout"
-switch (the Apple app's `modernKeyBindings`: Shift burns, Return fires secondaries, Tab /
-R / T / U target, P pauses), off by default, and every key is rebindable. Landing is the
-original's two presses on the **selected** stellar (the nearest one if none is selected):
-the first requests clearance — a refusal (standing, `Require`, landing fee) says why and
-drops the selection; a bribe from the hail window (**Alt-Y**) buys it — the second sets
-down. Landing on a hypergate (when cleared) opens the galaxy map in gate mode to pick a
-destination; a wormhole flings you through. Docked (screens/Spaceport.gd, all by focus
-navigation): arrows / d-pad move, **Enter**/A press (buy), **S**/X sell,
-**Q**/Y buy-quantity prompt (**I**/Y ship info in the shipyard), **E**/RB
-sell-quantity prompt, **Esc**/B back out — from the landing screen, launch.
-
-Navigation: **M** (pad Back/Select) opens the galaxy map, **J** (pad D-pad up)
-engages the hyperdrive along the plotted course. On the map: click (pad **A**)
-plots — arms a jump to a linked system, as in the original; **Shift+click**
-(pad **Y**) adds a hop; **T** (pad **X**) toggles the auto-route enhancement;
-wheel / **+ −** (pad **LB/RB**) zoom, right-drag / arrows (pad right stick) pan,
-pad left stick moves a cursor that snaps to systems and the D-pad hops to the
-next one; **C** recentres; **F** (pad **L3**) finds a system by name; **M** / **Esc** (pad
-**B**) close. Nebula art is drawn; hypergate / wormhole spokes show only in the gate picker
-unless Settings → Video "Gate links on the galaxy map" (an enhancement) is on. Headless check:
-`NOVA_SKIP_PILOT_MENU=1 NOVA_SELFTEST=nav godot --headless --path godot`
-plots a 2-hop route and flies both jumps (`NOVA_SELFTEST=map` drives the screen).
-
-Sound: weapon fire, explosions, docking, jump cues, alarms and the interface
-beeps play from your data's `snd ` resources, with the original's voice limits
-and distance falloff (all decided in the shared Swift core; `audio/GameAudio.gd`
-only plays what the bridge's `drain_sound_cues()` says). Check headlessly:
-`godot --headless --path godot -s res://tests/audio_selfcheck.gd`.
-
-## Same simulation
-
-```
-Godot input → Swift ControlIntent → World.step → Swift readback → Godot render
-```
-
-`World.step` is the simulation the Apple app runs. Sprites, the HUD, the galaxy map, the spaceport and the story are GDScript over those calls. The design notes are in [`../docs/GODOT_LAYER.md`](../docs/GODOT_LAYER.md).
-
-## Current release
-
-The tag in this tree is v1.0.0-beta.4 (`project.godot` `config/version`). Packages are built locally ([`../docs/PACKAGING.md`](../docs/PACKAGING.md)). There is no CI for packaging. v1.0.0-beta.1 (2026-10-14) and the earlier v0.7.0 betas were played on a Windows PC, on Linux, on a Steam Deck, and in multiplayer across two machines. Open items are in [`../docs/GODOT_FIDELITY_GAPS.md`](../docs/GODOT_FIDELITY_GAPS.md).
-
-Missions: the Mission BBS and Bar are on the landing screen (A/Enter selects, **A** key /
-pad **X** accepts a BBS listing); offers also pop on landing and when opening shops.
-**P** (or the pause menu) opens Player Info, **I** Mission Info (abort there). Headless:
-`godot --headless --path godot -s res://tests/story_selfcheck.gd` (and `story_menu_check.gd`).
-
-Gameplay gaps closed (see `screens/BarScreens.gd`, the bridge's `// MARK: Gameplay gaps`): the
-bar's **Hire Escort** browser (daily fees are paid at each launch and per jump day; the Escorts
-window's **Upgrade / Sell** marks are processed by the fleet pass when you leave a shipyard
-stellar) and **Gamble** (Galaxy Racing Network; `BarScreens.gd` plays `Race N.mov` when movies are on), a përs's
-LinkMission offer over a hail or boarding, in-flight contraband scans (jünk `ScanMask` vs the
-scanner's `ScanFine` / `SmugPenalty`) and junk events, **U** cloak, **Alt-X** eject (escape pod →
-respawn after the pod's flight), **Alt-−** self-destruct (hold), jettison pods drawn, and a
-left-click in flight selects the ship / stellar under the pointer. A destroyed pilot with no pod
-returns to the main menu (unsaved). Headless: `tests/gameplay_gaps_selfcheck.gd`.
+`scripts/plugins-check.sh` runs the loader against downloaded plug-ins. Run it after changing
+resource loading or plug-in merging.

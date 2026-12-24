@@ -1,10 +1,7 @@
 import SwiftUI
 import GameController
 
-/// What the visual Controls editor remembers between launches: which keyboard
-/// size and which controller style the player picked. `nil` means
-/// "auto" (Compact on a Mac, Full elsewhere; the connected pad's family,
-/// else Xbox) so a fresh install picks sensibly and a deliberate choice sticks.
+/// nil = auto.
 struct ControlsEditorPrefs: Codable, Equatable {
     var keyboardSize: KeyboardSize?
     var padStyle: PadStyle?
@@ -26,8 +23,6 @@ struct ControlsEditorPrefs: Codable, Equatable {
 
 
 extension GameAction.Category {
-    /// One fixed colour per category — keys and pad buttons are tinted by the
-    /// category of the action bound to them, so a glance shows the layout's shape.
     var tint: Color {
         switch self {
         case .flight: return Color(red: 0.30, green: 0.60, blue: 1.00)
@@ -43,7 +38,7 @@ extension GameAction.Category {
 extension GameAction {
     var tint: Color { category.tint }
 
-    /// A cap-sized name: at most two lines of seven characters, so it fits a 1u key.
+    /// Fits a 1u key.
     var shortName: String {
         switch self {
         case .accelerate: return "Thrust"
@@ -103,7 +98,7 @@ extension GameAction {
 }
 
 
-/// `onHover` doesn't exist on tvOS (pointer-less); the cursor is the only pointer there.
+/// `onHover` doesn't exist on tvOS.
 extension View {
     @ViewBuilder
     func editorHover(_ perform: @escaping (Bool) -> Void) -> some View {
@@ -115,7 +110,6 @@ extension View {
     }
 }
 
-/// The colour key for the six action categories, shown under each device.
 struct CategoryLegend: View {
     var body: some View {
         HStack(spacing: 14) {
@@ -132,8 +126,6 @@ struct CategoryLegend: View {
     }
 }
 
-/// A small pill used for the editor's toggles and action chips; a
-/// `CursorButton` label.
 struct EditorChip: View {
     let text: String
     var highlighted = false

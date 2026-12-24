@@ -2,9 +2,6 @@ import XCTest
 @testable import NovaSwiftEngine
 @testable import NovaSwiftKit
 
-/// AI and combat rules pinned to the original's functions (the AI/combat
-/// fidelity sweep): targeting predicates, non-lethal boarding fire, capture,
-/// escort orders, ammo and range helpers.
 final class AICombatFidelityTests: XCTestCase {
 
     // MARK: Fixtures
@@ -47,7 +44,6 @@ final class AICombatFidelityTests: XCTestCase {
         return s
     }
 
-    /// Traders (128) and pirates (129) at war.
     func world() -> World {
         let player = Ship(name: "Player", stats: ShipStats(speed: 300, acceleration: 300, turnRate: 30),
                           position: Vec2(9000, 9000))
@@ -68,8 +64,7 @@ final class AICombatFidelityTests: XCTestCase {
 
     // MARK: Targeting predicates
 
-    /// 0x0040f780 tests 0x00464a90(ship, player): whether the player can see
-    /// the attacker, not the reverse.
+    /// 0x0040f780 asks whether the player sees the attacker (0x00464a90), not the reverse.
     func testKeepPressingAsksWhetherThePlayerSeesTheAttacker() {
         let w = world()
         w.player.position = Vec2(0, 0)
@@ -85,9 +80,7 @@ final class AICombatFidelityTests: XCTestCase {
                        "a ship still emerging from a gate can't be seen, so it isn't pressing")
     }
 
-    /// 0x00410110 calls 0x0040faa0(X, S), which asks whether S attacks X: a
-    /// supporter that is itself attacking an enemy of the context ship counts
-    /// as threatened (and doubles); one merely being attacked does not.
+    /// 0x00410110 / 0x0040faa0: asks whether the supporter attacks, not is attacked.
     func testSupporterAttackingAnEnemyCountsAsThreatened() {
         let w = world()
         let context = npc("Context", govt: 128, at: Vec2(0, 0))
@@ -104,7 +97,6 @@ final class AICombatFidelityTests: XCTestCase {
         r.state = OriginalAIState.idle
         w.originalAI.pressingCache.removeAll()
         XCTAssertFalse(w.originalAI.isThreatenedByEnemy(supporter, of: context, host: host(w)))
-        // The reverse (enemy attacks supporter, supporter idle) does not count.
         let e = rec(w, enemy)
         e.primary = supporter.entityID
         e.state = OriginalAIState.attack
@@ -113,7 +105,7 @@ final class AICombatFidelityTests: XCTestCase {
 
     // MARK: Sweep leftovers
 
-    /// D-2: a led NPC in velocity-match flies Newtonian; unled stays inertialess.
+    /// D-2.
     func testLedInertialessShipInVelocityMatchFliesNewtonian() {
         let w = world()
         let leader = npc("Leader", govt: 128, at: Vec2(0, 0))
@@ -126,7 +118,7 @@ final class AICombatFidelityTests: XCTestCase {
         XCTAssertFalse(escort.isInertialessNow)
     }
 
-    /// D-4: engaging then disengaging the player's cloak emits one event each.
+    /// D-4.
     func testPlayerCloakToggleEmitsOneEventEachWay() {
         let w = world()
         w.player.cloakFlags = 1
@@ -145,7 +137,7 @@ final class AICombatFidelityTests: XCTestCase {
         XCTAssertEqual(seen, [true, false])
     }
 
-    /// C-2: a negative shän compress reads as 100.
+    /// C-2: negative shän compress reads as 100.
     func testNegativeCompressReadsAsNone() {
         var d = [UInt8](repeating: 0, count: 200)
         d[136] = 0xff; d[137] = 0xce   // -50
@@ -153,8 +145,7 @@ final class AICombatFidelityTests: XCTestCase {
         XCTAssertEqual(shan.upCompress.x, 100)
     }
 
-    /// B-7: a miner aims ahead of a moving rock by dist / raw Speed ticks of
-    /// relative velocity, and straight at it with no active bank.
+    /// B-7: leads by dist / raw Speed ticks.
     func testMinerLeadsAMovingRock() {
         let miner = npc("Miner", govt: 128, at: Vec2(0, 0))
         var spec = gun()
@@ -172,8 +163,7 @@ final class AICombatFidelityTests: XCTestCase {
 
     // MARK: Disable-only fire (A1)
 
-    /// 0x004192d0: a boarder's hit on its own target leaves armor at 1; the
-    /// same hit from an attacking ship destroys.
+    /// 0x004192d0: leaves armor at 1.
     func testBoarderHitOnItsTargetIsNonLethal() {
         for (state, survives) in [(OriginalAIState.board, true), (OriginalAIState.attack, false)] {
             let w = world()
@@ -191,7 +181,6 @@ final class AICombatFidelityTests: XCTestCase {
         }
     }
 
-    /// The squad leader's boarding state covers its escorts' hits too.
     func testEscortOfABoardingLeaderFiresNonLethal() {
         let w = world()
         let leader = npc("Leader", govt: 129, at: Vec2(0, 0))
@@ -208,9 +197,7 @@ final class AICombatFidelityTests: XCTestCase {
         XCTAssertEqual(trader.armor, 1)
     }
 
-    /// 0x0041fd30: a shot from an NPC locked on (state 4, control 0x0F) a
-    /// target that isn't disabled carries the non-lethal byte; once the
-    /// target is disabled the lock no longer marks it.
+    /// 0x0041fd30: state 4, control 0x0F.
     func testLockedOnShotsCarryTheNonLethalByte() {
         let w = world()
         let pirate = npc("Pirate", govt: 129, at: Vec2(0, 0))

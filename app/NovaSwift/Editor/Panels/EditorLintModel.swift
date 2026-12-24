@@ -2,7 +2,6 @@
 import SwiftUI
 import NovaSwiftKit
 
-/// Runs `PluginLinter` off the main actor, debounced on document changes.
 @MainActor
 final class EditorLintModel: ObservableObject {
     @Published private(set) var issues: [LintIssue] = []
@@ -17,8 +16,6 @@ final class EditorLintModel: ObservableObject {
 
     private var lastDataRevision = -1
 
-    /// Re-lint only if resource data changed since the last scheduled run (saving or a
-    /// metadata edit bumps `EditorModel.revision` but not the data).
     func noteChange(_ model: EditorModel) {
         guard model.dataReady, model.dataRevision != lastDataRevision else { return }
         schedule(model)
@@ -28,7 +25,6 @@ final class EditorLintModel: ObservableObject {
         task?.cancel()
         generation += 1
         let gen = generation
-        // The merged view is still being assembled off-main; `noteChange` fires again when it lands.
         guard model.dataReady else { isRunning = true; return }
         lastDataRevision = model.dataRevision
         let doc = model.document

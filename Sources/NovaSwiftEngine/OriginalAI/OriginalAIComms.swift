@@ -1,116 +1,75 @@
 import Foundation
 import NovaSwiftKit
 
-/// The ship comm window (`NovaUi_RunTargetShipCommWindow` 0x0047e470) and the
-/// hail command in front of it (`Ship_HandlePlayerTargetActionCommand`
-/// 0x00454910), as rules the host's dialog drives (AI-42/43/44):
-///
-/// - `hailCheck`: whether a hail opens the window, beeps, or prints a line;
-/// - `openComm`: one session of rolls per window (variant, personality,
-///   price), the government/rank flags it reads, the opening prompt and the
-///   greeting text (`NovaUi_BuildShipCommHailInfoText` 0x004819d0);
-/// - `pressGreetings` / `pressAssistance`: the two buttons. A priced answer
-///   goes through Batch 4's shared payment window (DLOG 1008) and is settled
-///   with `settle`.
-///
-/// Every line is STR# 3000 entry `prompt × 5 + variant + 1` (STR# 3001 from
-/// prompt 0x26), `NovaUi_LoadTravelDestinationPromptString` 0x004828c0.
+/// Comm window (0x0047e470) and hail command (0x00454910), AI-42/43/44.
+/// Lines are STR# 3000 entry `prompt × 5 + variant + 1` (3001 from prompt 0x26), 0x004828c0.
 public enum OriginalComms {
 
-    /// What a hail does (0x00454910).
+    /// 0x00454910
     public enum HailCheck: Equatable, Sendable {
-        /// The player is cloaked, destroyed or jumping: a beep, nothing else.
         case beep
-        /// A beep and STR# 2002 entry `index` on the HUD: #53 "No response."
-        /// or #54 "Unable to send hail - target ship is entering hyperspace."
+        /// STR# 2002 #53 "No response." or #54 (target entering hyperspace).
         case message(index: Int)
-        /// One of the player's own escorts: the escort window (DLOG 1022).
         case escortWindow
-        /// The comm window opens.
         case open
     }
 
-    /// What a paid (or free) answer sets the ship doing.
     public enum Effect: Equatable, Sendable {
-        /// Bribe: break off (state 2, behavior 1).
+        /// state 2, behavior 1
         case bribe
-        /// Fuel transfer (state 9) or repair of a disabled player (state 0x0F).
+        /// state 9, or 0x0F to repair.
         case assist
-        /// Attack a random ship pressing the player (state 4).
+        /// state 4
         case attackUnengaged
-        /// Attack a random threat to the player's squad (behavior ≥ 5, free).
+        /// behavior >= 5, free.
         case attackThreat
-        /// A rank 0x0400 ally: attack and call the system's reinforcements.
         case attackAndReinforce
     }
 
-    /// A button's answer.
     public enum Answer: Equatable, Sendable {
-        /// Show this prompt.
         case reply(prompt: Int)
-        /// Show the session's greeting text.
         case greeting
-        /// The button does nothing (government flags_secondary 0x8 mutes it).
+        /// Government flags_secondary 0x8.
         case nothing
-        /// Show `prompt`, then put `price` through the payment window (or
-        /// settle at once when `free`).
         case offer(prompt: Int, price: Int, free: Bool, effect: Effect)
-        /// Done at once: show `prompt` and apply `effect`.
         case done(prompt: Int, effect: Effect)
-        /// A player-led mission escort is let go (STR# 3001 farewell); the
-        /// host calls `releaseEscort` when the window closes.
+        /// The host calls `releaseEscort` when the window closes.
         case releaseEscort(prompt: Int)
     }
 
-    /// One comm window's opening rolls and the flags it read at open.
     public struct Session: Equatable, Sendable {
         public let entityID: Int
-        /// `Rand(5)`: which of the five lines of each prompt.
+        /// `Rand(5)`: line variant.
         public let variant: Int
         public let personality: Double
         public internal(set) var price: Int
-        /// The ship takes bribes (DAT_007d17f2: faction-less; trader of a
-        /// Flags-0x2000 government; warship of a Flags-0x0200 one). The
-        /// revenge përs and defense ships still refuse when asked.
+        /// `DAT_007d17f2`: faction-less, Flags 0x2000 trader or 0x0200 warship.
         public let bribable: Bool
-        /// Government flags_secondary 0x10 or an allied rank's 0x0800:
-        /// assistance is free.
+        /// flags_secondary 0x10 or rank 0x0800.
         public let assistFree: Bool
-        /// An allied rank's 0x0400: the ship helps against a threat for free.
         public let rankDefends: Bool
-        /// Government flags_secondary 0x0001: no assistance, and Greetings
-        /// answers "No response." (local_11).
+        /// flags_secondary 0x0001: no assistance; Greetings says "No response." (local_11).
         public let noAssistance: Bool
-        /// flags_secondary 0x0008 on the ship's or its hull's inherent
-        /// government: the assistance button does nothing (local_1d).
+        /// flags_secondary 0x0008 on the ship's or hull's inherent govt (local_1d).
         public let assistanceMuted: Bool
-        /// Government Flags 0x0001 (DAT_007d17f4).
         public let xenophobic: Bool
-        /// A warship of a Flags-0x1000 (plunder) government (local_1e).
+        /// Warship of a Flags 0x1000 govt (local_1e).
         public let plunderer: Bool
-        /// A ShipBehav-1 mission ship (local_20).
         public let missionProtector: Bool
-        /// A non-mission escort of the player: the middle button reads
-        /// "Release" (STR# 150 #32).
+        /// Middle button reads "Release" (STR# 150 #32).
         public let isPlayerEscort: Bool
-        /// The opening prompt (0, 2, 4, 5 or 8).
         public let openingPrompt: Int
-        /// Prompt 8 ("Glad to see you, ") is followed by the pilot's name.
         public let appendsPilotName: Bool
-        /// The Greetings text, built at open.
         public let greeting: String
     }
 
-    /// The STR# 3000 prompt index a priced offer opens with: personality
-    /// below 0.8 → 0x17, up to 1.2 → `middle`, otherwise 0x18. A bribe and
-    /// paid help against a threat use 0x12, refuel/repair 0x1C.
+    /// personality < 0.8 → 0x17, <= 1.2 → `middle`, else 0x18; bribes and threat help 0x12, refuel/repair 0x1C.
     public static func offerPrompt(personality: Double, bribe: Bool) -> Int {
         if Float(personality) < 0.8 { return 0x17 }
         if Float(personality) <= 1.2 { return bribe ? 0x12 : 0x1c }
         return 0x18
     }
 
-    /// STR# 3000 prompts the comm window answers with.
     public enum Prompt {
         public static let channelOpen = 0x00
         public static let noResponse = 0x01
@@ -130,20 +89,17 @@ public enum OriginalComms {
         public static let onMyWay = 0x1d
         public static let bribeRefused = 0x1e
         public static let assistanceRefused = 0x1f
-        /// STR# 3001: a released escort's farewell.
+        /// STR# 3001
         public static let escortFarewell = 0x26
-        /// Greetings' fallback for short or `*` text: STR# 3000 #46–50.
         public static let greetingFallback = 0x2e
     }
 
-    /// The STR# list and 1-based entry of `prompt` for a session variant.
+    /// Returns (STR# list, 1-based entry).
     public static func promptEntry(_ prompt: Int, variant: Int) -> (list: Int, index: Int) {
         prompt < 0x26 ? (3000, prompt * 5 + variant + 1) : (3001, prompt * 5 + variant - 0xbd)
     }
 
-    /// The ship's mood multiplier for this conversation:
-    /// `(Rand(0x29) + 0x50) × 0.01`, then −0.5 on a 1-in-5 roll, else +0.5 on
-    /// another 1-in-5.
+    /// `(Rand(0x29) + 0x50) × 0.01`, then -0.5 at 1 in 5, else +0.5 at 1 in 5.
     public static func personality(_ rng: inout NovaRandom) -> Double {
         var p = Double(Float(rng.range(0x29) + 0x50) * Float(0.01))
         if rng.range(5) == 0 {
@@ -154,9 +110,7 @@ public enum OriginalComms {
         return p
     }
 
-    /// Whether a ship takes a bribe: a faction-less ship always; a trader
-    /// (behavior < 3) of a government with Flags 0x2000; a warship of a
-    /// government with Flags 0x0200. Defense-fleet ships never do.
+    /// Faction-less always; trader (behavior < 3) with govt Flags 0x2000; warship with 0x0200; defense fleets never.
     public static func offersBribe(govtFlags: UInt16?, behavior: Int, isDefenseFleet: Bool) -> Bool {
         if isDefenseFleet { return false }
         guard let flags = govtFlags else { return true }
@@ -165,11 +119,7 @@ public enum OriginalComms {
         return false
     }
 
-    /// The bribe: `(Rand(⌊credits × 5e-7⌋) × 1000 + 3000) × personality`,
-    /// capped at a third of the player's credits, floored to a thousand and
-    /// clamped to [1000, 20000]. A government with Flags 0x8000 then rolls
-    /// again — `(Rand(⌊credits × 1e-4⌋) × 1000 + 10000) × personality` —
-    /// replacing the first price (both draws are taken).
+    /// `(Rand(⌊credits × 5e-7⌋) × 1000 + 3000) × personality`, max a third of credits, floored to 1000, clamped 1000-20000. Flags 0x8000 rerolls `(Rand(⌊credits × 1e-4⌋) × 1000 + 10000) × personality`, both draws taken.
     public static func bribeCost(credits: Int, govtFlags: UInt16, personality: Double,
                                  rng: inout NovaRandom) -> Int {
         func roll(_ scale: Double, _ base: Int) -> Int {
@@ -185,22 +135,16 @@ public enum OriginalComms {
         return min(20_000, max(1000, cost))
     }
 
-    /// Request Assistance's answer, as the older API reports it.
     public enum AssistanceReply: Equatable, Sendable {
         case refused
         /// "I'm busy." / "Sorry sir, I can't help you."
         case busy
-        /// "You're not in any trouble."
         case notInTrouble
         case ratherNot
-        /// Helps for pay (free with government flags_secondary 0x10): state 9
-        /// to refuel, state 0x0F to repair a disabled player, or an attack on
-        /// a threat.
+        /// Free with flags_secondary 0x10. State 9 refuel, 0x0F repair, or attack.
         case helps(repair: Bool, againstThreat: Bool)
     }
 
-    /// One active disaster for a trade-gossip greeting: the stellar it hits
-    /// (`spöb` id), the commodity index and the price change.
     public struct Disaster: Equatable, Sendable {
         public let stellarID: Int
         public let commodity: Int
@@ -212,13 +156,10 @@ public enum OriginalComms {
         }
     }
 
-    /// What the host knows that the engine doesn't, for the greeting.
     public struct GreetingContext: Sendable {
-        /// Disasters with more than one day left (oops +0xc > 1).
+        /// oops +0xc > 1.
         public var disasters: [Disaster]
-        /// The resolved përs CommQuote (STR 15000+q, else STR# 7100 #q), or nil.
         public var persCommQuote: String?
-        /// The pilot's name, for prompt 8.
         public var pilotName: String
         public init(disasters: [Disaster] = [], persCommQuote: String? = nil, pilotName: String = "") {
             self.disasters = disasters
@@ -231,11 +172,11 @@ public enum OriginalComms {
 
 extension OriginalAI {
 
-    /// The revenge përs (slot 0x3fe) and the Enforcer (slot 0x3ff).
+    /// Slots 0x3fe and 0x3ff.
     static let revengePersID = 0x3fe + 128
     static let enforcerPersID = 0x3ff + 128
 
-    /// `Ship_DoesShipLikePlayer` (0x0040fd20).
+    /// 0x0040fd20
     func likesPlayer(_ ship: Ship, host: OriginalAIHost, world: World) -> Bool {
         if keepsPressing(ship, host: host) { return false }
         if leader(of: ship) == World.playerEntityID { return true }
@@ -245,7 +186,7 @@ extension OriginalAI {
             guard let goal = ship.missionShipGoal, goal == .escort || goal == .observe else { return false }
             return ship.brain?.behaviorOverride == .protectPlayer
         }
-        // A ship with no government likes everyone (the function's 0xff01).
+        // No government likes everyone.
         guard g >= govtResourceBase, let gov = host.govt(g) else { return true }
         let r = host.playerReputationHere
         let o = host.systemGovernment
@@ -273,11 +214,9 @@ extension OriginalAI {
         return false
     }
 
-    /// The hail command on a targeted ship (0x00454910).
     public func hailCheck(_ ship: Ship, world: World) -> OriginalComms.HailCheck {
         let player = world.player
-        // AI-44: the cloak test is the visibility threshold 0x0046c7a0 (fading in: past 24/32;
-        // fading out: until under 8/32; at rest: past 16/32), not any non-zero cloak level.
+        // AI-44: the original tests visibility 0x0046c7a0 (fading in past 24/32, out until under 8/32, rest past 16/32), not any cloak level.
         if player.isCloaked || !player.isAlive || world.playerJump != nil { return .beep }
         let host = WorldAIHost(world: world, ai: self)
         if let rec = records[ship.entityID], rec.jumpTimer > 0 {
@@ -299,8 +238,7 @@ extension OriginalAI {
         return .open
     }
 
-    /// Open a comm window with `ship` (0x0047e470): the session's rolls, in
-    /// the original's order, then the opening prompt and the greeting.
+    /// 0x0047e470: rolls in the original's order.
     public func openComm(with ship: Ship, world: World, playerCredits: Int,
                          context: OriginalComms.GreetingContext = .init()) -> OriginalComms.Session {
         let host = WorldAIHost(world: world, ai: self)
@@ -323,7 +261,7 @@ extension OriginalAI {
                                             personality: personality, rng: &world.rng)
         let xenophobic = govt != nil && flags1 & 0x0001 != 0
 
-        // Allied ranks: 0x0400 helps against a threat, 0x0800 free assistance.
+        // Rank 0x0400 helps against threats, 0x0800 free assistance.
         var rankDefends = false, free = false
         for rank in world.diplomacy?.activeRankFlags ?? [] where host.areAllied(ship.government, rank.govt) {
             if rank.flags & 0x0400 != 0 { rankDefends = true }
@@ -334,7 +272,6 @@ extension OriginalAI {
 
         let greeting = buildGreeting(ship, variant: variant, world: world, context: context)
 
-        // The opening line.
         var opening = OriginalComms.Prompt.channelOpen
         var appendsName = false
         if ship.missionID == nil || ship.disabled || noAssistance {
@@ -375,13 +312,12 @@ extension OriginalAI {
                                      appendsPilotName: appendsName, greeting: greeting)
     }
 
-    /// Whether the hailed ship is still pressing its attack on the player —
-    /// the assistance button then reads "Beg For Mercy" (STR# 150 #25).
+    /// Button then reads "Beg For Mercy" (STR# 150 #25).
     public func keepsPressingPlayer(_ ship: Ship, world: World) -> Bool {
         keepsPressing(ship, host: WorldAIHost(world: world, ai: self))
     }
 
-    /// The Greetings button (button 3).
+    /// Button 3.
     public func pressGreetings(_ session: OriginalComms.Session, ship: Ship, world: World) -> OriginalComms.Answer {
         let host = WorldAIHost(world: world, ai: self)
         guard !ship.disabled, !session.noAssistance else { return .reply(prompt: OriginalComms.Prompt.noResponse) }
@@ -390,8 +326,6 @@ extension OriginalAI {
             ? .greeting : .reply(prompt: OriginalComms.Prompt.stopWastingTime)
     }
 
-    /// The middle button (button 2): Request Assistance, or Beg For Mercy
-    /// while the ship presses its attack.
     public func pressAssistance(_ session: OriginalComms.Session, ship: Ship,
                                 world: World) -> OriginalComms.Answer {
         typealias P = OriginalComms.Prompt
@@ -413,7 +347,6 @@ extension OriginalAI {
             return .offer(prompt: prompt, price: session.price, free: free, effect: effect)
         }
         if keepsPressing(ship, host: host) {
-            // Beg For Mercy.
             if ship.missionID != nil, ship.brain?.behaviorOverride == .attackPlayer {
                 return .reply(prompt: P.refused)
             }
@@ -425,8 +358,7 @@ extension OriginalAI {
         if !likesPlayer(ship, host: host, world: world) || session.xenophobic || session.plunderer {
             return .reply(prompt: P.refused)
         }
-        // Ship_IsThreatened (0x0040fc00) compares the ship's own target with
-        // its own slot, so it never fires; only a non-idle state makes it busy.
+        // 0x0040fc00 compares a ship's target with its own slot so never fires; only non-idle states make it busy.
         let idleStates = [OriginalAIState.idle, OriginalAIState.travel, OriginalAIState.departJump,
                           OriginalAIState.gateEntry, OriginalAIState.scanApproach]
         guard idleStates.contains(rec.state) else {
@@ -462,10 +394,7 @@ extension OriginalAI {
         }
     }
 
-    /// The payment window closed (or a free answer settled at once): apply
-    /// the effect. Returns the prompt to show: 0x14 / 0x1D when paid, 0x1E
-    /// (and the ship turns hostile, the price up 1000) for a refused bribe,
-    /// 0x1F for refused help.
+    /// Returns prompt: 0x14 / 0x1D paid, 0x1E refused bribe (turns hostile, price +1000), 0x1F refused help.
     @discardableResult
     public func settle(_ session: inout OriginalComms.Session, effect: OriginalComms.Effect, paid: Bool,
                        ship: Ship, world: World) -> Int {
@@ -498,8 +427,6 @@ extension OriginalAI {
         return OriginalComms.Prompt.onMyWay
     }
 
-    /// The window closed after a mission escort was let go: it hands over
-    /// to its class AI and jumps out.
     public func releaseEscort(_ ship: Ship, world: World) {
         let host = WorldAIHost(world: world, ai: self)
         let rec = ensureRecord(ship, host: host)
@@ -510,8 +437,7 @@ extension OriginalAI {
         mirror(rec, ship)
     }
 
-    /// `Ship_EnterShipAiState0x04_TargetRandomUnengagedShip` (0x00410b00): a
-    /// uniformly random enabled ship attacking the player (state 3/4).
+    /// 0x00410b00
     func attackRandomUnengaged(_ rec: OriginalAIShipState, ship: Ship, host: OriginalAIHost) {
         let candidates = host.ships.filter { c in
             guard !c.isPlayer, c.entityID != ship.entityID, c.isAlive, !c.disabled,
@@ -524,8 +450,7 @@ extension OriginalAI {
         rec.state = OriginalAIState.attack
     }
 
-    /// `Ship_EnterShipAiState0x04_TargetRandomCombatCandidate` (0x004107e0):
-    /// a uniformly random enabled threat to the player's squad.
+    /// 0x004107e0
     func attackRandomThreat(_ rec: OriginalAIShipState, ship: Ship, host: OriginalAIHost) {
         let candidates = host.ships.filter { c in
             guard !c.isPlayer, c.entityID != ship.entityID, c.isAlive, !c.disabled,
@@ -540,12 +465,8 @@ extension OriginalAI {
 
     // MARK: Greeting text (0x004819d0)
 
-    /// The Greetings text. Default STR# 2002 #175 "Greetings."; a düde's
-    /// InfoTypes (+0x06) pick one set type uniformly: 0x1000 a trade tip,
-    /// 0x2000 a disaster report, 0x4000 STR# (bits & 0xfff) + 7500, 0x8000 the
-    /// government's quotes. A përs with Flags 0x8000 and no CommQuote reports
-    /// a disaster. Short or `*` text falls back to STR# 3000 #46–50; a përs
-    /// CommQuote overrides everything.
+    /// Default STR# 2002 #175. düde InfoTypes: 0x1000 trade tip, 0x2000 disaster, 0x4000 STR# 7500+(bits & 0xfff), 0x8000 govt quotes.
+    /// Short or `*` text falls back to STR# 3000 #46-50; a përs CommQuote overrides all.
     func buildGreeting(_ ship: Ship, variant: Int, world: World,
                        context: OriginalComms.GreetingContext) -> String {
         guard let game = world.galaxy?.game else { return "" }
@@ -595,8 +516,6 @@ extension OriginalAI {
         return text
     }
 
-    /// A random stellar galaxy-wide with a low or high price for a random
-    /// commodity: "<name> is a good place to buy|sell <commodity>."
     private func tradeTip(game: NovaGame, world: World) -> String? {
         let spobs = game.spobs()
         func eligible(_ s: SpobRes) -> Bool {
@@ -618,8 +537,6 @@ extension OriginalAI {
         return "\(spob.name) \(list?.string(at: 176) ?? "") \(verb) \(game.commodityName(c))."
     }
 
-    /// "The last time I was on|at <stellar>, the price of <commodity> was
-    /// very|really|pretty low|high."
     private func disasterReport(game: NovaGame, world: World,
                                 disasters: [OriginalComms.Disaster]) -> String? {
         let list = game.stringList(2002)
@@ -636,8 +553,7 @@ extension OriginalAI {
 
 extension OriginalAI {
 
-    /// Enter the comm-window help states with the player as the target:
-    /// `Ship_EnterShipAiState0x09` (0x00410c30) or `0x0F` (0x00410c70).
+    /// 0x00410c30 / 0x00410c70, player as target.
     func beginAssistance(_ rec: OriginalAIShipState, repair: Bool) {
         rec.hostility = 0
         rec.jumpTimer = 0
@@ -647,7 +563,6 @@ extension OriginalAI {
         rec.maneuverTimer = -1
     }
 
-    /// Start a paid assistance run from `ship` to the player.
     public func beginAssistance(by ship: Ship, world: World) {
         let host = WorldAIHost(world: world, ai: self)
         let rec = ensureRecord(ship, host: host)
@@ -655,7 +570,6 @@ extension OriginalAI {
         mirror(rec, ship)
     }
 
-    /// Request Assistance's decision for `ship`, summarised.
     public func assistanceReply(from ship: Ship, world: World) -> OriginalComms.AssistanceReply {
         let session = openComm(with: ship, world: world, playerCredits: 0)
         switch pressAssistance(session, ship: ship, world: world) {
@@ -677,8 +591,7 @@ extension OriginalAI {
 
 extension OriginalAI {
 
-    /// A ship whose target was just taken from it: primary and secondary
-    /// cleared, state and mode 0 (0x00412550's stand-down loop).
+    /// 0x00412550 stand-down loop.
     func standDown(_ ship: Ship) {
         guard let rec = records[ship.entityID] else { return }
         rec.primary = nil
@@ -688,9 +601,7 @@ extension OriginalAI {
         mirror(rec, ship)
     }
 
-    /// `Ship_ClearOtherShipsTargetingShip` 0x00415dc0: every other ship whose
-    /// primary or secondary target is `boarded` stands down — state and mode
-    /// 0, both targets cleared, hostility 0. The player's own target stays.
+    /// 0x00415dc0: the player's own target stays.
     func clearShipsTargeting(_ boarded: Ship, in world: World) {
         for npc in world.npcs where npc !== boarded && npc.isAlive {
             guard let rec = records[npc.entityID],
@@ -700,13 +611,10 @@ extension OriginalAI {
         }
     }
 
-    /// The boarded mission ship coasts for `ticks` before it acts again.
     func setManeuverTimer(_ ship: Ship, _ ticks: Double) {
         records[ship.entityID]?.maneuverTimer = ticks
     }
 
-    /// A captured ship joins its captor's wing: behavior 6, state and mode 0,
-    /// coasting `coastTicks` before it acts.
     func joinWing(_ ship: Ship, coastTicks: Double) {
         guard let rec = records[ship.entityID] else { return }
         rec.behavior = 6

@@ -1,7 +1,4 @@
-# Headless self-check for movie conversion (Movies.gd) and playback (ui/MoviePlayer.gd).
-# Needs ffmpeg for the conversion half (skipped with a note if absent). Run:
-#   NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/movies_selfcheck.gd
-# Prints MOVIES SELFCHECK: PASS / FAIL.
+# Conversion half needs ffmpeg. Run: NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/movies_selfcheck.gd
 extends SceneTree
 
 const Movies = preload("res://Movies.gd")
@@ -27,7 +24,6 @@ func _init() -> void:
 	_check("finds Race 1.mov (case-insensitive)", src != "", src)
 	_check("no clip -> empty", Movies.find_movie("nope.mov", Movies.search_roots(data)) == "")
 
-	# Graceful skip with ffmpeg forced missing.
 	Movies.ffmpeg_override = Movies.MISSING
 	_check("forced-missing: no ffmpeg", not Movies.available())
 	_check("forced-missing: transcode returns {}", Movies.transcode(src).is_empty())
@@ -38,7 +34,7 @@ func _init() -> void:
 	_check("forced-missing: async audio is a no-op", not Movies.audio_pending(src))
 	Movies.ffmpeg_override = ""
 
-	# The bundled decode-only build (scripts/build-mini-ffmpeg.sh) wins over a PATH ffmpeg.
+	# The bundled build (scripts/build-mini-ffmpeg.sh) wins over PATH.
 	var plat: String = {"macOS": "macos", "Linux": "linux", "Windows": "windows"}.get(OS.get_name(), "")
 	var bundled: String = ProjectSettings.globalize_path("res://bin/ffmpeg").path_join(plat).path_join(
 		"ffmpeg.exe" if plat == "windows" else "ffmpeg")
@@ -61,18 +57,15 @@ func _init() -> void:
 		var t2: int = Time.get_ticks_msec()
 		_check("second call is a cache hit", b == a and (t2 - t1) < 100, "%d ms" % (t2 - t1))
 		_check("ready() agrees", Movies.ready(src) == a)
-		# Title music named as a .mov (C5): audio-only extraction, cached, loadable.
 		var wav: String = Movies.transcode_audio(src)
 		_check("extracts the .mov audio track to a WAV (or the clip has none)", wav == "" or FileAccess.file_exists(wav), wav)
 		if wav != "":
 			_check("the WAV loads as an AudioStreamWAV", AudioStreamWAV.load_from_file(wav) != null)
 			_check("audio_ready agrees; second call is a cache hit", Movies.audio_ready(src) == wav and Movies.transcode_audio(src) == wav)
-		# Background path on another clip.
 		var src2: String = Movies.find_movie("Race 2.mov", Movies.search_roots(data))
 		Movies.convert_async(src2)
 		Movies.wait(src2)
 		_check("async conversion lands in the cache", not Movies.ready(src2).is_empty())
-		# Playback: finishes on skip, exactly once.
 		var p: Control = MoviePlayer.new()
 		root.add_child(p)
 		p.setup(a, Vector2(440, 260))

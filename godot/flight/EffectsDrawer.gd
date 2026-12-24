@@ -1,21 +1,12 @@
-# Transient combat effects -- the Apple app's "Effects pipeline" (GameScene: spawnExplosion,
-# spawnHitSpray, spawnAreaBlast, spawnParticles, spawnFlash, spawnSmokePuff, spawnDisableFlash,
-# beginNPCDeathSequence / beginPlayerDeathSequence), driven by the bridge's drainEffects rows.
-#
-# The bridge reports what happened and where (kinds below); the look is the Apple Classic path's:
-#   * explosions: the bööm sprite animation, additive, scaled to max(radius*0.3, 5) px across, at
-#     most 32 live (the original's pool), plus a spark accent and a short under-glow flash;
-#   * Classic particles are the original's SWParticles: one opaque 1-px point, no drag or size change,
-#     alpha 1 until the last 32 ticks of life; the Nova Swift look keeps soft additive embers;
-#   * a dying hull is nine staggered bursts 0.2 s apart (+-22 px, radius 32 + 4i) then a final 96-px
-#     blast, the same schedule as the bridge's DeathBurstSounds;
-#   * smoke puffs are the original's cicn 1000/1008 sets (pool of 64);
-#   * "Reduce flashing" removes particles, the spark accents and flashes (Apple: spawnParticles guard).
+# Transient combat effects from the bridge's drainEffects rows, port of GameScene's pipeline.
+# bööm: additive, max(radius*0.3, 5) px, 32 max. Classic particles: opaque 1 px (SWParticle).
+# Dying hull: nine bursts 0.2 s apart (+-22 px, radius 32+4i) then a 96 px blast, matching DeathBurstSounds.
+# Smoke: cicn 1000/1008, pool 64. Reduce flashing drops particles, sparks and flashes.
 extends RefCounted
 
 const Sprites = preload("res://flight/FlightSprites.gd")
 
-# drainEffects kinds -- MUST match the bridge (NovaWorld.collectEvents).
+# MUST match NovaWorld.collectEvents.
 const FX_EXPLOSION := 0
 const FX_SHIELD_HIT := 1
 const FX_ARMOR_HIT := 2
@@ -118,7 +109,6 @@ func _age_all(dt: float) -> void:
 		if g["age"] < 0.3:
 			keep.append(g)
 	rings = keep
-	# Area-blast puffs start late.
 	keep = []
 	for d in delayed:
 		d["delay"] -= dt
@@ -127,7 +117,6 @@ func _age_all(dt: float) -> void:
 		else:
 			keep.append(d)
 	delayed = keep
-	# Death sequences: nine staggered bursts, then the big final blast.
 	keep = []
 	for s in deaths:
 		s["age"] += dt
@@ -175,7 +164,6 @@ func _spawn_row(kind: int, pos: Vector2, p0: float, p1: float, col: Color) -> vo
 			pass   # kinds 5 (destroyed) and 6 (muzzle): the Apple app draws nothing for them
 
 
-## GameScene.spawnExplosion: the bööm sprite when it resolves, always a spark accent and under-glow.
 func spawn_explosion(at: Vector2, radius: float, boom_id: int) -> void:
 	var played := false
 	if boom_id >= 0:
@@ -201,7 +189,6 @@ func _spawn_boom(at: Vector2, boom_id: int, diameter: float) -> bool:
 	return true
 
 
-## GameScene.spawnHitSpray: the weapon's own hit particles, else a generic spray.
 func spawn_hit_spray(at: Vector2, weapon_id: int, on_shield: bool) -> void:
 	var spec: PackedFloat32Array = r.weapon_visual(weapon_id)
 	if spec.size() >= 13 and spec[7] > 0.0:
@@ -213,7 +200,7 @@ func spawn_hit_spray(at: Vector2, weapon_id: int, on_shield: bool) -> void:
 	spawn_particles(at, 5 if on_shield else 7, c, 90.0, 0.3, 3.0, true, false, 1.5)
 
 
-## Shot_SpawnAreaImpactEffects (0x004211d0): scattered small booms starting a few ticks late.
+## Shot_SpawnAreaImpactEffects (0x004211d0): small booms starting a few ticks late.
 func spawn_area_blast(at: Vector2, b: int) -> void:
 	var bd := float(b)
 	for n in int(bd * 0.04):
@@ -235,7 +222,6 @@ func spawn_flash(at: Vector2, start_r: float, end_r: float, color: Color, durati
 	flashes.append({"pos": at, "age": 0.0, "dur": duration, "d0": start_r * 2.0, "d1": end_r * 2.0, "color": color})
 
 
-## GameScene.spawnParticles. Classic = the original's 1-px SWParticle; otherwise sized embers.
 func spawn_particles(at: Vector2, count: int, color: Color, speed: float, life: float, size: float,
 		additive: bool, grow: bool, drag: float = 1.5) -> void:
 	if count <= 0 or r.reduce_flashing:
@@ -255,8 +241,7 @@ func spawn_particles(at: Vector2, count: int, color: Color, speed: float, life: 
 			"add": additive and not classic, "classic": classic})
 
 
-## GameScene.spawnSmokePuff: the original's cicn smoke (set from the weapon's SmokeSet, else 1000 small /
-## 1008 big). False when the art is missing (the caller falls back to particles).
+## Original cicn smoke (weapon's SmokeSet, else 1000 small / 1008 big). False when art is missing.
 func spawn_smoke(at: Vector2, weapon_id: int, big: bool) -> bool:
 	if smokes.size() >= SMOKE_POOL:
 		return true
@@ -269,7 +254,6 @@ func spawn_smoke(at: Vector2, weapon_id: int, big: bool) -> bool:
 	return true
 
 
-## Additive layer: boom sprites, flashes, ember particles, disable rings.
 func draw_add(ci: CanvasItem) -> void:
 	var base: Transform2D = r.base_xf
 	for b in booms:
@@ -301,7 +285,6 @@ func draw_add(ci: CanvasItem) -> void:
 		ci.draw_arc(r.w2l(g["pos"]), 14.0 * (1.0 + t3), 0.0, TAU, 24, Color(0.6, 0.8, 1.0, 0.9 * (1.0 - t3)), 2.0, true)
 
 
-## Normal layer: the original's 1-px particles, non-additive embers, smoke puffs.
 func draw_normal(ci: CanvasItem) -> void:
 	for s in smokes:
 		var idx := mini(7, int(s["age"] / s["life"] * 8.0))

@@ -1,21 +1,4 @@
-// Plain-Swift state for the bridge's `// MARK: Settings plumbing` section in NovaWorld.swift
-// (same split as Flight.swift / Gaps.swift: `@Godot` registers only what is declared in the
-// class body, so the callables live in NovaWorld and this is the data and the pure rules).
-//
-// The Godot side keeps every user setting in `Prefs.gd`; `SettingsPlumbing.gd` (autoload) turns
-// the engine-relevant ones into one JSON object and calls `apply_settings(json)`. The keys are
-// the Apple `GameSettings` property names and raw values, so the two frontends read alike:
-//
-//   difficulty (veryEasy|easy|normal|hard)      -> CombatTuning.playerDamageScale
-//   systemAliveness (original|authentic|normal|bustling) -> Spawner.model / populationScale
-//   gameSpeed (x0_5|x1|x1_5|x2|x4|x8)           -> World.timeScale (GameSpeedRules, Caps Lock 2x)
-//   autoTargetAfterFiring, confirmLanding, autoLanding, invertTurn
-//   enhancements { formationFlying, forgivingLanding, nearestFirstTargeting, autoRoutePlotting,
-//                  quickHyperjump, frequentAutosave, ... }   (GameplayEnhancements.catalog keys)
-//
-// No game logic here: the damage / traffic / speed tables, the landing envelope and the
-// auto-landing autopilot are `GameSettingsRules.swift` / `GameSpeedRules.swift` in the engine,
-// the same code the Apple app calls.
+// State for the settings callables. Keys are Apple `GameSettings` names; the rules are the engine's.
 
 import Foundation
 import NovaSwiftEngine
@@ -32,21 +15,14 @@ struct SettingsPlumbing {
     var enhancements = GameplayEnhancements()
 
 
-    /// The Caps Lock toggle, pushed by the frontend (Godot has no lock-state query).
     var capsLock = false
-    /// The original's 2x flag as last evaluated (Caps Lock, or a jump that started at 2x).
+    /// Caps Lock, or a jump that started at 2x.
     var x2Flag = false
-    /// The multiplier the last `step` ran the simulation at.
     var multiplier = 1.0
-    /// Fixed 30 Hz ticks run since the last `apply` / world build (verification readback).
     var ticks = 0
-    /// The landable body the auto-landing autopilot is flying to.
     var autoLandTarget: Int?
-    /// A landing awaiting the "Land here?" confirmation (confirmLanding).
     var pendingLandConfirm: Int?
-    /// The desktop mouse-aim heading (radians, compass), nil when the cursor isn't aiming.
     var mouseAimHeading: Double?
-    /// The primary trigger was held last frame (auto-target-after-firing fires on the rising edge).
     var wasFiring = false
 
 
@@ -59,7 +35,6 @@ struct SettingsPlumbing {
     }
 
 
-    /// Replace every setting from `json` (missing keys take Apple's default). False if it isn't an object.
     mutating func apply(json: String) -> Bool {
         guard let data = json.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
@@ -78,7 +53,6 @@ struct SettingsPlumbing {
         return true
     }
 
-    /// Everything the engine is currently running with, for the frontend and the self-check.
     func stateJSON(world: World?) -> String {
         var enh: [String: Bool] = [:]
         for entry in GameplayEnhancements.catalog { enh[entry.key] = enhancements[keyPath: entry.keyPath] }
@@ -102,7 +76,6 @@ struct SettingsPlumbing {
     }
 
 
-    /// Settings that live on the `World` / its `Spawner` (Apple `GameScene.init` and `applyDisplaySettings`).
     func configure(_ world: World) {
         world.combatTuning.playerDamageScale = difficulty.playerDamageScale
         world.enhancements = enhancements
@@ -113,7 +86,7 @@ struct SettingsPlumbing {
     }
 
 
-    /// The original's 2x flag: Caps Lock, held off for a jump that began at 1x, held on for one that began at 2x.
+    /// Caps Lock, held off for a jump begun at 1x and on for one begun at 2x.
     func evaluateX2Flag(_ world: World) -> Bool {
         var withinTen = false, x2Cue = false, normalCue = false
         if let jump = world.playerJump {

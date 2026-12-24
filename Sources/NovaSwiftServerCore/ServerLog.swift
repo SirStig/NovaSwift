@@ -1,6 +1,5 @@
 import Foundation
 
-/// Console + file + in-memory ring buffer (what the panel's Logs page tails).
 public final class ServerLog {
     public enum Level: String { case info, warn, error }
 
@@ -70,7 +69,7 @@ public final class ServerLog {
         openFileLocked()
     }
 
-    /// Lines with `seq > after`, at most `limit` (newest).
+    /// Newest `limit` lines with `seq > after`.
     public func lines(after: Int = 0, limit: Int = 500) -> [Line] {
         lock.lock(); defer { lock.unlock() }
         let out = lines.filter { $0.seq > after }

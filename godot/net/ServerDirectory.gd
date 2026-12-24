@@ -1,12 +1,5 @@
-# NOVA Swift -- the public server directory (servers/servers.json in the SirStig/NovaSwift-Plugins repo).
-#
-# No backend of ours: the list is a JSON file in a GitHub repo (people add their server with a pull request).
-# This node downloads it over HTTPS only, caches it in user://server_directory.json with its ETag and refreshes
-# at most every 24 h (an If-None-Match request answered 304 just renews the timestamp; offline falls back to the
-# cache). The directory is only a list of addresses: online/players/version/ping always come from a live UDP
-# status query (LanDiscovery.query), never from the file.
-#
-# Static helpers (parse, sort, filter, entry building) are pure and unit-tested by tests/net_ui_selfcheck.gd.
+# Public server list: servers/servers.json in SirStig/NovaSwift-Plugins. HTTPS only, ETag cache, refreshed at most daily.
+# Addresses only; live status comes from UDP queries.
 extends Node
 
 const Proto = preload("res://net/NetProto.gd")
@@ -35,7 +28,6 @@ func _ready() -> void:
 	_load_cache()
 
 
-## Load from cache, and fetch when stale (or `force`). Safe to call repeatedly.
 func refresh(force: bool = false) -> void:
 	if entries.is_empty() and _etag == "":
 		_load_cache()
@@ -134,8 +126,7 @@ func _save_cache(body: String) -> void:
 	f.store_string(JSON.stringify({"etag": _etag, "fetched_at": fetched_at, "body": body}))
 
 
-## servers.json text -> {ok, error, entries:[{id,name,host,port,region,description,owner,contact,rules,plugins,max,added,website}]}.
-## Entries that fail basic checks are skipped; a wrong top-level shape fails the whole file.
+## Bad entries are skipped; a wrong top-level shape fails the file.
 static func parse(text: String) -> Dictionary:
 	if text.length() > 2000000:
 		return {"ok": false, "error": "server list too large", "entries": []}
@@ -176,8 +167,7 @@ static func parse(text: String) -> Dictionary:
 	return {"ok": true, "error": "", "entries": out}
 
 
-## One display row = directory entry + live status. `live` is the LanDiscovery.pings[...] record ({} = no data).
-## state: "checking" (no answer yet), "online", "offline".
+## state: checking | online | offline.
 static func row_for(entry: Dictionary, live: Dictionary, checking: bool) -> Dictionary:
 	var row: Dictionary = entry.duplicate()
 	var info: Dictionary = live.get("info", {}) if live.get("info", {}) is Dictionary else {}
@@ -200,8 +190,7 @@ static func row_for(entry: Dictionary, live: Dictionary, checking: bool) -> Dict
 	return row
 
 
-## filters: {compatible: bool, has_players: bool, region: String ("" = any)}. Offline rows are kept unless a
-## live-data filter is on.
+## Offline rows are kept unless a live-data filter is on.
 static func filter_rows(rows: Array, filters: Dictionary) -> Array:
 	var out: Array = []
 	var region: String = str(filters.get("region", ""))
@@ -217,7 +206,6 @@ static func filter_rows(rows: Array, filters: Dictionary) -> Array:
 	return out
 
 
-## Online first by ping (lowest first), then checking, then offline; ties by name.
 static func sort_rows(rows: Array) -> Array:
 	var rank: Dictionary = {"online": 0, "checking": 1, "offline": 2}
 	var out: Array = rows.duplicate()
@@ -232,7 +220,6 @@ static func sort_rows(rows: Array) -> Array:
 	return out
 
 
-## The servers.json entry a dedicated server prints for --public. `plugins` = net_ready_manifest()["plugins"].
 static func build_entry(opts: Dictionary, host: String, plugins: Array, today: String, tc: String = "", addons: Array = []) -> Dictionary:
 	var nm: String = str(opts.get("name", "NovaSwift Server"))
 	var slug: String = ""
@@ -255,7 +242,7 @@ static func build_entry(opts: Dictionary, host: String, plugins: Array, today: S
 		"rules": str(opts.get("rules", "safe")), "plugins": plist, "maxPlayers": int(opts.get("max_players", 8)), "added": today}
 	if str(opts.get("website", "")).begins_with("https://"):
 		e["website"] = str(opts["website"])
-	# Load order is the order of "plugins". The total conversion and its add-ons are extra, optional fields.
+	# Load order = order of "plugins"; TC fields are optional.
 	if tc != "":
 		e["totalConversion"] = tc
 	if not addons.is_empty():

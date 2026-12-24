@@ -3,8 +3,7 @@ import Foundation
 import AVFoundation
 #endif
 
-/// Mono floating-point audio in [-1, 1] at a sample rate: the interchange
-/// form between importers (WAV, AIFF, AVAudio) and the `snd ` writer.
+/// Mono floats in [-1, 1].
 public struct PCMAudio: Sendable, Equatable {
     public var sampleRate: Double
     public var samples: [Float]
@@ -12,22 +11,13 @@ public struct PCMAudio: Sendable, Equatable {
     public var duration: Double { sampleRate > 0 ? Double(samples.count) / sampleRate : 0 }
 }
 
-/// Wraps PCM into classic `snd ` resources that `SndDecoder` (and the game)
-/// read: format 1, one `sampledSynth` data format, a single `bufferCmd`.
-///
-/// - 8-bit: standard sampled-sound header, unsigned samples.
-/// - 16-bit: extended sampled-sound header (encode 0xFF), signed big-endian.
-///
-/// Mono only (the original plays nothing for multi-channel sounds); stereo
-/// inputs are averaged to mono on import.
+/// Format 1 `snd `: 8-bit unsigned standard header, 16-bit big-endian extended (0xFF). Mono only; the original plays nothing for multi-channel.
 public enum SoundImport {
 
     public enum BitDepth: Int, Sendable { case eight = 8, sixteen = 16 }
 
 
-    /// Build a `snd ` resource body. `sampleRate` nil keeps the audio's rate
-    /// (22050 Hz is typical for EV Nova effects); otherwise the audio is
-    /// linearly resampled first.
+    /// nil keeps the rate (22050 Hz is typical).
     public static func makeSnd(_ audio: PCMAudio, bits: BitDepth = .sixteen,
                                sampleRate: Double? = nil) throws -> Data {
         var a = audio
@@ -79,13 +69,12 @@ public enum SoundImport {
         return Data(b)
     }
 
-    /// WAV bytes -> `snd `.
     public static func makeSnd(wav: Data, bits: BitDepth = .sixteen, sampleRate: Double? = nil) throws -> Data {
         try makeSnd(parseWAV(wav), bits: bits, sampleRate: sampleRate)
     }
 
 
-    /// Linear-interpolation resample (box-averaged first when decimating by > 1.5x).
+    /// Box-averaged first when decimating over 1.5x.
     public static func resample(_ a: PCMAudio, to rate: Double) -> PCMAudio {
         guard rate > 0, a.sampleRate > 0, !a.samples.isEmpty, abs(rate - a.sampleRate) > 0.0001 else {
             return PCMAudio(sampleRate: rate > 0 ? rate : a.sampleRate, samples: a.samples)
@@ -114,8 +103,7 @@ public enum SoundImport {
     }
 
 
-    /// RIFF/WAVE PCM (8/16/24/32-bit integer or 32-bit float), any channel
-    /// count (averaged to mono).
+    /// 8/16/24/32-bit int or float; averaged to mono.
     public static func parseWAV(_ data: Data) throws -> PCMAudio {
         let b = [UInt8](data)
         func le16(_ p: Int) -> Int { Int(b[p]) | Int(b[p + 1]) << 8 }
@@ -222,7 +210,6 @@ public enum SoundImport {
         return PCMAudio(sampleRate: rate, samples: out)
     }
 
-    /// WAV or AIFF by sniffing the header.
     public static func parse(_ data: Data) throws -> PCMAudio {
         if data.starts(with: Array("RIFF".utf8)) { return try parseWAV(data) }
         if data.starts(with: Array("FORM".utf8)) { return try parseAIFF(data) }
@@ -249,8 +236,6 @@ public enum SoundImport {
 
 
     #if canImport(AVFoundation)
-    /// Decode any audio file AVFoundation understands (MP3, M4A, FLAC, CAF, ...)
-    /// to mono floats at its native rate.
     public static func decodeAudioFile(at url: URL) throws -> PCMAudio {
         let file = try AVAudioFile(forReading: url)
         let fmt = file.processingFormat

@@ -1,10 +1,4 @@
-# NOVA Swift updater -- semantic version parsing and comparison (semver.org 2.0, build metadata ignored).
-#
-#   Semver.parse("v1.2.3-beta.1")   -> {"major": 1, "minor": 2, "patch": 3, "pre": ["beta", 1]}  ({} if invalid)
-#   Semver.compare("1.2.3", "1.10.0") -> -1 / 0 / 1   (invalid input compares equal: never "newer")
-#   Semver.is_newer("1.0.1", "1.0.0") -> true         (both must be valid)
-#
-# Loaded with preload() (no class_name), like Controls.gd.
+# semver 2.0 parse and compare (build metadata ignored). Invalid input compares equal, so never "newer".
 extends RefCounted
 
 
@@ -29,7 +23,7 @@ static func _ident_ok(s: String) -> bool:
 	return true
 
 
-## "1.2.3", "v1.2.3", "1.2.3-rc.1", "1.2.3+build" -> parts; {} when it is not a valid semantic version.
+## {} when invalid.
 static func parse(text: String) -> Dictionary:
 	var t: String = text.strip_edges()
 	if t.begins_with("v") or t.begins_with("V"):
@@ -79,7 +73,6 @@ static func _cmp_int(a: int, b: int) -> int:
 	return -1 if a < b else (1 if a > b else 0)
 
 
-## Precedence of two parsed versions (semver 2.0 section 11).
 static func compare_parsed(a: Dictionary, b: Dictionary) -> int:
 	for k in ["major", "minor", "patch"]:
 		var c: int = _cmp_int(int(a[k]), int(b[k]))
@@ -115,7 +108,7 @@ static func compare_parsed(a: Dictionary, b: Dictionary) -> int:
 	return _cmp_int(pa.size(), pb.size())
 
 
-## -1 / 0 / 1; an invalid operand makes the result 0 (callers that care use is_newer).
+## Invalid operand gives 0.
 static func compare(a: String, b: String) -> int:
 	var pa: Dictionary = parse(a)
 	var pb: Dictionary = parse(b)
@@ -124,7 +117,7 @@ static func compare(a: String, b: String) -> int:
 	return compare_parsed(pa, pb)
 
 
-## True only when both are valid and `candidate` strictly outranks `current` (never a downgrade).
+## Never a downgrade.
 static func is_newer(candidate: String, current: String) -> bool:
 	var pa: Dictionary = parse(candidate)
 	var pb: Dictionary = parse(current)

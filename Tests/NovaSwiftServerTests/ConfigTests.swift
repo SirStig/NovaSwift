@@ -109,10 +109,8 @@ final class ConfigTests: XCTestCase {
         XCTAssertEqual(p.root.path, "/tmp/x-explicit")
         let q = ServerPaths.resolve(explicit: nil, environment: ["NOVASWIFT_SERVER_DIR": "/tmp/x-env"])
         XCTAssertEqual(q.root.path, "/tmp/x-env")
-        // A dev build directory never becomes the data folder.
         let dev = ServerPaths.resolve(explicit: nil, executable: URL(fileURLWithPath: "/repo/.build/debug/NovaSwiftServer"), environment: [:])
         XCTAssertFalse(dev.root.path.contains(".build"))
-        // A writable folder next to the program wins (portable download).
         let tmp = TestSupport.tempRoot()
         let beside = ServerPaths.resolve(explicit: nil, executable: tmp.appendingPathComponent("NovaSwiftServer"), environment: [:])
         XCTAssertEqual(beside.root.standardizedFileURL.path, tmp.standardizedFileURL.path)

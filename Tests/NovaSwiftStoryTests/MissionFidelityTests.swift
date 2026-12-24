@@ -2,14 +2,11 @@ import XCTest
 import NovaSwiftKit
 @testable import NovaSwiftStory
 
-/// Execution-fidelity tests for the newer mïsn/crön semantics: the full PayVal
-/// range, CompReward reputation reversals, C/E/H ship-change outfit handling,
-/// randomised cargo, destroyed-stellar persistence, and iterative cron flags.
 final class MissionFidelityTests: XCTestCase {
 
     // MARK: - Local resource builders
 
-    /// A ship with preinstalled (default) outfits at @78/@86 and a cargo hold.
+    /// Default outfits at @78/@86.
     private func shipWithDefaults(id: Int, cargo: Int, defaults: [(id: Int, count: Int)]) -> Resource {
         var b = [UInt8](repeating: 0, count: 1000)
         Bytes.i16(&b, 0, cargo)
@@ -20,16 +17,14 @@ final class MissionFidelityTests: XCTestCase {
         return Resource(type: NovaType.ship, id: id, name: "Ship \(id)", data: Data(b))
     }
 
-    /// A minimal outfit whose @12 `Flags` field can be set (0x0008 = can't-sell,
-    /// used by the engine as a persistence proxy for the `H` ship change).
+    /// Flags at @12.
     private func outfit(id: Int, flags: Int = 0) -> Resource {
         var b = [UInt8](repeating: 0, count: 1020)
         Bytes.i16(&b, 12, flags)
         return Resource(type: NovaType.outfit, id: id, name: "Outfit \(id)", data: Data(b))
     }
 
-    /// A government with explicit class / ally class slots (@24 classes, @32
-    /// allies), unused slots forced to -1 so they don't collapse to "class 0".
+    /// Classes @24, allies @32; -1 = unused.
     private func govt(id: Int, classes: [Int] = [], allies: [Int] = [], enemies: [Int] = []) -> Resource {
         var b = [UInt8](repeating: 0, count: 176)
         for i in 0..<4 { Bytes.i16(&b, 24 + i * 2, i < classes.count ? classes[i] : -1) }
@@ -38,14 +33,12 @@ final class MissionFidelityTests: XCTestCase {
         return Resource(type: NovaType.govt, id: id, name: "Govt \(id)", data: Data(b))
     }
 
-    /// Systems 128/129/130 owned by govts 128/200/201, and 131 independent —
-    /// the per-system legal record's map (EC-02).
     private var ownedSystems: [Resource] {
         [ownedSystemResource(id: 128, govt: 128), ownedSystemResource(id: 129, govt: 200),
          ownedSystemResource(id: 130, govt: 201), ownedSystemResource(id: 131, govt: -1)]
     }
 
-    /// A spöb whose OnDestroy (@582) / OnRegen (@837) NCB set strings are set.
+    /// OnDestroy @582, OnRegen @837.
     private func spobWithHooks(id: Int, onDestroy: String = "", onRegen: String = "",
                                deadTime: Int = -1) -> Resource {
         var b = [UInt8](repeating: 0, count: 1100)
@@ -55,7 +48,7 @@ final class MissionFidelityTests: XCTestCase {
         return Resource(type: NovaType.spob, id: id, name: "Spob \(id)", data: Data(b))
     }
 
-    /// A sÿst whose `visibility` (@150) NCB test string is set.
+    /// `visibility` at @150.
     private func systWithVisibility(id: Int, visibility: String) -> Resource {
         var b = [UInt8](repeating: 0, count: 500)
         Bytes.cstr(&b, 150, visibility)
@@ -71,8 +64,6 @@ final class MissionFidelityTests: XCTestCase {
         return (eng, svc)
     }
 
-    /// Accept then immediately complete a mission (drives the completion reward
-    /// path). Returns nothing; inspect `eng.player`.
     private func acceptAndComplete(_ eng: StoryEngine, _ id: Int) {
         XCTAssertTrue(eng.accept(id))
         eng.completeMission(id)
@@ -97,7 +88,7 @@ final class MissionFidelityTests: XCTestCase {
     }
 
     func testPayValUncodedNegativeDoesNothing() {
-        // MS-09: -9999...0 and everything below -40099 do nothing on success.
+        // MS-09: -9999...0 and below -40099 do nothing.
         for code in [-500, -9999, -40100, -45000] {
             let (eng, _) = engine([MissionSpec(id: 200, pay: code).resource()])
             eng.player.credits = 1000
@@ -115,7 +106,7 @@ final class MissionFidelityTests: XCTestCase {
         XCTAssertEqual(eng.player.reputation(atSystem: 129), -30, "other govts' systems untouched")
     }
 
-    /// A clean record only lifts a criminal reputation (0x00440750): a good one stays.
+    /// 0x00440750.
     func testPayValCleanRecordKeepsAGoodRecord() {
         let (eng, _) = engine([MissionSpec(id: 200, pay: -10128).resource(), govt(id: 128)] + ownedSystems)
         eng.player.systemReputation = [128: 40]
@@ -124,8 +115,6 @@ final class MissionFidelityTests: XCTestCase {
     }
 
     func testPayValCleanRecordWithGovtAndAllies() {
-        // Govt 128 is allied with class 5; govt 200 is in class 5 (an ally),
-        // govt 201 is in class 9 (not an ally).
         let resources = [
             MissionSpec(id: 300, pay: -20128).resource(),
             govt(id: 128, classes: [1], allies: [5]),
@@ -141,7 +130,6 @@ final class MissionFidelityTests: XCTestCase {
     }
 
     func testPayValCleanRecordWithGovtAndClassmates() {
-        // Govt 128 is in class 7; govt 200 shares class 7 (classmate), 201 doesn't.
         let resources = [
             MissionSpec(id: 300, pay: -30128).resource(),
             govt(id: 128, classes: [7]),
@@ -157,7 +145,6 @@ final class MissionFidelityTests: XCTestCase {
     }
 
     func testPayValPercentOfCash() {
-        // -40010 = take 10% of the player's cash, on completion.
         let (eng, _) = engine([MissionSpec(id: 200, pay: -40010).resource()])
         eng.player.credits = 1000
         acceptAndComplete(eng, 200)
@@ -165,7 +152,6 @@ final class MissionFidelityTests: XCTestCase {
     }
 
     func testPayValUpFrontFeeChargedAtAcceptNotAgainAtCompletion() {
-        // -50100 = charge (100) credits at mission START, and not again on success.
         let (eng, _) = engine([MissionSpec(id: 200, pay: -50100).resource()])
         eng.player.credits = 1000
         XCTAssertTrue(eng.accept(200))
@@ -175,7 +161,6 @@ final class MissionFidelityTests: XCTestCase {
     }
 
     func testPayValUpFrontFeeZeroBoundary() {
-        // -50000 = fee of 0.
         let (eng, _) = engine([MissionSpec(id: 200, pay: -50000).resource()])
         eng.player.credits = 1000
         XCTAssertTrue(eng.accept(200))
@@ -184,8 +169,7 @@ final class MissionFidelityTests: XCTestCase {
 
     // MARK: - 2. CompReward reputation reversals
 
-    /// CompReward walks every system (0x00440410): full in CompGovt's, +half
-    /// in allies', −half in enemies', nothing in independent systems.
+    /// 0x00440410.
     func testCompRewardFullOnSuccess() {
         let resources = [MissionSpec(id: 200, compRewardGovt: 128, compLegalReward: 11).resource(),
                          govt(id: 128, classes: [1], allies: [5], enemies: [9]),
@@ -199,9 +183,7 @@ final class MissionFidelityTests: XCTestCase {
     }
 
     func testCompRewardHalfPenaltyOnFailure() {
-        // MS-07: the half penalty comes with the final resolution, on landing
-        // at the return stellar — not when the mission first fails — and only
-        // CompGovt's systems take it (EC-02).
+        // MS-07.
         let (eng, _) = engine([MissionSpec(id: 200, returnStellar: 300,
                                            compRewardGovt: 128, compLegalReward: 10, canAbort: false).resource(),
                                govt(id: 128)] + ownedSystems)
@@ -277,8 +259,6 @@ final class MissionFidelityTests: XCTestCase {
     // MARK: - 4. Randomised cargo (CargoQty <= -2, CargoType == 1000)
 
     func testCargoQtyRandomIsWithinFiftyPercentBandAndDeterministic() {
-        // Two independent engines, same seed → identical resolved quantity, and
-        // the pickup/release move exactly that amount.
         func run() -> (qty: Int, afterAccept: Int, afterAbort: Int) {
             let spec = MissionSpec(id: 200, cargoType: 0, cargoQty: -10, cargoPickup: 0).resource()
             let (eng, _) = engine([spec], seed: 42)
@@ -324,7 +304,6 @@ final class MissionFidelityTests: XCTestCase {
     }
 
     func testLegacyPlayerWithoutDestroyedStellarsDecodes() throws {
-        // Simulate an older save: no destroyedStellars key at all.
         var player = PlayerState(shipType: 128, currentSystem: 128)
         player.destroyedStellars = nil
         let data = try JSONEncoder().encode(player)
@@ -334,8 +313,6 @@ final class MissionFidelityTests: XCTestCase {
 
     // MARK: - 6. Cron iterative re-evaluation flags
 
-    /// A cron that grants outfit 500 on start; grants accumulate, so the count
-    /// equals the number of times OnStart ran.
     private func grantCron(id: Int, flags: Int, enableOn: String, onStart: String = "G500") -> Resource {
         CronSpec(id: id, random: 100, duration: 0, flags: flags, enableOn: enableOn, onStart: onStart).resource()
     }
@@ -347,17 +324,14 @@ final class MissionFidelityTests: XCTestCase {
     }
 
     func testCronLoopStartHitsCapWhenEnableStaysTrue() {
-        // loopStartUntilFalse (0x0001) with an always-true EnableOn re-runs OnStart
-        // up to the original's cap (0x2711 passes).
+        // Cap is 0x2711 passes.
         let (eng, _) = engine([grantCron(id: 128, flags: 0x0001, enableOn: "")])
         eng.advanceOneDay()
         XCTAssertEqual(eng.player.outfits[500], 0x2711, "iterative cron re-runs OnStart up to the cap")
     }
 
     func testIterativeCronChecksEnableOnBeforeTheFirstRun() {
-        // MS-14: the iterative loop tests Require + EnableOn before every run,
-        // the first included. OnEnd here runs while b998 is clear, which it
-        // never is once OnStart has set it.
+        // MS-14: Require + EnableOn are tested before every run.
         let c = CronSpec(id: 128, random: 100, duration: 0, flags: 0x0002, enableOn: "!b998",
                          onStart: "b998", onEnd: "G500").resource()
         let (eng, _) = engine([c])
@@ -366,8 +340,6 @@ final class MissionFidelityTests: XCTestCase {
     }
 
     func testCronLoopStartTerminatesWhenOnStartFalsifiesEnable() {
-        // OnStart grants 500 and sets b999; EnableOn = !b999, so after the first
-        // run the loop condition is false and it stops (count 1, not 1000).
         let (eng, _) = engine([grantCron(id: 128, flags: 0x0001, enableOn: "!b999", onStart: "G500 b999")])
         eng.advanceOneDay()
         XCTAssertEqual(eng.player.outfits[500], 1, "iterative loop stops once EnableOn goes false")
@@ -375,9 +347,7 @@ final class MissionFidelityTests: XCTestCase {
     }
 
     func testCronDateFieldsTreatMinusOneAsWildcard() {
-        // Bible §crön: "0 or -1" both wildcard a date field. `LastYear = -1`
-        // ("never expires") must not be read as a literal year--1 upper bound,
-        // which would keep the cron permanently outside its window.
+        // Bible: 0 or -1 wildcards a date field.
         let spec = CronSpec(id: 128, firstDay: -1, firstMonth: -1, firstYear: -1,
                             lastDay: -1, lastMonth: -1, lastYear: -1,
                             random: 100, onStart: "G500")
@@ -389,8 +359,7 @@ final class MissionFidelityTests: XCTestCase {
     // MARK: - 7. Stellar OnDestroy / OnRegen hooks
 
     func testYAndUDoNotRunTheStellarsOwnScripts() {
-        // MS-18: a mission Y/U sets the regeneration countdown; neither runs
-        // the stellar's OnDestroy or OnRegen.
+        // MS-18.
         let (eng, _) = engine([spobWithHooks(id: 400, onDestroy: "b555", onRegen: "b666")])
         eng.apply(set: "Y400")
         XCTAssertTrue(eng.player.isStellarDestroyed(400))

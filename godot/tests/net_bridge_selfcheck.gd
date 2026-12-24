@@ -1,7 +1,5 @@
-# Headless self-check for the multiplayer bridge (net_*): two NovaWorld instances, each with its
-# own NetSession, with the "network" being this script moving net_outgoing() -> net_receive().
-# SKIPs (exit 0) on a bridge dylib that predates net_begin. Run:
-#   NOVA_DATA_DIR=data/base godot --headless --path godot -s res://tests/net_bridge_selfcheck.gd
+# Two NovaWorlds; this script is the network. SKIPs on an old bridge.
+# Run: NOVA_DATA_DIR=data/base godot --headless --path godot -s res://tests/net_bridge_selfcheck.gd
 extends SceneTree
 
 
@@ -27,7 +25,6 @@ func _run() -> void:
 	root.add_child(b)
 	var ok := true
 
-	# Optional world: with game data both players fly the same system, so sync engages.
 	var data := OS.get_environment("NOVA_DATA_DIR")
 	if data == "":
 		data = ProjectSettings.globalize_path("res://") + "../data/base"
@@ -41,13 +38,11 @@ func _run() -> void:
 	if not have_world:
 		print("  note: no game data, running session-only checks")
 
-	# Host = peer 1, guest = peer 2000 (ids are Godot multiplayer peer ids).
 	ok = _check("host begins", a.net_begin(1, "Host", true, "")) and ok
 	ok = _check("guest begins", b.net_begin(2000, "Guest", false, "")) and ok
 	var sa: Dictionary = JSON.parse_string(a.net_state())
 	ok = _check("state active/host", sa.get("active", false) and sa.get("is_host", false) and int(sa.get("local_id", 0)) == 1) and ok
 
-	# The frontend reports the link both ways, then pumps.
 	a.net_peer_joined(2000, "Guest")
 	b.net_peer_joined(1, "Host")
 	_pump(a, 1, b, 2000)
@@ -55,7 +50,7 @@ func _run() -> void:
 	var st_a: Dictionary = JSON.parse_string(a.net_state())
 	var st_b: Dictionary = JSON.parse_string(b.net_state())
 	if have_world:
-		# Presence is announced on the first step() once a world exists.
+		# Presence goes out on the first step() with a world.
 		a.step(1.0 / 30.0)
 		b.step(1.0 / 30.0)
 		_pump(a, 1, b, 2000)
@@ -71,7 +66,6 @@ func _run() -> void:
 		ok = _check("guest world mirrors the host ship", b.ship_count() >= 2) and ok
 		ok = _check("host world holds the guest ship", a.ship_count() >= 2) and ok
 
-	# Chat and rules ride the same pump.
 	a.net_chat("hello from host")
 	_pump(a, 1, b, 2000)
 	var evs: Array = JSON.parse_string(b.net_events())
@@ -100,7 +94,6 @@ func _run() -> void:
 	quit(0 if ok else 1)
 
 
-## Deliver every queued packet between the two worlds until quiet (what ENet would do).
 func _pump(a: Object, a_id: int, b: Object, b_id: int) -> void:
 	for _round in 8:
 		var moved := false

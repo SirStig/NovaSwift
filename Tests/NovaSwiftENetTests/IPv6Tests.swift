@@ -3,8 +3,6 @@ import XCTest
 import NovaSwiftNet
 import CENet
 
-/// Dual-stack networking: address text helpers, the C address helpers, a dual-stack host reached over `127.0.0.1`
-/// and `::1`, and the IPv6 `NSQ1` status query.
 final class IPv6Tests: XCTestCase {
     static var nextPort = 55300
 
@@ -30,7 +28,7 @@ final class IPv6Tests: XCTestCase {
         XCTAssertEqual(IPAddressTools.groupKey(a), IPAddressTools.groupKey(b))
         XCTAssertNotEqual(IPAddressTools.groupKey(a), IPAddressTools.groupKey(c))
         XCTAssertEqual(IPAddressTools.groupKey("2001:db8:1:2::/64"), "2001:db8:1:2::/64", "idempotent")
-        // IPv4 (and IPv4-mapped) stay per-address so existing ban lists / limits keep working.
+        // IPv4-mapped stays per-address so existing bans keep working.
         XCTAssertEqual(IPAddressTools.groupKey("203.0.113.7"), "203.0.113.7")
         XCTAssertEqual(IPAddressTools.groupKey("::ffff:203.0.113.7"), "203.0.113.7")
         XCTAssertTrue(IPAddressTools.matches(entry: "203.0.113.7", ip: "::ffff:203.0.113.7"))
@@ -94,7 +92,6 @@ final class IPv6Tests: XCTestCase {
         enet_address_set_host_broadcast(&a); XCTAssertEqual(enet_address_is_broadcast(&a), 1); XCTAssertEqual(hostIP(a), "255.255.255.255")
         enet_address_set_host_any(&a); XCTAssertEqual(enet_address_is_any(&a), 1)
 
-        // Hostnames resolve (getaddrinfo, AF_UNSPEC); localhost is loopback in whichever family comes back.
         XCTAssertEqual(enet_address_set_host(&a, "localhost"), 0)
         XCTAssertEqual(enet_address_is_loopback(&a), 1, "localhost -> \(hostIP(a))")
         XCTAssertEqual(enet_address_set_host(&a, "127.0.0.1"), 0); XCTAssertEqual(hostIP(a), "127.0.0.1")
@@ -105,7 +102,7 @@ final class IPv6Tests: XCTestCase {
 
     private func ipv6Loopback() throws {
         try XCTSkipUnless(enet_socket_ipv6_available() == 1, "AF_INET6 sockets aren't available here")
-        // Probe: can a datagram socket bind ::1 at all? (IPv6 loopback can be absent in odd sandboxes.)
+        // IPv6 loopback can be absent in sandboxes.
         guard let fd = UDP.makeSocket(bindPort: nil, broadcast: false, shared: false, family: Int32(AF_INET6)) else {
             throw XCTSkip("can't create an IPv6 UDP socket")
         }

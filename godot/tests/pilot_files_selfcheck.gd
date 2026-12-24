@@ -1,6 +1,4 @@
-# Headless check of pilots-as-files, the Apple-style Settings, the Classic Preferences window and the
-# loading screen:
-#   NOVA_DATA_DIR=$PWD/data/base NOVA_PILOTS_DIR=<scratch> godot --headless --path godot -s res://tests/pilot_files_selfcheck.gd
+# Run: NOVA_DATA_DIR=$PWD/data/base NOVA_PILOTS_DIR=<scratch> godot --headless --path godot -s res://tests/pilot_files_selfcheck.gd
 extends SceneTree
 
 const Prefs = preload("res://Prefs.gd")
@@ -20,7 +18,7 @@ func _ok(cond: bool, what: String) -> void:
 		_fails += 1
 
 
-## A minimal Windows .plt (plaintext blocks; same layout as the Swift importer's test encoder).
+## Plaintext blocks, same layout as the Swift test encoder.
 func _synthetic_plt(path: String) -> void:
 	var b1 := PackedByteArray()
 	b1.resize(0xE952)
@@ -215,7 +213,6 @@ func _init() -> void:
 	_ok(st.find_children("*", "Button", true, false).any(func(b): return b.text == "Change Pilots Folder…"), "Change Pilots Folder button present")
 	PilotFiles.set_dir(scratch + "/OtherPilots")
 	Prefs.set_value("pilots", "dir", "")
-	# Original Preferences window.
 	st.show_page("Presentation")
 	await process_frame
 	var cp_btn: Button

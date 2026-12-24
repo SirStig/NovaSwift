@@ -1,13 +1,13 @@
 name: Godot layer (Linux/Windows)
 
 # Guards the cross-platform Swift core and the SwiftGodot bridge that make up the
-# desktop Linux/Windows frontend. See docs/GODOT_LAYER.md.
+# desktop Linux/Windows frontend. See godot/README.md.
 #
 # The Apple app (app/NovaSwift, Xcode) is untouched by this workflow — it builds
 # only the SwiftPM packages.
 
 # Manual-only (maintainer decision, 2026-10-13): Godot packages are built and
-# released locally (scripts/package-*.sh, docs/PACKAGING.md), so this workflow
+# released locally (scripts/package-*.sh, docs/development/RELEASING.md), so this workflow
 # no longer runs on push, tag or PR. Run it by hand from the Actions tab if wanted.
 on:
   workflow_dispatch:
@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 env:
-  # Must match the Godot the project is developed against (docs/GODOT_LAYER.md
+  # Must match the Godot the project is developed against (godot/README.md
   # version matrix; project.godot says 4.6 is the FLOOR, we ship 4.7.x).
   GODOT_VERSION: "4.7.2"
   GODOT_RELEASE: "stable"
@@ -38,7 +38,7 @@ env:
 # Windows its ucrt module shims can't parse the current Windows SDK headers.
 jobs:
   # Required signal: the libraries the Godot layer depends on compile on Linux.
-  # These were audited clean of Apple-only frameworks (docs/GODOT_LAYER.md).
+  # These were audited clean of Apple-only frameworks (godot/README.md).
   core-linux:
     name: Core builds on Linux
     runs-on: ubuntu-latest

@@ -1,7 +1,4 @@
-# Headless check of the app shell: main menu -> settings focus navigation, persist
-# + reload a setting, rebind an action (InputMap reflects it, conflict swap),
-# reset defaults, pause menu, data-setup, title-music lookup.
-#   NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/shell_selfcheck.gd
+# Run: NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/shell_selfcheck.gd
 extends SceneTree
 
 const Controls = preload("res://Controls.gd")
@@ -39,7 +36,7 @@ func _init() -> void:
 	Prefs.path = OS.get_user_data_dir() + "/shell_check_settings.cfg"
 	DirAccess.remove_absolute(Prefs.path)
 	Prefs.load_all()
-	# This file checks the plain (Nova Swift) menus; classic_reskin_selfcheck covers the Classic ones.
+	# Plain menus only; classic_reskin_selfcheck covers Classic.
 	Prefs.set_value("presentation", "modern_menu", true)
 	Prefs.set_value("presentation", "modern_dialogs", true)
 	Controls.register()
@@ -100,7 +97,7 @@ func _init() -> void:
 	master.grab_focus()
 	await process_frame
 	_ok(root.gui_get_focus_owner() == master, "slider takes focus")
-	# Simulated ui_right on a focused slider: HSlider steps its value.
+	# parse_input_event isn't delivered headless.
 	var before := master.value
 	master.value = 0.5   # (parse_input_event is not delivered headless; drive the value)
 	await process_frame
@@ -115,7 +112,6 @@ func _init() -> void:
 	_ok(is_equal_approx(Controls.stick_deadzone, 0.3), "dead zone is a runtime setting (0.3)")
 	_ok(is_equal_approx(InputMap.action_get_deadzone("turn_left"), 0.3), "InputMap deadzone re-registered")
 
-	# Focus walk on the Controls page: down from the tab reaches a control.
 	var tab: Button = st.tab_buttons["Controls"]
 	tab.grab_focus()
 	var n := tab.find_valid_focus_neighbor(SIDE_BOTTOM)
@@ -135,7 +131,6 @@ func _init() -> void:
 	_ok(ed.capture_event(_key(KEY_H)), "capture consumes a key")
 	_ok(_keys_of("land") == [KEY_H], "InputMap: land now H")
 	_ok(Controls.overrides["land"]["keys"] == [KEY_H], "override recorded")
-	# conflict swap: give 'galaxy_map' (M) the key H -> land receives M
 	ed._on_row("galaxy_map")
 	ed.capture_event(_key(KEY_H))
 	_ok(_keys_of("galaxy_map") == [KEY_H] and _keys_of("land") == [KEY_M], "conflict swaps: galaxy_map=H, land=M")

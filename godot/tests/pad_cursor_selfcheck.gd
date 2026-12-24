@@ -1,9 +1,4 @@
-# Headless check of the gamepad UI cursor (ui/PadCursor.gd): the synthesised mouse hover lands on the right
-# Control (viewport -> window coordinate conversion), pad A over a Button presses it and is consumed, A over
-# empty space is NOT consumed (so ui_accept still falls through), the right-stick wheel scrolls a
-# ScrollContainer under the pointer, suppression stands the cursor down, and the left stick is lifted off the
-# ui_* focus actions while the cursor is available (and restored after). Run:
-#   NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/pad_cursor_selfcheck.gd
+# Run: NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/pad_cursor_selfcheck.gd
 extends SceneTree
 
 var ok := true
@@ -63,12 +58,10 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 
-	# Hover: pointer at the button's centre -> that button is the hovered control.
 	pc.debug_move_to(Vector2(200, 130))
 	await process_frame
 	_check("hover lands on the Button", root.gui_get_hovered_control() == btn)
 
-	# Click: A press over the button is consumed; release completes the press.
 	var eaten: bool = pc.debug_press_a(true)
 	await process_frame
 	var eaten_up: bool = pc.debug_press_a(false)
@@ -77,7 +70,6 @@ func _run() -> void:
 	_check("A release is consumed too", eaten_up)
 	_check("Button.pressed fired once", presses == 1)
 
-	# Empty space: A is not consumed (falls through to ui_accept).
 	pc.debug_move_to(Vector2(900, 600))
 	await process_frame
 	_check("nothing hovered over empty space", root.gui_get_hovered_control() == null)
@@ -85,7 +77,6 @@ func _run() -> void:
 	pc.debug_press_a(false)
 	_check("no extra press", presses == 1)
 
-	# Scroll: wheel events at the pointer scroll the container.
 	pc.debug_move_to(Vector2(250, 400))
 	await process_frame
 	var before: int = sc.scroll_vertical
@@ -109,7 +100,6 @@ func _run() -> void:
 	await process_frame
 	_check("release re-activates", pc.is_active())
 
-	# A real mouse move hides the cursor (last input wins).
 	var mm := InputEventMouseMotion.new()
 	mm.position = Vector2(700, 200)
 	mm.relative = Vector2(30, 0)

@@ -1,31 +1,9 @@
 import Foundation
 import NovaSwiftKit
 
-/// One-call assembly of a fully-wired, populated `World` for a system: the player
-/// ship, the diplomacy table, the system's stellar geometry, and a spawner that
-/// keeps NPCs coming and going from the `düde`/`flët` table. This is the seam the
-/// app uses to turn "loaded data + a player ship" into a living system with AI.
-///
-/// The renderer keeps owning sprites/textures; this only builds the simulation.
 public enum GameSession {
 
-    /// Build a live world for `systemID`, populated with NPCs.
-    ///
-    /// - Parameters:
-    ///   - game: the loaded, merged game data.
-    ///   - systemID: the `sÿst` to play in.
-    ///   - player: the player's ship (already carrying its stats/sprite identity).
-    ///     Its combat state is filled in from the matching hull if it looks unset.
-    ///   - galaxy: an existing catalog to reuse, or nil to build one.
-    ///   - seed: RNG seed, so a session can be replayed deterministically.
-    ///   - spawnModel: which population rules the system's spawner runs
-    ///     (System Aliveness); the initial fill already uses them.
-    ///   - enhancements: the player's Enhancement toggles, in force from the
-    ///     initial fill on.
-    ///   - configure: runs once the world and its spawner exist but BEFORE the initial
-    ///     population, so pilot-dependent gating (përs `ActiveOn`, hull `AppearOn`,
-    ///     Strict Play, combat rating) already applies to the first fill.
-    /// - Returns: the wired world and the galaxy catalog (for sprite lookups).
+    /// `seed` makes a session replayable. `configure` runs before the initial population, so pilot-dependent gating applies to the first fill.
     @discardableResult
     public static func makeWorld(game: NovaGame, systemID: Int, player: Ship,
                                  galaxy existing: Galaxy? = nil,
@@ -37,7 +15,6 @@ public enum GameSession {
                                  configure: ((World) -> Void)? = nil) -> (world: World, galaxy: Galaxy) {
         let galaxy = existing ?? Galaxy(game: game, flightTuning: flightTuning, combatTuning: combatTuning)
 
-        // Give the player real combat stats/loadout from its hull if not already set.
         if player.weapons.isEmpty, player.shipTypeID >= 128, let spec = galaxy.shipSpec(player.shipTypeID) {
             player.maxShield = spec.maxShield; player.shield = spec.maxShield
             player.maxArmor = spec.maxArmor; player.armor = spec.maxArmor
@@ -49,7 +26,7 @@ public enum GameSession {
             if player.government == independentGovt { player.government = spec.government }
         }
 
-        // A reused galaxy built the ships with its own scales; fly them with those.
+        // A reused galaxy built ships with its own scales; keep them.
         let world = World(player: player, tuning: existing?.flightTuning ?? flightTuning, combatTuning: combatTuning)
         world.rng = NovaRandom(seed: seed)
         world.galaxy = galaxy
@@ -73,9 +50,7 @@ public enum GameSession {
         return (world, galaxy)
     }
 
-    /// Mixes the system id with the in-game day into a world RNG seed, so re-entering a system
-    /// on another day gives a fresh cast while one visit stays deterministic. Wrapping
-    /// arithmetic (SplitMix64-style constants) so it can never trap on overflow.
+    /// Same day = same cast. Wrapping arithmetic so it can't trap.
     public static func worldSeed(systemID: Int, day: Int) -> UInt64 {
         var h = UInt64(bitPattern: Int64(systemID)) &* 0x9E37_79B9_7F4A_7C15
         h = (h ^ UInt64(bitPattern: Int64(day))) &* 0xD1B5_4A32_D192_ED03

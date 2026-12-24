@@ -1,4 +1,4 @@
-# NOVA Swift -- the error boundary screen (docs/GODOT_LAYER.md "Errors and crash reporting").
+# NOVA Swift -- the error boundary screen (godot/README.md "Errors and crash reporting").
 #
 # Built from plain Godot Controls and the engine's DEFAULT theme only. It depends on no game script, no UI kit
 # and no bridge (just ErrorReport.gd / CrashLogger.gd, which are equally standalone), so it still works when

@@ -1,15 +1,9 @@
 import XCTest
 @testable import NovaSwiftEngine
 
-/// P2 co-op engine seam: a `World` can host N externally-driven ships, not just
-/// the local player. A remote player is a `brain == nil`, `remotePlayer != nil`
-/// ship stepped from `World.remoteIntents[entityID]`. These tests pin both the
-/// new behavior AND that single-player is completely unchanged when no remote
-/// ships exist.
 final class RemotePlayerTests: XCTestCase {
 
     private func makeWorld() -> World {
-        // angle 0 = up → heading (0, 1). Matches FlightTests.
         let stats = ShipStats(maxSpeed: 100, acceleration: 50, turnRate: .pi)
         return World(player: Ship(name: "Local", stats: stats))
     }
@@ -27,7 +21,6 @@ final class RemotePlayerTests: XCTestCase {
         let id = world.spawnRemotePlayer(friend, info: RemotePlayerInfo(peerID: "p-friend", name: "Friend"),
                                          arrival: .populate)
 
-        // Publish a thrust intent for the friend, exactly as the net layer would.
         world.remoteIntents[id] = { var i = ControlIntent(); i.thrust = true; return i }()
 
         let y0 = friend.position.y
@@ -39,8 +32,6 @@ final class RemotePlayerTests: XCTestCase {
     }
 
     func testRemoteShipCoastsWhenNoIntentPublished() {
-        // A dropped/late packet = no entry this frame = empty intent (coast),
-        // never a stall or a warning.
         let world = makeWorld()
         let friend = makeRemoteShip()
         let id = world.spawnRemotePlayer(friend, info: RemotePlayerInfo(peerID: "p", name: "F"),
@@ -50,7 +41,6 @@ final class RemotePlayerTests: XCTestCase {
 
         let before = friend.velocity
         world.step(1.0)
-        // No thrust/turn applied — pure coast (no drag by default).
         XCTAssertEqual(friend.velocity.x, before.x, accuracy: 1e-9)
         XCTAssertEqual(friend.velocity.y, before.y, accuracy: 1e-9)
         XCTAssertEqual(friend.position.y, 20, accuracy: 1e-9)
@@ -68,8 +58,6 @@ final class RemotePlayerTests: XCTestCase {
     }
 
     func testLocalIntentAndRemoteIntentAreIndependent() {
-        // The local player follows `world.intent`; the friend follows
-        // `remoteIntents[id]`. They must not cross-drive each other.
         let world = makeWorld()
         let friend = makeRemoteShip()
         let id = world.spawnRemotePlayer(friend, info: RemotePlayerInfo(peerID: "p", name: "F"),
@@ -108,15 +96,11 @@ final class RemotePlayerTests: XCTestCase {
         XCTAssertNotEqual(id, World.playerEntityID)
 
         world.step(1.0)
-        // Coasts on its velocity (no intent, no thrust), like dead reckoning.
         XCTAssertEqual(mirror.position.y, 30, accuracy: 1e-9)
         XCTAssertEqual(mirror.velocity.y, 30, accuracy: 1e-9)
     }
 
     func testSpawningPausedHoldsTheSpawner() {
-        // With no spawner attached this just proves the gate is wired; a real
-        // Spawner is exercised elsewhere. Here we assert the flag exists and the
-        // step doesn't crash / populate.
         let world = makeWorld()
         world.spawningPaused = true
         world.step(1.0)
@@ -125,16 +109,13 @@ final class RemotePlayerTests: XCTestCase {
 
     func testRemoveAINPCsKeepsMirrorsDropsRealNPCs() {
         let world = makeWorld()
-        // A real ambient NPC (has a stats-only ship, no mirror flags).
         let realNPC = Ship(name: "Trader", stats: makeRemoteShip().stats, position: Vec2(300, 0))
         world.addNPC(realNPC, arrival: .populate)
-        // A co-op player mirror and an NPC mirror.
         world.spawnRemotePlayer(makeRemoteShip(), info: RemotePlayerInfo(peerID: "p", name: "P"))
         world.spawnNetworkMirror(Ship(name: "Ghost", stats: makeRemoteShip().stats))
 
         XCTAssertEqual(world.npcs.count, 3)
         world.removeAINPCs()
-        // Only the two mirrors survive; the real NPC is gone.
         XCTAssertEqual(world.npcs.count, 2)
         XCTAssertFalse(world.npcs.contains { $0.name == "Trader" })
         XCTAssertTrue(world.npcs.contains { $0.remotePlayer?.peerID == "p" })
@@ -144,8 +125,6 @@ final class RemotePlayerTests: XCTestCase {
     // MARK: PvP gating (SessionRules.allowPvP)
 
     func testPvPBlockedByDefaultAllowedWhenEnabled() {
-        // Two player-controlled ships sharing the co-op government. A projectile
-        // one fires at the other only lands when pvpAllowed is set.
         func scenario(pvp: Bool) -> Bool {
             let world = World(player: Ship(name: "A", stats: ShipStats(maxSpeed: 100, acceleration: 50, turnRate: .pi)))
             world.player.government = 200
@@ -154,7 +133,6 @@ final class RemotePlayerTests: XCTestCase {
             friend.government = 200                       // same co-op govt
             friend.maxArmor = 100; friend.armor = 100
             world.spawnRemotePlayer(friend, info: RemotePlayerInfo(peerID: "B", name: "B"))
-            // A real shot owned by the player (entity 0) heading into the friend.
             let shot = Projectile(position: Vec2(0, 0), velocity: Vec2(600, 0), life: 1,
                                   shieldDamage: 50, armorDamage: 50, blastRadius: 0,
                                   ownerID: 0, ownerGovt: 200, homing: false, turnRate: 0,
@@ -169,8 +147,6 @@ final class RemotePlayerTests: XCTestCase {
 
     // MARK: Finer PvP toggles
 
-    /// A player + a player-controlled friend both at govt 200, with a real shot
-    /// from entity 0 heading into the friend at (30,0).
     private func pvpWorld(_ configure: (World, Ship) -> Void) -> Ship {
         let world = World(player: Ship(name: "A", stats: ShipStats(maxSpeed: 100, acceleration: 50, turnRate: .pi)))
         world.player.government = 200
@@ -190,7 +166,6 @@ final class RemotePlayerTests: XCTestCase {
     }
 
     func testSparringRegistersButDealsNoDamage() {
-        // pvpAllowed but pvpDamageReal off → the hit lands but armor is untouched.
         let friend = pvpWorld { w, _ in w.pvpAllowed = true; w.pvpDamageReal = false }
         XCTAssertEqual(friend.armor, 100, accuracy: 1e-9, "sparring deals no damage")
     }
@@ -201,8 +176,6 @@ final class RemotePlayerTests: XCTestCase {
     }
 
     func testNoDeathFloorsPlayerArmorAtOne() {
-        // A very hard hit with deathReal off must leave the player-controlled ship
-        // alive (armor ≥ 1), never destroyed.
         let friend = pvpWorld { w, _ in w.pvpAllowed = true; w.playerDeathReal = false }
         XCTAssertGreaterThanOrEqual(friend.armor, 1, "no-death floors armor")
         XCTAssertTrue(friend.isAlive)
@@ -222,7 +195,6 @@ final class RemotePlayerTests: XCTestCase {
         world.step(1.0)
         XCTAssertTrue(world.remoteIntents.isEmpty)
         XCTAssertTrue(world.remotePlayerShips.isEmpty)
-        // Player still behaves exactly as FlightTests expects.
         XCTAssertEqual(world.player.velocity.y, 50, accuracy: 1e-9)
     }
 }

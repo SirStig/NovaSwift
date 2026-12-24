@@ -2,10 +2,6 @@
 import SwiftUI
 import NovaSwiftKit
 
-// Small schema-backed controls shared by the galaxy and system inspectors.
-// Every control reads straight from the document and writes through
-// `EditorModel.setValue`, so undo/redo/dirty/preview all stay in step.
-
 extension EditorModel {
     func intField(_ field: String, _ key: ResourceKey, default d: Int = 0) -> Int {
         readValue(field, of: key)?.intValue ?? d
@@ -25,27 +21,21 @@ extension EditorModel {
         setValue(.array(values.map { .int($0) }), field: field, of: key)
     }
 
-    /// Rename a resource (undoable, coalesced per resource).
     func renameResource(_ key: ResourceKey, to name: String) {
         guard let r = document.resource(key.type, key.id), r.name != name else { return }
         document.put(Resource(type: key.type, id: key.id, name: name, attributes: r.attributes, data: r.data),
                      label: "Rename \(key)", coalesce: "name/\(key)")
     }
 
-    /// Display name of any resource ("Name" or "type #id").
     func displayName(_ type: NovaSwiftKit.FourCharCode, _ id: Int) -> String {
         if let r = document.resource(type, id), !r.name.isEmpty { return r.name }
         return "\(type.stringValue) #\(id)"
     }
 
-    /// Sorted (id, name) list of a type. Memoised per document + revision (and kept
-    /// across edits that didn't touch the type), so pickers in a body don't re-sort
-    /// hundreds of resources on every evaluation.
     func entries(_ type: NovaSwiftKit.FourCharCode) -> [(id: Int, name: String)] {
         MapEntriesMemo.shared.entries(type, self)
     }
 
-    /// Show a resource in the shell's resource browser.
     func showInResources(_ key: ResourceKey) {
         selectedType = key.type
         selection = key
@@ -81,9 +71,6 @@ final class MapEntriesMemo {
     }
 }
 
-/// Shows `placeholder` for the first frame, then swaps in `content` on the next
-/// run-loop turn — so a heavy inspector (dozens of pickers) never delays the
-/// click that opened it.
 struct DeferredContent<Content: View, Placeholder: View>: View {
     @ViewBuilder var content: () -> Content
     @ViewBuilder var placeholder: () -> Placeholder
@@ -170,7 +157,6 @@ struct MapNameRow: View {
     }
 }
 
-/// Picker for an id-valued field. `noneValues` are shown as the "none" label.
 struct MapRefPicker: View {
     @ObservedObject var model: EditorModel
     let key: ResourceKey
@@ -179,7 +165,6 @@ struct MapRefPicker: View {
     let refType: NovaSwiftKit.FourCharCode
     var noneLabel = "None"
     var noneValue = -1
-    /// Index into an array field (nil = scalar field).
     var element: Int? = nil
 
     private func current() -> Int {
@@ -213,7 +198,6 @@ struct MapRefPicker: View {
     }
 }
 
-/// Checkbox list for a flag-set field, labels from the schema.
 struct MapFlagToggles: View {
     @ObservedObject var model: EditorModel
     let key: ResourceKey

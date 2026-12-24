@@ -3,7 +3,6 @@ import SwiftUI
 import NovaSwiftKit
 import NovaSwiftEngine
 
-/// The four `shän` weapon-hardpoint classes.
 private enum PointClass: String, CaseIterable, Identifiable {
     case gun = "Gun", turret = "Turret", guided = "Guided", beam = "Beam"
     var id: String { rawValue }
@@ -23,10 +22,7 @@ private enum PointClass: String, CaseIterable, Identifiable {
     }
 }
 
-/// shän "Layers & Hardpoints": every sprite layer composited frame-synced, with the
-/// gun/turret/guided/beam exit points overlaid exactly where the engine puts them
-/// (`ShipExitPoints.muzzleOffset`: +y toward the nose, compression, z) for the current
-/// heading, and draggable. Drags write straight back to the shän.
+/// Exit points drawn where the engine puts them (`ShipExitPoints.muzzleOffset`: +y toward the nose).
 struct ShanEditorView: View {
     @ObservedObject var model: EditorModel
     let env: EditorEnv
@@ -61,7 +57,6 @@ struct ShanEditorView: View {
             if let s = shan {
                 canvas(s).frame(height: 380)
                     .overlay {
-                        // Layer sheets decode off-main; the hardpoints are usable once they land.
                         if loader.layers == nil && loader.isLoading { EditorLoadingOverlay(label: "Decoding layers…") }
                     }
                 controls(s)
@@ -144,7 +139,6 @@ struct ShanEditorView: View {
     private func dragChanged(_ g: DragGesture.Value, center: CGPoint, ep: ShipExitPoints, headings: Int) {
         let a = angle(heading, headings)
         if drag == nil {
-            // grab the nearest visible point within 14 px
             var best: (PointClass, Int, CGFloat)?
             for cls in PointClass.allCases where visible.contains(cls.rawValue) {
                 let n = ep.points(for: cls.exit).count

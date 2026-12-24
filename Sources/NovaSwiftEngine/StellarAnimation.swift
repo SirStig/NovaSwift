@@ -1,13 +1,6 @@
 import Foundation
 
-/// The per-stellar frame stepper of `Stellar_UpdateStellarSprites` 0x0042cd10.
-///
-/// Time is the accumulated frame step in 30 Hz ticks. A stellar animates
-/// whenever its sheet has more than one frame; `AnimDelay` 0 advances every
-/// step. `Flags2` 0x0001 returns to frame 0 between frames (the random pick
-/// then skips frame 0), 0x0002 picks the next frame at random without
-/// repeating the current one, and 0x1000 (a hypergate) opens up to a
-/// transition frame while ships use it and closes again afterwards.
+/// 0x0042cd10, time in 30 Hz ticks. `Flags2` 0x0001 frame 0 between frames, 0x0002 random without repeat, 0x1000 hypergate open/close.
 public struct StellarAnimator: Sendable {
     public let frameCount: Int
     public let delay: Int
@@ -15,7 +8,7 @@ public struct StellarAnimator: Sendable {
     public let returnsToFirst: Bool
     public let random: Bool
     public let isGate: Bool
-    /// `spöb.CustPicID`: a gate's transition frame when within 1..<count-1.
+    /// `spöb.CustPicID`
     public let custPic: Int
 
     public private(set) var accum: Double = 0
@@ -32,13 +25,11 @@ public struct StellarAnimator: Sendable {
         self.custPic = custPic
     }
 
-    /// A gate's transition frame T.
     public var transitionFrame: Int {
         (custPic >= 1 && custPic < frameCount - 1) ? custPic : frameCount / 2
     }
 
-    /// Advance by `ticks` (30 Hz) and return the frame to show. `engaged` only
-    /// matters for a gate. `rand(n)` is a uniform pick in 0..<n.
+    /// `engaged` only matters for gates; `rand(n)` is 0..<n.
     public mutating func step(ticks: Double, engaged: Bool, rand: (Int) -> Int) -> Int {
         guard frameCount > 1 else { current = 0; return 0 }
         accum += ticks

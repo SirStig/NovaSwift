@@ -1,4 +1,4 @@
-# Headless self-check for package B of docs/GODOT_FIDELITY_GAPS.md: the status line and the HUD icons.
+# Headless self-check for the status text: the status line and the HUD icons.
 # Each message is asserted with its ORIGINAL text (STR# 2002 / 1000 / 7101 pieces read back through the
 # data, not copied) at its ORIGINAL place (the message rect FUN_0087550b: left+25 .. right-sidebar-50,
 # bottom-5, 30 px, pen at top+ascent) and for its original length (raw sim calls / 60 s):
@@ -129,7 +129,6 @@ func _run() -> void:
 		_check("arrival ends with a date and a full stop", arrival_line.ends_with(".") or arrival_line.find("(") > 0)
 		_check("arrival uses the default 0xf0 length", nova.status_line_raw_calls(arrival_line) == 0)
 	else:
-		# The destination carries a sÿst buoy message: it replaces the arrival line (0x1e0 raw calls).
 		var buoy := str(msgs[0])
 		var is_buoy := false
 		for b in s1000:
@@ -147,7 +146,6 @@ func _run() -> void:
 		main._push_log(s2002[n - 1])
 		_check("#%d stays while no jump is engaged" % n, not main._clear_cannot_jump_overlays() and not main._log.is_empty())
 	main._push_log(s2002[41])
-	# Plot a fresh course from wherever B1 left us (the first jump may have used the route up).
 	nova.nav_refresh()
 	var here: int = nova.nav_current_system()
 	var rows8: PackedFloat32Array = nova.nav_systems()
@@ -207,14 +205,11 @@ func _run() -> void:
 		_step(3)
 		var got: Array = _drain()
 		_check("the quote is broadcast on the status line, STR# 7101 text", got.has(quote), "%s | %s" % [quote, str(got)])
-		# status_line_raw_calls pops the pending length, so let Main's own push consume it below
-		# rather than asking for it twice.
-		# Seconds from raw calls (hud_message_seconds): 0x1a4 = 420 calls vs the default 0xf0 = 240
+		# status_line_raw_calls pops the pending length, so let Main consume it. 0x1a4 = 420 calls vs default 240.
 		var def_s: float = nova.hud_message_seconds(0)
 		_check("0x1a4 raw calls last 420/240 of the default 0xf0", absf(nova.hud_message_seconds(0x1a4) - def_s * 420.0 / 240.0) < 0.001)
 		main._push_log(quote)
 		_check("the quote's log entry lives 0x1a4 raw calls (its own length)", absf(float(main._log[0]["life"]) - def_s * 420.0 / 240.0) < 0.001, str(main._log))
-		# Busy line: the broadcaster waits (a second ship must not talk over the first).
 		nova.set_status_line_busy(true)
 		var q2: String = nova.debug_arm_hail_quote()
 		_step(30)

@@ -1,10 +1,7 @@
 import XCTest
 @testable import NovaSwiftKit
 
-/// The per-system legal record (EC-02). Every expected value here comes from
-/// running the original `Government_ProcessFactionCombatEvent` 0x00466fc0 →
-/// 0x00467140 under the oracle (`~/Projects/evnova-re/audit/emulator_results.md`
-/// §2, `crime_spread.py`).
+/// Expected values from the original 0x00466fc0 → 0x00467140 under the oracle (`~/Projects/evnova-re/audit`).
 final class SystemReputationTests: XCTestCase {
 
     private func put16(_ b: inout [UInt8], _ off: Int, _ v: Int) {
@@ -25,9 +22,6 @@ final class SystemReputationTests: XCTestCase {
         return GovtRes(Resource(type: NovaType.govt, id: id, name: "G\(id)", data: Data(b)))
     }
 
-    /// The oracle's governments: G0 (128) the usual victim, allied with class 1
-    /// and hostile to class 2; G1 (129) its ally; G2 (130) its enemy; G3 (131)
-    /// neutral; G4 (132) a xenophobe.
     private var govts: [Int: GovtRes] {
         let list = [govt(128, classes: [0], allies: [1], enemies: [2], penalty: 100),
                     govt(129, classes: [1], penalty: 200),
@@ -41,8 +35,6 @@ final class SystemReputationTests: XCTestCase {
         .init(id: id, govt: govt, x: id * 10, y: 0, links: links)
     }
 
-    /// Crime in system 1000; its six neighbours (one hop, weight 0.65) belong
-    /// to G0, G1, G2, G3, G4 and nobody.
     private func star(crimeSystemGovt: Int) -> ReputationMap {
         let owners = [128, 129, 130, 131, 132, -1]
         return ReputationMap(systems: [system(1000, crimeSystemGovt, links: Array(1001...1006))]
@@ -77,8 +69,7 @@ final class SystemReputationTests: XCTestCase {
         return map.ids.map { rep[$0] ?? 0 }
     }
 
-    /// ×0.65 per hop, truncated toward zero, and no fixed radius: the flood
-    /// stops once the change would be below 1.
+    /// ×0.65 per hop, truncated; stops below 1, no fixed radius.
     func testDecayAlongAChainHasNoFixedRadius() {
         XCTAssertEqual(chainRecords(chain(16), penalty: 100),
                        [-100, -65, -42, -27, -17, -11, -7, -4, -3, -2, -1, 0, 0, 0, 0, 0])
@@ -87,8 +78,7 @@ final class SystemReputationTests: XCTestCase {
         XCTAssertEqual(Array(chainRecords(chain(16), penalty: -100).prefix(3)), [100, 65, 42])
     }
 
-    /// Depth-first with visited-on-entry: a system adjacent to the crime can
-    /// take 0.65² when the walk reached it through another neighbour first.
+    /// Depth-first: an adjacent system can take 0.65².
     func testTriangleWeightIsDepthFirstDepth() {
         let map = ReputationMap(systems: [system(2000, 128, links: [2001, 2002]),
                                           system(2001, 128, links: [2002, 2000]),
@@ -96,13 +86,10 @@ final class SystemReputationTests: XCTestCase {
         XCTAssertEqual(chainRecords(map, penalty: 100), [-100, -65, -42])
     }
 
-    /// A non-allied system takes its bonus and the weight keeps compounding past it.
     func testSpreadPassesThroughANeutralSystem() {
         XCTAssertEqual(chainRecords(chain(3) { $0 == 1 ? 131 : 128 }, penalty: 100), [-100, 130, -42])
     }
 
-    /// A system with no change stops the walk (an independent victim in a
-    /// plain government's system).
     func testAZeroChangeSystemBlocks() {
         var rep: [Int: Int] = [:]
         let map = chain(3) { $0 == 1 ? 129 : -1 }
@@ -114,7 +101,6 @@ final class SystemReputationTests: XCTestCase {
         XCTAssertEqual(chainRecords(chain(1), penalty: 30000, start: [2000: -10000]), [-32000])
     }
 
-    /// Twins (same map position) change together.
     func testTwinGroupChangesTogether() {
         let map = ReputationMap(systems: [.init(id: 3000, govt: 128, x: 5, y: 5, links: []),
                                           .init(id: 3001, govt: 131, x: 5, y: 5, links: [])])
@@ -123,8 +109,7 @@ final class SystemReputationTests: XCTestCase {
         XCTAssertEqual(rep, [3000: -100, 3001: 200])
     }
 
-    /// The old per-government record seeds each system from its owner's
-    /// standing there; independent systems start clean (Q-EC-10 default).
+    /// Q-EC-10 default.
     func testMigrationSeedsEachSystemFromItsOwner() {
         let map = ReputationMap(systems: [system(10, 128, links: []), system(11, 129, links: []),
                                           system(12, -1, links: []), system(13, 128, links: [])])
@@ -134,9 +119,7 @@ final class SystemReputationTests: XCTestCase {
         XCTAssertEqual(rep, [10: -40, 11: 32000, 13: -47])
     }
 
-    /// `Government_DoGovtsShareClass` 0x0046bff0 compares the raw class slots
-    /// position by position and skips any negative slot; ally and enemy tests
-    /// (0x0046bc90 / 0x0046bdf0) compare every slot with every slot.
+    /// 0x0046bff0 compares class slots positionally; ally/enemy (0x0046bc90 / 0x0046bdf0) compare all pairs.
     func testShareClassComparesRawSlotsPositionally() {
         func raw(_ id: Int, slots: [Int], allies: [Int] = []) -> GovtRes {
             var b = [UInt8](repeating: 0, count: 176)

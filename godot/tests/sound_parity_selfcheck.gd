@@ -1,5 +1,4 @@
-# Headless self-check for sound parity with the Apple app (docs/GODOT_FIDELITY_GAPS.md,
-# "Sound sites"): trigger each event and assert the queued cue (snd id / priority / guards)
+# Headless self-check for sound parity with the Apple app: trigger each event and assert the queued cue (snd id / priority / guards)
 # through the bridge's test-only `debug_drain_sounds()`. Run:
 #   NOVA_DATA_DIR=data/base godot --headless --path godot -s res://tests/sound_parity_selfcheck.gd
 # Needs a bridge built with debug_drain_sounds / landed_ambient_sound; against an older dylib the
@@ -14,7 +13,6 @@ const TitleMusic = preload("res://audio/TitleMusic.gd")
 var nova: Object
 var ok := true
 
-# OriginalAudio.Priority
 const P_BEEP := 1
 const P_AIRLOCK := 8
 const P_MENU := 10
@@ -85,7 +83,7 @@ func _script_only_checks() -> void:
 	ok = _check("defaults: Ambient Sounds on, Intro Music on, volume step 5, brightness 3",
 		bool(cl["ambient_sounds"]) and bool(cl["intro_music"]) and int(cl["sound_volume_step"]) == 5
 		and int(cl["brightness_step"]) == 3) and ok
-	# Music: step x 0x20/256 once playing, min(256, step x 0x30)/256 at the start.
+	# step x 0x20/256 while playing, min(256, step x 0x30)/256 at start.
 	var saved_m = Prefs.get_value("audio", "master")
 	var saved_mu = Prefs.get_value("audio", "muted")
 	var saved_ms = Prefs.get_value("audio", "music")
@@ -107,7 +105,7 @@ func _script_only_checks() -> void:
 	Prefs.set_value("audio", "muted", saved_mu)
 	Prefs.set_value("audio", "music", saved_ms)
 	Prefs.set_value("audio", "music_enabled", saved_me)
-	# Brightness: gamma = step x 10 + 70 percent; black veil below 100, white above.
+	# gamma = step x 10 + 70 percent.
 	var b3: Color = BrightnessVeil.veil_for_step(3)
 	var b0: Color = BrightnessVeil.veil_for_step(0)
 	var b6: Color = BrightnessVeil.veil_for_step(6)
@@ -141,7 +139,7 @@ func _menu() -> void:
 			c.size() == 1 and int(c[0].id) == id and int(c[0].priority) == P_WARP_OUT) and ok
 
 
-# --- flight keys (0x0044b120) ---------------------------------------------------------------------
+# 0x0044b120.
 
 func _flight_keys() -> void:
 	nova.clear_travel_selection()
@@ -200,14 +198,13 @@ func _landing() -> void:
 		nova.launch()
 		_drain()
 
-	# The two-press landing: request beeps, then the single touchdown cue.
 	if inhabited >= 0:
 		nova.debug_place_player_at_spob(inhabited)
 		nova.step(1.0 / 30.0)
 		_drain()
 		var r1 = JSON.parse_string(str(nova.press_land()))
 		var c3: Array = _drain()
-		# In clearance range the press only arms the request; the clearance line (and its beep) follows on the next tick.
+		# The clearance line and beep follow on the next tick.
 		nova.step(1.0 / 30.0)
 		c3.append_array(_drain())
 		var requested: bool = r1 is Dictionary and str(r1.get("result", "")) in ["messages", "landed"]
@@ -268,19 +265,16 @@ func _map_sounds() -> void:
 	root.add_child(nav)
 	nav.setup(nova)
 	_drain()
-	# S26 off: a refused J beeps snd 153 and the map stays shut.
 	Prefs.set_value("gameplay", "auto_route_plotting", false)
 	nav.engage_hyperjump()
 	var cues: Array = _drain()
 	ok = _check("S26: J with no route (auto-route off) beeps 153", _count(cues, 153) == 1) and ok
 	ok = _check("S26: ... and does not open the map", not nav.blocks_flight()) and ok
-	# S26 on: the map opens silently.
 	Prefs.set_value("gameplay", "auto_route_plotting", true)
 	nav.engage_hyperjump()
 	cues = _drain()
 	ok = _check("S26: J with no route (auto-route on) opens the map", nav.blocks_flight()) and ok
 	ok = _check("S26: ... silently (no 153, no 152)", _count(cues, 153) == 0 and _count(cues, 152) == 0) and ok
-	# S25: Tab / \ on the open map step the armed link with snd 152 (the bridge beeps once per cycle).
 	var id: int = nav._map.cycle_link(true)
 	cues = _drain()
 	if id != -1:

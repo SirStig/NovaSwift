@@ -3,7 +3,7 @@ import Foundation
 @testable import NovaSwiftNet
 
 /// Security rules shared by every frontend: the NSQ1 amplification guard, string safety, receiver-side validation and
-/// the parsers' behaviour on hostile input. See docs/SECURITY.md.
+/// the parsers' behaviour on hostile input. See docs/development/SECURITY.md.
 final class SecurityTests: XCTestCase {
 
     // MARK: NSQ1 anti-amplification
@@ -34,7 +34,6 @@ final class SecurityTests: XCTestCase {
         guard case .reply(let maxBytes) = g.decide(q, from: "198.51.100.1") else { return XCTFail() }
         XCTAssertLessThanOrEqual(maxBytes, q.count)
         XCTAssertLessThanOrEqual(maxBytes, QueryGuard.maxReply)
-        // The smallest accepted request (512) caps the reply at 512.
         let small = Data("NSQ1".utf8) + Data([2]) + Data(count: 507)
         guard case .reply(let m2) = g.decide(small, from: "198.51.100.2") else { return XCTFail() }
         XCTAssertEqual(m2, 512)
@@ -61,7 +60,6 @@ final class SecurityTests: XCTestCase {
         var answered = 0
         for _ in 0..<50 { if case .reply = g.decide(q, from: "203.0.113.5") { answered += 1 } }
         XCTAssertEqual(answered, 5, "burst of 5, then dropped")
-        // Another source is unaffected.
         if case .drop = g.decide(q, from: "203.0.113.6") { XCTFail("other sources have their own budget") }
         now += 2   // two seconds: four tokens back
         answered = 0
@@ -78,7 +76,6 @@ final class SecurityTests: XCTestCase {
         XCTAssertEqual(g.decide(l, from: "192.0.2.1"), .drop, "one legacy answer per address per 5 s")
         now += 5.1
         XCTAssertEqual(g.decide(l, from: "192.0.2.1"), .upgradeNotice, "allowed again after 5 s")
-        // Globally limited: 20 per second across all sources.
         var ok = 0
         for i in 0..<200 { if case .upgradeNotice = g.decide(l, from: "10.0.\(i / 250).\(i % 250)") { ok += 1 } }
         XCTAssertLessThanOrEqual(ok, 21)
@@ -92,7 +89,6 @@ final class SecurityTests: XCTestCase {
             _ = g.decide(q, from: "10.\(i >> 16 & 255).\(i >> 8 & 255).\(i & 255)")
             now += 0.0001
         }
-        // Still answers an address it already tracks, and doesn't crash or grow without limit.
         _ = g.decide(q, from: "10.0.0.1")
     }
 
@@ -146,7 +142,7 @@ final class SecurityTests: XCTestCase {
     func testBeaconPluginListIsCapped() {
         let entries = (0..<500).map { #"{"id":"p\#($0)","name":"n","hash":"ab"}"# }.joined(separator: ",")
         let d = Data("NSB1".utf8) + Data(#"{"port":53735,"plugins":[\#(entries)]}"#.utf8)
-        // 500 entries is over the packet cap anyway; build one that fits the cap but exceeds the entry cap.
+        // Under the packet cap but over the entry cap.
         let few = (0..<150).map { #"{"id":"p\#($0)"}"# }.joined(separator: ",")
         let d2 = Data("NSB1".utf8) + Data(#"{"port":53735,"plugins":[\#(few)]}"#.utf8)
         XCTAssertNil(ServerBeacon.decode(d))
@@ -204,7 +200,6 @@ final class SecurityTests: XCTestCase {
         XCTAssertFalse(NetValidation.valid(TradeOffer(credits: Int.max)))
         XCTAssertFalse(NetValidation.valid(TradeOffer(cargo: Dictionary(uniqueKeysWithValues: (0..<500).map { ($0, 1) }))))
         XCTAssertTrue(NetValidation.valid(TradeOffer(credits: 1000, cargo: [1: 3], outfits: [128: 1])))
-        // TradeRules: a negative or absent holding can't be "given".
         let hostile = TradeOffer(credits: -1_000_000, cargo: [1: -50], outfits: [2: 0])
         XCTAssertEqual(TradeRules.sanitized(hostile), TradeOffer())
         XCTAssertFalse(TradeRules.covers(TradeOffer(credits: 10, outfits: [128: 2]), credits: 100, cargo: [:], outfits: [128: 1]), "can't give what you don't own")

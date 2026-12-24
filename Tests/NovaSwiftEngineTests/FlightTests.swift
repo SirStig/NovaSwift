@@ -33,7 +33,6 @@ final class FlightTests: XCTestCase {
         world.intent.turnRight = true
         world.step(0.5) // 180°/s * 0.5 = 90° clockwise
         XCTAssertEqual(world.player.angle, .pi / 2, accuracy: 1e-9)
-        // 90° of 360° over 36 frames = frame 9.
         XCTAssertEqual(world.player.spriteFrame, 9)
     }
 
@@ -53,8 +52,7 @@ final class FlightTests: XCTestCase {
         world.intent.desiredHeading = .pi / 2 // aim right (east)
         world.step(0.25) // can turn up to 45°; needs 90°, so partial
         XCTAssertEqual(world.player.angle, .pi / 4, accuracy: 1e-9)
-        // The player's auto-turn steps whole turn steps and stops, without
-        // snapping, once within one step (0x0044c8d0): 45 → 51 … 81, 87 stays.
+        // 0x0044c8d0: whole turn steps, no snap.
         for _ in 0..<30 { world.step(1.0 / 30.0) }
         XCTAssertEqual(world.player.angle * 180 / .pi, 87, accuracy: 1e-9)
     }
@@ -77,16 +75,14 @@ final class FlightTests: XCTestCase {
     }
 
     func testStatsFromNovaUnits() {
-        // FL-02: Speed/100 px/tick, Accel/10000 × 2 px/tick², Maneuver × 0.1
-        // deg/tick, at 30 ticks/s.
+        // FL-02: Speed/100 px/tick, Accel/10000 × 2 px/tick², Maneuver × 0.1 deg/tick.
         let s = ShipStats(speed: 300, acceleration: 500, turnRate: 40)
         XCTAssertEqual(s.maxSpeed, 90, accuracy: 1e-9)
         XCTAssertEqual(s.acceleration, 90, accuracy: 1e-9)
         XCTAssertEqual(s.turnRate, 120 * .pi / 180, accuracy: 1e-12)
     }
 
-    /// Inertialess flight (shïp Flags2 0x40): velocity tracks the nose with no
-    /// drift — turning redirects motion instead of leaving a momentum tail.
+    /// shïp Flags2 0x40.
     func testInertialessShipRedirectsVelocityWithoutDrift() {
         let ship = Ship(name: "I", stats: ShipStats(maxSpeed: 120, acceleration: 300, turnRate: .pi * 2))
         ship.inertialess = true
@@ -94,21 +90,15 @@ final class FlightTests: XCTestCase {
         world.intent.thrust = true
         for _ in 0..<30 { world.step(1.0 / 30.0) }          // build speed heading "up"
         XCTAssertGreaterThan(ship.velocity.y, 50)           // moving north
-        // Swing the nose east; velocity should follow it and the north drift go,
-        // each axis steering by at most 4 × thrust per tick (0x0043b020).
+        // 0x0043b020: at most 4 × thrust per axis per tick.
         ship.angle = .pi / 2
         for _ in 0..<60 { world.step(1.0 / 30.0) }          // 2s
         XCTAssertGreaterThan(ship.velocity.x, 80, "inertialess ship moves along its new heading")
         XCTAssertEqual(ship.velocity.y, 0, accuracy: 5, "no leftover drift in the old direction")
     }
 
-    /// Default `.formations` scope: a *lone* AI ship (and the player) wrestles
-    /// Newtonian momentum — what makes the reverse-and-fire "Monty Python" maneuver
-    /// possible — while a ship holding formation flies driftless so it glues to its
-    /// slot (the EV Nova escort behavior). Only the hull flag overrides otherwise.
     func testDefaultFlightFliesEveryoneByTheirHull() {
-        // FL-11: the original flies an NPC inertialess only with hull Flags2
-        // 0x0040; the formation model is the `formationFlying` enhancement.
+        // FL-11: hull Flags2 0x0040 only; formation model is the `formationFlying` enhancement.
         let world = World(player: Ship(name: "P", stats: ShipStats(maxSpeed: 300, acceleration: 200, turnRate: 3)))
         XCTAssertEqual(world.tuning.aiInertialess, .off)
         let escort = Ship(name: "Escort", stats: ShipStats(maxSpeed: 300, acceleration: 200, turnRate: 3))
@@ -120,9 +110,6 @@ final class FlightTests: XCTestCase {
         XCTAssertTrue(escort.fliesInertialess(FlightTuning(enhancements: e)), "…unless formations are enhanced")
     }
 
-    /// `.formations` scope: only ships flying in formation (a leader-following
-    /// escort, or a flagged fleet member such as the flagship) fly driftless — a
-    /// lone AI ship still flies Newtonian.
     func testFormationsScopeOnlyCoversFormationFlyers() {
         var tuning = FlightTuning.default
         tuning.aiInertialess = .formations
@@ -141,8 +128,6 @@ final class FlightTests: XCTestCase {
         XCTAssertTrue(flagship.fliesInertialess(tuning), "a flagged fleet member (the lead) flies driftless too")
     }
 
-    /// `.off` scope restores strict "identical physics for player and AI": only a
-    /// hull/outfit with the real flag is driftless, brain or no brain.
     func testOffScopeLeavesOnlyHullFlaggedShipsInertialess() {
         var tuning = FlightTuning.default
         tuning.aiInertialess = .off
@@ -153,8 +138,7 @@ final class FlightTests: XCTestCase {
         XCTAssertTrue(npc.fliesInertialess(tuning), "the hull flag always wins, whatever the AI scope")
     }
 
-    /// FL-11: an inertialess hull's speed has no idle decay — release the
-    /// throttle and it keeps flying where it points; reverse slows it.
+    /// FL-11.
     func testInertialessShipKeepsItsSpeedWhenThrustIsReleased() {
         let ship = Ship(name: "I", stats: ShipStats(maxSpeed: 120, acceleration: 100, turnRate: .pi))
         ship.inertialess = true

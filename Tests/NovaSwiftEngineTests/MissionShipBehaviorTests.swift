@@ -2,8 +2,7 @@ import XCTest
 @testable import NovaSwiftEngine
 @testable import NovaSwiftKit
 
-/// Mission special ships in the original AI: ShipBehav 2 (0x004053c0) and
-/// boarding a mission ship (0x0045a3d0 → 0x00415dc0).
+/// 0x004053c0, 0x0045a3d0, 0x00415dc0.
 final class MissionShipBehaviorTests: XCTestCase {
 
     private func govt(_ id: Int, classes: [Int], enemies: [Int] = []) -> GovtRes {

@@ -1,14 +1,5 @@
-# NOVA Swift -- multiplayer plug-in awareness: what a server requires, how it compares with this install, and the
-# wire form that goes into the LAN beacon / NSQ1 status reply / --public directory entry.
-#
-# Wire form (`plugin_wire`): {sig, count, tc, addons[], plugins:[{id, name, hash}]} with `hash` = the first 16 hex of the
-# content hash (the full hash is only in the directory entry and the handshake manifest). The beacon carries only
-# {sig, count, tc}; the unicast status reply carries the whole list (it fits one datagram for ~40 plug-ins).
-#
-# Comparison is by plug-in id + content hash, the same rule the handshake gate uses (PluginManifest), so a row that
-# shows a check here is a row the server will accept.
-#
-# Loaded with preload() (no class_name), like Controls.gd.
+# Plug-in requirements and their wire form. Compared by id + content hash, as `PluginManifest` does.
+# Beacon carries {sig,count,tc}; the unicast reply adds the list.
 extends RefCounted
 
 const Proto = preload("res://net/NetProto.gd")
@@ -20,8 +11,7 @@ static var _cache: Dictionary = {}
 static var _cache_at: int = 0
 
 
-## This install's plug-in set (bridge net_plugin_info), cached for a few seconds: {plugins:[{id,name,contentHash,tc}],
-## tc, addons, sig, count}. Empty plugins when the bridge predates the call.
+## Cached a few seconds; empty plugins on an old bridge.
 static func local_info(nova: Object, fresh: bool = false) -> Dictionary:
 	var now: int = Time.get_ticks_msec()
 	if not fresh and not _cache.is_empty() and now - _cache_at < 8000:
@@ -40,7 +30,6 @@ static func invalidate() -> void:
 	_cache = {}
 
 
-## The compact form for beacons / status replies. `full` adds the plug-in list.
 static func plugin_wire(info: Dictionary, full: bool) -> Dictionary:
 	var w: Dictionary = {"sig": str(info.get("sig", "")), "count": int(info.get("count", 0)), "tc": str(info.get("tc", ""))}
 	if full:
@@ -66,8 +55,7 @@ static func _same_hash(a: String, b: String) -> bool:
 	return a.substr(0, n) == b.substr(0, n)
 
 
-## Compare the server's required plug-ins (each {id, name, hash|contentHash}) and total conversion with this install.
-## -> {rows:[{id,name,state:"ok"|"wrong"|"missing"}], extra:[{id,name}], tc_server, tc_local, tc_mismatch, ok}
+## -> {rows:[{id,name,state: ok|wrong|missing}], extra, tc_server, tc_local, tc_mismatch, ok}
 static func compare(required: Array, server_tc: String, local: Dictionary) -> Dictionary:
 	var mine: Dictionary = {}
 	for p in (local.get("plugins", []) as Array):
@@ -96,7 +84,6 @@ static func compare(required: Array, server_tc: String, local: Dictionary) -> Di
 	return {"rows": rows, "extra": extra, "tc_server": server_tc, "tc_local": tc_local, "tc_mismatch": tc_mismatch, "ok": ok}
 
 
-## Server's plug-in list from a handshake manifest JSON ({plugins:[{id,name,contentHash}]}).
 static func required_from_manifest(manifest_json: String) -> Array:
 	if manifest_json.length() > 65536:
 		return []
@@ -118,7 +105,6 @@ static func required_from_manifest(manifest_json: String) -> Array:
 const NetPrefs = preload("res://net/NetPrefs.gd")
 
 
-## The Shell (has load_data_async) among `from`'s ancestors or, failing that, the tree's first matching node.
 static func find_shell(from: Node) -> Node:
 	var n: Node = from
 	while n != null:
@@ -138,12 +124,12 @@ static func find_shell(from: Node) -> Node:
 	return null
 
 
-## True when no pilot is flying (the data objects may be replaced): the Shell is on a menu screen.
+## Data objects may be replaced only here.
 static func at_main_menu(shell: Node) -> bool:
 	return shell != null and shell.has_method("in_menu") and bool(shell.in_menu()) and shell.get("pause_menu") == null
 
 
-## Remember the player's own plug-in set ONCE (the first change of a session wins; later joins don't overwrite it).
+## Only the first change of a session is remembered.
 static func remember_own_set(pl: Object) -> void:
 	if not NetPrefs.plugin_restore().is_empty():
 		return

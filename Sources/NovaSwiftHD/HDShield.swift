@@ -2,18 +2,11 @@
 import Foundation
 import CoreGraphics
 
-/// Shield bubbles for HD hulls. EV Nova draws a shield only when a hull's
-/// `shän` has a shield layer (none of the stock hulls do), so an HD pack can ask
-/// for one instead: for every heading, an elliptical bubble fitted to the
-/// ship's outline in that frame, a bright rim fading to a faint fill. The game
-/// shows it additively and only while the shields take hits.
+/// For HD packs: an additive bubble shown while shields are hit. Stock hulls have no `shän` shield layer.
 public enum HDShield {
-    /// How much bigger than the hull frame a shield frame is, so the bubble
-    /// around a long ship isn't clipped.
+    /// So bubbles around long ships aren't clipped.
     public static let frameGrowth = 1.4
 
-    /// Shield frames for the first `frames` frames (one rotation set) of a
-    /// hull's HD atlas, in `color` (0…1 each).
     public static func make(from hull: HDAtlas, frames: Int, color: [Double]) -> HDAtlas? {
         let n = min(frames, hull.frameCount)
         guard n > 0, color.count == 3 else { return nil }
@@ -29,29 +22,24 @@ public enum HDShield {
         for i in 0..<n {
             guard let frame = hull.frameImage(i),
                   let fit = outline(of: frame) else { continue }
-            // The hull frame sits centred in the bigger shield frame.
             let offX = Double(pw - frame.width) / 2, offY = Double(ph - frame.height) / 2
             let cx = fit.cx + offX, cy = fit.cy + offY
-            // Bubble: the outline's ellipse, grown so it clears the hull.
             let a = fit.a * 1.18 + 2 * s, b = max(fit.b * 1.18 + 2 * s, a * 0.55)
             let ca = cos(fit.angle), sa = sin(fit.angle)
             let col = i % columns, row = i / columns
             for y in 0..<ph {
-                // Bitmap memory runs top-down, like the frame grid.
+                // Bitmap memory is top-down.
                 let dstRow = row * ph + y
                 for x in 0..<pw {
                     let dx = Double(x) + 0.5 - cx, dy = Double(y) + 0.5 - cy
                     let u = (dx * ca + dy * sa) / a, v = (-dx * sa + dy * ca) / b
                     let r = (u * u + v * v).squareRoot()
                     if r > 1.1 { continue }
-                    // A clean, see-through bubble: nearly clear in the middle,
-                    // rising softly to a faint edge (a fresnel look), no noise.
                     let body = pow(smooth(0.35, 1.0, r), 2.2) * 0.3
                     let edge = smooth(0.9, 0.99, r) * (1 - smooth(0.99, 1.1, r)) * 0.24
                     let alpha = min(1, (body + edge) * (r <= 1.0 ? 1 : 1 - smooth(1.0, 1.1, r)))
                     if alpha <= 0.004 { continue }
                     let o = dstRow * out.bytesPerRow + (col * pw + x) * 4
-                    // Mostly white-hot, with only a hint of the pack's colour.
                     let tint = 0.35
                     outPx[o]     = UInt8(min(255, (1 - tint + color[0] * tint) * alpha * 255))
                     outPx[o + 1] = UInt8(min(255, (1 - tint + color[1] * tint) * alpha * 255))
@@ -66,8 +54,7 @@ public enum HDShield {
 
     private struct Fit { let cx, cy, a, b, angle: Double }
 
-    /// Centre, half-length, half-width and angle of a frame's opaque outline
-    /// (second moments of its alpha), in the frame's pixels, top-down.
+    /// From alpha second moments, top-down pixels.
     private static func outline(of image: CGImage) -> Fit? {
         let w = image.width, h = image.height
         guard let ctx = HDAtlas.makeContext(width: w, height: h), let data = ctx.data else { return nil }
@@ -93,12 +80,11 @@ public enum HDShield {
             sxx += al * dx * dx; syy += al * dy * dy; sxy += al * dx * dy
         }
         sxx /= m; syy /= m; sxy /= m
-        // Eigen decomposition of the 2×2 covariance.
         let tr = sxx + syy, det = sxx * syy - sxy * sxy
         let disc = max(0, tr * tr / 4 - det).squareRoot()
         let l1 = tr / 2 + disc, l2 = max(tr / 2 - disc, 1e-6)
         let angle = 0.5 * atan2(2 * sxy, sxx - syy)
-        // For a solid ellipse the half-axis is 2·sigma.
+        // Solid ellipse: half-axis = 2 sigma.
         return Fit(cx: cx, cy: cy, a: 2 * l1.squareRoot(), b: 2 * l2.squareRoot(), angle: angle)
     }
 

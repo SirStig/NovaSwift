@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// A cap outline, usable as a clip and hit shape.
 private struct CapShape: InsettableShape {
     let radius: CGFloat
     var inset: CGFloat = 0
@@ -16,15 +15,11 @@ private struct CapShape: InsettableShape {
     }
 }
 
-/// The rendered keyboard: every key a rounded cap with a bevelled top face,
-/// tinted by the category of the action bound on the visible layer.
 struct KeyboardCanvas: View {
     let layout: KeyboardLayout
     let layer: KeyLayer
-    /// Every stored token → the actions holding it.
     let holders: [String: [GameAction]]
     let selectedKey: String?
-    /// The action armed for capture: its key pulses.
     let selectedAction: GameAction?
     let hoveredAction: GameAction?
     let conflicts: Set<GameAction>
@@ -33,8 +28,6 @@ struct KeyboardCanvas: View {
 
     var body: some View {
         GeometryReader { geo in
-            // The board's panel is a quarter-unit larger on every side; fit that
-            // whole panel and pin it to the top so nothing floats in empty space.
             let unit = max(8, min(geo.size.width / (layout.size.width + 0.5),
                                   geo.size.height / (layout.size.height + 0.5), 140))
             let panelW = (layout.size.width + 0.5) * unit, panelH = (layout.size.height + 0.5) * unit
@@ -90,7 +83,6 @@ private struct KeyCapView: View {
     let cap: KeyCap
     let unit: CGFloat
     let actions: [GameAction]
-    /// False when this layer can't bind the key (e.g. letters on Shift).
     let layerAvailable: Bool
     let otherLayerBound: Bool
     let locked: Bool
@@ -108,7 +100,6 @@ private struct KeyCapView: View {
         let shape = CapShape(radius: unit * 0.14)
         let accent: Color = selected ? novaAmber : (tint ?? novaAmber)
         ZStack {
-            // Side wall: the darker rim visible under the top face.
             shape.fill(LinearGradient(colors: [Color(white: 0.2), Color(white: 0.04)],
                                       startPoint: .top, endPoint: .bottom))
             shape.fill(faceGradient)
@@ -176,10 +167,6 @@ private struct KeyCapView: View {
         }
     }
 
-    /// One name size for the whole board (derived from the unit), so "Menu" and
-    /// "Fire 2" read alike. Names live below a reserved legend band and never
-    /// share pixels with the legend; half-height keys drop the name and keep
-    /// legend + tint (the full title is in the tooltip).
     private var legendAndName: some View {
         let faceH = cap.frame.height * unit - unit * 0.15
         let half = cap.frame.height < 0.9

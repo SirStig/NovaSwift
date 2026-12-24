@@ -1,14 +1,10 @@
 import Foundation
 
-/// Builds `spïn` records (the sprite descriptors every ship, weapon, stellar,
-/// explosion and asteroid points at) in the layout `SpinRes` reads: six
-/// big-endian Int16s — sprite id, mask id, tile width, tile height, tiles
-/// across, tiles down.
+/// `spïn`: six big-endian Int16s: sprite id, mask id, tile w, h, across, down.
 public enum SpinBuilder {
 
     public static let recordSize = 12
 
-    /// The raw 12-byte record.
     public static func data(spriteID: Int, maskID: Int, tileWidth: Int, tileHeight: Int,
                             tilesAcross: Int, tilesDown: Int) -> Data {
         var b = [UInt8](); b.reserveCapacity(recordSize)
@@ -16,10 +12,7 @@ public enum SpinBuilder {
         return Data(b)
     }
 
-    /// A `spïn` resource for a sheet's grid (`columns`×`rows` tiles of the
-    /// frame size). For an `rlëD` sprite the mask id is ignored by the game;
-    /// by convention it defaults to `spriteID + 1`. For a PICT sprite it must be
-    /// a different PICT than the sprite (the original rejects equal ids).
+    /// Mask id is ignored for `rlëD` (default `spriteID + 1`); PICT sprites need a distinct mask.
     public static func resource(id: Int, name: String = "", spriteID: Int, maskID: Int? = nil,
                                 sheet: SpriteSheet) -> Resource {
         resource(id: id, name: name, spriteID: spriteID, maskID: maskID ?? spriteID + 1,
@@ -34,7 +27,6 @@ public enum SpinBuilder {
                             tilesAcross: tilesAcross, tilesDown: tilesDown))
     }
 
-    /// `rlëD` + `spïn` for a sheet: `[rlëD #spriteID, spïn #spinID]`.
     public static func rleSprite(spinID: Int, spriteID: Int, name: String = "",
                                  sheet: SpriteSheet, alphaThreshold: UInt8 = 128) throws -> [Resource] {
         let rle = try RLEDEncoder.encode(sheet, alphaThreshold: alphaThreshold)
@@ -42,7 +34,6 @@ public enum SpinBuilder {
                 resource(id: spinID, name: name, spriteID: spriteID, sheet: sheet)]
     }
 
-    /// Classic PICT sprite + mask + `spïn`: `[PICT #spriteID, PICT #maskID, spïn #spinID]`.
     public static func pictSprite(spinID: Int, spriteID: Int, maskID: Int, name: String = "",
                                   sheet: SpriteSheet, alphaThreshold: UInt8 = 128) throws -> [Resource] {
         guard spriteID != maskID else { throw PICTSpriteSheet.Failure.sameSpriteAndMask(spriteID) }

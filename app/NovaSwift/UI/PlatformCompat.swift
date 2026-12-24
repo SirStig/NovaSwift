@@ -1,13 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Cross-platform shims for SwiftUI modifiers that don't exist on tvOS, so
-/// call sites stay clean instead of sprouting `#if os(tvOS)` at every use.
 #if os(tvOS)
-/// Minimal focus-friendly stand-in for SwiftUI's `Stepper`, which doesn't
-/// exist on tvOS: the label with −/+ buttons the remote can click. Being
-/// module-local, it shadows the unavailable SwiftUI type at existing call
-/// sites (the debug suite, trade UI) without changes there.
+/// Shadows SwiftUI's `Stepper`, unavailable on tvOS.
 struct Stepper<V: Strideable>: View {
     private let title: LocalizedStringKey
     @Binding private var value: V
@@ -65,7 +60,6 @@ struct Stepper<V: Strideable>: View {
 }
 
 extension Stepper where V == Int {
-    /// The closure-driven variant (`onIncrement`/`onDecrement`).
     init(_ titleKey: LocalizedStringKey,
          onIncrement: (() -> Void)?, onDecrement: (() -> Void)?) {
         self.init(titleKey, value: .constant(0), range: nil, step: 1,
@@ -73,12 +67,7 @@ extension Stepper where V == Int {
     }
 }
 
-/// Compact button chrome for tvOS. The system `automatic`/`bordered` styles
-/// there are huge white focus-engine cards that overflow the game's
-/// fixed-size panels — and focus isn't the interaction model anyway (the
-/// controller cursor is; see ControllerCursor.swift). This style keeps
-/// buttons label-sized, out of the focus engine, and registers them as
-/// cursor targets so Ⓐ can press them.
+/// tvOS system styles are huge focus cards; this stays label-sized and registers a cursor target.
 struct TVCompactButtonStyle: PrimitiveButtonStyle {
     var prominent = false
     @Environment(\.isEnabled) private var isEnabled
@@ -96,15 +85,11 @@ struct TVCompactButtonStyle: PrimitiveButtonStyle {
         if isEnabled {
             label.cursorClickable { configuration.trigger() }
         } else {
-            // Disabled: no cursor target (Ⓐ must not fire the action), but
-            // still kept out of the focus engine like every cursor target.
             label.focusable(false)
         }
     }
 }
 
-/// `Slider` stand-in for tvOS, backed by `NovaSlider` (whose tvOS body is a
-/// −/+ stepped track). `onEditingChanged` fires after each discrete step.
 struct Slider: View {
     @Binding private var value: Double
     private let range: ClosedRange<Double>
@@ -117,7 +102,6 @@ struct Slider: View {
         self.onEditingChanged = onEditingChanged
     }
 
-    /// Stepped variant: values written back snap to multiples of `step`.
     init(value: Binding<Double>, in range: ClosedRange<Double>, step: Double,
          onEditingChanged: @escaping (Bool) -> Void = { _ in }) {
         self.init(value: Binding(get: { value.wrappedValue },
@@ -135,8 +119,7 @@ struct Slider: View {
 }
 #endif
 
-/// A form row's default-look `Button` that is also a controller cursor target
-/// (a bare Form button is invisible to the cursor). tvOS gets the compact chrome.
+/// A bare Form button is invisible to the controller cursor.
 struct CursorAutomaticButtonStyle: PrimitiveButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
@@ -150,8 +133,7 @@ struct CursorAutomaticButtonStyle: PrimitiveButtonStyle {
 }
 
 #if !os(tvOS)
-/// The stock bordered / prominent chrome, plus a controller-cursor target so
-/// Ⓐ can press it (a bare `.buttonStyle(.bordered)` is invisible to the cursor).
+/// A bare `.bordered` button is invisible to the controller cursor.
 struct CursorStockButtonStyle: PrimitiveButtonStyle {
     var prominent: Bool
     @Environment(\.isEnabled) private var isEnabled
@@ -170,9 +152,6 @@ struct CursorStockButtonStyle: PrimitiveButtonStyle {
 #endif
 
 extension View {
-    /// `.buttonStyle(.bordered)` where the system style is reasonably sized;
-    /// on tvOS, the compact cursor-clickable chrome instead (system bordered
-    /// buttons there are huge focus cards that overflow the game's panels).
     @ViewBuilder
     func novaBorderedButton() -> some View {
         #if os(tvOS)
@@ -182,13 +161,10 @@ extension View {
         #endif
     }
 
-    /// Default button look, registered as a controller cursor target.
     func novaFormButton() -> some View {
         self.buttonStyle(CursorAutomaticButtonStyle())
     }
 
-    /// `.buttonStyle(.borderedProminent)` — same tvOS substitution as
-    /// `novaBorderedButton()`, filled with the tint colour.
     @ViewBuilder
     func novaProminentButton() -> some View {
         #if os(tvOS)
@@ -198,7 +174,6 @@ extension View {
         #endif
     }
 
-    /// `.scrollContentBackground(.hidden)` where available; no-op on tvOS.
     @ViewBuilder
     func novaHiddenScrollContentBackground() -> some View {
         #if os(tvOS)
@@ -208,9 +183,6 @@ extension View {
         #endif
     }
 
-    /// `.fileImporter` where available; no-op on tvOS, which has no document
-    /// picker — there, game data arrives over local Wi-Fi via `WebImportServer`
-    /// and the Data Setup wizard's Apple TV path instead.
     @ViewBuilder
     func novaFileImporter(isPresented: Binding<Bool>,
                           allowedContentTypes: [UTType],

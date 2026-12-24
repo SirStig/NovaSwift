@@ -1,22 +1,9 @@
 import Foundation
 
-/// Writer for the classic Macintosh resource-fork layout — the exact inverse of
-/// `ClassicResourceFork.parse`, so the bytes load in EV Nova on macOS as a
-/// plug-in fork or `.ndat` data-fork file. Layout (Inside Macintosh, More
-/// Macintosh Toolbox):
-///
-/// - 16-byte header: data offset (256), map offset, data length, map length;
-/// - padding to 256 bytes, then the data area: for each resource a 4-byte
-///   length followed by its bytes;
-/// - the map: a 16-byte copy of the header, 4-byte next-map handle, 2-byte file
-///   ref, 2-byte attributes, then the type-list and name-list offsets (relative
-///   to the map start), the type list (count − 1, then per type: code, count − 1,
-///   reference-list offset), the reference lists (id, name offset or 0xFFFF,
-///   attribute byte + 3-byte data offset, 4-byte handle), and the Pascal names.
+/// Inverse of `ClassicResourceFork.parse`, loadable by EV Nova. Layout per Inside Macintosh, More Macintosh Toolbox.
 public enum ClassicForkWriter {
-    /// Classic forks start their data area at byte 256 by convention.
     static let dataStart = 256
-    /// Resource data offsets are 3 bytes, so the data area can't exceed 16 MiB.
+    /// Data offsets are 3 bytes, so 16 MiB max.
     public static let maxDataArea = 0x00FF_FFFF
 
     public enum WriteError: Swift.Error, CustomStringConvertible {
@@ -34,7 +21,6 @@ public enum ClassicForkWriter {
         let types = collection.types
         guard !types.isEmpty else { throw WriteError.noResources }
 
-        // Data area, remembering each resource's offset within it.
         var dataArea = Data()
         var offsets: [FourCharCode: [Int: Int]] = [:]
         for type in types {
@@ -46,8 +32,7 @@ public enum ClassicForkWriter {
         }
         guard dataArea.count <= maxDataArea else { throw WriteError.tooLarge }
 
-        // Name list (Pascal strings), deduplicating nothing: every named
-        // resource gets its own entry like the Resource Manager writes.
+        // One entry per named resource, like the Resource Manager.
         var nameList = Data()
         var nameOffsets: [FourCharCode: [Int: Int]] = [:]
         for type in types {
@@ -58,7 +43,7 @@ public enum ClassicForkWriter {
             }
         }
 
-        // Map: header copy (patched below), handle, ref, attrs, two offsets.
+        // 28-byte map header.
         let typeListOffset = 28 // right after the 28-byte map header
         let typeListSize = 2 + 8 * types.count
         var refLists = Data()

@@ -1,9 +1,5 @@
 import Foundation
 
-/// Random pilot-name suggestions for players who'd rather not type — the
-/// dice button on the new-pilot dialog and the pad keyboard's suggestion
-/// chips both draw from here. Names aim for EV Nova's register: ordinary
-/// human first names against slightly space-opera surnames.
 public enum PilotNames {
     private static let first = [
         "Ace", "Adrian", "Alexis", "Aria", "Barnabas", "Cassia", "Cole",
@@ -21,8 +17,6 @@ public enum PilotNames {
         "Vance", "Voss", "Ward", "Wilder", "Yates",
     ]
 
-    /// A handful get a callsign instead of a plain first name — "Duke"
-    /// Halloran reads more like a Bar regular than Duke Halloran does.
     private static let callsigns = [
         "Ajax", "Bishop", "Comet", "Duke", "Echo", "Flint", "Ghost",
         "Havoc", "Longshot", "Maverick", "Onyx", "Patch", "Razor",
@@ -40,7 +34,6 @@ public enum PilotNames {
         return "\(given) \(surname)"
     }
 
-    /// A batch of distinct suggestions (for the pad keyboard's chips).
     public static func suggestions(_ count: Int = 4) -> [String] {
         var seen = Set<String>()
         while seen.count < count { seen.insert(random()) }

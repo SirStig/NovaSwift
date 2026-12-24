@@ -1,13 +1,6 @@
 import SwiftUI
 import NovaSwiftKit
 
-/// "Add-ons for <total conversion>": the selected conversion's own plug-in list (`TCAddOns`).
-///
-/// The original runs a conversion with only its own Plug-Ins folder (global plug-ins do not apply);
-/// adding an add-on such as EVO Facelift to EV Override meant copying files into that folder. This
-/// is the same thing without copying: the plug-ins listed here load after the conversion's own
-/// Plug-Ins, in list order. Suggestions come from names / read-mes / record overlap; a plug-in that
-/// looks made for the base game is flagged but can still be added.
 struct TCAddOnsSection: View {
     @EnvironmentObject private var model: AppModel
     let tc: PluginBundle
@@ -125,7 +118,7 @@ struct TCAddOnsSection: View {
         .opacity(e.isEnabled ? 1 : 0.6)
     }
 
-    /// Record-overlap verdicts for the plug-ins not on the list yet, against the conversion's loaded data.
+    /// A conversion loads only its own Plug-Ins folder; these add-ons load after it, in list order, without copying files.
     private func analyse() async {
         guard let res = model.data.game?.resources else { return }
         let listed = Set(entries.map(\.id))

@@ -4,34 +4,17 @@ import NovaSwiftKit
 import NovaSwiftEngine
 import NovaSwiftStory
 
-/// The persistent player pilot: the single source of truth for credits, cargo,
-/// installed outfits, current hull and location. It wraps `NovaSwiftStory`'s
-/// `PlayerState` (which the story engine also reads/mutates) in an observable,
-/// disk-backed store so the spaceport UI can shop against it and the game can
-/// save/resume.
-///
-/// This is our own save format (JSON), **not** EV Nova's obfuscated `.plt` — the
-/// classic pilot file is unresearched, so we persist `PlayerState` directly.
+/// Our own JSON format, not EV Nova's obfuscated `.plt`.
 @MainActor
 final class PilotStore: ObservableObject {
-    /// The live pilot. Published so shopping and the HUD update in place.
     @Published var state: PlayerState
-    /// True once a real pilot exists (loaded from disk or started from `chär`).
     @Published private(set) var started: Bool
-    /// The roster save this live pilot belongs to (nil until bound by the
-    /// multi-pilot roster). Durable multi-file saves + backups persist under this
-    /// id via `PilotRoster`; `save()` here is the frequent crash-safe autosave.
     @Published private(set) var rosterID: UUID?
-    /// What the current spaceport visit has done that costs days on departure
-    /// (FL-05). Reset when the player lands; session-only.
+    /// FL-05. Session-only; reset on landing.
     var visitDays = SpaceportVisitDays()
 
     #if os(macOS)
-    /// Plugin Editor test runs only (`app/NovaSwift/Editor/Run/`): a store that lives purely
-    /// in memory. Every disk write — `save()` (and so every economy forwarder, `newGame`,
-    /// `begin`, `bind`, `migrateIfNeeded`) and `reset()` — is a no-op, and it never reads the
-    /// live autosave, so the real spaceport UI can run against it without any path to the
-    /// player's saves.
+    /// Editor test runs: in memory only, never reads or writes the player's saves.
     private(set) var isSandbox = false
 
     init(editorSandbox initial: PlayerState) {
@@ -43,8 +26,7 @@ final class PilotStore: ObservableObject {
 
 
     private static var saveURL: URL {
-        // Per-instance so a second local-MP test instance keeps its own live
-        // autosave (see `AppInstance`); plain `NovaSwift` normally.
+        // Per instance, so a second local-MP instance keeps its own autosave.
         let dir = NovaStorage.root.appendingPathComponent(AppInstance.saveFolderName, isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("pilot.json")
@@ -60,9 +42,7 @@ final class PilotStore: ObservableObject {
                 rosterID = loaded.rosterID   // restore across relaunch, not just in-session
                 Log.pilot.notice("PilotStore.init: loaded live pilot save (rosterID=\(loaded.rosterID?.uuidString ?? "none", privacy: .public))")
             } catch {
-                // The file exists but didn't decode — a real data-loss risk, not
-                // just "no save yet". Previously this silently fell through to a
-                // blank pilot with no trace of why.
+                // The save exists but didn't decode: possible data loss.
                 Log.pilot.error("PilotStore.init: failed to decode live pilot save at \(PilotStore.saveURL.path, privacy: .public): \(String(describing: error), privacy: .public)")
                 state = PlayerState()
                 started = false
@@ -74,43 +54,20 @@ final class PilotStore: ObservableObject {
         }
     }
 
-    /// Whether a resumable save exists on disk.
     var hasSave: Bool { FileManager.default.fileExists(atPath: PilotStore.saveURL.path) }
 
-    /// Bootstrap a fresh pilot from the scenario's `chär`, unless one is already
-    /// underway. Called when the game screen first appears.
     func ensureStarted(game: NovaGame) {
         guard !started else { return }
         newGame(game: game)
     }
 
-    /// Bring a save written by an older build up to the current `PlayerState`
-    /// contract. Runs once per session, right before play begins, on whichever
-    /// pilot is live (fresh, resumed autosave, or adopted from the roster) —
-    /// which is the earliest point at which the game data needed to interpret
-    /// the save is loaded.
-    ///
-    /// Today that's one migration: `outfits` now records everything the pilot's
-    /// hull came with — its `DefaultItems` *and* its stock `WeapType` armament —
-    /// alongside bought items, so an older pilot's starting Light Blaster is
-    /// topped up into their inventory. This must run before the first flight
-    /// build: the player's loadout no longer applies hull weapons, so an
-    /// un-migrated pilot would launch unarmed. See
-    /// `PilotEconomy.migrateHullFittings`.
+    /// Adds hull `DefaultItems` and stock weapons to `outfits` for older saves. Must run before the first flight build or the pilot launches unarmed.
     func migrateIfNeeded(game: NovaGame) {
         guard started else { return }
         guard PilotSaves.migrate(&state, game: game) else { return }
         save()
     }
 
-    /// Start a brand-new pilot from the scenario defaults. Delegates to
-    /// `PilotFactory.makeDefault`, which is the single authoritative `chär`
-    /// bootstrap: it rolls a *random* start system among the scenario's
-    /// candidates (as EV Nova does — not always the first one), and applies the
-    /// scenario's starting hull, credits, calendar date, combat rating, legal
-    /// standings and OnStart control-bit script. Everything is data-driven from
-    /// the `chär`; the only hardcoded values are the last-ditch fallbacks the
-    /// factory itself uses when the data set has no `chär` at all.
     func newGame(game: NovaGame) {
         state = PilotFactory.makeDefault(name: "Captain", isMale: true, game: game)
         started = true
@@ -130,18 +87,10 @@ final class PilotStore: ObservableObject {
         do {
             try data.write(to: PilotStore.saveURL, options: .atomic)
         } catch {
-            // NOTE: possible bug source — a write failure here (disk full,
-            // sandbox/permission issue) previously vanished silently; the player
-            // would keep playing believing they were autosaved. Now at least
-            // it's visible in the log; the underlying failure mode is still
-            // unhandled (no retry/user-facing warning).
             Log.pilot.error("PilotStore.save: failed to write live pilot save to \(PilotStore.saveURL.path, privacy: .public): \(String(describing: error), privacy: .public)")
         }
     }
 
-    /// Adopt a pilot created or loaded by the multi-pilot roster as the live,
-    /// in-session pilot. Everything downstream (ship build, spaceport, HUD) reads
-    /// `state`, so this is all that's needed to "play as" a roster pilot.
     func begin(state: PlayerState, rosterID: UUID) {
         self.state = state
         self.state.rosterID = rosterID
@@ -151,9 +100,6 @@ final class PilotStore: ObservableObject {
         save()
     }
 
-    /// Bind this session to a durable roster id after the fact (e.g. the first
-    /// autosave attempt for a session that started outside the normal
-    /// create/play flow, like the no-data demo path). No-op if already bound.
     func bind(rosterID: UUID) {
         guard self.rosterID == nil else {
             Log.pilot.debug("PilotStore.bind: already bound to roster \(self.rosterID!, privacy: .public); ignoring rebind to \(rosterID, privacy: .public)")
@@ -165,7 +111,6 @@ final class PilotStore: ObservableObject {
         save()
     }
 
-    /// Wipe the save (for "New Pilot").
     func reset() {
         #if os(macOS)
         if isSandbox { state = PlayerState(); return }   // never touch the live save file
@@ -181,12 +126,7 @@ final class PilotStore: ObservableObject {
         Log.pilot.notice("PilotStore.reset: live pilot save cleared")
     }
 
-    //
-    // All the actual math (cargo/mass/pricing/transactions) now lives in the
-    // portable `PilotEconomy` (Sources/NovaSwiftStory/PilotEconomy.swift) so
-    // the Godot bridge can share it instead of reimplementing trade/outfit/
-    // shipyard rules. These are thin forwarders that add the one thing
-    // `PilotEconomy` deliberately doesn't own: autosave after a mutation.
+    // Logic lives in `PilotEconomy` (shared with Godot); these add autosave.
 
     func cargoCapacity(galaxy: Galaxy) -> Int { PilotEconomy.cargoCapacity(state, galaxy: galaxy) }
     func cargoUsed() -> Int { PilotEconomy.cargoUsed(state) }
@@ -199,11 +139,6 @@ final class PilotStore: ObservableObject {
     func jumpSpeedFactor(galaxy: Galaxy) -> Double { PilotEconomy.jumpSpeedFactor(state, galaxy: galaxy) }
     func hyperspaceNoJumpRadius(galaxy: Galaxy) -> Double { PilotEconomy.hyperspaceNoJumpRadius(state, galaxy: galaxy) }
 
-    /// Systems revealed by map/chart outfits the player has acquired (`oütf`
-    /// ModType 16). Unlike the old "owns a map ⇒ see the whole galaxy" flag,
-    /// this is the concrete scoped set recorded at purchase/grant time (N jumps
-    /// from where they bought it, or all-independent, or a govt class — see
-    /// `NovaGame.mapRevealedSystems`). Empty on a fresh/legacy save.
     var chartedSystems: Set<Int> { state.chartedSystems ?? [] }
 
 
@@ -221,8 +156,7 @@ final class PilotStore: ObservableObject {
         return n
     }
 
-    /// One in-flight junk cargo event (tribbles, perishables; EC-24). Not
-    /// saved here: the original saves only on leaving a spaceport.
+    /// EC-24. Not saved: the original saves only on leaving a spaceport.
     func runJunkCargoEvent(galaxy: Galaxy) -> Bool {
         PilotEconomy.runJunkCargoEvent(&state, galaxy: galaxy)
     }
@@ -248,7 +182,6 @@ final class PilotStore: ObservableObject {
         PilotEconomy.effectiveCost(state, o, galaxy: galaxy)
     }
 
-    /// The rank price scale at `spob` (ships, trade-ins and hires; EC-10).
     func rankPriceScale(at spob: SpobRes, galaxy: Galaxy) -> Float {
         LandedServices.rankPriceScale(state, stellarGovt: spob.government, game: galaxy.game,
                                       diplomacy: galaxy.makeDiplomacy())
@@ -312,8 +245,7 @@ final class PilotStore: ObservableObject {
                               stellarTech: spob.techLevel)
     }
 
-    /// Closing the purchase prompt redraws that class's roll whether or not the
-    /// pilot went through with it (0x00492f30, EC-11).
+    /// Closing the prompt rerolls that class even without a purchase (0x00492f30).
     func beginShipPurchase(_ ship: ShipRes) {
         PilotEconomy.beginShipPurchase(&state, ship)
     }
@@ -327,10 +259,6 @@ final class PilotStore: ObservableObject {
         if ok { visitDays.shipPurchase = true; save() }
         return ok
     }
-
-    //
-    // See `PilotEconomy`'s own escort-economics section for the design note;
-    // these remain thin autosave-adding forwarders like everything else here.
 
     func escortAvailableToday(_ ship: ShipRes, day: Int) -> Bool {
         PilotEconomy.escortAvailableToday(state, ship, day: day)
@@ -376,8 +304,7 @@ final class PilotStore: ObservableObject {
         save()
     }
 
-    /// The escort fleet pass on leaving `spob` (EC-22): marked sales and
-    /// upgrades at a shipyard stellar, each pair costing a day of the visit.
+    /// EC-22: each sale/upgrade pair costs a visit day.
     @discardableResult
     func runEscortFleetPass(at spob: SpobRes, game: NovaGame, disabled: Set<Int>) -> PilotEconomy.EscortFleetPass {
         let pass = PilotEconomy.processEscortFleetAtStellar(&state, spob: spob, game: game, disabled: disabled)

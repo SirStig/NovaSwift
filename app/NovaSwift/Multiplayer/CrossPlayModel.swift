@@ -4,8 +4,6 @@ import NovaSwiftKit
 import NovaSwiftNet
 import NovaSwiftENet
 
-/// One row of the Multiplayer hub's combined Browse list. ENet servers (saved / LAN / public), Apple-only
-/// MultipeerConnectivity lobbies, public CloudKit lobbies and Game Center all render through the same row UI.
 struct BrowseEntry: Identifiable, Equatable {
     enum Source: String, CaseIterable, Identifiable {
         case saved = "Saved", nearby = "Nearby", publicServer = "Public", gameCenter = "Game Center", onlineLobby = "Online lobby"
@@ -21,7 +19,6 @@ struct BrowseEntry: Identifiable, Equatable {
         }
     }
 
-    /// What Join does.
     enum Kind: Equatable {
         case enet(ServerRow)          // direct ENet join (Godot players, dedicated servers, other Apple devices)
         case multipeer(LobbyDescriptor)
@@ -30,7 +27,6 @@ struct BrowseEntry: Identifiable, Equatable {
     }
 
     var id: String
-    /// Primary source first; extra tags appear when the same server is in several lists (merged duplicates).
     var sources: [Source]
     var name: String
     var detail: String
@@ -43,7 +39,6 @@ struct BrowseEntry: Identifiable, Equatable {
     var differentVersion: Bool
     var region: String
     var kind: Kind
-    /// Plug-ins the server requires (ENet rows), for the "Requires:" line with ✓ / ✗.
     var requirements: PluginRequirements?
     var rules: String
 
@@ -51,7 +46,6 @@ struct BrowseEntry: Identifiable, Equatable {
     var address: CrossPlayAddress? { if case .enet(let r) = kind { return r.address } else { return nil } }
 }
 
-/// The user's browse filters (chips + search), shared by the hub and tests.
 struct BrowseFilter: Equatable {
     var search = ""
     /// nil = All.
@@ -65,7 +59,7 @@ struct BrowseFilter: Equatable {
         let q = search.trimmingCharacters(in: .whitespaces).lowercased()
         return entries.filter { e in
             if let source {
-                // The Game Center chip also covers public CloudKit lobbies (both are Apple-only online play).
+                // The Game Center chip also covers CloudKit lobbies.
                 let match = source == .gameCenter ? (e.sources.contains(.gameCenter) || e.sources.contains(.onlineLobby)) : e.sources.contains(source)
                 if !match { return false }
             }
@@ -79,7 +73,6 @@ struct BrowseFilter: Equatable {
     }
 }
 
-/// An open public CloudKit lobby, reduced to what the combined list needs (the CloudKit types are not available everywhere).
 struct OnlineLobbyInfo: Equatable {
     var id: String            // host player id
     var name: String
@@ -90,8 +83,6 @@ struct OnlineLobbyInfo: Equatable {
     var compatible: Bool
 }
 
-/// Cross-play state behind the hub: the combined server list (saved / LAN / public directory, each live-pinged),
-/// favourites + recent addresses, and the plug-in "borrow the server's set" flow.
 @MainActor
 final class CrossPlayModel: ObservableObject {
     @Published private(set) var savedServers: [SavedServer]
@@ -100,28 +91,20 @@ final class CrossPlayModel: ObservableObject {
     @Published private(set) var directory: [DirectoryServer] = []
     @Published private(set) var lan: [LANServer] = []
     @Published private(set) var lanError = ""
-    /// Live answers keyed by "host:port" (lower-case).
+    /// Keyed by lower-case "host:port".
     @Published private(set) var live: [String: (beacon: ServerBeacon, rtt: Int)] = [:]
     @Published private(set) var probing = false
     private var probed: Set<String> = []
-    /// This install's gameplay plug-ins, for the ✓ / ✗ on rows. Refreshed by the hub.
     @Published var localRequirements = PluginRequirements()
 
-    // Join + plug-in flow
-    /// A short message for the hub banner (join failures, restore notes).
     @Published var notice: String?
-    /// The plug-in dialog, when joining needs the player's plug-ins changed.
     @Published var pluginPlan: PluginJoinPlan?
-    /// A join in progress (connecting / installing), for the hub overlay.
     @Published var busy: String?
-    /// The player's own enabled plug-ins, remembered while a server's set is borrowed; nil = not borrowed.
+    /// nil = not borrowed.
     var borrowedFrom: Set<String>?
-    /// True while `restorePlugins()` is swapping the player's own set back (guards a double restore and lets a
-    /// manual Reconnect wait for it).
+    /// Guards a double restore.
     var restoringPlugins = false
-    /// The ENet join in flight (or last attempted), so a late "plug-ins" refusal can be retried.
     var lastJoin: PendingENetJoin?
-    /// True from tapping Join until the session is up or fails: the hub closes itself when it goes live.
     @Published var joinInFlight = false
     var cancellables = Set<AnyCancellable>()
 
@@ -154,7 +137,7 @@ final class CrossPlayModel: ObservableObject {
         lan = []
     }
 
-    /// The beacon announcer used while hosting (kept here so it outlives the hub).
+    /// Kept here so it outlives the hub.
     let announcer = LANBeaconService()
 
     func refreshDirectory(force: Bool) {
@@ -170,7 +153,7 @@ final class CrossPlayModel: ObservableObject {
         }
     }
 
-    /// Live-pings the saved servers and the directory (at most 60 per cycle, like the Godot browser).
+    /// At most 60 per cycle, like the Godot browser.
     func probe() {
         let addrs = savedServers.map(\.address) + directory.map(\.address)
         var seen = Set<String>()
@@ -207,8 +190,7 @@ final class CrossPlayModel: ObservableObject {
         return ServerRow(address: address, name: name, live: l?.beacon, rtt: l?.rtt, checking: checking)
     }
 
-    /// Saved first, then Nearby (LAN beacons + Apple-only lobbies), then Public, then Game Center / online lobbies.
-    /// The same host:port in several lists collapses to one row carrying every source tag.
+    /// The same host:port across lists collapses to one row.
     func entries(multipeer: [LobbyDescriptor], onlineLobbies: [OnlineLobbyInfo], gameCenterAvailable: Bool,
                  localPluginSignature: String) -> [BrowseEntry] {
         var out: [BrowseEntry] = []
@@ -217,7 +199,6 @@ final class CrossPlayModel: ObservableObject {
         func add(_ e: BrowseEntry, key: String?) {
             if let key, let i = index[key] {
                 for s in e.sources where !out[i].sources.contains(s) { out[i].sources.append(s) }
-                // Prefer the live answer's richer data.
                 if out[i].requirements == nil { out[i].requirements = e.requirements }
                 if out[i].region.isEmpty { out[i].region = e.region }
                 if out[i].detail.isEmpty { out[i].detail = e.detail }
@@ -245,7 +226,6 @@ final class CrossPlayModel: ObservableObject {
             let r = ServerRow(address: l.address, name: l.beacon.name, live: l.beacon, rtt: nil, checking: false)
             add(enet(r, source: .nearby, detail: l.address.formatted + (l.beacon.dedicated ? " · dedicated" : "")), key: key(l.address))
         }
-        // Nearby: Apple-only (Multipeer) lobbies
         for m in multipeer {
             let compatible = m.pluginSignature.isEmpty || m.pluginSignature == localPluginSignature
             add(BrowseEntry(id: "mp:" + m.id, sources: [.nearby], name: m.name, detail: "Host: \(m.hostName) · Apple devices",
@@ -258,7 +238,6 @@ final class CrossPlayModel: ObservableObject {
             let detail = [ServerDirectory.regionTitle(d.region), d.ownerName.isEmpty ? nil : "by \(d.ownerName)"].compactMap { $0 }.joined(separator: " · ")
             add(enet(r, source: .publicServer, detail: detail), key: key(d.address))
         }
-        // Game Center + public CloudKit lobbies
         if gameCenterAvailable {
             add(BrowseEntry(id: "gc:quickmatch", sources: [.gameCenter], name: "Quick Match",
                             detail: "Match with any captain running your plug-in set · invites open by themselves",
@@ -275,7 +254,6 @@ final class CrossPlayModel: ObservableObject {
         return out.sorted(by: Self.order)
     }
 
-    /// Saved pinned on top, then Nearby, Public, Game Center; inside a group online first by ping, then name.
     static func order(_ a: BrowseEntry, _ b: BrowseEntry) -> Bool {
         let sources = BrowseEntry.Source.allCases
         let ga = a.sources.contains(.saved) ? -1 : (sources.firstIndex(of: a.primary) ?? 9)
@@ -288,34 +266,25 @@ final class CrossPlayModel: ObservableObject {
         return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
     }
 
-    /// The regions present in the directory, for the region chip.
     var availableRegions: [String] { Array(Set(directory.map(\.region))).sorted() }
 }
 
-/// Everything the plug-in dialog needs: what the server requires, how this install differs, and what can be fixed
-/// automatically from the plug-in catalog.
 struct PluginJoinPlan: Identifiable {
     let id = UUID()
     var serverName: String
     var requirements: PluginRequirements
     var compatibility: PluginCompatibility
-    /// Required plug-ins already installed here but switched off: they only need enabling for the session.
     var installedDisabled: [PluginRequirement]
-    /// Required plug-ins missing or at another version that ARE in the catalog (can be installed in one click).
     var installable: [PluginRequirement]
-    /// Required plug-ins that are NOT in the catalog (the player must find them).
     var unavailable: [PluginRequirement]
-    /// The server's total conversion is installed here but not enabled.
     var tcInstalledLocally: Bool
     var join: PendingENetJoin
     var working: String?
     var error: String?
 
-    /// Everything required is in the catalog (or already installed): the simple one-click dialog applies.
     var isSimple: Bool { unavailable.isEmpty && (compatibility.wrongTotalConversion == nil || tcInstalledLocally || installable.contains { $0.id == compatibility.wrongTotalConversion }) }
 }
 
-/// A queued ENet join, kept while the plug-in dialog or the data swap runs.
 struct PendingENetJoin {
     var address: CrossPlayAddress
     var name: String

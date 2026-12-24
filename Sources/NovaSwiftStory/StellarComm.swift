@@ -2,30 +2,17 @@ import Foundation
 import NovaSwiftKit
 import NovaSwiftEngine
 
-/// One stellar comm window (`NovaUi_RunTravelDestinationInteractionWindow`
-/// 0x00480030, UI-09): its opening line, status, the Greetings / Offer Bribe
-/// button (EC-25) and what Demand Tribute / Release say (EC-16). The frontend
-/// owns the dialog; this is the original's state and text for it.
 public struct StellarComm: Sendable {
     public let spobID: Int
-    /// Landing would be refused: `MinStatus` 32767, or the system reputation
-    /// below `MinStatus` (unless it is −32767), cleared by an AlwaysLand rank
-    /// with the stellar's government or an ally.
+    /// `MinStatus` 32767 or reputation below it (not -32767), unless AlwaysLand.
     public let denied: Bool
-    /// The stellar takes a bribe this time (see `LandedServices.stellarTakesBribes`).
     public var bribable: Bool
-    /// The price asked, rolled when the window opened (and raised 1000 by a
-    /// refusal).
     public var bribePrice: Int
-    /// The original picks one of five phrasings per window (`rand(5)`).
     public let variant: Int
-    /// Demand Tribute was pressed in this window — only the first press can
-    /// win a stellar with nothing left to fight.
+    /// Only the first press can win an undefended stellar.
     public var tributePressed = false
 
-    /// The window for `spob`, or nil when hailing it gets no window — an
-    /// uninhabited stellar (Flags 0x20) or a gate just beeps "No response."
-    /// `bribeLatch` is the per-jump `Rand(100)` latch (−1 until rolled).
+    /// nil for uninhabited (0x20) or gates. `bribeLatch` is the per-jump `Rand(100)`, -1 until rolled.
     public static func open(spob: SpobRes, system: Int, state: PlayerState, game: NovaGame,
                             diplomacy: Diplomacy?, bribeLatch: inout Int, rand: (Int) -> Int) -> StellarComm? {
         guard !spob.isUninhabited, !spob.isGate else { return nil }
@@ -48,21 +35,15 @@ public struct StellarComm: Sendable {
         game.stringList(3002)?.string(at: prompt * 5 + variant + 1) ?? ""
     }
 
-    /// STR# 3000 entry `prompt × 5 + variant + 1`.
     func shipLine(_ prompt: Int, _ game: NovaGame) -> String {
         game.stringList(3000)?.string(at: prompt * 5 + variant + 1) ?? ""
     }
 
-    /// The opening line: "Communications channel open to <name>." when
-    /// landing is open or the stellar is ours, else a curt "What do you want?".
     public func openingText(spob: SpobRes, state: PlayerState, game: NovaGame) -> String {
         if !denied || state.hasDominated(spob.id) { return stellarLine(0, game) + spob.name + "." }
         return shipLine(2, game)
     }
 
-    /// The status line under the name: "Status: Dominated/Owned" for a world
-    /// the player holds, "Status: Hostile" (red, negative reputation) or
-    /// "Forbidden" when landing is refused, nothing otherwise.
     public func status(spob: SpobRes, system: Int, state: PlayerState, game: NovaGame) -> (text: String, hostile: Bool)? {
         let list = game.stringList(2002)
         let label = list?.string(at: 196) ?? "Status:"
@@ -77,23 +58,19 @@ public struct StellarComm: Sendable {
         return ("\(label) \(list?.string(at: 173) ?? "Forbidden")", false)
     }
 
-    /// The stellar's class blurb (`STR ` 7000 + graphic, else STR# 1100 entry
-    /// graphic + 1), shown under its name.
+    /// `STR ` 7000 + graphic, else STR# 1100 entry graphic + 1.
     public static func classFragment(spob: SpobRes, game: NovaGame) -> String {
         guard let data = game.resources.resource(NovaType.spob, spob.id)?.data, data.count >= 6 else { return "" }
         let graphic = Int(Int16(bitPattern: UInt16(data[data.startIndex + 4]) << 8 | UInt16(data[data.startIndex + 5])))
         return game.singleString(graphic + 7000) ?? game.stringList(1100)?.string(at: graphic + 1) ?? ""
     }
 
-    /// What pressing the top button does.
     public enum GreetingsAction: Equatable, Sendable {
-        /// A reply line and nothing else.
         case reply(String)
-        /// "We'll let you slip by…": open the payment window at this price.
         case offerBribe(prompt: String, price: Int)
     }
 
-    /// Greetings (landing open) or Offer Bribe (landing refused).
+    /// Greetings if landing is open, else Offer Bribe.
     public func greetings(spob: SpobRes, state: PlayerState, game: NovaGame) -> GreetingsAction {
         if !denied { return .reply(shipLine(9, game)) }
         if state.hasDominated(spob.id) { return .reply(stellarLine(4, game)) }
@@ -101,11 +78,7 @@ public struct StellarComm: Sendable {
         return .offerBribe(prompt: stellarLine(8, game), price: bribePrice)
     }
 
-    /// The bribe's outcome after the payment window closes. Too few credits
-    /// for the (possibly haggled) price answers "Stop wasting our time" and
-    /// changes nothing; a payment grants landing; a refusal or a failed haggle
-    /// ends bribes until the next jump (the latch drops to 0) and raises this
-    /// window's price by 1000.
+    /// A refusal or failed haggle zeroes the latch (no bribes until next jump) and raises the price 1000.
     public enum BribeOutcome: Equatable, Sendable {
         case cannotAfford(String)
         case paid(price: Int, hudLine: String)
@@ -129,7 +102,6 @@ public struct StellarComm: Sendable {
         return .refused(stellarLine(6, game))
     }
 
-    /// The reply to Demand Tribute, from the engine's outcome.
     public func tributeReply(_ outcome: TributeOutcome, spob: SpobRes, game: NovaGame) -> String {
         switch outcome {
         case .refused(.combatRatingTooLow):
@@ -143,18 +115,12 @@ public struct StellarComm: Sendable {
         }
     }
 
-    /// The line shown on Release.
     public static func releaseReply(spob: SpobRes, game: NovaGame) -> String {
         game.stringList(3002)?.string(at: spob.isStation ? 37 : 36) ?? ""
     }
 }
 
-/// The payment window shared by planetary bribes, ship bribes and Request
-/// Assistance (`FUN_00482280`, DLOG 1008). When it opens it rolls whether a
-/// haggle will work (`Rand(100) ≤ 35`). Paying accepts the price; haggling
-/// once, if the roll allowed it, lowers the price to `trunc(price × 0.75)`
-/// rounded down to the hundred and keeps the window open — any other haggle
-/// press ends the deal.
+/// 0x00482280, DLOG 1008. Haggle works on `Rand(100) ≤ 35`, rolled at open: once, to 75% rounded down to 100; any other haggle ends the deal.
 public struct PaymentWindow: Sendable, Equatable {
     public private(set) var price: Int
     public private(set) var haggleWorks: Bool
@@ -167,8 +133,7 @@ public struct PaymentWindow: Sendable, Equatable {
         haggleWorks = rand(100) <= 35
     }
 
-    /// The original's line (0x004826a0): "Pay me <amount> credits." when the
-    /// player has a ship targeted, else "Pay us ...".
+    /// 0x004826a0: "me" with a ship targeted, else "us".
     public static func prompt(price: Int, game: NovaGame, hasShipTarget: Bool = false) -> String {
         let list = game.stringList(2002)
         let unit = price < 2 ? (list?.string(at: 32) ?? "credit") : (list?.string(at: 33) ?? "credits")
@@ -176,8 +141,7 @@ public struct PaymentWindow: Sendable, Equatable {
         return "\(lead) \(formatAmount(price)) \(unit)."
     }
 
-    /// The comm amount format (0x00465af0): plain below 1000, `N,NNN` below a
-    /// million, `N.NNM` from there.
+    /// 0x00465af0: plain, `N,NNN`, then `N.NNM`.
     public static func formatAmount(_ n: Int) -> String {
         if n < 1000 { return "\(n)" }
         if n < 1_000_000 { return "\(n / 1000),\(String(format: "%03d", n % 1000))" }

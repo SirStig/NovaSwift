@@ -1,7 +1,7 @@
 # Build NovaSwiftServer-windows-x86_64.zip on a Windows PC (needs the Swift toolchain for Windows and Git).
 #   powershell -ExecutionPolicy Bypass -File scripts\package-server.ps1
 # STATUS: not run on Windows yet. NovaSwiftENet's UDPDiscovery and the HTTP layer use POSIX sockets
-# (getifaddrs, poll); a Winsock port may be needed before this compiles. See docs/DEDICATED_SERVER.md.
+# (getifaddrs, poll); a Winsock port may be needed before this compiles. See docs/players/DEDICATED_SERVER.md.
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..")
 $out = "dist\server"; New-Item -ItemType Directory -Force $out | Out-Null

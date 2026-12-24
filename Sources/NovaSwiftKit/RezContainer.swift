@@ -5,7 +5,7 @@ import Foundation
 ///
 /// The container is little-endian, but its resource map is big-endian. Layout
 /// reference: ResForge `RezFormat.swift` / burgerlib `brrezfile.cpp`.
-/// See docs/DATA_FORMAT.md §2.3.
+/// See docs/reverse-engineering/DATA_FORMAT.md §2.3.
 public enum RezContainer {
     private static let signature: UInt32 = 0x4252_4752 // 'BRGR'
     private static let groupType: UInt32 = 1
@@ -14,7 +14,7 @@ public enum RezContainer {
     public static func parse(_ data: Data) throws -> ResourceCollection {
         let reader = BinaryReader(data, bigEndian: false) // container is little-endian
 
-        // Root header. Signature is stored big-endian; the rest little-endian.
+        // Signature is big-endian, the rest little-endian.
         let sig = try reader.readU32(bigEndian: true)
         let numGroups = try reader.readU32()
         let headerLength = try reader.readU32()
@@ -30,8 +30,7 @@ public enum RezContainer {
                 "bad BRGR header: sig=\(String(format: "%08X", sig)) numGroups=\(numGroups) type=\(type) numEntries=\(numEntries)")
         }
 
-        // Entry table: (dataOffset, dataSize, nameOffset) per entry. The last
-        // entry describes the resource map itself.
+        // (offset, size, nameOffset) per entry; the last entry is the resource map.
         var offsets = [Int](); offsets.reserveCapacity(numEntries)
         var sizes = [Int](); sizes.reserveCapacity(numEntries)
         for _ in 0..<numEntries {
@@ -44,7 +43,7 @@ public enum RezContainer {
             throw ResourceFileError.corrupt("BRGR entry \(i) runs past the end of the file")
         }
 
-        // Resource map (big-endian).
+        // Big-endian.
         let mapOffset = offsets[numEntries - 1]
         try reader.seek(mapOffset)
         let typeListOffset = Int(try reader.readU32(bigEndian: true)) + mapOffset

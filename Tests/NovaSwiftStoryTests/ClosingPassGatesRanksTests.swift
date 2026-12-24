@@ -4,7 +4,7 @@ import NovaSwiftKit
 import NovaSwiftEngine
 @testable import NovaSwiftStory
 
-/// FIDELITY_PLAN closing pass: EC-04 / EC-05 (gates share the planet ladder and fee), EC-25 (a
+/// ENGINE_RULES closing pass: EC-04 / EC-05 (gates share the planet ladder and fee), EC-25 (a
 /// bribe is one approach), EC-10 (rank privileges spread over allied governments), EC-12 (the
 /// RequireGovt bands) and OS-08 (the bomb fuse reseeds on every recompute).
 final class ClosingPassGatesRanksTests: XCTestCase {
@@ -70,7 +70,6 @@ final class ClosingPassGatesRanksTests: XCTestCase {
         XCTAssertEqual(clearance(game, 143, state), .granted)
         state.systemReputation = [128: -5000]
         XCTAssertEqual(clearance(game, 143, state), .granted, "a hostile owner is no automatic fail at MinStatus -32767")
-        // A waiver in the ladder opens it.
         var dominated = state; dominated.dominate(140)
         XCTAssertEqual(clearance(game, 140, dominated), .granted, "domination")
         var onMission = state
@@ -121,7 +120,6 @@ final class ClosingPassGatesRanksTests: XCTestCase {
     // MARK: EC-10 · rank privileges reach allied governments
 
     func testRankPrivilegeSpreadsOverAlliesButNotDerelicts() {
-        // A (128) classes [1]; B (129) lists A's class as an ally; C (130) derelict ally; D (131) unrelated.
         let game = makeGame([
             govt(128, classes: [1]), govt(129, classes: [2], allies: [1]),
             govt(130, flags1: 0x0800, classes: [3], allies: [1]), govt(131, classes: [4]),
@@ -133,13 +131,11 @@ final class ClosingPassGatesRanksTests: XCTestCase {
         XCTAssertTrue(RankPrivilege.has(RankPrivilege.alwaysLand, govt: 129, activeRanks: ranks, game: game))
         XCTAssertFalse(RankPrivilege.has(RankPrivilege.alwaysLand, govt: 130, activeRanks: ranks, game: game))
         XCTAssertFalse(RankPrivilege.has(RankPrivilege.alwaysLand, govt: 131, activeRanks: ranks, game: game))
-        // The seeded diplomacy shields the player from B's ships too.
         let dip = Diplomacy(govts: game.govts())
         var pilot = PlayerState(currentSystem: 128)
         pilot.activeRanks = ranks
         WorldPilotLink.seedDiplomacy(dip, pilot: pilot, game: game, systemID: 128)
         XCTAssertEqual(dip.rankProtectedGovts, [128, 129])
-        // AlwaysLand colours B's planet on the radar and the map.
         let bPlanet = makeGame([govt(128, classes: [1]), govt(129, classes: [2], allies: [1]),
                                 rankResource(id: 200, govt: 128, flags: 0x0200),
                                 spob(150, govt: 129, minStatus: 32767), system(128, govt: 129, spobs: [150])])
@@ -164,12 +160,11 @@ final class ClosingPassGatesRanksTests: XCTestCase {
         XCTAssertFalse(enforced(130, 302)); XCTAssertFalse(enforced(130, 303))
         // 1128-1383: also at an independent port.
         XCTAssertTrue(enforced(1130, 303)); XCTAssertFalse(enforced(1130, 302))
-        // 2128-2383: waived at that government or an ally, enforced everywhere else, independent included.
+        // 2128-2383: waived at that government or ally, enforced elsewhere.
         XCTAssertFalse(enforced(2130, 300)); XCTAssertFalse(enforced(2130, 301))
         XCTAssertTrue(enforced(2130, 302)); XCTAssertTrue(enforced(2130, 303))
         // 3128-3383: also waived at an independent port.
         XCTAssertFalse(enforced(3130, 303)); XCTAssertTrue(enforced(3130, 302))
-        // Outside every band the bits always apply.
         for rg in [-1, 0, 127, 384, 1000, 1127, 1384, 2000, 2384, 3384, 4000] {
             XCTAssertTrue(enforced(rg, 300), "RequireGovt \(rg)")
         }

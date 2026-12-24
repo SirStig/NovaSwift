@@ -1,7 +1,5 @@
-# Headless check of the NovaSwift UI kit and the screens built on it (Settings pages with Apple's
-# section / row lists, controls bound to prefs, focus navigation, Plug-ins tabs, pause sidebar,
-# alerts), plus PNG previews composed with tests/UiCompose.gd when NOVA_UI_PREVIEW_DIR is set:
-#   NOVA_DATA_DIR=$PWD/data/base [NOVA_UI_PREVIEW_DIR=/abs/dir] godot --headless --path godot -s res://tests/novaswift_ui_selfcheck.gd
+# PNG previews when NOVA_UI_PREVIEW_DIR is set.
+# Run: NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/novaswift_ui_selfcheck.gd
 extends SceneTree
 
 const Prefs = preload("res://Prefs.gd")
@@ -120,7 +118,6 @@ func _init() -> void:
 	Prefs.set_value("presentation", "modern_hud", false)
 	st.show_page("Video")
 	await process_frame
-	# The quality presets and the HD / live 3D rows are wired now (flight/LiveHulls.gd, FlightRenderer).
 	var graphics_todos := str(st.todo_rows)
 	_ok(not graphics_todos.contains("hd_graphics") and not graphics_todos.contains("graphics_quality"),
 		"Graphics: quality presets and HD rows are wired, not listed as to-dos: %s" % graphics_todos)

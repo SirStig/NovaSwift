@@ -1,13 +1,7 @@
 import Foundation
 
-// The flight-training tutorial's pure logic, shared by the Apple app
-// (`app/NovaSwift/Tutorial/TutorialModel.swift`) and the Godot frontend: the
-// ordered coached steps (worded for the active control style), and the step
-// machine that decides when a step is complete. The live-scene watching (did the
-// player move / turn / lock a target) stays in each frontend.
+// Shared by Apple and Godot; each frontend watches the scene itself.
 
-/// The live signals the flight-training tutorial watches for. Each objective step
-/// completes when the frontend observes its goal in the sandbox scene.
 public enum TutorialGoal: String, Sendable, Equatable, CaseIterable {
     case fly          // travel a distance under thrust
     case turn         // change heading appreciably
@@ -18,9 +12,6 @@ public enum TutorialGoal: String, Sendable, Equatable, CaseIterable {
     case land         // set down on the training planet
 }
 
-/// One coached step. A step with a `goal` advances automatically when that goal
-/// is observed; a step with no goal is a text card the player dismisses with the
-/// Continue / finish button.
 public struct TutorialStep: Identifiable, Equatable, Sendable {
     public let id: String
     public let title: String
@@ -38,34 +29,23 @@ public struct TutorialStep: Identifiable, Equatable, Sendable {
     }
 }
 
-/// How the player is steering, which decides the wording of the instructions.
 public enum TutorialControlStyle: Equatable, Sendable {
-    /// A game controller is connected: name its buttons.
     case pad
-    /// A touch device with the given on-screen control scheme.
     case touch(TutorialTouchScheme)
-    /// Keyboard (and mouse).
     case keyboard
 }
 
-/// The iOS control schemes the touch wording distinguishes.
 public enum TutorialTouchScheme: String, Sendable, Equatable {
     case virtualCockpit, tapToTurn, tilt
 }
 
-/// The controls the instruction text names. The frontend supplies the label for
-/// each (a bound key, or the pad's own button name).
 public enum TutorialAction: String, Sendable, CaseIterable {
     case accelerate, turnLeft, turnRight, afterburner
     case targetNearest, nearestHostile, targetNext
     case firePrimary, selectSecondaryNext, selectSecondaryPrev, land
 }
 
-/// Ordered course of steps, worded for the player's active control style and
-/// key bindings so the instructions always match what's actually on screen.
-/// Steps that would teach a capability the training ship lacks (afterburner,
-/// secondary weapons) are dropped so the player is never asked to do something
-/// impossible.
+/// Drops steps the training ship can't do.
 public enum TutorialCurriculum {
     public static func build(style: TutorialControlStyle,
                              label key: (TutorialAction) -> String,
@@ -204,9 +184,7 @@ public enum TutorialCurriculum {
     }
 }
 
-/// The tutorial's step machine. The frontend feeds it observed goals and this
-/// decides when to advance — guarding each `complete(_:)` on the current step so
-/// a stray early action (an itchy trigger finger) can't skip ahead.
+/// `complete(_:)` only matches the current step, so early input can't skip.
 public struct TutorialProgression: Sendable {
     public private(set) var steps: [TutorialStep] = []
     public private(set) var index = 0
@@ -214,7 +192,6 @@ public struct TutorialProgression: Sendable {
 
     public init() {}
 
-    /// Populate the course once the sandbox ship's capabilities are known.
     public mutating func configure(_ newSteps: [TutorialStep]) {
         steps = newSteps
         index = 0
@@ -226,13 +203,11 @@ public struct TutorialProgression: Sendable {
     public var stepNumber: Int { index + 1 }
     public var stepCount: Int { steps.count }
 
-    /// Advance to the next step, or mark the whole course finished on the last.
     public mutating func advance() {
         guard !finished else { return }
         if isLast { finished = true } else { index += 1 }
     }
 
-    /// Complete the current step iff it's waiting on exactly this goal.
     public mutating func complete(_ goal: TutorialGoal) {
         guard current?.goal == goal else { return }
         advance()

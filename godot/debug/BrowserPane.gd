@@ -1,10 +1,4 @@
-# NOVA Swift — Ships / Outfits / Govts tabs (port of DevBrowsers.swift).
-#
-# One searchable list per kind; expanding a row shows the data set's description and action chips
-# that SUBMIT CONSOLE COMMANDS (never mutate state directly), so every browser action is logged
-# and reproducible:  Ships: Fly this (`ship <id>`) · Hostile / Escort / Neutral (`spawn ...`);
-# Outfits: Grant ×1 / ×5 / Remove (`outfit add|remove`); Govts: Hostile / Neutral / Friendly here
-# (`relation ...`), with the worst legal record the pilot holds in that government's systems.
+# Ships / Outfits / Govts tabs. Action chips submit console commands, never mutate state directly.
 extends VBoxContainer
 
 const DevUI = preload("res://debug/DevUI.gd")
@@ -78,7 +72,6 @@ func _refresh() -> void:
 	_scroll.set_deferred("scroll_vertical", keep)
 
 
-## Owned counts / legal records change as actions run; re-list when a visible badge changed.
 func _refresh_badges() -> void:
 	if _expanded == -1:
 		return

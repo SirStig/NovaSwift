@@ -2,21 +2,13 @@ import Foundation
 import NovaSwiftKit
 
 /// The original engine's population rules, as numbers and pure helpers
-/// (FIDELITY_PLAN AI-09..AI-12, AI-17). `Spawner`'s `.original` model below
+/// (ENGINE_RULES AI-09..AI-12, AI-17). `Spawner`'s `.original` model below
 /// drives a live `World` with them.
 public enum OriginalSpawnRules {
-    /// NPC ship slots: the original's 64-slot pool less the player's slot 0
-    /// and the 8-slot reserve every ambient spawn leaves free.
+    /// 64 slots less the player and an 8-slot reserve.
     public static let npcSlots = 55
 
-    /// A jump-in starts this far from the system origin (0, 0), facing it.
-    /// The spawners sum the arrival brake (50 px/tick, less 1.165 each tick
-    /// while positive, the speed stored as a 32-bit float each step) and add
-    /// 1000: 2098.004 px. That sum assumes one brake step per 1.0-scale
-    /// tick; the brake actually runs once per raw call while the ship moves
-    /// only 0.63 of its speed per call, so at the 21 ms floor it slides about
-    /// 700 px and rests near 1400 px out. The first audit's 2102.64 used 1.16
-    /// for the brake; the exe's constant is the double 1.165 (0x00575250).
+    /// The exe sums the arrival brake (double 1.165 at 0x00575250) plus 1000: 2098.004 px. In play the brake runs per raw call, so ships rest near 1400 px.
     public static let jumpInRadius: Double = {
         var sum = 0.0
         var speed = Float(jumpInSpeedPerTick)
@@ -26,9 +18,7 @@ public enum OriginalSpawnRules {
         } while speed > 0
         return Double(Float(sum) + 1000)
     }()
-    /// How far behind their formation slot the player's escorts are placed
-    /// on a jump arrival (0x0041af90): Σ(45 − 1.165k) while positive, ≈ 892 px,
-    /// before they're flung forward at 50 px/tick.
+    /// 0x0041af90: Σ(45 - 1.165k) while positive, ≈ 892 px.
     public static let escortJumpLag: Double = {
         var sum: Float = 0
         var speed: Float = 45
@@ -38,29 +28,23 @@ public enum OriginalSpawnRules {
         } while speed > 0
         return Double(sum)
     }()
-    /// Inbound speed of a jump-in, px/tick (`0x0057522c`).
+    /// px/tick (`0x0057522c`).
     public static let jumpInSpeedPerTick = 50.0
-    /// How fast the arrival state lets the speed fall back, px/tick per raw call.
     public static let arrivalBrakePerTick = 1.165
-    /// The same brake per normalized tick: 47.62 raw calls a second.
     public static var arrivalBrakePerSecondSquared: Double {
         OriginalClock.perSecondSquared(arrivalBrakePerTick / OriginalClock.rawCallTickScale)
     }
-    /// Speed leaving a hypergate, px/tick (half that for a ship attached to the player).
+    /// px/tick; half for ships attached to the player.
     public static let gateExitSpeedPerTick = 30.0
-    /// Initial-fill ships scatter over `[-750, 750)` on each axis around the origin.
+    /// ±750 px per axis around the origin.
     public static let initialScatter = 750
-    /// Fleet escorts start within ±150 px of their lead on each axis.
     public static let escortScatter = 150
-    /// A speed-0 warship of the initial fill anchors this far from the system's
-    /// first stellar (`0x00575268`).
+    /// `0x00575268`
     public static let anchorDistance = 100.0
-    /// përs slot 0x3fe: the revenge përs that hunts a dominator (AI-16).
+    /// përs slot 0x3fe (AI-16).
     public static let revengePersID = 0x3fe + 128
 
-    /// `sÿst` DudeTypes weights as the loader keeps them: when the dude weights
-    /// don't already total 100 (or 0), each is rescaled by `100 / total` and
-    /// truncated. Fleet entries never take part.
+    /// Dude weights not totalling 100 (or 0) are rescaled and truncated; fleets excluded.
     public static func normalizedDudeWeights(_ table: [(dudeID: Int, prob: Int)]) -> [(dudeID: Int, weight: Int)] {
         let total = table.reduce(0) { $0 + $1.prob }
         guard total != 0, total != 100 else { return table.map { ($0.dudeID, $0.prob) } }
@@ -68,8 +52,7 @@ public enum OriginalSpawnRules {
         return table.map { ($0.dudeID, Int(Float($0.prob) * scale)) }
     }
 
-    /// The original's cumulative weighted pick: `roll` is `range(total)`, and
-    /// the first entry whose running total reaches `roll + 1` wins.
+    /// `roll` is `range(total)`; first running total reaching `roll + 1` wins.
     public static func cumulativePick<T>(_ entries: [(T, Int)], roll: Int) -> T? {
         var acc = 0
         for (value, weight) in entries {
@@ -79,17 +62,8 @@ public enum OriginalSpawnRules {
         return nil
     }
 
-    /// The `LinkSyst` bands, as the fleet sweep (0x00425280) and the përs
-    /// spawner (0x004235c0) test them against `systemID` owned by `systemGovt`
-    /// (`independentGovt` when unowned). Two quirks are kept:
-    /// - a value equal to the system's 0-based *index* also matches, so
-    ///   `LinkSyst 5` appears in system 133 and `LinkSyst 128` in both system
-    ///   128 and system 256;
-    /// - the përs spawner opens its government band at 9999, one below the
-    ///   fleet sweep's 10000, so a përs with `LinkSyst 9999` haunts every
-    ///   independent system.
-    /// The ally, not-that-government and hostile bands never match an
-    /// independent system.
+    /// `LinkSyst` bands (0x00425280, 0x004235c0). Quirks: a value equal to the system's 0-based index also matches; the përs government band starts at 9999, not 10000.
+    /// Ally/not/hostile bands never match independent systems.
     public static func linkSystMatches(_ link: Int, systemID: Int, systemGovt: Int,
                                        persBands: Bool,
                                        allied: (Int, Int) -> Bool,
@@ -108,8 +82,7 @@ public enum OriginalSpawnRules {
         }
     }
 
-    /// A `flët` Quote with its `#` characters filled the original's way: the
-    /// first `#` of a run becomes 1–9 and each following `#` 0–9.
+    /// First `#` of a run becomes 1-9, the rest 0-9.
     public static func fillQuote(_ text: String, rng: inout NovaRandom) -> String {
         var out = ""
         var inRun = false
@@ -125,21 +98,17 @@ public enum OriginalSpawnRules {
         return out
     }
 
-    /// The name the përs spawner dedups by: the record name with any
-    /// `;`-subtitle dropped. Two përs sharing it count as one (known bug #128).
+    /// Name without `;` subtitle; duplicates count as one (original bug #128).
     public static func persDedupName(_ name: String) -> String {
         name.split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? name
     }
 
-    /// One nav stellar as `Stellar_SelectRandomAdjacentTravelStellar`
-    /// (0x0040c790) weighs it.
+    /// 0x0040c790
     public struct TravelStellar {
         public let index: Int
-        /// Present, and at x < 1000 and y < 1000 in the data's coordinates.
+        /// Present with x < 1000 and y < 1000 in data coordinates.
         public let usable: Bool
-        /// spöb Flags 0x20 (uninhabited) and not a gate or wormhole.
         public let uninhabited: Bool
-        /// Its government is hostile to (or xenophobic toward) the ship's.
         public let hostile: Bool
         public let hypergate: Bool
         public let wormhole: Bool
@@ -149,10 +118,7 @@ public enum OriginalSpawnRules {
         }
     }
 
-    /// The stellars a ship of a government with gövt Flags2 `govtFlags2` may
-    /// pick as its next travel stop, `strict` being the `Rand(3) == 0` roll of
-    /// `Stellar_SelectRandomAdjacentDestination` (0x0046e9e0). The original
-    /// draws `Rand(16)` until a slot qualifies, i.e. uniformly among these.
+    /// `strict` is the `Rand(3) == 0` roll of 0x0046e9e0; uniform, as the original's `Rand(16)` retry.
     public static func travelCandidates(_ stellars: [TravelStellar], govtFlags2: Int, strict: Bool) -> [Int] {
         let avoidsGates = govtFlags2 & 0x20 != 0
         let prefersGates = govtFlags2 & 0x40 != 0
@@ -178,11 +144,7 @@ public enum OriginalSpawnRules {
 
 extension Spawner {
 
-    /// `System_RebuildInitialNpcAndMissionPopulation` 0x0041af90, ambient
-    /// slice: exactly `AvgShips` attempts, each a përs (1 in 7), else a
-    /// LinkSyst fleet sweep (1 in 7 of the rest), else a system dude. The
-    /// ships scatter over the middle of the system on random headings at
-    /// their class speed. Then each Person1-8 slot rolls its %Prob.
+    /// 0x0041af90: `AvgShips` attempts, each a përs (1/7), else LinkSyst fleet (1/7), else dude; then Person1-8 roll %Prob.
     func populateOriginal(_ world: World) {
         for _ in 0..<max(0, table.averageShips) {
             originalDudeAttempt(world, maintenance: false)
@@ -198,10 +160,7 @@ extension Spawner {
         originalTryAmbush(world)
     }
 
-    /// `Mission_TrySpawnMissionShipAmbush` 0x00426dd0, on every arrival and
-    /// launch: once the player has dominated a world, the revenge përs (1150,
-    /// slot 0x3fe) comes for them on 1 arrival in 10 (one dominated world) or
-    /// 1 in 5 (more), hostile, with its HailQuote.
+    /// 0x00426dd0: after dominating a world, the revenge përs (1150) ambushes 1 in 10 arrivals (1 in 5 with more).
     func originalTryAmbush(_ world: World) {
         let revengeID = OriginalSpawnRules.revengePersID
         let dominated = world.dominatedStellars.count
@@ -209,15 +168,12 @@ extension Spawner {
               world.rng.range(dominated == 1 ? 10 : 5) == 0,
               let ship = originalSpawnPers(world, maintenance: true, forcedID: revengeID) else { return }
         ship.brain?.behaviorOverride = .attackPlayer
-        // It takes the përs spawner's own slot placement: scattered over the
-        // middle of the system, not jumping in.
+        // Placed like a përs spawn, not jumping in.
         let span = 2 * OriginalSpawnRules.initialScatter
         ship.position = Vec2(Double(world.rng.range(span) - OriginalSpawnRules.initialScatter),
                              Double(world.rng.range(span) - OriginalSpawnRules.initialScatter))
         world.addNPC(ship, arrival: .populate)
-        // 0x00426d10: a 'STR ' resource at HailQuote + 4999 overrides STR# 7101.
-        // `<OSN>` names the speaking përs (0x004444f0); the host's status bar
-        // fills the player tags.
+        // 0x00426d10: 'STR ' HailQuote + 4999 overrides STR# 7101. `<OSN>` = speaking përs (0x004444f0).
         if let pers = galaxy.game.pers(revengeID), pers.hailQuote > 0 {
             let quotes = galaxy.game.stringList(7101)?.strings ?? []
             let quote = galaxy.game.singleString(pers.hailQuote + 4999)
@@ -229,10 +185,7 @@ extension Spawner {
         }
     }
 
-    /// The tail of 0x0041d6e0: `Rand(30) + 30` maintenance calls after an
-    /// arrival or launch, the cargo holds of the player's non-mission escorts
-    /// on trader hulls (InherentAI < 3) are summed; 200 tons or more brings
-    /// flët 383, 50–199 brings flët 382, both led by interceptors.
+    /// 0x0041d6e0: `Rand(30) + 30` calls after arrival, non-mission trader escorts' holds: >= 200 t brings flët 383, 50-199 flët 382.
     func originalEscalationTick(_ world: World) {
         if escalationCountdown == nil { escalationCountdown = world.rng.range(30) + 30 }
         guard let left = escalationCountdown, left >= 0 else { return }
@@ -250,14 +203,7 @@ extension Spawner {
         }
     }
 
-    /// One raw call of `System_TickNpcSpawnMaintenance` 0x0041d6e0's ambient
-    /// arm. While fewer than `AvgShips` ships not attached to the player are
-    /// in the system (fleets and hulks count), it draws `Rand(500)`:
-    /// - 1: a pinned (negative DudeTypes) fleet when `Rand(100) + 1` is within
-    ///   their summed %Prob, shown with its Quote;
-    /// - 0, or a 1 whose fleet roll failed: one dude attempt.
-    /// Any other draw does nothing: an attempt every ~250 calls (about 5 s),
-    /// a dude ship every ~340, not at once.
+    /// 0x0041d6e0, per raw call below `AvgShips`: `Rand(500)` 1 = pinned fleet if `Rand(100) + 1` <= summed %Prob; 0 or a failed 1 = one dude attempt.
     func maintainOriginal(_ world: World) {
         maintainOriginalAmbient(world)
         originalEscalationTick(world)
@@ -280,18 +226,13 @@ extension Spawner {
         originalDudeAttempt(world, maintenance: true)
     }
 
-    /// Active ships the maintenance loop counts: everything in the system but
-    /// the player and ships attached to the player.
     func originalAmbientCount(_ world: World) -> Int {
         world.npcs.reduce(0) { n, ship in
             n + (world.isPlayerFleetMember(ship.entityID) ? 0 : 1)
         }
     }
 
-    /// `Dude_SpawnRandomDudeShipInSystem` 0x0041c710 (maintenance) or the
-    /// initial-fill loop: a përs on `Rand(7) == 0`, else a LinkSyst fleet on
-    /// `Rand(7) == 0`, else a system dude. Maintenance ships jump in (or come
-    /// out of a gate); initial-fill ships are already in the system.
+    /// 0x0041c710: përs on `Rand(7) == 0`, else LinkSyst fleet on `Rand(7) == 0`, else system dude.
     func originalDudeAttempt(_ world: World, maintenance: Bool) {
         if world.rng.range(7) == 0 {
             guard let ship = originalSpawnPers(world, maintenance: maintenance, forcedID: nil) else { return }
@@ -306,7 +247,7 @@ extension Spawner {
         } else {
             guard let ship = originalSpawnSystemDude(world, anchorWarships: !maintenance) else { return }
             if maintenance {
-                // A hull that carries no fuel is dropped (0x0041c710).
+                // 0x0041c710
                 guard ship.maxFuel >= 1 else { return }
                 placeArrival(ship, world: world)
             } else {
@@ -316,7 +257,6 @@ extension Spawner {
         }
     }
 
-    /// The system's dude weights, normalized as the loader stores them.
     func originalDudeWeights() -> [(dudeID: Int, weight: Int)] {
         if let cached = originalDudeWeightsCache { return cached }
         let weights = OriginalSpawnRules.normalizedDudeWeights(table.dudes)
@@ -324,13 +264,7 @@ extension Spawner {
         return weights
     }
 
-    /// `EncounterFleet_SpawnRandomSystemDudeShip` 0x0041ba80: pick a dude
-    /// from the system table, then a hull among the dude's *available* ships
-    /// (unavailable hulls leave the weights before the roll). The ship flies
-    /// the dude's government (independent when it has none) and AIType, or
-    /// the hull's InherentAI when the dude's is unset. Returns it unplaced
-    /// (at the origin) unless `anchorWarships` puts a speed-0 warship by the
-    /// first stellar.
+    /// 0x0041ba80: unavailable hulls leave the weights before the roll; independent if no govt, InherentAI if no AIType. Returned unplaced unless `anchorWarships`.
     func originalSpawnSystemDude(_ world: World, anchorWarships: Bool) -> Ship? {
         let weights = originalDudeWeights().map { ($0.dudeID, $0.weight) }
         let total = weights.reduce(0) { $0 + $1.1 }
@@ -353,9 +287,7 @@ extension Spawner {
                                                includeDefaultItems: false, defaultItemCapabilities: true) else { return nil }
         ship.dudeID = dudeID
         let brain = AIBrain(aiType: ai, govt: govt)
-        // Cadence `Rand(3) XOR 2` ∈ {2, 3, 0} (0x0041bf32): a third retreat at
-        // 15 %, a third never retreat, a third never pick the player up by
-        // distance (AI-05, AI-20).
+        // 0x0041bf32: a third retreat at 15%, a third never, a third never pick the player up by distance (AI-05, AI-20).
         brain.cadence = world.rng.range(3) ^ 2
         ship.brain = brain
         rollDudeCargo(dude, into: ship, world: world)
@@ -368,8 +300,6 @@ extension Spawner {
         return ship
     }
 
-    /// Initial-fill pose: scattered over `[-750, 750)²` around the origin
-    /// (unless anchored), keeping its random heading, moving at its top speed.
     func placeInitialFill(_ ship: Ship, world: World, keepPosition: Bool = false) {
         if !keepPosition {
             let span = 2 * OriginalSpawnRules.initialScatter
@@ -380,9 +310,7 @@ extension Spawner {
         ship.throttleSpeed = ship.stats.maxSpeed
     }
 
-    /// A maintenance arrival: out of a gate when the ship's random travel
-    /// pick lands on a hypergate or wormhole (0x0046e9e0), else a jump-in
-    /// from `jumpInRadius` on a random bearing, facing the origin.
+    /// Gate if the travel pick is a hypergate or wormhole (0x0046e9e0), else jump-in.
     func placeArrival(_ ship: Ship, world: World) {
         if let gate = originalTravelStellar(for: ship.government, world: world).flatMap({ $0.isGate ? $0 : nil }) {
             ship.position = gate.position
@@ -396,8 +324,7 @@ extension Spawner {
         world.addNPC(ship, arrival: .hyperspace)
     }
 
-    /// `Stellar_SelectRandomAdjacentDestination` 0x0046e9e0 over this
-    /// system's stellars for a ship of `govt`.
+    /// 0x0046e9e0
     func originalTravelStellar(for govt: Int, world: World) -> StellarBody? {
         let bodies = world.systemContext.bodies
         let dip = world.diplomacy
@@ -416,8 +343,7 @@ extension Spawner {
         return bodies[picks[world.rng.range(picks.count)]]
     }
 
-    /// The pinned (negative DudeTypes) fleets' weighted pick (0x0046b6d0),
-    /// over those that are available (AppearOn).
+    /// 0x0046b6d0; only AppearOn-available fleets.
     func pickPinnedFleet(_ world: World) -> Int? {
         let open = table.fleets.filter { fleetAppearOnAllowed($0.fleetID, world: world) }.map { ($0.fleetID, $0.prob) }
         let total = open.reduce(0) { $0 + $1.1 }
@@ -425,10 +351,7 @@ extension Spawner {
         return OriginalSpawnRules.cumulativePick(open, roll: world.rng.range(total))
     }
 
-    /// `EncounterFleet_TrySpawnRandomEncounterFleet` 0x00425280: draws one of
-    /// the 256 fleet slots at random and spawns it only if its LinkSyst band
-    /// matches this system and it is available — `E / 256` per attempt.
-    /// There is no filter on enemy fleets in an owned system.
+    /// 0x00425280: draws one of 256 slots, spawns if LinkSyst matches and available. No enemy filter.
     func originalLinkSystSweep(_ world: World, showQuote: Bool) {
         let fleetID = world.rng.range(256) + 128
         guard let fleet = galaxy.game.fleet(fleetID), fleet.leadShip >= 128,
@@ -445,13 +368,7 @@ extension Spawner {
             hostile: { dip?.areEnemies($0, $1) ?? false })
     }
 
-    /// `EncounterFleet_SpawnRandomEncounterFleet` 0x004259b0: the lead flies
-    /// its hull's InherentAI (or `leadAI`, e.g. interceptor for
-    /// reinforcements) and arrives like any other ship; each escort starts
-    /// within ±150 px of it on the same heading and velocity, bound to it.
-    /// Fleet `Flags` 0x0001 puts `Rand(holds) + 1` tons in one random
-    /// commodity of every ship whose hull InherentAI is below 3. With
-    /// `showQuote` the fleet's Quote flashes for 360 frames.
+    /// 0x004259b0. Fleet Flags 0x0001 puts `Rand(holds) + 1` t of one commodity on hulls with InherentAI < 3. `showQuote`: 360 frames.
     func originalSpawnFleet(_ fleetID: Int, world: World, leadAI: AIType?, showQuote: Bool) {
         guard let fleet = galaxy.game.fleet(fleetID),
               world.npcs.count < OriginalSpawnRules.npcSlots else { return }
@@ -470,8 +387,7 @@ extension Spawner {
         var slot = 0
         for escort in fleet.escorts {
             let count = world.rng.range(escort.max - escort.min + 1) + escort.min
-            // An escort hull that isn't available (AppearOn) spawns no ships
-            // (0x004259b0).
+            // 0x004259b0: unavailable (AppearOn) escort hulls spawn none.
             let hullAvailable = galaxy.game.ship(escort.shipID).map {
                 $0.appearOn.isEmpty || world.shipSpawnEligible(escort.shipID)
             } ?? false
@@ -495,8 +411,7 @@ extension Spawner {
                 if let gateID = gateID(of: lead, world: world) {
                     e.position = lead.position
                     let eid = world.addNPC(e, arrival: .gate(spobID: gateID))
-                    // A gate-emerging escort waits Rand(15) + 5 ticks longer
-                    // than the usual 60 inside the gate.
+                    // Rand(15) + 5 ticks over the usual 60.
                     world.escortGateEmergences[eid] = (gateID, 60 + Double(world.rng.range(15) + 5))
                 } else {
                     world.addNPC(e, arrival: .hyperspace)
@@ -507,7 +422,7 @@ extension Spawner {
         if showQuote, fleet.hailQuote > 0,
            let strings = galaxy.game.stringList(fleet.hailQuote)?.strings, !strings.isEmpty {
             let line = strings[world.rng.range(strings.count)]
-            // EncounterFleet_SpawnRandomEncounterFleet 0x004259b0 sounds snd 154 with the quote.
+            // 0x004259b0
             world.postOverlayMessage(OriginalSpawnRules.fillQuote(line, rng: &world.rng), frames: 360, beep: 154)
         }
     }
@@ -516,14 +431,7 @@ extension Spawner {
         world.systemContext.bodies.first { $0.isGate && $0.position == ship.position }?.id
     }
 
-    /// `Pers_SpawnShipFromPersDef` 0x004235c0. Without `forcedID` it collects
-    /// every përs that is alive and active (ActiveOn), has an AIType and
-    /// passes its LinkSyst band (maintenance also drops derelict-government
-    /// përs), then draws one of the 1022 slots at random and spawns only if
-    /// that slot is among them. With `forcedID` (Person1-8) only that përs is
-    /// a candidate. Either way a përs whose name (sans `;` subtitle) matches
-    /// one already in the system is skipped. The ship flies the përs's own
-    /// hull, government (independent when unset) and AIType.
+    /// 0x004235c0: without `forcedID`, draws one of 1022 slots and spawns only if eligible (maintenance drops derelict govts). Names already in system are skipped.
     func originalSpawnPers(_ world: World, maintenance: Bool, forcedID: Int?) -> Ship? {
         let all = originalPerses()
         let present = Set(world.npcs.compactMap { npc in
@@ -546,12 +454,10 @@ extension Spawner {
                                                skillScale: galaxy.skillVarianceScale(classOf: nil, rng: &world.rng),
                                                includeDefaultItems: false, defaultItemCapabilities: true) else { return nil }
         ship.brain = AIBrain(aiType: AIType(raw: pers.aiType), govt: govt)
-        // Cadence: the përs's clamped Aggress, set in `applyPersonCustomization`.
         ship.personID = pers.id
         applyPersonCustomization(pers, to: ship, world: world)
         if govt >= 128, galaxy.game.govt(govt)?.startsDisabled == true {
-            // A derelict's hulk (AI-17): no shields, a third of its armor (a
-            // tenth for hull Flags 0x10) less one, adrift.
+            // AI-17 derelict: no shields; armor a third (a tenth for hull Flags 0x10) less one.
             let fraction = ship.disableArmorFraction == Ship.lowDisableFraction ? 0.1 : 0.33
             ship.armor = Double(Float(ship.maxArmor) * Float(fraction) - 1)
             ship.shield = 0

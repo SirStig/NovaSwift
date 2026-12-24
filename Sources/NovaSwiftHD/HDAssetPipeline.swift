@@ -14,14 +14,13 @@ import AppKit
 import UIKit
 #endif
 
-/// The frame layout a model is rendered into: the classic sheet's own.
 public struct BakeLayout: Hashable, Sendable {
     public var frameWidth: Int
     public var frameHeight: Int
     public var frameCount: Int
-    /// Headings per set (shän FramesPer; 1 for a planet).
+    /// shän FramesPer; 1 for a planet.
     public var framesPerSet: Int
-    /// Pose per set; frames past the last listed set draw level.
+    /// Frames past the last set draw level.
     public var sets: [SetPose]
 
     public init(frameWidth: Int, frameHeight: Int, frameCount: Int, framesPerSet: Int, sets: [SetPose]) {
@@ -38,14 +37,7 @@ public struct BakeLayout: Hashable, Sendable {
     }
 }
 
-/// Renders a model into an `HDAtlas` with SceneKit's offscreen renderer.
-///
-/// Every frame is drawn with the same fixed camera and lights; only the
-/// model turns (and banks, for the banking sets), exactly how the classic
-/// sheets were made. The model is sized automatically: a few headings are
-/// rendered, measured and compared with the classic frames' opaque extents,
-/// so the HD hull covers the same pixels as the classic one (and therefore
-/// the same collision mask).
+/// Fixed camera and lights; only the model turns. Auto-fitted to the classic opaque extents so the collision mask still matches.
 public final class ModelBaker {
     public struct Stats: Sendable {
         public var frames = 0
@@ -61,11 +53,7 @@ public final class ModelBaker {
         renderer.autoenablesDefaultLighting = false
     }
 
-    /// The orthographic scale that makes the model cover the classic art's
-    /// extent, averaged over a few headings of the level set. The extent is
-    /// read from the model's vertices projected through the stage camera, so
-    /// it needs no render: an overfilling model can't be clipped by the frame,
-    /// and the result is the same every run.
+    /// Fit from projected vertices: no render needed, deterministic.
     public func fit(stage: ModelStage, layout: BakeLayout, classic: SpriteSheet?, scale s: Double) {
         let fit = stage.settings.fit ?? 1
         let n = layout.framesPerSet
@@ -73,9 +61,7 @@ public final class ModelBaker {
         let classicExtents = classic.map { ClassicFootprint.extents(of: $0, frames: samples) } ?? [:]
         let fallback = Double(min(layout.frameWidth, layout.frameHeight)) * 0.9
         let target = classicExtents.isEmpty ? fallback : classicExtents.values.reduce(0, +) / Double(classicExtents.count)
-        // Visible height is 2·orthographicScale world units across frameHeight
-        // pixels, so a silhouette of `units` covers units·H / (2·ortho) pixels.
-        // Solve for the scale that makes it cover the classic extent.
+        // `units` covers units·H / (2·ortho) pixels.
         let height = Double(layout.frameHeight)
         var scales: [Double] = []
         for f in samples {
@@ -84,9 +70,7 @@ public final class ModelBaker {
             guard let units = ModelBaker.projectedExtent(of: stage.scene.rootNode, camera: stage.camera), units > 0 else { continue }
             let wanted = (classicExtents[f] ?? target) * fit
             guard wanted > 0 else { continue }
-            // A planet's atmosphere shell is additive (so not counted above) but
-            // its rim is visible: fit the shell, not the sphere, or the rim runs
-            // past the frame and is cut flat where the classic art fills it.
+            // Fit the atmosphere shell, or its rim gets clipped.
             let silhouette = stage.settings.atmosphere?.count == 3 ? units * ModelStage.atmosphereScale : units
             scales.append(silhouette * height / (2 * wanted))
         }
@@ -97,9 +81,6 @@ public final class ModelBaker {
         stage.orthographicScale = scales.reduce(0, +) / Double(scales.count)
     }
 
-    /// The width or height, in camera units, of the silhouette `root` makes in
-    /// an orthographic `camera`: the bounding box of its visible vertices in
-    /// the camera's view. Nil when there are no visible vertices.
     static func projectedExtent(of root: SCNNode, camera: SCNNode) -> Double? {
         let view = simd_inverse(camera.simdWorldTransform)
         var lo = SIMD2<Float>(repeating: .infinity), hi = SIMD2<Float>(repeating: -.infinity)
@@ -138,14 +119,9 @@ public final class ModelBaker {
         return Double(max(hi.x - lo.x, hi.y - lo.y))
     }
 
-    /// Scale the lighting so the model's mid and upper-mid tones match the
-    /// classic frames at the same headings: remastered textures come out
-    /// darker or lighter than the original renders, and a ship should read
-    /// as bright as the one it replaces.
     @discardableResult
     private func matchBrightness(stage: ModelStage, layout: BakeLayout, classic: SpriteSheet, scale s: Double) -> Double {
-        // Both callers measure before anything else has put the stage in front of the renderer:
-        // without this every snapshot was of no scene, and the match always settled on 1.
+        // Without this the snapshot has no scene and the match is always 1.
         renderer.scene = stage.scene
         renderer.pointOfView = stage.camera
         let n = layout.framesPerSet
@@ -169,14 +145,12 @@ public final class ModelBaker {
         return total
     }
 
-    /// An effect layer to render: the hull's classic overlay it replaces.
     public struct LayerTarget {
         public let layer: GraphicsEnhancement.EffectLayer
         public let frameWidth: Int
         public let frameHeight: Int
         public let frameCount: Int
-        /// The classic overlay itself: when the model has nothing for this
-        /// layer, its glows are derived from where this one glows.
+        /// Used to derive glows when the model lacks this layer.
         public let classic: SpriteSheet?
         public init(layer: GraphicsEnhancement.EffectLayer, frameWidth: Int, frameHeight: Int, frameCount: Int,
                     classic: SpriteSheet? = nil) {
@@ -190,9 +164,7 @@ public final class ModelBaker {
         public let layers: [GraphicsEnhancement.EffectLayer: HDAtlas]
     }
 
-    /// Render the hull and its effect layers. A layer the model has content
-    /// for goes into its classic overlay when the hull has one (`overlays`),
-    /// otherwise it's drawn into the hull, always lit.
+    /// Layers the model has go into the classic overlay, else into the hull, always lit.
     public func bake(model: SCNNode, descriptor: GraphicsEnhancement, layout: BakeLayout, classic: SpriteSheet?,
                      overlays: [LayerTarget], scale: Double, stats: inout Stats) -> Result? {
         let start = Date()
@@ -202,13 +174,9 @@ public final class ModelBaker {
         let s = HDAtlas.clampScale(scale, logicalWidth: layout.columns * layout.frameWidth,
                                    logicalHeight: layout.rows * layout.frameHeight)
         fit(stage: stage, layout: layout, classic: classic, scale: s)
-        // As bright as the art it replaces, unless the pack sets its own exposure
-        // (planets keep their single-sun look).
         if let classic, descriptor.bake?.exposure == nil, descriptor.bake?.atmosphere == nil {
             matchBrightness(stage: stage, layout: layout, classic: classic, scale: s)
         }
-        // Layers the model says nothing about glow where the classic overlay
-        // glows (now that the fit fixes how big a classic pixel is).
         for t in overlays where !stage.layersPresent.contains(t.layer) {
             if let sheet = t.classic {
                 stage.addEmitters(derivedEffects(stage: stage, layer: t.layer, overlay: sheet, layout: layout, scale: s))
@@ -223,32 +191,24 @@ public final class ModelBaker {
         let baseOrtho = stage.orthographicScale
         for t in overlays where separate.contains(t.layer) {
             stage.setPass(.layer(t.layer))
-            // Same pixels-per-world-unit as the hull, in the overlay's own frame.
             stage.orthographicScale = baseOrtho * Double(t.frameHeight) / Double(layout.frameHeight)
             let l = BakeLayout(frameWidth: t.frameWidth, frameHeight: t.frameHeight, frameCount: t.frameCount,
                                framesPerSet: layout.framesPerSet, sets: layout.sets)
-            // Glows are soft: half the hull's detail looks the same and costs a quarter of the memory.
+            // Half resolution: glows are soft.
             if let atlas = render(stage, layout: l, scale: max(1, (s / 2).rounded(.down)), stats: &stats) { layers[t.layer] = atlas }
         }
         stats.seconds += Date().timeIntervalSince(start)
         return Result(base: base, layers: layers)
     }
 
-    /// Emitters where the classic overlay glows: each glow blob of its frame
-    /// 0 is ray-cast onto the model as rendered at heading 0, so the glow sits
-    /// on the model's own surface at that spot (the nearest part of the hull
-    /// when the blob falls just off it). Lamp-sized blobs keep their size;
-    /// big ones (lit panels, flame sprites) are capped and dimmed so they
-    /// don't wash over the hull.
+    /// Ray-casts frame 0 glow blobs onto the model at heading 0; large blobs are capped and dimmed.
     private func derivedEffects(stage: ModelStage, layer: GraphicsEnhancement.EffectLayer, overlay: SpriteSheet,
                                 layout: BakeLayout, scale s: Double) -> [GraphicsEnhancement.Effect] {
         let blobs = ModelStage.glowBlobs(in: overlay, hullFrameWidth: layout.frameWidth, hullFrameHeight: layout.frameHeight)
         guard !blobs.isEmpty else { return [] }
         stage.pose(.level, heading: 0)
         let unit = 2 * stage.orthographicScale / Double(layout.frameHeight)   // world units per classic pixel
-        // Orthographic camera: every pixel's ray runs along the camera's front
-        // direction from its point on the image plane. World space throughout,
-        // so there's no screen-coordinate convention to get wrong.
+        // World space, avoiding screen-coordinate conventions.
         let cam = stage.camera
         let right = cam.simdWorldRight, up = cam.simdWorldUp, front = cam.simdWorldFront, eye = cam.simdWorldPosition
         func ray(_ px: Double, _ py: Double) -> SCNVector3? {
@@ -261,9 +221,7 @@ public final class ModelBaker {
                 .min { simd_distance(SIMD3<Float>($0.worldCoordinates), from) < simd_distance(SIMD3<Float>($1.worldCoordinates), from) }?
                 .worldCoordinates
         }
-        /// The tail surface at sideways position `x` (roll space): rays cast
-        /// forward (+Z, toward the nose) from behind the ship at a few heights;
-        /// the rearmost hit is the nozzle face. Nil if nothing is there.
+        /// Rays cast toward +Z from behind; rearmost hit is the nozzle.
         func tail(atX x: Float) -> SIMD3<Float>? {
             var best: SIMD3<Float>?
             for y in stride(from: Float(-0.35), through: 0.35, by: 0.05) {
@@ -281,9 +239,7 @@ public final class ModelBaker {
         var out: [GraphicsEnhancement.Effect] = []
         for b in blobs {
             if layer == .engine {
-                // Engines sit on the tail: the classic glow gives the sideways
-                // position (frame 0 faces up, so screen right = the ship's
-                // right = −x); the model's own tail gives the depth.
+                // Frame 0 faces up, so screen right = ship's right = -x.
                 let x = -Float((b.x - Double(layout.frameWidth) / 2) * unit)
                 if let t = tail(atX: x) ?? tail(atX: x * 0.7) ?? tail(atX: 0) {
                     let radius = min(0.12, max(0.07, b.radius * unit * 1.2))
@@ -292,7 +248,6 @@ public final class ModelBaker {
                 }
                 continue
             }
-            // Search outward from the blob centre for the hull, up to a few pixels.
             var hit: SCNVector3?
             search: for r in [0.0, 1, 2, 3, 4, 6] {
                 for (ox, oy) in r == 0 ? [(0.0, 0.0)] : [(r, 0), (-r, 0), (0, r), (0, -r), (r, r), (-r, r), (r, -r), (-r, -r)] {
@@ -311,10 +266,7 @@ public final class ModelBaker {
         return out
     }
 
-    /// A UI portrait of the model: front three-quarter (nose toward the
-    /// viewer and to the left), seen from slightly above, same lighting rig,
-    /// transparent background, the ship filling ~85% of a `size`² image.
-    /// For the shipyard, hail and target-display pictures.
+    /// Front three-quarter from slightly above, transparent, about 85% of `size`².
     public func portrait(model: SCNNode, descriptor: GraphicsEnhancement, size: Int) -> CGImage? {
         var settings = descriptor.bake ?? .init()
         settings.pitch = 35   // the shipyard pictures look down a little more steeply than flight
@@ -328,8 +280,7 @@ public final class ModelBaker {
         return framed(stage, size: size)
     }
 
-    /// Centre the model and scale it to span 85% of a `size`² image, then
-    /// render. Starts zoomed out so the first measurement isn't clipped.
+    /// Starts zoomed out so the first measurement isn't clipped.
     private func framed(_ stage: ModelStage, size: Int) -> CGImage? {
         let px = CGSize(width: size, height: size)
         stage.orthographicScale = 3
@@ -343,8 +294,6 @@ public final class ModelBaker {
         return snapshot(px)
     }
 
-    /// The model alone from any heading and elevation, scaled to fill 85% of
-    /// a square image (tools: matching a model's pose to a reference picture).
     public func view(model: SCNNode, settings base: GraphicsEnhancement.BakeSettings,
                      heading: Double, pitch: Double, size: Int) -> CGImage? {
         var settings = base
@@ -358,8 +307,6 @@ public final class ModelBaker {
         return framed(stage, size: size)
     }
 
-    /// What a live hull needs to match its baked frames: the same fit to the
-    /// classic footprint and the same light level the bake would use.
     public func calibrateLive(model: SCNNode, descriptor: GraphicsEnhancement, layout: BakeLayout,
                               classic: SpriteSheet?) -> LiveHullCalibration {
         let stage = ModelStage(model: model, settings: descriptor.bake ?? .init())
@@ -375,7 +322,6 @@ public final class ModelBaker {
         return LiveHullCalibration(orthographicScale: stage.orthographicScale, lightScale: light)
     }
 
-    /// Hull only, no effect layers (tools and simple models).
     public func bake(model: SCNNode, settings: GraphicsEnhancement.BakeSettings, layout: BakeLayout,
                      classic: SpriteSheet?, scale: Double, stats: inout Stats) -> HDAtlas? {
         bake(model: model, descriptor: GraphicsEnhancement(kind: .model, bake: settings), layout: layout,
@@ -412,12 +358,10 @@ public final class ModelBaker {
     }
 }
 
-/// Bakes persisted across launches, keyed by the model's bytes, its bake
-/// settings, the target layout and scale — so each model is baked once per
-/// device, whichever plug-ins are on.
+/// Keyed by model bytes, settings, layout and scale.
 public final class HDBakeCache: @unchecked Sendable {
     public let directory: URL
-    /// Bump to invalidate every bake when the renderer's output changes.
+    /// Bump when renderer output changes.
     public static let version = 13   // 13: planets fit to their atmosphere shell
 
     public convenience init?(subdirectory: String = "NovaSwift/HDBakes") {
@@ -437,9 +381,6 @@ public final class HDBakeCache: @unchecked Sendable {
             layout: layout, scale: scale, part: "hull")
     }
 
-    /// Everything that shapes a render: the model's bytes, the descriptor
-    /// (bake settings, effect layers, emitters — not where the file lives),
-    /// the frame layout, the scale, and which output (`hull` or a layer).
     public static func key(contentKey: String, descriptor: GraphicsEnhancement, layout: BakeLayout,
                            scale: Double, part: String) -> String {
         var d = descriptor
@@ -457,8 +398,7 @@ public final class HDBakeCache: @unchecked Sendable {
                        frameCount: layout.frameCount, columns: layout.columns, pixelScale: scale)
     }
 
-    /// A stored image: the fast raw form, or a PNG from an older cache
-    /// (rewritten in the raw form, so it's only ever decoded slowly once).
+    /// Raw form, or an older PNG rewritten as raw.
     public func loadImage(_ key: String) -> CGImage? {
         #if canImport(Compression)
         if let data = try? Data(contentsOf: directory.appendingPathComponent(key + ".nsa"), options: .mappedIfSafe),
@@ -492,7 +432,6 @@ public final class HDBakeCache: @unchecked Sendable {
         try? data.write(to: directory.appendingPathComponent(key + ".png"), options: .atomic)
     }
 
-    /// A small list stored beside a bake (which effect layers it produced).
     public func loadList(_ key: String) -> [String]? {
         guard let data = try? Data(contentsOf: directory.appendingPathComponent(key + ".layers.json")) else { return nil }
         return try? JSONDecoder().decode([String].self, from: data)
@@ -509,9 +448,6 @@ public final class HDBakeCache: @unchecked Sendable {
     }
 }
 
-/// The one entry point: an enhancement + the classic sheet it replaces → the
-/// HD atlas to draw. Sprite atlases are decoded and checked; models are
-/// baked (or read back from the bake cache).
 public enum HDAssetPipeline {
     public enum PipelineError: Error, CustomStringConvertible {
         case unreadable
@@ -526,26 +462,21 @@ public enum HDAssetPipeline {
         }
     }
 
-    /// Serialises bakes: one offscreen renderer, reused.
     private static let bakeLock = NSLock()
     nonisolated(unsafe) private static var sharedBaker: ModelBaker?
 
-    /// The scale a model will be baked at for this layout and detail cap.
     public static func bakeScale(_ e: ResolvedGraphicsEnhancement, layout: BakeLayout, maxScale: Double) -> Double {
         let wanted = min(maxScale, e.descriptor.bake?.scale ?? maxScale)
         return HDAtlas.clampScale(wanted, logicalWidth: layout.columns * layout.frameWidth,
                                   logicalHeight: layout.rows * layout.frameHeight)
     }
 
-    /// The classic overlay a hull's effect layer replaces.
     public struct OverlayTarget {
         public let spriteID: Int
         public let target: ModelBaker.LayerTarget
         public init(spriteID: Int, target: ModelBaker.LayerTarget) { self.spriteID = spriteID; self.target = target }
     }
 
-    /// A model's UI portrait (see `ModelBaker.portrait`), cached like bakes.
-    /// nil for sprite (non-model) enhancements.
     public static func portrait(for e: ResolvedGraphicsEnhancement, size: Int = 512,
                                 cache: HDBakeCache?) throws -> CGImage? {
         guard e.descriptor.kind == .model else { return nil }
@@ -562,16 +493,12 @@ public enum HDAssetPipeline {
         return image
     }
 
-    /// Marks the bakes of a model that is light-matched to its classic art (no pack exposure, not a
-    /// planet): the match used to measure an empty scene, so bakes cached before the fix are stale.
+    /// Older bakes of light-matched models measured an empty scene; this invalidates them.
     static func matchedPart(_ d: GraphicsEnhancement) -> String {
         d.kind == .model && d.bake?.exposure == nil && d.bake?.atmosphere == nil ? "matched-" : ""
     }
 
-    /// A model's live-drawing calibration (`ModelBaker.calibrateLive`),
-    /// cached with the bakes so a warm start renders nothing.
-    /// `model`: the already loaded model, if the caller has one (it's cloned,
-    /// never placed); otherwise it's loaded here on a cache miss.
+    /// A passed `model` is cloned, never placed.
     public static func liveCalibration(for e: ResolvedGraphicsEnhancement, classic: SpriteSheet, layout: BakeLayout,
                                        model loaded: SCNNode? = nil, cache: HDBakeCache?) throws -> LiveHullCalibration {
         guard e.descriptor.kind == .model, let key = liveCacheKey(for: e, layout: layout) else { throw PipelineError.unreadable }
@@ -587,13 +514,11 @@ public enum HDAssetPipeline {
         return c
     }
 
-    /// Where a model's live fit is cached.
     public static func liveCacheKey(for e: ResolvedGraphicsEnhancement, layout: BakeLayout) -> String? {
         guard let content = e.source.contentKey() else { return nil }
         return HDBakeCache.key(contentKey: content, descriptor: e.descriptor, layout: layout, scale: 1, part: "live-v5")   // v5: light match measures the model
     }
 
-    /// Just the hull/sprite atlas (no effect layers).
     public static func atlas(for e: ResolvedGraphicsEnhancement, classic: SpriteSheet, layout: BakeLayout,
                              maxScale: Double, cache: HDBakeCache?) throws -> HDAtlas {
         let all = try atlases(for: e, classic: classic, layout: layout, overlays: [], maxScale: maxScale, cache: cache)
@@ -601,11 +526,6 @@ public enum HDAssetPipeline {
         return base
     }
 
-    /// The enhancement's atlas plus, for a model with effect layers, an atlas
-    /// for each classic overlay it replaces — keyed by sprite id.
-    /// The shield bubble for a hull's prepared atlas (see `HDShield.make`),
-    /// cached with the bakes: it's a per-pixel pass over every frame, too slow
-    /// to repeat on every launch.
     public static func shield(for e: ResolvedGraphicsEnhancement, hull: HDAtlas, frames: Int,
                               color: [Double], cache: HDBakeCache?) -> HDAtlas? {
         let n = min(frames, hull.frameCount)
@@ -629,13 +549,11 @@ public enum HDAssetPipeline {
                                cache: HDBakeCache?) throws -> [Int: HDAtlas] {
         switch e.descriptor.kind {
         case .sprite:
-            // Checked, capped and stored in the fast form once; a PNG decode
-            // (and any downscale) isn't repeated every launch.
+            // So PNG decode isn't repeated every launch.
             let key = e.source.contentKey().map {
                 HDBakeCache.key(contentKey: $0, descriptor: e.descriptor, layout: layout, scale: maxScale, part: "sprite-v1")
             }
             if let cache, let key, let image = cache.loadImage(key) {
-                // The scale `HDAtlas.load` settled on: the pack's, capped.
                 let columns = min(e.descriptor.effectiveColumns, classic.frameCount)
                 let rows = (classic.frameCount + columns - 1) / columns
                 let cap = HDAtlas.clampScale(maxScale, logicalWidth: columns * classic.frameWidth,
@@ -656,8 +574,7 @@ public enum HDAssetPipeline {
                 BakeLayout(frameWidth: t.frameWidth, frameHeight: t.frameHeight, frameCount: t.frameCount,
                            framesPerSet: layout.framesPerSet, sets: layout.sets)
             }
-            // Which overlays were produced last time is part of what's cached:
-            // a manifest per hull lists them, so a warm load never re-renders.
+            // A manifest of produced overlays is cached so warm loads don't re-render.
             let hullKey = HDBakeCache.key(contentKey: content, descriptor: e.descriptor, layout: layout,
                                           scale: scale, part: matchedPart(e.descriptor) + "hull+" + overlays.map { "\($0.target.layer.rawValue)\($0.target.frameWidth)x\($0.target.frameHeight)x\($0.target.frameCount)" }.joined(separator: ","))
             if let cache, let hull = cache.load(hullKey, layout: layout, scale: scale), let made = cache.loadList(hullKey) {

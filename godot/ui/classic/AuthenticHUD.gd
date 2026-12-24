@@ -1,25 +1,5 @@
-# NOVA Swift — Classic UI kit: the authentic in-flight status bar.
-#
-# The original `ïntf` status bar from the player's data (the Apple app's
-# AuthenticHUDView): the backdrop PICT (700 in the base game, per-government
-# `ïntf`) anchored to the right edge and scaled to the viewport height, with the
-# radar, shield / armor / fuel bars at the exact ïntf rectangles and colours, the
-# target box, secondary weapon, nav readout and cargo/credits text in the ïntf
-# fonts and bright/dim text colours.
-#
-#   var hud = AuthenticHUD.new()        # a full-rect Control, mouse-transparent
-#   hud.setup(nova)                      # reads classic_* bridge calls each frame
-#   hud.active = func(): return not in_menu and not nova.is_landed()
-#   canvas_layer.add_child(hud)
-#
-# Main.gd instantiates it when Prefs presentation/modern_hud is false and skips its
-# primitive HUD. Draws in screen space (rects x scale, fonts at scaled size) so the
-# text stays sharp; the backdrop uses nearest filtering at integer-ish scales and
-# linear below 1x. Also drawn, as the Apple AuthenticHUDView does: the target's red ship
-# silhouette, its shïp subtitle and status / govt-code row, IFF contact colours (with an IFF
-# outfit), per-commodity cargo rows + Special, and radar interference static.
-#
-# Loaded with preload() (no class_name), like Controls.gd.
+# The original `ïntf` status bar (AuthenticHUDView), drawn in screen space so text stays sharp.
+# Used when presentation/modern_hud is false.
 extends Control
 
 const Theme_ := preload("res://ui/classic/ClassicTheme.gd")
@@ -27,7 +7,7 @@ const Theme_ := preload("res://ui/classic/ClassicTheme.gd")
 const RADAR_WORLD_RANGE := 4500.0   # the Apple app's client-side radarRange
 
 var nova: Object
-## Optional Callable() -> bool; when set, the HUD hides while it returns false.
+## Hides while it returns false.
 var active: Callable = Callable()
 
 var _intf := {}
@@ -55,7 +35,6 @@ func setup(nova_obj: Object) -> void:
 	_reload()
 
 
-## Rebuild from the interface for the player's current hull.
 func _reload() -> void:
 	_ship_type = nova.player_ship_type() if nova != null else -1
 	var id: int = nova.classic_interface_id(_ship_type) if _ship_type >= 0 else 128
@@ -68,7 +47,7 @@ func _reload() -> void:
 	_font = Theme_.font_for(str(_intf.get("font", "Geneva")))
 
 
-## True when the data supplied an ïntf + backdrop (otherwise Main keeps its HUD).
+## False = Main keeps its HUD.
 func is_ready() -> bool:
 	return not _intf.is_empty() and _backdrop != null
 
@@ -84,8 +63,7 @@ func _process(dt: float) -> void:
 		queue_redraw()
 
 
-## The slow-changing readouts (target text, cargo panel, IFF) at ~12 Hz, and the radar's
-## interference roll: each refresh, at most every 250 ms, may show only static (OS-05).
+## ~12 Hz; each refresh (at most every 250 ms) may show only static (OS-05).
 func _poll(dt: float) -> void:
 	_poll_clock += dt
 	if _poll_clock >= 0.08:
@@ -101,27 +79,22 @@ func _poll(dt: float) -> void:
 		_static_on = randi() % 100 < int(nova.radar_static_chance())
 
 
-## Width the bar claims on the right of a `vp` window (Apple sidebarWidth: capped at 35 %).
+## Capped at 35%.
 func bar_width(vp: Vector2) -> float:
 	if _intf.is_empty() or float(_intf.get("bgH", 0)) <= 0.0:
 		return 0.0
 	return minf(float(_intf["bgW"]) * vp.y / float(_intf["bgH"]), vp.x * 0.35)
 
 
-## The design-to-screen factor of a `vp` window (the ïntf backdrop scaled to the viewport height);
-## 1.0 when no interface is loaded. The original's ui_scale.
+## The original's ui_scale; 1.0 without an interface.
 func ui_scale(vp: Vector2) -> float:
 	if _intf.is_empty() or float(_intf.get("bgH", 0)) <= 0.0:
 		return 1.0
 	return vp.y / float(_intf["bgH"])
 
 
-## The in-flight message line's rect (FUN_0087550b 0x0087550b, called from the flight-view setup
-## 0x004af020): left = window left + 25, right = window right - sidebar - 50, bottom = window
-## bottom - 5, top = bottom - 4 - 26 (all x ui_scale). `NovaHud_ShowOverlayMessage` 0x0047e2d0
-## fills it, then `DrawContext_DrawPascalStringInFilledRect` 0x004bcd30 puts the pen at
-## (rect.left, rect.top + font ascent): the line hangs from the TOP of the 30 px rect, 12 pt white
-## (DAT_00733b44 = 0xffff) with no drop shadow.
+## FUN_0087550b (from 0x004af020): left+25, right - sidebar - 50, bottom-5, 30 px, x ui_scale.
+## Text hangs from the top (0x004bcd30), 12 pt white, no shadow.
 static func message_rect(vp: Vector2, sidebar: float, s: float) -> Rect2:
 	var left := 25.0 * s
 	var top := vp.y - (9.0 + 26.0) * s
@@ -129,11 +102,10 @@ static func message_rect(vp: Vector2, sidebar: float, s: float) -> Rect2:
 	return Rect2(left, top, maxf(0.0, right - left), (vp.y - 5.0 * s) - top)
 
 
-## The overlay message's design font size (NovaHud_ShowCachedOverlayMessage passes 0xc).
+## NovaHud_ShowCachedOverlayMessage passes 0xc.
 const MESSAGE_FONT_DESIGN := 12
 
 
-## The ïntf text face for the message log / prompts the host draws in the play area.
 func text_font() -> Font:
 	return _font
 
@@ -193,7 +165,7 @@ func _draw_bar(key: String, value: float, color_key: String) -> void:
 	draw_rect(_segment(key, 0.0, clampf(value, 0.0, 1.0)), _col(color_key))
 
 
-## The jump meter: whole hyperjumps in fuelFull, the leftover in fuelPartial.
+## Whole jumps in fuelFull, the rest in fuelPartial.
 func _draw_fuel() -> void:
 	var f: PackedFloat64Array = nova.classic_fuel_bar()
 	if f[0] > 0.0:
@@ -208,10 +180,9 @@ func _draw_radar() -> void:
 	var radius := minf(rr.size.x, rr.size.y) / 2.0 - 2.0 * _scale
 	var dim := _col("radarDim")
 	var bright := _col("radarBright")
-	# With an IFF the scope is filled black first (0x0045d0a0); without one the PICT shows through.
+	# With an IFF the scope is filled black first (0x0045d0a0).
 	if _has_iff:
 		draw_circle(c, radius + 2.0 * _scale, Color.BLACK)
-	# Interference: this refresh shows only noise over the scope, no contacts.
 	if _static_on:
 		for i in int(rr.size.x * rr.size.y / (12.0 * _scale * _scale)):
 			var q := rr.position + Vector2(randf() * rr.size.x, randf() * rr.size.y)
@@ -225,10 +196,7 @@ func _draw_radar() -> void:
 	var pw: Vector2 = nova.player_position()
 	var blink := int(Time.get_ticks_msec() / 250) % 2 == 0
 
-	# Stellars: hollow rings (the original draws worlds as circles).
-	# With an IFF fitted each ring takes RadarIFF.stellarColor's landing-standing colour (grey can't land /
-	# yellow welcome / orange or red refused / green dominated / dark cyan wormhole; 0x00466030);
-	# without one every ring is DimRadar. The selected stellar blinks a white ring (Apple).
+	# Hollow rings; with an IFF coloured by landing standing (0x00466030), else DimRadar. The selected one blinks white (Apple).
 	var bodies: PackedFloat32Array = nova.body_transforms()
 	var stellar_cols: PackedFloat32Array = nova.radar_stellar_colors() if _has_iff else PackedFloat32Array()
 	var sel_id: int = nova.selected_stellar_id()
@@ -248,9 +216,7 @@ func _draw_radar() -> void:
 		i += 4
 		bi += 1
 
-	# Ships: small dots. Without an IFF every contact is DimRadar and only the target blinks
-	# BrightRadar (OS-05); with one, Ship_GetShipRadarColor's classes (grey hulk / red threat /
-	# green squad / blue other) and the target alternates its class colour with BrightRadar.
+	# OS-05: without an IFF all DimRadar, target blinks BrightRadar; with one, class colours.
 	var xf: PackedFloat32Array = nova.ship_transforms()
 	var ids: PackedInt32Array = nova.ship_ids()
 	var iff: PackedInt32Array = nova.ship_iff_classes() if _has_iff else PackedInt32Array()
@@ -274,9 +240,7 @@ func _draw_radar() -> void:
 		j += 4
 		n += 1
 
-	# Far from the system's origin, an arrow pointing back to it flashes in DimRadar on the blink
-	# phase (0x0045d600): beyond sqrt(7,000,000) px, with stellars in the system, not mid-jump.
-	# A shaft from 25 to 50 px out, with 6 px wings at +-135 degrees.
+	# 0x0045d600: home arrow beyond sqrt(7,000,000) px; shaft 25-50 px, 6 px wings at +-135 degrees.
 	if blink and bodies.size() >= 4 and pw.length_squared() > 7000000.0 and not nova.hyperjump_active():
 		var home := Vector2(-pw.x, pw.y).normalized()
 		var tip := c + home * 50.0 * _scale
@@ -285,7 +249,6 @@ func _draw_radar() -> void:
 		for wing_deg in [-135.0, 135.0]:
 			draw_line(tip, tip + home.rotated(deg_to_rad(wing_deg)) * 6.0 * _scale, dim, lw)
 
-	# The player's arrow at the centre, nose along the heading (cyan with an IFF).
 	var a: float = nova.player_angle()
 	var dir := Vector2(sin(a), -cos(a))
 	var side_v := Vector2(dir.y, -dir.x)
@@ -295,7 +258,7 @@ func _draw_radar() -> void:
 		Color(0, 1, 1) if _has_iff else bright)
 
 
-## The IFF colours of `Ship_GetShipRadarColor` 0x00465f00 (class from `ship_iff_classes`).
+## `Ship_GetShipRadarColor` 0x00465f00.
 static func iff_color(cls: int) -> Color:
 	match cls:
 		0: return Color(0.25, 0.25, 0.25)
@@ -304,8 +267,7 @@ static func iff_color(cls: int) -> Color:
 		_: return Color(0, 0, 1)
 
 
-## Draw `text` centred in `area` at design font size `size_d`, shrunk (down to 55%)
-## when it is wider than the area, baseline at `y` (screen px).
+## Shrinks down to 55% to fit; `y` is the baseline.
 func _text_c(text: String, area: Rect2, y: float, size_d: int, color: Color) -> void:
 	var fs := _fs(size_d)
 	var w := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
@@ -336,7 +298,6 @@ func _draw_target() -> void:
 			_sil.visible = false
 		_text_c(Theme_.string_at(2002, 349, "No Target"), a, a.position.y + a.size.y / 2.0, sub, dim)
 		return
-	# Name (bright) and the hull's subtitle (dim) up top...
 	var y := a.position.y + 4.0 * _scale + _asc(st)
 	_text_c(str(_target["name"]), a, y, st, bright)
 	var sub_h := 0.0
@@ -344,8 +305,7 @@ func _draw_target() -> void:
 		y += _line_h(st) * 0.9
 		_text_c(str(_target["subtitle"]), a, y, sub, dim)
 		sub_h = _line_h(sub)
-	# ...the status row beneath the picture: "Shield: N %" (or Shields Down / Disabled) left, the
-	# govt TargetCode right; hulls that hide the line show only the code, centred.
+	# Status left, govt TargetCode right; hulls hiding the line show only the code.
 	var fs := _fs(sub)
 	var by := a.end.y - 4.0 * _scale - _font.get_descent(fs)
 	var code := str(_target["code"])
@@ -362,13 +322,12 @@ func _draw_target() -> void:
 			var cw := _font.get_string_size(code, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 			draw_string(_font, Vector2(roundf(a.end.x - 6.0 * _scale - cw), roundf(by)), code,
 				HORIZONTAL_ALIGNMENT_LEFT, -1, fs, dim)
-	# The silhouette claims the space between, kept square.
 	var top := y + 4.0 * _scale + (0.0 if sub_h == 0.0 else 0.0)
 	var free := Rect2(a.position.x + 6.0 * _scale, top, a.size.x - 12.0 * _scale, by - _asc(sub) - top - 2.0 * _scale)
 	_place_silhouette(int(_target["shipType"]), free)
 
 
-## EV Nova draws the target in red, shaded by the sprite's own luminance (a grey x tint shader).
+## The original draws the target in red, shaded by sprite luminance.
 func _place_silhouette(ship_type: int, free: Rect2) -> void:
 	if _sil == null:
 		_sil = TextureRect.new()
@@ -430,7 +389,6 @@ func _draw_nav() -> void:
 	if rd.size() < 3 or rd[0] == "":
 		_text_c("No Destination", a, a.position.y + a.size.y / 2.0 + _asc(sub) / 2.0, sub, _col("dim"))
 		return
-	# Title (dim) over the selected stellar / armed next hop (bright; dim until jumpable).
 	var y1 := a.position.y + 4.0 * _scale + _asc(sub)
 	_text_c(rd[0], a, y1, sub, _col("dim"))
 	if rd[1] != "":
@@ -447,7 +405,7 @@ func _draw_cargo() -> void:
 	var fs_l := _fs(sub)
 	var y := a.position.y + 6.0 * _scale + _asc(sub)
 	var pad := 6.0 * _scale
-	# One row per commodity aboard (0x004612c0): name dim left, tons bright right.
+	# 0x004612c0.
 	for row in _cargo.get("rows", []):
 		draw_string(_font, Vector2(roundf(a.position.x + pad), roundf(y)), str(row["name"]), HORIZONTAL_ALIGNMENT_LEFT, a.size.x * 0.6, fs_l, dim)
 		var tons := str(int(row["tons"]))
@@ -461,7 +419,6 @@ func _draw_cargo() -> void:
 		var lw := _font.get_string_size("Special: ", HORIZONTAL_ALIGNMENT_LEFT, -1, fs_l).x
 		draw_string(_font, Vector2(roundf(a.position.x + pad + lw), roundf(y)), str(_cargo["special"]),
 			HORIZONTAL_ALIGNMENT_LEFT, a.size.x - lw - 2.0 * pad, fs_l, bright)
-	# Credits at the foot of the area.
 	var cy := a.end.y - 6.0 * _scale - _font.get_descent(_fs(st))
 	_text_c("Credits:", a, cy - _line_h(st), sub, dim)
 	_text_c(credits_hud(int(nova.player_credits())), a, cy, st, bright)
@@ -478,8 +435,7 @@ func _free_row(a: Rect2, y: float, sub: int, st: int, dim: Color, bright: Color)
 	draw_string(_font, Vector2(x + lw, roundf(y)), free_s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs_v, bright)
 
 
-## The status bar's credits figure (FUN_00465af0): plain below 1,000; "N,NNN"
-## below a million; else "N.NNM" with the hundredths truncated.
+## FUN_00465af0: hundredths truncated.
 static func credits_hud(n: int) -> String:
 	if n < 1000:
 		return str(n)

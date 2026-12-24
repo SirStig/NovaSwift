@@ -1,38 +1,5 @@
-# NOVA Swift — Godot frontend.
-#
-# Drives the Swift engine through the NovaSwiftGodot GDExtension and renders the
-# result. Two modes, chosen automatically at startup:
-#
-#   • Real data — if EV Nova data is found (NOVA_DATA_DIR env var, else the repo's
-#     data/base/), it loads it, builds a real system via GameSession.makeWorld,
-#     and renders actual hull, planet, shot, rock and explosion SPRITES decoded
-#     by NovaSwiftKit.
-#   • No data — the shell shows only the Data Setup wizard (screens/DataSetup.gd) until the player's
-#     own EV Nova data is imported; there is no data-free mode.
-#
-# Either way the loop is the same and it's the real engine:
-#   Godot input -> Swift ControlIntent -> World.step -> Swift readback -> render.
-#
-# Swift is the single source of truth for game state: targeting, hostility,
-# weapon readiness, fuel, sensor range, and now the whole combat entity set
-# (shots, beams, rocks) are all engine calls (mirroring the Apple app's
-# GameScene/GameHUDModel split) — this script only lays out pixels and does
-# small numeric formatting over whatever the bridge returns, never its own game
-# logic. The one thing it owns outright is the transient particle layer: the
-# engine says "an explosion happened here, this big, playing this bööm", and
-# how that looks on screen is the frontend's business.
-#
-# Timing note: nova.step() runs the engine's own fixed 30 Hz tick internally and
-# hands back render-interpolated poses, so this script just forwards the display
-# delta and draws whatever comes out. See NovaWorld.step.
-#
-# Controls: every input is an InputMap action registered by Controls.gd with both
-# a keyboard key and a gamepad binding (Steam Deck / any SDL pad) — see that file
-# for the full table. Keyboard: the original's keys (as the Apple app ships them) —
-# arrows fly, Z burn, Space/Ctrl fire, ` cycle targets, R/Alt-R nearest hostile/ship,
-# W/Alt-W switch secondary, 1-4 nav stellar, L land (two presses), M map, J jump;
-# docked UI is screens/Spaceport.gd. Pad: left stick fly, right stick aim, A/B fire,
-# D-pad ↓ land.
+# Godot frontend over the Swift engine via NovaSwiftGodot. Swift owns all game state; this script only draws.
+# Without EV Nova data (NOVA_DATA_DIR or data/base/) only Data Setup shows.
 
 extends Node2D
 
@@ -65,13 +32,10 @@ var _story: Node            # StoryScreens: story text / offer dialogs, Player +
 var _spaceport: Node         # Spaceport: the whole docked UI
 var _flight: Node2D          # FlightRenderer: stellars, ships, shots, effects, camera, starfield
 
-# Actions that must be released before they count again — set on a screen
-# change so the button that launched you (pad B) doesn't also fire a missile.
+# So the button that launched you (pad B) doesn't also fire a missile.
 var _suppressed := {}
 
-# The status line (Apple MessageLogView): ONE line, a new message replaces the old
-# outright; [{text, age}] holds at most that one entry. It lasts 0xf0 raw sim calls
-# (about 5 s, bridge hud_message_seconds) and fades over the last 0.6 s.
+# One line, replaced outright; lasts 0xf0 raw sim calls, fades over 0.6 s.
 var _log: Array = []
 const LOG_MAX_LINES := 1
 const LOG_LIFETIME := 5.0
@@ -86,7 +50,6 @@ var _death_timer := -1.0              # game over: seconds until the main menu (
 
 const COLOR_PLAYER := Color(0.55, 0.85, 1.0)
 
-# Body kind -> fallback circle color (0 landable, 1 planet, 2 hypergate, 3 wormhole, 4 deadly).
 const BODY_COLORS := [
 	Color(0.45, 0.7, 0.5),
 	Color(0.6, 0.6, 0.65),
@@ -94,7 +57,6 @@ const BODY_COLORS := [
 	Color(0.8, 0.5, 1.0),
 	Color(0.9, 0.35, 0.3),
 ]
-# Radar/IFF relationship code (from NovaWorld.shipRelationships) -> blip color.
 # 0 hostile, 1 neutral, 2 friendly/escort, 3 disabled, 4 self.
 const RELATIONSHIP_COLORS := [
 	Color(0.95, 0.25, 0.25),
@@ -108,19 +70,14 @@ const RADAR_CENTER_MARGIN := Vector2(120, 120)
 const RADAR_PIXEL_RADIUS := 90.0
 const RADAR_WORLD_RANGE := 4500.0   # matches the Apple app's own client-side radarRange
 
-# The status-line texts are the bridge's (`drain_interaction_messages`: STR# 2002 lines and the
-# literals GameScene posts). The Apple app does not narrate a target dying, a ship docking or
-# launching, so those events post nothing here.
+# The original doesn't narrate deaths, docking or launches.
 
 
-## Set at the end of a complete _ready(). Every per-frame / input callback early-returns until then, so a
-## half-built Main (a script that failed to compile, an error mid-_ready) never spams null calls.
+## Callbacks bail until _ready() completes, so a half-built Main doesn't spam errors.
 var _alive := false
 
 
 func _ready() -> void:
-	# Boot.gd (the main scene) already checked the GDExtension and ran the updater-mode hand-off; this scene is
-	# only instantiated when its scripts compiled.
 	var hud := Label.new()   # the top-left dev status line (_update_top_label); Classic hides it
 	hud.name = "HUD"
 	hud.offset_left = 12.0
@@ -130,8 +87,7 @@ func _ready() -> void:
 	hud.visible = false
 	add_child(hud)
 	_ready_game()
-	# A runtime error inside _ready_game aborts that call and leaves later fields null: catch it here and show
-	# the error screen instead of running a half-built game.
+	# A runtime error in _ready_game aborts it and leaves fields null.
 	_alive = nova != null and _flight != null and _audio != null and _nav != null and _interact != null \
 		and _spaceport != null and _story != null and _shell != null and _dev != null and _wheel != null
 	if not _alive:
@@ -155,7 +111,6 @@ func _report_boot_failure() -> void:
 		push_error("NovaSwift: " + detail)
 
 
-## Error boundary hook (ui/ErrorWatch.gd "Back to main menu"): leave whatever is happening and show the main menu.
 func recover_to_menu() -> void:
 	if not _alive:
 		get_tree().change_scene_to_file("res://Boot.tscn")
@@ -225,7 +180,6 @@ func _ready_game() -> void:
 	_dev = DevTools.new()
 	add_child(_dev)
 	_dev.setup(nova, Callable(self, "_dbg_to_screen"))
-	# The corner chip is for live flight only: not over menus, pause, the editor, landed screens or dialogs.
 	_dev.flight_live = func() -> bool:
 		return nova != null and _shell != null and _nav != null and _interact != null and _story != null and _spaceport != null \
 			and not _shell.in_menu() and not _shell.is_paused() and not nova.is_landed() \
@@ -245,8 +199,6 @@ func _ready_game() -> void:
 	_nav.run_selftest_if_requested()
 
 
-# The observe goal counts a mission ship as seen only inside the visible play area.
-# World (engine) -> screen position, for the debug suite's AI overlay (inverse of the click mapping).
 func _dbg_to_screen(w: Vector2) -> Vector2:
 	return _flight.world_to_screen(w)
 
@@ -259,8 +211,6 @@ func _sync_story_view() -> void:
 
 
 func _start_world() -> void:
-	# Dev/CI shortcut skips the shell: a throwaway pilot (never saved). Needs data; with none it falls
-	# through to the shell's Data Setup wizard like a normal start.
 	if OS.get_environment("NOVA_SKIP_PILOT_MENU") != "":
 		var data_dir: String = Prefs.find_data(nova)
 		if data_dir != "":
@@ -270,8 +220,6 @@ func _start_world() -> void:
 			_refresh_flight()
 			return
 		print("NOVA Swift: no data found — showing data setup")
-	# Otherwise the shell shows the main menu (or the data-setup screen first);
-	# the world isn't built until a pilot is chosen.
 	_shell.start_async()   # the data loads on a worker thread behind the loading screen
 
 
@@ -284,9 +232,6 @@ func _on_pilot_chosen() -> void:
 	_refresh_flight()
 
 
-# Esc / Start in plain flight opens the pause menu. Every screen that uses those
-# keys (map, dialogs, docked UI) handles them first, so this only sees them when
-# nothing else wants them.
 func _unhandled_input(event: InputEvent) -> void:
 	if not _alive:
 		return   # bridge missing / half-built: no game to drive
@@ -294,9 +239,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		_shell.open_pause()
 	elif event is InputEventMouseButton and _can_pause() and (_dev == null or not _dev.captures_input()):
-		# Click to select (GameScene.selectAt). With debug mode on, a short left click
-		# still selects on release, and a right-click or a 0.45s hold opens the
-		# Destroy/Disable/Capture/Conquer menu without also selecting.
 		var world_pos: Vector2 = _flight.screen_to_world(event.position)
 		if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and _dev_wants_pointer():
 			get_viewport().set_input_as_handled()
@@ -349,20 +291,17 @@ func _can_pause() -> bool:
 		and not _nav.blocks_flight() and not _interact.blocks_flight() and not nova.story_blocks_flight()
 
 
-# Quitting is an original save point only while landed (the launch tail runs).
+# Quitting saves only while landed, an original save point.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and _alive and _shell != null and not _shell.in_menu() and _has_data:
 		nova.pilot_autosave("backgroundLanded" if nova.is_landed() else "background")
 
 
-# The world was (re)built: the renderer re-reads the system's sÿst.BkgndColor, drops transient effects and
-# snaps the camera. Not per frame — it only changes when the system does.
 func _refresh_flight() -> void:
 	_flight.has_data = _has_data
 	_flight.reset_world()
 
 
-## The width the Classic status bar reserves (the world is centred in the part to its left).
 func _hud_bar_width() -> float:
 	if _has_data and ClassicTheme.classic("hud") and _classic_hud != null:
 		return _classic_hud.get_child(0).bar_width(get_viewport_rect().size)
@@ -395,24 +334,18 @@ func _process(delta: float) -> void:
 		_flight.set_active(false)
 		return
 	if _shell.is_paused():
-		# Pause menu up: the HUD and last frame stay frozen. In a multiplayer session with other pilots the SIM keeps
-		# stepping (idle controls) so the authority keeps serving snapshots and presence keeps flowing; alone, it freezes.
+		# With other players the sim keeps stepping so the authority keeps serving snapshots.
 		if _net_background_step(delta):
 			_drain_events_to_log(0.0)
 		return
 
-	# A suppressed action becomes live again once it's been let go.
 	for action in _suppressed.keys():
 		if not Input.is_action_pressed(action):
 			_suppressed.erase(action)
 
 	var hud: Label = $HUD
 	if nova.is_landed():
-		# Docked: the flight sim is paused (no set_intent/step) — only the
-		# Trade Center + launch hotkeys and the message-log fade run. Mirrors
-		# the Apple app's spaceport screens owning the frame while landed. The
-		# flight HUD label is a Control child, so it draws *over* this script's
-		# _draw output and has to be hidden explicitly.
+		# The HUD label is a Control child drawing over _draw, so hide it.
 		hud.visible = false
 		_flight.set_active(false)
 		if not _spaceport.is_open():
@@ -428,8 +361,6 @@ func _process(delta: float) -> void:
 
 	if _spaceport.is_open():
 		_spaceport.close()
-	# The top-left status/key-hint line is a dev overlay — the original has none,
-	# so the Classic HUD hides it (Nova Swift presentation keeps it).
 	hud.visible = not (_has_data and ClassicTheme.classic("hud"))
 
 	if _nav.blocks_flight() or _interact.blocks_flight() or _story.blocks_flight():   # map / hail / plunder dialog up: sim paused
@@ -455,7 +386,6 @@ func _process(delta: float) -> void:
 			_drain_events_to_log(0.0)
 			queue_redraw()
 			return
-	# Thrust / reverse ignore a left stick tilted mostly sideways (a hard turn grazing the top of the gate).
 	var thrust: bool = _held("thrust") and not Controls.stick_cone_blocks("thrust")
 	var reverse: bool = _held("reverse") and not Controls.stick_cone_blocks("reverse")
 	nova.set_intent(_held("turn_left"), _held("turn_right"), thrust, reverse,
@@ -478,10 +408,6 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-## While a menu/map/dialog holds the local sim paused: in a multiplayer session that has other players, keep the
-## sim stepping with idle controls (so this machine, if it is the authority of a shared system, keeps simulating and
-## streaming snapshots, and a client keeps sending its input and presence). Returns true when it stepped.
-## Single-player and alone-in-a-session are unchanged (frozen). Docked: not stepped (the ship is landed).
 func _net_background_step(delta: float) -> bool:
 	var ns: Node = get_node_or_null("/root/NetService")
 	if ns == null or not ns.has_method("wants_background_sim") or not ns.wants_background_sim():
@@ -491,8 +417,6 @@ func _net_background_step(delta: float) -> bool:
 	return true
 
 
-## Tells the gamepad UI cursor (ui/PadCursor.gd) who owns the pad: "flight" while flying with the HUD (A fires),
-## "map" while the galaxy map is up (it has its own stick cursor), "intro" while a new pilot's intro plays.
 func _cursor_state(flying: bool) -> void:
 	var pc: Node = get_node_or_null("/root/PadCursor")
 	if pc == null:
@@ -502,7 +426,6 @@ func _cursor_state(flying: bool) -> void:
 	pc.set_suppressed("intro", _shell != null and _shell.intro != null)
 
 
-## Map, Player Info, or Mission Info from the docked BBS or an offer dialog.
 func _on_docked_command(kind: String) -> void:
 	match kind:
 		"map":
@@ -537,8 +460,6 @@ func _update_top_label() -> void:
 			if Controls.pad_connected() else _keyboard_hint())
 
 
-# The keyboard cheat-sheet in the top label, from the live bindings (so it follows the
-# layout and any rebinds).
 func _keyboard_hint() -> String:
 	var parts := [
 		"%s/%s/%s/%s fly" % [Controls.describe_keys("turn_left"), Controls.describe_keys("turn_right"),
@@ -553,8 +474,7 @@ func _keyboard_hint() -> String:
 	return " · ".join(parts)
 
 
-# Godot also matches a chord's plain key (extra modifiers are ignored), so of a
-# (chord, plain) pair the chord is tested first and wins.
+# Godot matches a chord's plain key too, so test the chord first.
 func _chord(chord: String, plain: String) -> String:
 	if Input.is_action_just_pressed(chord):
 		return "chord"
@@ -563,9 +483,7 @@ func _chord(chord: String, plain: String) -> String:
 	return ""
 
 
-# Discrete actions fire once per press, not once per held frame. The ship-target keys
-# are the original's (0x0044b120 sounds: a new target snd 152, none found snd 153,
-# clearing snd 150 — all raised by the bridge, as is the Alt-N / N / S beeps).
+# 0x0044b120: new target snd 152, none snd 153, clear snd 150; the bridge raises them.
 func _process_hotkeys() -> void:
 	if Input.is_action_just_pressed("target_prev"):
 		nova.cycle_target(true, false)
@@ -584,7 +502,6 @@ func _process_hotkeys() -> void:
 	if Input.is_action_just_pressed("cycle_camera_view"):
 		_cycle_camera_view()
 	if Input.is_action_just_pressed("camera_zoom_in") or Input.is_action_just_pressed("camera_zoom_out"):
-		# The Settings slider's range, a step at a time (GameContainerView .cameraZoomIn/Out).
 		var z := float(Prefs.get_value("graphics", "camera_zoom"))
 		z *= (1.0 / 1.15) if Input.is_action_just_pressed("camera_zoom_in") else 1.15
 		Prefs.set_value("graphics", "camera_zoom", clampf(z, 0.5, 2.5))
@@ -608,26 +525,20 @@ func _process_hotkeys() -> void:
 	_nav.process_hotkeys()   # M map, J hyperjump
 	_interact.process_hotkeys()   # Y hail, B board, escort panel + orders
 	_story.process_hotkeys()      # P Player Info, I Mission Info
-	# 1-5 pick an escort group while the Escort Commands panel is up (Interactions);
-	# otherwise 1-4 select the system's nav stellars.
 	if not nova.escort_panel_open():
 		for i in 4:
 			if Input.is_action_just_pressed("nav_stellar_%d" % (i + 1)):
 				nova.select_nav_stellar(i)
 
 
-# N: the original clears the travel selection (a selected stellar and an armed jump);
-# the modern layout's clear key drops the ship target as well.
+# N clears the travel selection only; the modern layout also drops the ship target.
 func _clear_target() -> void:
 	if Controls.layout == Controls.LAYOUT_MODERN:
 		nova.clear_player_target()
 	nova.clear_travel_selection()
 
 
-# The Land key is the original's two presses (the bridge's press_land): the first on the
-# selected stellar (the nearest approachable one if none is) requests clearance —
-# refused with the original's text if the stellar denies you, bribes included — the
-# second sets down. Landing on a gate uses it instead.
+# Two presses: the first requests clearance, the second lands. On a gate, Land uses it.
 func _on_land() -> void:
 	var r = JSON.parse_string(nova.press_land())
 	var result: String = r.get("result", "none") if r is Dictionary else "none"
@@ -638,8 +549,7 @@ func _on_land() -> void:
 			_suppress_held()
 			_nav.open_gate_picker()
 		"wormhole":
-			# Stellar_EnterWormhole 0x00456ca0: the dësc movie keyed to the wormhole's spöb id plays, then
-			# the transport (the bridge picked the exit already).
+			# 0x00456ca0.
 			_suppress_held()
 			var ms: int = int(r.get("movie_desc", -1))
 			DescMovie.play_gate(self, ms, func():
@@ -648,7 +558,6 @@ func _on_land() -> void:
 				_suppress_held())
 
 
-# Held this frame, unless still suppressed from before a screen change.
 func _held(action: String) -> bool:
 	return Input.is_action_pressed(action) and not _suppressed.has(action)
 
@@ -657,8 +566,7 @@ func _pressed(action: String) -> bool:
 	return Input.is_action_just_pressed(action) and not _suppressed.has(action)
 
 
-# On land/launch, everything currently held must be let go before it acts on the
-# new screen (pad A is both "fire" and "buy"; B both "launch" and "missile").
+# Pad A is both fire and buy, B both launch and missile.
 func _suppress_held() -> void:
 	for action in Controls.BINDINGS:
 		if Input.is_action_pressed(action):
@@ -669,9 +577,7 @@ func _log_weapon_switch(new_name: String) -> void:
 	pass   # Apple posts nothing on a weapon switch; the readout shows it
 
 
-# FL-23 (0x0044aa70): while a jump engages, a status line still showing one of the cannot-jump overlays
-# (STR# 2002 #42 too close to the centre, #36 tractor beam, #30 well beyond range, #31 nothing out here)
-# is cleared. Returns whether it cleared one.
+# FL-23 (0x0044aa70): engaging a jump clears STR# 2002 #42, #36, #30, #31.
 var _cannot_jump_texts: Array = []
 
 func _clear_cannot_jump_overlays() -> bool:
@@ -693,16 +599,13 @@ func _push_log(text: String) -> void:
 	if line.strip_edges() == "":
 		_log.clear()    # an empty post clears the line, as in the original
 		return
-	# Each post carries its own length in raw sim calls: the buoy 0x1e0, a mission Q 0x1f4, a
-	# HailQuote 0x1a4, landing 0xfa / 0x168, everything else 0xf0 (OriginalText.Duration).
+	# Raw sim calls: buoy 0x1e0, mission Q 0x1f4, HailQuote 0x1a4, landing 0xfa/0x168, else 0xf0.
 	var life := LOG_LIFETIME
 	if nova != null:
 		life = float(nova.hud_message_seconds(int(nova.status_line_raw_calls(text))))
 	_log = [{"text": line, "age": 0.0, "life": life}]
 
 
-# The Land / Map / Jump key names the new-pilot travel hints embed (STR# 2002 #24-28), pushed to the bridge
-# whenever the bindings change.
 var _hint_keys_sig := ""
 
 func _sync_hint_keys() -> void:
@@ -720,31 +623,24 @@ func _sync_hint_keys() -> void:
 
 func _drain_events_to_log(delta: float) -> void:
 	_sync_hint_keys()
-	# Message timers run on SIM time: the callers pass 0 while the map / a dialog / the spaceport
-	# holds the sim, and the Settings game speed (and Caps Lock 2x) shortens them as it does the
-	# original's raw-call counters (B4).
+	# Message timers run on sim time, scaled by game speed.
 	var sim_dt: float = delta * float(nova.speed_multiplier()) if delta > 0.0 else 0.0
 	for entry in _log:
 		entry["age"] += sim_dt
 	_log = _log.filter(func(e): return e["age"] < float(e.get("life", LOG_LIFETIME)))
 	nova.set_status_line_busy(not _log.is_empty())   # the HailQuote broadcast waits for a free line
 
-	# drain_events() genuinely drains on the bridge side, so this is safe to call
-	# on a frame where the sim didn't tick (docked) — it just comes back empty.
+	# Safe on docked frames: it just returns empty.
 	nova.drain_events()   # names only; the narrated lines arrive through the message channels
 
 
 func _draw() -> void:
-	# The world itself is the FlightRenderer's (godot/flight/), drawn behind this node; this draws the
-	# primitive HUD and the text overlays over it.
 	if not _alive or _shell.in_menu() or nova.is_landed():
 		return
 	var vp := get_viewport_rect().size
 	var pw: Vector2 = nova.player_position()
 	var target_id: int = nova.player_target_id()
 
-	# Settings > Larger HUD (Apple scales its modern HUD x1.28): the primitive HUD draws on a scaled
-	# canvas whose "viewport" is vp / k, so everything anchored to an edge stays on that edge.
 	var k := Prefs.hud_scale()
 	var hv := vp / k
 	_hud_high_contrast = Prefs.hud_high_contrast()
@@ -765,9 +661,6 @@ func _draw() -> void:
 	_draw_alert_icons(vp)
 
 
-# Classic presentation (Settings > Presentation, default): the original `ïntf` status
-# bar from the player's data replaces the primitive HUD below. Created/freed here as
-# the setting changes; returns whether it is showing.
 var _classic_hud: CanvasLayer
 var _classic_hud_on := false
 
@@ -793,8 +686,7 @@ func _sync_classic_hud() -> bool:
 	return _classic_hud_on
 
 
-# The death sequence ran out with no eject: let the wreck play out, then back to the main
-# menu without saving — the pilot resumes from its last launch (OS-02, FL-03).
+# No save: the pilot resumes from its last launch (OS-02, FL-03).
 func _check_game_over(delta: float) -> void:
 	if nova.take_player_destroyed():
 		_death_timer = 2.2
@@ -803,10 +695,6 @@ func _check_game_over(delta: float) -> void:
 		if _death_timer < 0.0:
 			_shell.on_player_killed()
 
-
-# MARK: HUD — status bars, weapon readout, target panel, radar, message log.
-# All values below come straight from bridge Callables (Swift's World/Ship
-# state); this function only picks colors/positions and formats numbers.
 
 const BAR_W := 170.0
 const BAR_H := 14.0
@@ -854,7 +742,6 @@ func _draw_weapon_readout(vp: Vector2) -> void:
 	var label := "%s - %d" % [weapon_name, ammo] if ammo >= 0 else weapon_name
 	draw_string(ThemeDB.fallback_font, pos, label,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, HUD_FONT_SIZE, Color(1, 0.9, 0.75, 0.95))
-	# Ready/reload bar — full when ready to fire, drains as it just fired.
 	var bar_pos := pos + Vector2(0, 6)
 	draw_rect(Rect2(bar_pos, Vector2(BAR_W, 4)), Color(0.15, 0.15, 0.18, 0.85))
 	draw_rect(Rect2(bar_pos, Vector2(BAR_W * (1.0 - cooldown), 4)), Color(1.0, 0.7, 0.3))
@@ -889,8 +776,6 @@ func _draw_radar(vp: Vector2, pw: Vector2) -> void:
 	draw_circle(rc, RADAR_PIXEL_RADIUS, Color(0.08, 0.12, 0.1, 0.55))
 	draw_arc(rc, RADAR_PIXEL_RADIUS, 0.0, TAU, 48, Color(0.4, 0.9, 0.5, 0.5), 1.0, true)
 
-	# Stellars first and dimmer, so ship blips read on top of them — the same
-	# ordering the original's radar uses.
 	if _has_data:
 		var bodies: PackedFloat32Array = nova.body_transforms()
 		var i := 0
@@ -921,8 +806,6 @@ func _draw_radar(vp: Vector2, pw: Vector2) -> void:
 	draw_circle(rc, 3.0, COLOR_PLAYER)
 
 
-## The HUD's own text face for the status line and prompts: Apple's `.hud` role (Geneva
-## stand-in, semibold, 14 pt, white) — the ïntf status font in Classic presentation.
 func _hud_text() -> Dictionary:
 	var font: Font = ThemeDB.fallback_font
 	var right := 0.0
@@ -938,21 +821,18 @@ func _hud_text() -> Dictionary:
 	return {"font": fv, "size": MESSAGE_FONT_SIZE, "color": Color.WHITE, "classic": classic, "right": right}
 
 
-## Text with Apple's `shadow(.black 0.9, radius 2, y 1)`.
 func _shadow_string(font: Font, pos: Vector2, text: String, size: int, col: Color) -> void:
 	draw_string(font, pos + Vector2(0, 1), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0, 0, 0, 0.9 * col.a))
 	draw_string(font, pos + Vector2(1, 2), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0, 0, 0, 0.45 * col.a))
 	draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
 
 
-## Width of the Classic status bar on the right of the window; 0 when it isn't showing.
 func _classic_bar_width() -> float:
 	if not _classic_hud_on or _classic_hud == null or not _classic_hud.get_child(0).visible:
 		return 0.0
 	return _classic_hud.get_child(0).bar_width(get_viewport().get_visible_rect().size)
 
 
-## The Classic message rect for a `vp` window (AuthenticHUD.message_rect); Rect2() outside Classic.
 func message_rect(vp: Vector2) -> Rect2:
 	if not _classic_hud_on or _classic_hud == null:
 		return Rect2()
@@ -960,8 +840,7 @@ func message_rect(vp: Vector2) -> Rect2:
 	return AuthenticHUD.message_rect(vp, h.bar_width(vp), h.ui_scale(vp))
 
 
-## The Classic message font size in px (12 pt x ui_scale) and the pen origin (baseline-left) the line is
-## drawn at: the rect's left edge, its top + the font ascent (DrawPascalStringInFilledRect).
+## As DrawPascalStringInFilledRect.
 func message_font_px(vp: Vector2) -> int:
 	if not _classic_hud_on or _classic_hud == null:
 		return MESSAGE_FONT_SIZE
@@ -976,8 +855,6 @@ func message_text_origin(vp: Vector2) -> Vector2:
 	return Vector2(r.position.x, r.position.y + f.get_ascent(message_font_px(vp)))
 
 
-## The one-line status message (MessageLogView): bottom-left, 16 px in, 8 px up, clipped
-## (no ellipsis) at the sidebar + 50 px; fades over its last 0.6 s.
 func _draw_message_log(vp: Vector2) -> void:
 	if _log.is_empty():
 		return
@@ -986,8 +863,7 @@ func _draw_message_log(vp: Vector2) -> void:
 	var t: float = entry["age"]
 	var col: Color = ht["color"]
 	if bool(ht["classic"]):
-		# Classic: the original's message rect (FUN_0087550b), 12 pt white, hanging from its top,
-		# no shadow and no fade (the rect is simply refilled when the timer ends).
+		# `FUN_0087550b`: no shadow or fade.
 		var h = _classic_hud.get_child(0)
 		var r: Rect2 = message_rect(vp)
 		var cfont: Font = h.text_font()
@@ -1008,9 +884,7 @@ func _draw_message_log(vp: Vector2) -> void:
 	_shadow_string(font, Vector2(MESSAGE_PAD_LEFT, base), text, fs, col)
 
 
-# The two playfield icons (B6): the "x2" cicn 20000 at the top-left while the effective speed is
-# exactly 2x (Frame_AnchorX2IndicatorSprite 0x0042cbb0), and the low-volume Red Alert blink, cicn
-# 18000 + parity at the playfield's top-right (FUN_0042cc30), driven by the shared RedAlertCue.
+# x2 icon cicn 20000 (0x0042cbb0); low Red Alert blink cicn 18000+parity (0x0042cc30).
 var _cicn_cache := {}
 
 func _cicn_tex(id: int) -> Texture2D:
@@ -1026,7 +900,6 @@ func _cicn_tex(id: int) -> Texture2D:
 	return tex
 
 
-## [x2 icon rect or Rect2(), red-alert icon rect or Rect2(), red-alert cicn id or -1] for a `vp` window.
 func alert_icon_layout(vp: Vector2) -> Array:
 	var x2_rect := Rect2()
 	if nova.x2_active():
@@ -1059,16 +932,10 @@ func _draw_alert_icons(vp: Vector2) -> void:
 		draw_texture_rect(_cicn_tex(int(lay[2])), ra_rect, false)
 
 
-# The Land control's name for prompts: the pad's button when a controller is connected,
-# else the key.
 func _land_label() -> String:
 	return Controls.describe_buttons("land") if Controls.pad_connected() else Controls.describe_keys("land")
 
 
-# In flight: the original's land hint while an approachable stellar is in reach
-# (PlayerLanding.prompt, via the bridge): "Press L to request landing on X" before
-# clearance, "Press L to land on X" after, "Slow down to land on X" when speed is what
-# stops it — the Apple app's HUD text.
 func _draw_land_prompt(vp: Vector2) -> void:
 	var prompt: PackedStringArray = nova.land_prompt()
 	if prompt.size() < 2 or prompt[0] == "none":
@@ -1081,8 +948,6 @@ func _draw_land_prompt(vp: Vector2) -> void:
 			text = "Press %s to request landing on %s" % [_land_label(), spob_name]
 		_:
 			text = "Slow down to land on " + spob_name
-	# ContextualActionsView (desktop): the same white .hud line, centred over the play
-	# area, 8 px up, a message-line higher while a message is showing.
 	var ht := _hud_text()
 	var font: Font = ht["font"]
 	var fsz := int(ht["size"])
@@ -1093,9 +958,7 @@ func _draw_land_prompt(vp: Vector2) -> void:
 	_shadow_string(font, pos, text, fsz, Color.WHITE)
 
 
-# The original Nav panel (0x0045e400): title (Nav System Off / Stellar Navigation /
-# Hyperspace) over the selected stellar or the armed next hop; the hop is dimmed until
-# the jump could actually be made. Strings and state are the bridge's.
+# Original Nav panel (0x0045e400).
 func _draw_nav_panel(vp: Vector2) -> void:
 	var rd: PackedStringArray = nova.nav_readout()
 	if rd.size() < 3:
@@ -1109,8 +972,7 @@ func _draw_nav_panel(vp: Vector2) -> void:
 			HUD_FONT_SIZE, col)
 
 
-## GameContainerView .cycleCameraView: step through the views on offer, silently (the original has no
-## camera views, so no status line). Chase is on offer only with live 3D hulls (CameraView.available).
+## Silent: the original has no camera views. Chase needs live 3D hulls.
 func _cycle_camera_view() -> void:
 	var live3d: bool = bool(Prefs.get_value("apple", "hd_graphics")) and int(Prefs.get_value("apple", "hull_presentation")) == 1
 	var count := 4 if live3d else 3

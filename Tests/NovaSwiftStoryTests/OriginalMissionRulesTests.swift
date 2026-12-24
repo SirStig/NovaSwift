@@ -2,7 +2,7 @@ import XCTest
 import NovaSwiftKit
 @testable import NovaSwiftStory
 
-/// Pins the original's mission, rank, crön and exploration rules (FIDELITY_PLAN
+/// Pins the original's mission, rank, crön and exploration rules (ENGINE_RULES
 /// Batch 5) on synthetic data.
 final class OriginalMissionRulesTests: XCTestCase {
 
@@ -26,7 +26,6 @@ final class OriginalMissionRulesTests: XCTestCase {
     // MARK: MS-03 ranks
 
     func testDeactivateClearsAPermanentRank() {
-        // mïsn 194 runs `L131 K132` on the permanent Vell-os ranks.
         let (eng, _) = engine([rankResource(id: 131, flags: 0x0008), rankResource(id: 132, flags: 0x0008)])
         eng.apply(set: "K131")
         eng.apply(set: "L131 K132")
@@ -68,8 +67,7 @@ final class OriginalMissionRulesTests: XCTestCase {
     }
 
     func testActivationFailedOfferReturnsOnlyAfterAShopVisit() {
-        // Emulator result (Q-MS-03): leaving the bar via the main screen
-        // doesn't re-offer; opening a shop does.
+        // Q-MS-03 (emulator): only opening a shop re-offers, not leaving the bar via the main screen.
         let (eng, _) = engine([MissionSpec(id: 200, availLocation: 1, cargoType: 1, cargoQty: 500,
                                            cargoPickup: 0).resource()])
         eng.playerLanded(onSpob: 500)
@@ -198,8 +196,7 @@ final class OriginalMissionRulesTests: XCTestCase {
         XCTAssertTrue(eng.player.activeMission(341)!.isFailed)
     }
 
-    /// UI-13 (0x0041f330): jettisoning throws out the hold and the cargo of
-    /// abortable missions, which fail; a non-abortable mission keeps its cargo.
+    /// UI-13 (0x0041f330).
     func testJettisonTakesAbortableMissionCargoWithIt() {
         let (eng, _) = engine([
             MissionSpec(id: 343, returnStellar: 500, cargoType: 2, cargoQty: 5, cargoPickup: 0).resource(),
@@ -217,10 +214,7 @@ final class OriginalMissionRulesTests: XCTestCase {
         XCTAssertEqual(eng.player.cargo, [3: 4])
     }
 
-    /// 0x00440bf0 gates the ship release on CanAbort, and the release
-    /// (0x00440aa0) also clears the slot: an abortable mission that fails in
-    /// flight is gone at once — OnFailure runs once, its cargo leaves the hold
-    /// and its ships are released — with no landing resolution.
+    /// 0x00440bf0 / 0x00440aa0.
     func testAbortableQuickFailReleasesShipsAndDropsTheMission() {
         let (eng, svc) = engine([MissionSpec(id: 342, returnStellar: 500, cargoType: 2, cargoQty: 5, cargoPickup: 0,
                                              shipCount: 2, shipGoal: 3, onFailure: "b21").resource()])
@@ -243,10 +237,7 @@ final class OriginalMissionRulesTests: XCTestCase {
         XCTAssertTrue(eng.player.isBitSet(21), "jumped out + destroyed >= target")
     }
 
-    /// 0x00428340 lowers a slot's live count for every destroyed fleet ship
-    /// and 0x0041af90 respawns only that many — so a silent mission's
-    /// goal-less wing (the pirate string's mïsn #711) stays dead once shot
-    /// down instead of returning at full strength on every landing.
+    /// 0x00428340 / 0x0041af90: destroyed fleet ships don't respawn.
     func testDestroyedPassiveMissionShipsDoNotRespawn() {
         let (eng, _) = engine([MissionSpec(id: 343, returnStellar: 500, shipCount: 5, shipGoal: -1).resource(),
                                MissionSpec(id: 344, returnStellar: 500, shipCount: 3, shipGoal: 3).resource(),
@@ -310,7 +301,7 @@ final class OriginalMissionRulesTests: XCTestCase {
     }
 
     func testPostHoldoffWithoutPreHoldoffNeverDeactivates() {
-        // crön 184/185/192: the post-end wait reads PreHoldoff (0).
+        // crön 184/185/192: post-end wait reads PreHoldoff.
         let c = CronSpec(id: 402, random: 100, duration: 1, postHoldoff: 5, onStart: "G500", onEnd: "G501").resource()
         let (eng, _) = engine([c])
         eng.advanceDays(10)
@@ -459,9 +450,7 @@ final class OriginalMissionRulesTests: XCTestCase {
     // MARK: UI-04 / OS-14 exploration
 
     func testMapRevealIsAFirstComeDepthFirstFlood() {
-        // 300 links 301 then 302; 301 links 302; 302 links 303. A 2-jump map
-        // reaches 302 first through 301 (depth 2), so 303 — two jumps away
-        // through 302 directly — is never reached.
+        // 302 is first reached at depth 2 via 301, so 303 is never reached (original).
         var col = ResourceCollection()
         col.add(systemResource(id: 300, links: [301, 302]))
         col.add(systemResource(id: 301, links: [302]))

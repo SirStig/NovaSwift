@@ -1,12 +1,5 @@
-# NOVA Swift — the in-flight route mini map (Godot).
-#
-# The original redraws a small star map in the top-left corner when a hyperspace link is
-# stepped (`\`), the route is re-armed (H), a hop arrives with a route left, or a zoom key
-# is pressed: full for 118 ticks, fading over the next 32 (60 Hz), gone at 150; the zoom
-# keys work for 500 ticks (0x00439bb0, 0x0044b120). Mirrors the Apple app's
-# `routeMapShownAt` / `routeMapUnitsPerPixel` (GameContainerView): a square a quarter of the
-# view wide (at least 200), zoom x4/3 out up to 2.0 and x0.75 in down to 0.5 units/pixel.
-# Only presentation lives here — the systems, links and route come from the bridge.
+# The original's corner mini map (0x00439bb0, 0x0044b120): full 118 ticks, fades 32, gone at 150 (60 Hz); zoom keys work for 500.
+# Quarter view width (min 200), 0.5-2.0 units/px.
 
 extends CanvasLayer
 
@@ -42,7 +35,7 @@ func setup(world) -> void:
 	add_child(_canvas)
 
 
-## Ticks (60 Hz) since the map was last raised; -1 when it isn't up.
+## 60 Hz ticks; -1 when hidden.
 func ticks() -> float:
 	if _shown_at_ms < 0:
 		return -1.0
@@ -54,7 +47,6 @@ func is_up() -> bool:
 	return t >= 0.0 and t < SHOW_FADE_END
 
 
-## Raise the map (or restart its timer) and re-read the system/route snapshot.
 func show_map() -> void:
 	_reload()
 	_shown_at_ms = Time.get_ticks_msec()
@@ -67,8 +59,7 @@ func hide_map() -> void:
 	visible = false
 
 
-## Zoom a step while the window is open. `out` = zoom out. Returns whether it changed
-## (the original then sounds snd 150).
+## The original sounds snd 150 on a change.
 func zoom(out: bool) -> bool:
 	var t := ticks()
 	if t < 0.0 or t > ZOOM_WINDOW_TICKS:
@@ -119,7 +110,7 @@ func _on_draw() -> void:
 	var side: float = maxf(200.0, roundf(vp.x * 0.25))
 	var rect := Rect2(Vector2.ZERO, Vector2(side, side))
 	_canvas.draw_rect(rect, Color(0.0, 0.0, 0.0, 0.6 * alpha))
-	# The floating map's frame is drawn in the cölr FloatingMap colour (0x00735658), as Apple's mini map.
+	# cölr FloatingMap (0x00735658).
 	var frame: Color = ClassicTheme.palette().get("floatingMap", Color(1.0, 0.72, 0.28, 0.25))
 	frame.a *= alpha
 	_canvas.draw_rect(rect, frame, false, 1.0)
@@ -138,7 +129,6 @@ func _on_draw() -> void:
 		var pb: Vector2 = mid + (_pos[b] - origin) * scale
 		if inside.has_point(pa) or inside.has_point(pb):
 			_canvas.draw_line(pa, pb, Color(1, 1, 1, 0.18 * alpha), 1.0)
-	# The plotted route from the current system.
 	var prev: Vector2 = mid
 	for h in _route:
 		if not _pos.has(int(h)):

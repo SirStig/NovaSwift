@@ -2,7 +2,7 @@ import XCTest
 import NovaSwiftKit
 @testable import NovaSwiftEngine
 
-/// Batch 1a of docs/reverse-engineering/FIDELITY_PLAN.md: the flight layer
+/// Batch 1a of docs/reverse-engineering/ENGINE_RULES.md: the flight layer
 /// against the original. Golden values marked "oracle" come from running the
 /// original's functions under the Unicorn harness (`~/Projects/evnova-re/oracle`),
 /// in px/tick; the engine flies px/s, so they're scaled by 30 here.
@@ -17,7 +17,7 @@ final class OriginalFlightTests: XCTestCase {
     // MARK: FL-22 RNG
 
     func testNovaRandomMatchesTheOriginalGenerator() {
-        // Oracle: NovaRandom_Range 0x004683b0.
+        // 0x004683b0.
         var r = NovaRandom(seed: 1 as UInt32)
         XCTAssertEqual((0..<10).map { _ in r.range(100) }, [25, 23, 67, 4, 71, 85, 55, 3, 18, 1])
         XCTAssertEqual(r.seed, 2_007_237_709)
@@ -51,8 +51,7 @@ final class OriginalFlightTests: XCTestCase {
     // MARK: FL-02 / FL-03 constants and Strict Play
 
     func testShuttleFliesAtTheOriginalSpeedAndThrust() {
-        // Shuttle: Speed 300, Accel 300 → 3 px/tick (90 px/s) and 0.06 px/tick²
-        // (54 px/s²); 0 → top in 50 ticks (1.67 s).
+        // Speed 300 = 3 px/tick; Accel 300 = 0.06 px/tick².
         let stats = ShipStats(speed: 300, acceleration: 300, turnRate: 30)
         XCTAssertEqual(stats.maxSpeed, 90, accuracy: 1e-9)
         XCTAssertEqual(stats.acceleration, 54, accuracy: 1e-9)
@@ -91,11 +90,7 @@ final class OriginalFlightTests: XCTestCase {
     }
 
     func testThrustSequenceMatchesThePlayerTick() {
-        // Oracle, full player tick 0x0044aa70, strict, accel 0.03 / speed 3.0
-        // (class floats), heading 30°: each axis grows by its share of 0.06
-        // px/tick² until it passes its share of top speed, one step over (FL-18).
-        // The original applies a tick's speed caps a tick late, so its first
-        // thrusting tick is clamped to 0; this engine's tick n is its tick n + 1.
+        // Oracle 0x0044aa70 (FL-18). The original applies speed caps a tick late: engine tick n = its tick n + 1.
         let world = World(player: ship(speed: 90, accel: 54))
         world.strictPlay = true
         world.player.angle = 30 * .pi / 180
@@ -109,9 +104,7 @@ final class OriginalFlightTests: XCTestCase {
         XCTAssertEqual(world.player.velocity.x / 30, 1.53, accuracy: 1e-4,
                        "x passes its 1.5 share by one step and is held there")
         XCTAssertEqual(world.player.position.x, 52.019970, accuracy: 1e-3)
-        // y lands exactly on its 2.598 share after 50 steps; the original's float32
-        // sum sits a hair below it and takes one more step (2.650). Either way the
-        // net speed ends at or above top speed.
+        // The original's float32 sum takes one extra step (2.650).
         XCTAssertGreaterThanOrEqual(world.player.velocity.y / 30, 2.598)
         XCTAssertLessThanOrEqual(world.player.velocity.y / 30, 2.650037 + 1e-4)
         XCTAssertGreaterThan(world.player.velocity.length / 30, 3.0, "a diagonal heading settles above top speed")
@@ -121,11 +114,7 @@ final class OriginalFlightTests: XCTestCase {
     // MARK: FL-08 afterburner
 
     func testAfterburnerIsItsOwnThrusterWithDecayingCaps() {
-        // Oracle (0x00451630 tail, scale 0.63 per call): afterburner alone, from
-        // rest, heading up, strict, top 3 px/tick, thrust 0.06: +0.165 px/tick per
-        // call up to the 1.8 × 3 = 5.4 bound, then a 5.35–5.51 wobble; burn
-        // ModVal 30 × 0.0333 per tick. Released, the caps fall 0.024 per call and
-        // the speed rides them down: 4.27 px/tick 48 calls later.
+        // Oracle 0x00451630: +0.165 px/tick per call to 5.4, wobble 5.35-5.51; burn 30 × 0.0333 per tick; caps fall 0.024 per call on release.
         let p = ship(speed: 90, accel: 54)
         p.maxFuel = 300; p.fuel = 100
         p.afterburner = Afterburner(fuelPerSecond: 30 * 0.0333 * 30)
@@ -177,7 +166,6 @@ final class OriginalFlightTests: XCTestCase {
         world.player.angle = 0
         world.intent.reverse = true
         for _ in 0..<40 { world.step(tick) }
-        // Turned to within one step of retrograde, where the auto-turn stops.
         XCTAssertLessThanOrEqual(abs(angleDelta(from: world.player.angle, to: .pi)) * 180 / .pi, 7 + 1e-9,
                                  "faces its velocity's reverse")
         XCTAssertEqual(world.player.velocity.length, 60, accuracy: 1e-9, "no thrust, no damping")
@@ -195,7 +183,7 @@ final class OriginalFlightTests: XCTestCase {
     // MARK: FL-10 turn truncation
 
     func testPlayerTurnStepTruncatesToWholeDegrees() {
-        // Oracle (player_turn_rate.py through the real 0x00463e70 + player tick).
+        // Oracle: 0x00463e70.
         func step(_ maneuver: Int, bonus: Int = 0) -> Int {
             ShipStats(speed: 300, acceleration: 300, turnRate: maneuver, turnBonus: bonus).playerTurnDegPerTick
         }
@@ -240,7 +228,6 @@ final class OriginalFlightTests: XCTestCase {
         world.intent = ControlIntent()
         p.angle = .pi / 2
         world.step(tick)
-        // Each axis moves toward heading × speed by at most 4 × 0.06 px/tick.
         XCTAssertEqual(p.velocity.x, 4 * 54 * tick, accuracy: 1e-9)
         XCTAssertEqual(p.velocity.y, 90 - 4 * 54 * tick, accuracy: 1e-9)
     }
@@ -256,8 +243,7 @@ final class OriginalFlightTests: XCTestCase {
                        "×0.333 instead of ×2.0: a sixth of normal thrust")
     }
 
-    /// Tractor-beam drag (0x00433050) steps by a quarter of the PLAYER's thrust
-    /// (ship slot 0), whatever the dragged ship's own acceleration is.
+    /// 0x00433050: uses the player's thrust (slot 0), not the dragged ship's.
     func testBeamLockDragUsesThePlayersThrust() {
         func dragged(playerAccel: Double) -> Double {
             let world = World(player: ship(speed: 90, accel: playerAccel))
@@ -352,7 +338,6 @@ final class OriginalFlightTests: XCTestCase {
         XCTAssertTrue(world.asteroids.contains { $0.angularVelocityDegPerSec < 0 }
                       && world.asteroids.contains { $0.angularVelocityDegPerSec > 0 }, "either spin direction")
 
-        // Fly far away: the field drops behind and refills around the player.
         world.player.position = Vec2(-40000, 20000)
         for _ in 0..<30 { world.step(tick) }
         XCTAssertEqual(world.asteroids.count, 16)
@@ -373,7 +358,6 @@ final class OriginalFlightTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(boxes, 1, "trunc((50…150) × 3 × 0.01) boxes")
         XCTAssertLessThanOrEqual(boxes, 4)
 
-        // No scoop: flying through collects nothing.
         world.player.radius = 2000
         world.step(tick)
         XCTAssertEqual(world.freeflightObjects.count, boxes)
@@ -388,8 +372,7 @@ final class OriginalFlightTests: XCTestCase {
         XCTAssertTrue(world.freeflightObjects.isEmpty)
     }
 
-    /// UI-13: jettisoned pods (spïn 500) drift behind the ship for 180–269
-    /// ticks and carry nothing, so a scoop passes through them.
+    /// UI-13: spïn 500, 180-269 ticks.
     func testJettisonedPodsAreScenery() {
         let world = asteroidWorld(count: 0)
         world.spawnJettisonedPods(from: world.player, count: 3)
@@ -444,8 +427,7 @@ final class OriginalFlightTests: XCTestCase {
         XCTAssertEqual(ship.stats.acceleration, Double(hull.acceleration) * 0.18, accuracy: 1e-9)
         XCTAssertEqual(ship.stats.playerTurnDegPerTick, max(1, hull.turnRate / 10))
 
-        // A turret's ModType-9 penalty is in hundredths of a degree: −2 on a
-        // stock hull doesn't move its whole-degree step.
+        // ModType 9 on turrets is hundredths of a degree.
         let turret = try XCTUnwrap(game.outfits().first { o in
             o.modifiers.contains { $0.type == .turnRate && $0.value < 0 && $0.value > -10 }
         })

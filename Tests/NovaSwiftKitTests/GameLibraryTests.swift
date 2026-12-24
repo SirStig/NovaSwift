@@ -25,13 +25,11 @@ final class GameLibraryTests: XCTestCase {
     }
 
     func testDiscoverAndMergeAppliesOverrides() throws {
-        // Base: ship 128 "Base". Stored as .ndat (classic fork in a data fork).
         let baseData = ClassicForkBuilder.build(type: "shïp", resources: [
             (id: 128, name: "Base", payload: Data([0x00])),
         ])
         _ = try write(baseData, to: "base/Nova Data 1.ndat")
 
-        // Plugin (folder): overrides ship 128 → "Modded" and adds ship 200 "New".
         let pluginData = ClassicForkBuilder.build(type: "shïp", resources: [
             (id: 128, name: "Modded", payload: Data([0xFF])),
             (id: 200, name: "New", payload: Data([0x42])),
@@ -52,12 +50,10 @@ final class GameLibraryTests: XCTestCase {
 
         let ship = try XCTUnwrap(FourCharCode("shïp"))
 
-        // Disabled plug-in must not affect the base.
         let baseOnly = try GameLibrary.merge(baseFiles: baseFiles, plugins: plugins)
         XCTAssertEqual(baseOnly.totalCount, 1)
         XCTAssertEqual(baseOnly.resource(ship, 128)?.name, "Base")
 
-        // Enable it → override 128, add 200.
         var enabled = plugins
         enabled[0].isEnabled = true
         let merged = try GameLibrary.merge(baseFiles: baseFiles, plugins: enabled)

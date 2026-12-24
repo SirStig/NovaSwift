@@ -1,19 +1,6 @@
 #!/usr/bin/env bash
-# Run a NOVA Swift dedicated multiplayer server (headless, no window).
-#   scripts/run-dedicated-server.sh [--port N] [--name "..."] [--password X] [--max-players N]
-#                                   [--rules safe|full] [--config server.cfg] [--data DIR] [--no-lan] [--no-stdin]
-# Looks for a packaged game next to this script (../NovaSwift, ../NovaSwift.x86_64, ../NovaSwift.exe) first,
-# then falls back to `godot --path godot` from a source checkout (GODOT=/path/to/godot overrides the binary).
-# Needs your EV Nova data (NOVA_DATA_DIR, --data, or the folder the game imported). Forward UDP <port>
-# (default 53735) on your router for internet play. Console commands on stdin: help, status, players, kick,
-# ban, say, rules, quit.
-#
-#   --public   print a ready-to-paste servers.json entry (and the pull-request link) for the public directory
-#   --upnp     ask your router (UPnP) to forward the port; --region/--owner/--contact/--description/--address
-#              fill the printed entry
-#   --check [--port N] [--address HOST]
-#              do not start a server: diagnose whether friends can reach UDP N (default 53735): local firewall,
-#              your public address, CGNAT, and a live status query (see "Host a public server in 5 minutes")
+# Headless dedicated server: scripts/run-dedicated-server.sh [--port N] [--name ..] [--password X] [--rules safe|full] [--data DIR] ...
+# Needs EV Nova data; forward UDP 53735. --public prints a servers.json entry, --upnp forwards, --check diagnoses reachability.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/.." && pwd)"

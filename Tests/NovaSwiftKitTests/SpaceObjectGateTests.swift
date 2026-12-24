@@ -1,11 +1,7 @@
 import XCTest
 @testable import NovaSwiftKit
 
-/// Byte-level decode tests for the `spöb` hypergate/wormhole fields, reverse-
-/// engineered and verified against the base data: Flags2 (@30) carries `0x1000`
-/// for hypergates and `0x2000` for wormholes, and HyperLink1-8 (@38, eight
-/// int16s) hold the connected gates' spöb ids. Real reference: HG-V01 (#1400)
-/// has Flags2 `0x1200` and links to 1401 and 1411.
+/// `spöb` Flags2 (@30): 0x1000 hypergate, 0x2000 wormhole; HyperLink1-8 at @38.
 final class SpaceObjectGateTests: XCTestCase {
 
     private func put16(_ buf: inout [UInt8], _ off: Int, _ val: Int) {
@@ -17,7 +13,6 @@ final class SpaceObjectGateTests: XCTestCase {
         buf[off + 2] = UInt8((val >> 8) & 0xff); buf[off + 3] = UInt8(val & 0xff)
     }
 
-    /// HG-V01: Flags2 0x1200 (hypergate), HyperLinks 1401 & 1411, rest −1.
     func testHypergateDecodesLinks() {
         var b = [UInt8](repeating: 0, count: 1118)
         put32(&b, 30, 0x0000_1200)
@@ -30,7 +25,6 @@ final class SpaceObjectGateTests: XCTestCase {
         XCTAssertEqual(s.hyperLinks, [1401, 1411])
     }
 
-    /// A base-data wormhole: Flags2 0x2000, all HyperLinks −1 (random connect).
     func testWormholeRandomHasNoLinks() {
         var b = [UInt8](repeating: 0, count: 1118)
         put32(&b, 30, 0x0000_2000)
@@ -43,8 +37,7 @@ final class SpaceObjectGateTests: XCTestCase {
 
     // MARK: MinStatus (@22) + emerge angle (@26, CustSndID) decode
 
-    /// HG-V01's real bytes: Govt 183 @20, MinStatus 32767 @22, CustSndID 120 @26
-    /// (repurposed as the ships-emerge angle on gates), Flags2 0x1200 @30.
+    /// Govt 183 @20, MinStatus @22, CustSndID @26 (emerge angle on gates).
     func testGateMinStatusAndEmergeAngleDecode() {
         var b = [UInt8](repeating: 0, count: 1118)
         put16(&b, 20, 183)          // Govt
@@ -58,7 +51,6 @@ final class SpaceObjectGateTests: XCTestCase {
         XCTAssertNil(s.ambientSoundID)      // gates repurpose @26, so no ambient sound
     }
 
-    /// An out-of-range CustSndID on a gate means "emerge in a random direction".
     func testGateRandomEmergeAngle() {
         var b = [UInt8](repeating: 0, count: 1118)
         put16(&b, 26, -1)
@@ -97,16 +89,14 @@ final class SpaceObjectGateTests: XCTestCase {
         XCTAssertEqual(dests.first?.systemID, 201)
     }
 
-    /// A deterministic `NovaRandom_Range` stand-in: replays `draws`, wrapping into `0..<n`.
     private func scripted(_ draws: [Int]) -> (Int) -> Int {
         var k = 0
         return { n in defer { k += 1 }; return draws[k % draws.count] % max(1, n) }
     }
 
     func testLinkedWormholeCanEmergeInAHiddenSystemAndDuplicatesWeighMore() {
-        // OS-06 (`Stellar_EnterWormhole` 0x00456ca0 / `FUN_0046ebb0`).
+        // OS-06 (0x00456ca0 / 0x0046ebb0).
         var col = ResourceCollection()
-        // Slots: 464, 464, 465, then five empty. 464 sits in a hidden system, 465 in a visible one.
         col.add(gateSpob(id: 460, govt: 183, flags2: 0x2000, links: [464, 464, 465]))
         col.add(gateSpob(id: 464, govt: 183, flags2: 0x2000, links: []))
         col.add(gateSpob(id: 465, govt: 183, flags2: 0x2000, links: []))
@@ -117,7 +107,7 @@ final class SpaceObjectGateTests: XCTestCase {
         let visible = { (id: Int) in id != 301 }
         let wh = game.spob(460)!
         XCTAssertEqual(wh.validHyperLinkSlots, [464, 464, 465], "raw slots keep duplicates")
-        // rand(8) = 0 or 1 -> the duplicated hidden hole; 2 -> the visible one; 3...7 redraw over an empty slot.
+        // rand(8): 0-1 hidden hole, 2 visible, 3-7 redraw.
         XCTAssertEqual(game.wormholeExit(from: wh, currentSystem: 300, isVisible: visible, rand: scripted([0])),
                        .exit(gateSpobID: 464, systemID: 301), "a hidden system can be chosen")
         XCTAssertEqual(game.wormholeExit(from: wh, currentSystem: 300, isVisible: visible, rand: scripted([1])),
@@ -126,7 +116,6 @@ final class SpaceObjectGateTests: XCTestCase {
                        .exit(gateSpobID: 465, systemID: 302))
         XCTAssertEqual(game.wormholeExit(from: wh, currentSystem: 300, isVisible: visible, rand: scripted([5, 2])),
                        .exit(gateSpobID: 465, systemID: 302), "an empty slot redraws")
-        // Every link hidden: unusable.
         XCTAssertEqual(game.wormholeExit(from: wh, currentSystem: 300, isVisible: { $0 == 300 }, rand: scripted([0])),
                        .unusable)
     }
@@ -142,14 +131,13 @@ final class SpaceObjectGateTests: XCTestCase {
         col.add(system(id: 302, spobIDs: [462]))
         let game = NovaGame(col)
         let wh = game.spob(460)!
-        // The stellar draw is `128 + rand(0x800)`: 461 -> exit; 462 (linked) -> stay put; 463 (same system) redraws.
+        // Stellar draw is `128 + rand(0x800)`.
         XCTAssertEqual(game.wormholeExit(from: wh, currentSystem: 300, rand: scripted([461 - 128])),
                        .exit(gateSpobID: 461, systemID: 301))
         XCTAssertEqual(game.wormholeExit(from: wh, currentSystem: 300, rand: scripted([462 - 128])),
                        .stayPut, "a draw that lands on a linked hole stays put")
         XCTAssertEqual(game.wormholeExit(from: wh, currentSystem: 300, rand: scripted([463 - 128, 461 - 128])),
                        .exit(gateSpobID: 461, systemID: 301), "a hole in the current system redraws")
-        // No link-less wormhole in a visible other system: fails outright.
         XCTAssertEqual(game.wormholeExit(from: wh, currentSystem: 300, isVisible: { $0 != 301 },
                                          rand: scripted([462 - 128])), .unusable)
     }

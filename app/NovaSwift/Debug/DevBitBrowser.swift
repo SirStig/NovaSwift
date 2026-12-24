@@ -2,23 +2,6 @@ import SwiftUI
 import NovaSwiftKit
 import NovaSwiftStory
 
-/// The console's **control-bits (NCB) browser**.
-///
-/// EV Nova's entire story state is a sparse set of numbered bits, and the raw
-/// editor that came before this could only poke a number and list which ones
-/// were set — which tells you nothing about what any of them *mean*. Every
-/// meaning is already declared in the data, though, just in the opposite
-/// direction: missions say what they set on success and what they require to
-/// be offered. `NCBIndex` inverts that, so a bit can explain itself:
-///
-///     bit 1042  [SET]
-///       SET BY     mïsn #157 Ambush at Kania · OnSuccess
-///       TESTED BY  mïsn #158 Kania Aftermath · AvailBits (needs set)
-///                  crön #131 Kania patrols · EnableOn (needs set)
-///
-/// Read downward it answers "what turned this on"; read upward, "what does
-/// holding this unlock". Searching by storyline name rather than number is the
-/// point — you rarely know the number you want.
 struct DevBitBrowser: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var console: ConsoleController
@@ -27,8 +10,6 @@ struct DevBitBrowser: View {
     @State private var selected: Int?
     @State private var filter: Filter = .all
 
-    /// Owned by the controller, not this view — switching tabs destroys the
-    /// view, and rebuilding the cross-reference on every visit was wasteful.
     private var index: NCBIndex { console.ncbIndex }
     private var indexing: Bool { index.bits.isEmpty && model.data.game != nil }
 
@@ -47,9 +28,7 @@ struct DevBitBrowser: View {
 
     private var held: Set<Int> { model.pilot.state.setBits }
 
-    /// Every bit worth showing: those referenced anywhere in the data, plus any
-    /// the pilot holds — a held bit that appears nowhere in the data still has
-    /// to be visible, since that combination is usually the bug.
+    /// Includes held bits no data references (usually the bug).
     private var universe: [Int] {
         switch filter {
         case .all: return Array(Set(index.bits).union(held)).sorted()

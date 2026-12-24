@@ -1,35 +1,5 @@
-# NOVA Swift — startup pilot screen (list / new / load / delete).
-#
-# Shown before flight when real EV Nova data is loaded. Every call goes through
-# NovaWorld's "Pilots & saves" bridge section, which drives the same portable
-# PilotArchive / PilotFactory the Apple app uses, so the .evpilot files this
-# reads and writes are interchangeable with the Apple build's.
-#
-# Fully drivable with keyboard AND gamepad using only Godot's built-in focus
-# navigation: arrows / d-pad / left stick move focus (ui_up/ui_down/…), Enter / A
-# press (ui_accept), Esc / B go back (ui_cancel). There is no text-entry
-# requirement — the dice button fills in a name (PilotNames, shared with the
-# Apple app's pad keyboard suggestions) — but a LineEdit is there for keyboards.
-#
-# Open Pilot is a real file open, as in the original: "Choose Pilot File..." runs the OS file picker
-# (screens/PilotFiles.gd) starting in the Pilots folder, so a pilot opens from anywhere, an original
-# EV Nova pilot (.plt / Mac) is converted and saved as .evpilot, and a compact recent list sits
-# under it. "Manage Pilots..." keeps the old per-pilot list (play / delete) for the Pilots folder.
-#
-# Presentation: with the data loaded and Settings > Presentation > "Modern dialogs" off (the
-# default) the screens are the Classic UI kit's, as in the Apple app: New Pilot is the original's
-# native DLOG/DITL 3102 (3101 with several scenarios) -- Full Name, Nickname, gender, Strict Play,
-# OK/Cancel -- followed by the ship-name prompt DLOG/DITL 3001; Open Pilot is the app's dialog
-# panel (the original had only the Mac file picker). A "Random" button beside the gender control
-# fills the name without typing (gamepad). The plain Nova Swift screens are the Apple app's modern
-# path drawn with the NovaSwift UI kit (ui/novaswift/, pilot rows in ui/novaswift/pilot/): a
-# "Select a Pilot" roster over the menu, the pilot's slots / backups, "Create a New Pilot" (scenario
-# step when a plug-in adds scenarios, then name + nickname + gender + Strict Play, then the ship
-# name). Each is a NovaDialog stacked over whatever is underneath. Same signals and the same
-# method names (_show_list / _show_new / _create / ...).
-#
-# Loaded with preload() (no class_name) so it resolves without an editor import
-# pass, like Controls.gd.
+# Pilot screens over the same PilotArchive / PilotFactory as Apple, so .evpilot files are interchangeable. Original .plt pilots are converted.
+# Classic mode: DITL 3102/3101 then 3001. Fully pad-drivable.
 extends CanvasLayer
 
 const ClassicTheme = preload("res://ui/classic/ClassicTheme.gd")
@@ -41,19 +11,14 @@ const Chrome = preload("res://ui/novaswift/NovaChrome.gd")
 const Alert = preload("res://ui/novaswift/NovaAlert.gd")
 const PilotUI = preload("res://ui/novaswift/pilot/NovaPilotUI.gd")
 
-## The player picked or created a pilot; the live pilot is already bound on the
-## bridge, so the host only has to build the world (`make_world(-1)`).
+## The host only has to call `make_world(-1)`.
 signal pilot_chosen
-## Esc / B (or Back) on the pilot list, when a host (the main menu) is listening.
 signal cancelled
-## A NEW pilot was written (scenario id): the host plays the intro / training offer before play.
-## Only emitted when something listens; otherwise `pilot_chosen` fires as before.
+## Only emitted when something listens; else `pilot_chosen`.
 signal pilot_created(scenario_id: int)
-## The New Pilot form opened (true) / closed (false): the main menu reads "Creating Pilot...".
 signal creating_changed(on: bool)
 
-## Set by the host before setup(): the classic main menu is on screen behind this screen (so no
-## opaque backdrop of its own).
+## The classic main menu is behind, so no opaque backdrop.
 var over_menu := false
 var _classic := false
 var _cdlg: Control            # the modal host of the classic dialog currently up
@@ -71,7 +36,6 @@ var _picker: Node
 var _import_path := ""
 var _scenarios: Array = []
 
-# New-pilot form state.
 var _scenario_index := 0
 var _is_male := true
 var _name_edit: LineEdit
@@ -88,7 +52,6 @@ var _edit_male := true
 var _edit_strict := false
 var _edit_ship_ids: Array = []
 var _edit_ship_index := 0
-# What ui_cancel does on the current screen.
 var _on_back: Callable = Callable()
 
 
@@ -112,7 +75,6 @@ func setup(nova: Object, dir: String, start_new := false) -> void:
 		else:
 			_show_list()
 		return
-	# Plain (NovaSwift) screens: each is a NovaDialog built by _nd(); nothing to lay out up front.
 	_panel = VBoxContainer.new()
 	if start_new:
 		_show_new()
@@ -130,7 +92,6 @@ func _unhandled_input(event: InputEvent) -> void:
 var _ndlg := {}            # the NovaDialog currently up (plain screens)
 
 
-## Open the NovaDialog for a plain screen, replacing the previous one. `_panel` becomes its body.
 func _nd(title: String, width: float, buttons: Array, back: Callable = Callable()) -> Dictionary:
 	if not _ndlg.is_empty() and is_instance_valid(_ndlg.root):
 		_ndlg.root.queue_free()
@@ -167,8 +128,7 @@ func _label(text: String, size := 15, color := Color(0.75, 0.78, 0.85)) -> Label
 
 
 func _focus(b: Control) -> void:
-	# Deferred so the button is in the tree; guarded because a screen can be
-	# replaced before the deferred call lands.
+	# Deferred; the screen may be replaced first.
 	(func(): if is_instance_valid(b) and b.is_inside_tree(): b.grab_focus()).call_deferred()
 
 
@@ -185,8 +145,6 @@ func _show_list() -> void:
 	_show_roster()
 
 
-## "Select a Pilot" (Apple PilotListView): one card per pilot identity, a duplicate and a delete
-## button beside each, and New Pilot / Import EV Nova Pilot... / Close in the footer.
 func _show_roster() -> void:
 	var hosted := not cancelled.get_connections().is_empty()
 	var groups := _groups()
@@ -206,7 +164,7 @@ func _show_roster() -> void:
 				"open": _show_group.bind(str(g.group)),
 				"duplicate": _duplicate_group.bind(g),
 				"delete": _confirm_delete_group.bind(g),
-				# TODO(wiring): the bridge has no pilot_duplicate yet (Apple PilotRoster.duplicate).
+				# TODO: the bridge has no pilot_duplicate yet.
 				"can_duplicate": _nova.has_method("pilot_duplicate")})
 			if first == null:
 				first = parts.open
@@ -240,14 +198,11 @@ func _confirm_delete_group(g: Dictionary) -> void:
 				_show_roster()}]})
 
 
-## The OS file picker (or Godot's pad-friendly one, see PilotFiles.want_native), starting in the
-## Pilots folder.
 func _browse() -> void:
 	_picker = PilotFiles.pick_file(self, _dir, open_path)
 
 
-## Open the pilot file at `path` -- a NovaSwift .evpilot (from anywhere) or an original EV Nova
-## pilot (shown for confirmation, then converted). True when a native pilot was opened.
+## .evpilot or original pilot (confirmed, then converted). True when a native pilot opened.
 func open_path(path: String) -> bool:
 	var info = JSON.parse_string(_nova.pilot_inspect_file(path))
 	var kind: String = info.get("kind", "unknown") if info is Dictionary else "unknown"
@@ -266,8 +221,6 @@ func open_path(path: String) -> bool:
 	return false
 
 
-## Original EV Nova pilot: convert against the loaded data and ask before creating the NovaSwift
-## pilot (Apple's PilotImportView).
 func import_preview(path: String) -> void:
 	var sum = JSON.parse_string(_nova.pilot_import_preview(path))
 	if not (sum is Dictionary) or sum.has("error"):
@@ -311,7 +264,6 @@ func import_preview(path: String) -> void:
 	_focus(d.default)
 
 
-## Write the previewed conversion into the Pilots folder as a new .evpilot and play it.
 func import_commit() -> bool:
 	var id: String = _nova.pilot_import_commit(_dir)
 	if id == "":
@@ -322,7 +274,6 @@ func import_commit() -> bool:
 	return true
 
 
-## A one-button message on whichever screen is up; OK returns to the Open Pilot screen.
 func _notice(text: String) -> void:
 	_nova.sound_beep(3)
 	Alert.show(self, {"title": "Open Pilot", "message": text,
@@ -376,8 +327,6 @@ func _show_new() -> void:
 	_scenario_index = 0
 	_is_male = true
 	_strict = false
-	# NewPilotView: with several scenarios a "Select a Scenario" step comes first (a plug-in added
-	# them); a single scenario goes straight to the name step.
 	if _scenarios.size() > 1:
 		_new_scenario_step()
 	else:
@@ -418,7 +367,6 @@ func _new_scenario_step() -> void:
 	_focus(rows[_scenario_index])
 
 
-## "Create a New Pilot": Full Name (+ dice), Nickname, Gender, Strict Play, scenario summary.
 func _new_name_step() -> void:
 	var back := _new_scenario_step if _scenarios.size() > 1 else _show_list
 	var sc: Dictionary = _scenarios[_scenario_index]
@@ -472,7 +420,7 @@ func _new_confirm_name() -> void:
 	_new_ship_step()
 
 
-## The ship-name prompt after the pilot dialog (STR# 2002 #121); Cancel abandons the new pilot.
+## STR# 2002 #121; Cancel abandons the new pilot.
 func _new_ship_step() -> void:
 	var sc: Dictionary = _scenarios[_scenario_index]
 	var d := _nd("", 400.0, [
@@ -504,8 +452,7 @@ func _create() -> void:
 		_status_msg("Enter a name, or press Random name.")
 		return
 	var s: Dictionary = _scenarios[_scenario_index]
-	# Nickname and ship name: the fields of the steps above, else the STR# 128 defaults (as when the
-	# player accepts the prefilled values).
+	# Missing fields take STR# 128 defaults.
 	var nick: String = _nick_edit.text.strip_edges() if is_instance_valid(_nick_edit) else (_pending_nick if _pending_nick != "" else _nova.pilot_default_name(1))
 	var ship: String = _ship_edit.text.strip_edges() if is_instance_valid(_ship_edit) else _nova.pilot_default_name(2)
 	var id: String = _nova.pilot_create_strict(_dir, int(s.id), nm, _is_male, nick, ship, _strict)
@@ -528,7 +475,6 @@ func _finish() -> void:
 	queue_free()
 
 
-## A new pilot was written: tell a host that plays the intro (Shell), else just choose it.
 func _finish_new(scenario_id: int) -> void:
 	if pilot_created.get_connections().is_empty():
 		_finish()
@@ -578,7 +524,6 @@ func _c_list() -> void:
 	(func(): if is_instance_valid(_cdialog): _cdialog.item(1 if not _recent.is_empty() else 0).grab_focus()).call_deferred()
 
 
-## The per-pilot list of the Pilots folder (play / delete), paged like the original's lists.
 func _c_manage() -> void:
 	_refresh_pilots()
 	_page = clampi(_page, 0, maxi(0, (_pilots.size() - 1) / PAGE))
@@ -612,7 +557,7 @@ func _c_pilot(p: Dictionary) -> void:
 		"footer_buttons": [{"label": "Back", "action": _show_manage, "cancel": true}]}))
 
 
-## The original's yes/no prompt (DLOG 3002); the safe answer (Cancel) holds the focus.
+## DLOG 3002; Cancel holds focus.
 func _c_confirm_delete(p: Dictionary) -> void:
 	var d := ClassicDialog.confirm(_nova,
 		"Delete %s? This removes the pilot, every save slot and all backups. It cannot be undone." % p.name,
@@ -625,8 +570,7 @@ func _c_confirm_delete(p: Dictionary) -> void:
 	(func(): if is_instance_valid(d): d.item(4).grab_focus()).call_deferred()
 
 
-# New pilot: DLOG/DITL 3102 (3101 with several scenarios): 0 OK, 1 Cancel, 3 Strict Play,
-# 7 Full Name, 8 Nickname, 10 gender, 12 scenario; 20 is the port's Random-name button.
+# DITL 3102 (3101): 0 OK, 1 Cancel, 3 Strict, 7 Full Name, 8 Nickname, 10 gender, 12 scenario; 20 = the port's Random.
 const NP_OK := 0
 const NP_CANCEL := 1
 const NP_STRICT := 3
@@ -665,7 +609,6 @@ func _c_new() -> void:
 			NP_GENDER: func(parent, rect: Rect2i):
 				parent.add_cycle(["Male", "Female"], rect, NP_GENDER, 0 if me._is_male else 1)
 				parent.cycled.connect(func(i, sel): if i == NP_GENDER: me._is_male = sel == 0)
-				# Not in the original: a dice button for typing-free (gamepad) name entry.
 				parent.add_button("Random", Rect2i(rect.end.x + 4, rect.position.y, 64, rect.size.y), NP_RANDOM),
 			NP_SCENARIO: func(parent, rect: Rect2i):
 				parent.add_cycle(names, rect, NP_SCENARIO, me._scenario_index)
@@ -682,7 +625,6 @@ func _c_new() -> void:
 	_c_show(d)
 
 
-## OK on the pilot dialog: validate, then ask the ship's name (DLOG/DITL 3001).
 func _c_name_ok() -> void:
 	var nm := _name_edit.text.strip_edges()
 	if nm == "":
@@ -711,13 +653,7 @@ func _c_start(nm: String, ship_name: String) -> void:
 	_finish_new(int(s.id))
 
 
-#
-# A pilot is a group of up to 3 independent save slots (Slot 1 is the original), each with its own
-# rotating backup history. The group screen plays a slot, adds one (a copy of the most recent),
-# deletes one (when there are several), renames the pilot, and opens the backups browser: every
-# backup of every slot, newest first; picking one rolls that slot back to it (the current state is
-# backed up first) and plays it. Classic dialogs or the plain Nova Swift panel; keyboard + pad only
-# need focus navigation.
+# A pilot groups up to 3 save slots, each with its own backups. Restoring backs up the current state first.
 
 var _group_id := ""            # the group on screen (re-read from the bridge after every change)
 var _backup_page := 0
@@ -728,7 +664,7 @@ func _groups() -> Array:
 	return parsed if parsed is Array else []
 
 
-## The group row containing save id `any_id` (a slot id), or {}.
+## `any_id` is any slot id.
 func _group_row(any_id: String) -> Dictionary:
 	for g in _groups():
 		if str(g.group) == any_id:
@@ -744,7 +680,6 @@ func _slot_text(sl: Dictionary) -> String:
 		_commas(int(sl.credits)), sl.rating, sl.updated]
 
 
-## The group detail screen for the pilot owning save `any_id`.
 func _show_group(any_id: String) -> void:
 	var g := _group_row(any_id)
 	if g.is_empty():
@@ -752,8 +687,6 @@ func _show_group(any_id: String) -> void:
 		return
 	_group_id = str(g.group)
 	var slots: Array = g.slots
-	# PilotGroupDetailView: header (scenario / Rename), SAVES, one row per slot, New Save Slot,
-	# View All Backups; footer Back / Continue (the most recent slot).
 	var d := _nd(str(g.name), 480.0, [
 		{"text": "Back", "cb": _show_roster},
 		{"text": "Continue", "default": true, "cb": _play_slot.bind(str(g.most_recent))}], _show_roster)
@@ -773,7 +706,6 @@ func _show_group(any_id: String) -> void:
 	_focus(d.default if first == null else first)
 
 
-## Edit Pilot: the fields PilotSaves.write stores on the existing .evpilot.
 func _show_editor(slot_id: String) -> void:
 	if not _nova.has_method("pilot_editor") or not _nova.has_method("pilot_apply_edit"):
 		_status_msg("Pilot editing isn't available in this build yet.")
@@ -871,7 +803,6 @@ func _add_slot() -> void:
 	_show_group(_group_id)
 
 
-## "Delete this save slot?" -- the safe answer (Keep) holds the focus.
 func _confirm_delete_slot(slot_id: String, slot: int) -> void:
 	var msg := "Delete this save slot? Slot %d and its backups will be removed. This can't be undone." % slot
 	var back := _show_group.bind(_group_id)
@@ -896,7 +827,6 @@ func _do_rename(name_text: String) -> void:
 	_show_group(_group_id)
 
 
-## Every backup across the group's slots, newest first, paged like the other lists.
 func _show_backups(page: int) -> void:
 	var parsed = JSON.parse_string(_nova.pilot_group_history(_dir, _group_id))
 	var rows: Array = parsed if parsed is Array else []
@@ -921,7 +851,6 @@ func _show_backups(page: int) -> void:
 	_focus(first if first != null else d.default)
 
 
-## Roll `slot_id` back to the backup file and play it (Apple: restore, then model.play).
 func _restore(slot_id: String, path: String) -> void:
 	if _nova.pilot_restore(_dir, slot_id, path):
 		_play_slot(slot_id)

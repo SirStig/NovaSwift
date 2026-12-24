@@ -1,21 +1,13 @@
 import SwiftUI
 import NovaSwiftStory
 
-/// The coaching overlay drawn over the training flight: a bottom card with the
-/// current step's instruction, a progress row, and the controls to advance or
-/// leave. Objective steps advance themselves when the goal is met; manual steps
-/// wait for Continue. A "Skip Tutorial" affordance is always available.
 struct TutorialCoachView: View {
     @ObservedObject var run: TutorialRun
-    /// Label for the primary button on the final card ("Begin Your Journey" from
-    /// the new-pilot flow, "Return to Menu" when replayed from the menu).
     var finishLabel: String
     var onFinish: () -> Void
 
     var body: some View {
         VStack {
-            // Always-available exit, top-trailing, clear of the menu button at
-            // top-leading and the status panel on the right.
             HStack {
                 Spacer()
                 Button {
@@ -108,9 +100,6 @@ struct TutorialCoachView: View {
                 }
                 .buttonStyle(.novaPlain)
             } else {
-                // Objective steps complete on their own; the hint reassures the
-                // player the game is watching, and the skip is an escape hatch if
-                // they get stuck on one action.
                 HStack(spacing: 7) {
                     ProgressView().controlSize(.small).tint(novaAmber)
                     Text("Try it — this advances on its own")

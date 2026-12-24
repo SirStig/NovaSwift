@@ -1,58 +1,16 @@
 import SwiftUI
 
-/// The context-sensitive action strip at the bottom-centre of the play
-/// viewport — the mobile "assistive controls" layer, grown out of the old
-/// single-purpose Land pill.
-///
-/// On macOS (and tvOS) this is still just the classic EV Nova on-screen text
-/// hint ("Press L to land on …") — desktop players have the whole keyboard, so
-/// a description of the control is all that's wanted. On iOS it becomes a row
-/// of **tappable pills** surfacing whichever occasional actions make sense in
-/// the current situation, so they don't have to be dug out of the Actions grid
-/// mid-flight:
-///
-///   · **Land** (amber, primary) when cleared to set down — the original pill.
-///   · **Board** when the locked target is a disabled hulk.
-///   · **Hail** when a ship target — or, failing that, a planet — is selected.
-///   · **Jump** when a course is plotted and the ship is clear of the no-jump zone.
-///   · **Escorts** while hostiles are actively attacking and there's a wing to
-///     command — expands inline into the four Fleet Control standing orders.
-///
-/// Priority is Land > Board > Hail > Jump > Escorts, at most three pills at
-/// once, so the row never crowds the open middle of the touch layout. The row
-/// carries **discrete tap actions only** — hold/reflex controls (fire, thrust,
-/// turn) live in `TouchControlsOverlay` and never move or pop in and out.
-///
-/// Reshaping is debounced (`task(id:)` below), asymmetrically: a new pill
-/// shows after ~0.1 s, a departing one lingers ~0.45 s, so cycling targets —
-/// or a ship's speed hovering right at the landing limit — can't make the row
-/// strobe under the player's thumb. Labels step down (full → short → glyph)
-/// to fit the gap between the bottom-corner touch clusters, and taps go
-/// through the UIKit `PressCatcher` path so they aren't lost to the SKView.
+/// On macOS/tvOS a text hint; on iOS tappable pills, priority Land > Board > Hail > Jump > Escorts, max three.
+/// Reshaping is debounced so the row can't strobe under a thumb.
 struct ContextualActionsView: View {
     @ObservedObject var hud: GameHUDModel
-    /// Restrict the strip to the land pill/hint alone. The tutorial sandbox
-    /// keeps hail/board/jump deliberately inert, and a pill that does nothing
-    /// when tapped is worse than no pill.
     var landOnly = false
     var onAction: (GameAction) -> Void = { _ in }
-    /// Width of the HUD sidebar this screen is reserving on the right (see
-    /// `GameContainerView.sidebarWidth`), so the strip centres on the actual
-    /// play viewport instead of the full window.
     var rightInset: CGFloat = 0
-    /// Room the bottom-corner touch clusters take from each side of the play
-    /// viewport at the pills' height (`TouchLayout.bottomBandInsets`) — the
-    /// strip centres in, and fits itself to, the gap between them.
     var clusterInsets: (leading: CGFloat, trailing: CGFloat) = (0, 0)
-    /// The bottom safe-area inset. The mobile message line lives in the
-    /// lowest band of the screen (`MessageLogView.mobileBand`); on a device
-    /// with no home-indicator inset the strip lifts itself clear of it.
+    /// Devices with no home-indicator inset need the strip lifted above the message line.
     var bottomSafeInset: CGFloat = 0
 
-    /// One situational pill the strip can offer. The associated names are
-    /// display-only — each tap dispatches a plain `GameAction` that acts on
-    /// live game state, so a label lagging a target swap by the debounce
-    /// interval can never make the action hit the wrong ship.
     private enum ContextualAction: Equatable, Identifiable {
         case land(String)     // cleared to set down on the named stellar
         case board(String)    // locked target is a disabled hulk
@@ -71,13 +29,9 @@ struct ContextualActionsView: View {
         }
     }
 
-    /// What's actually on screen — trails `desired` by the debounce interval.
     @State private var shown: [ContextualAction] = []
-    /// Whether the Escorts pill has expanded into the four standing orders.
     @State private var escortOrdersOpen = false
 
-    /// The pills the current game state calls for, in priority order, capped
-    /// at three so the strip stays a glance, not a menu.
     private var desired: [ContextualAction] {
         var pills: [ContextualAction] = []
         if hud.landReady, !hud.landName.isEmpty { pills.append(.land(hud.landName)) }
@@ -93,10 +47,6 @@ struct ContextualActionsView: View {
         return Array(pills.prefix(3))
     }
 
-    /// On iOS the safe area already clears the home indicator, and the touch
-    /// controls anchor only a few points beyond it. On macOS there's no safe
-    /// area to lean on, but it should still sit flush with the window's
-    /// bottom edge rather than floating well above it.
     private var bottomPadding: CGFloat {
         #if os(iOS)
         max(6, MessageLogView.mobileBand + 4 - bottomSafeInset)
@@ -114,8 +64,6 @@ struct ContextualActionsView: View {
                 Spacer(minLength: 0)
             }
             #if os(iOS)
-            // Symmetric so the strip stays centred on the viewport, using the
-            // wider of the two clusters plus a thumb's gap.
             .padding(.horizontal, max(clusterInsets.leading, clusterInsets.trailing) + 8)
             #endif
             .padding(.trailing, rightInset)
@@ -126,14 +74,7 @@ struct ContextualActionsView: View {
         .animation(.easeInOut(duration: 0.15), value: hud.landPrompt)
         #if os(iOS)
         .task(id: desired) {
-            // Debounce: commit the new pill set only once the situation has
-            // held still for a beat. `task(id:)` cancels the sleep whenever
-            // `desired` changes again, so a flickering input (target cycling,
-            // speed hovering at the landing limit) never reaches the screen.
-            // Asymmetric: a pill that's newly called for shows almost at once
-            // (waiting a third of a second for "Land" felt laggy), while one
-            // that's going away lingers, so a pill never vanishes from under
-            // a thumb that's already on its way to it.
+            // Debounced: a new pill shows fast, a departing one lingers so it can't vanish from under a thumb.
             let target = desired
             guard target != shown else { return }
             let removes = shown.contains { !target.contains($0) }
@@ -150,8 +91,7 @@ struct ContextualActionsView: View {
     @ViewBuilder private var content: some View {
         #if os(iOS)
         VStack(spacing: 7) {
-            // The approach hint keeps its own live (undebounced) lane above the
-            // pills — it's passive text, and "slow down" should track reality.
+            // Undebounced so "slow down" tracks reality.
             if !hud.landName.isEmpty, !hud.landReady, !hud.landPrompt.isEmpty {
                 hint(hud.landPrompt).allowsHitTesting(false)
             }
@@ -161,9 +101,6 @@ struct ContextualActionsView: View {
                     escortOrdersRow(.iconOnly)
                 }
             } else if !shown.isEmpty {
-                // Full labels when they fit between the corner clusters, then
-                // short labels, then glyphs only — three pills always fit on
-                // the smallest phone instead of spilling under the controls.
                 ViewThatFits(in: .horizontal) {
                     pillRow(.full)
                     pillRow(.short)
@@ -172,9 +109,7 @@ struct ContextualActionsView: View {
             }
         }
         #else
-        // The original has one status line (0x0087550b) and no land hint; this
-        // hint sits a line above it while a message is up so the two never
-        // draw over each other.
+        // The original has one status line (0x0087550b) and no land hint; keep the two from overlapping.
         if !hud.landPrompt.isEmpty {
             hint(hud.landPrompt).allowsHitTesting(false)
                 .padding(.bottom, hud.message == nil ? 0 : MessageLogView.lineHeight)
@@ -184,8 +119,6 @@ struct ContextualActionsView: View {
     }
 
 
-    /// How much text a pill carries — stepped down by `ViewThatFits` until
-    /// the row fits the gap between the touch clusters.
     private enum PillStyle { case full, short, iconOnly }
 
     private func pillRow(_ style: PillStyle) -> some View {
@@ -213,8 +146,6 @@ struct ContextualActionsView: View {
         }
     }
 
-    /// The original amber Land pill — the one "do it now" primary in the row,
-    /// filled rather than outlined so clearance to land is unmistakable.
     private func landPill(_ name: String, _ style: PillStyle) -> some View {
         ContextPillButton(action: { onAction(.land) }, accessibility: "Land on \(name)") {
             HStack(spacing: 6) {
@@ -222,8 +153,6 @@ struct ContextualActionsView: View {
                 if style != .iconOnly {
                     Text(style == .full ? "Land on \(name)" : "Land").lineLimit(1)
                 }
-                // Pad players see which physical button lands, right on
-                // the pill (renders nothing without a controller).
                 PadGlyph(.land, size: 13, tint: .black)
             }
             .novaFont(.hud, weight: .semibold, size: 13)
@@ -236,9 +165,6 @@ struct ContextualActionsView: View {
         .transition(.opacity)
     }
 
-    /// A secondary contextual pill in the EV Nova HUD idiom — dark translucent
-    /// capsule, thin amber edge, amber glyph — visually quieter than Land so
-    /// the row reads as "one command, some options."
     private func actionPill(icon: String, label: String, _ style: PillStyle,
                             action: @escaping () -> Void) -> some View {
         ContextPillButton(action: action, accessibility: label) {
@@ -257,9 +183,6 @@ struct ContextualActionsView: View {
         .transition(.opacity)
     }
 
-    /// The Escorts pill, expanded: EV Nova's four Fleet Control standing
-    /// orders plus a close. Issuing an order collapses back to the pill row —
-    /// standing orders aren't something you re-issue in quick succession.
     private func escortOrdersRow(_ style: PillStyle) -> some View {
         HStack(spacing: 8) {
             actionPill(icon: "flame.fill", label: "Aggressive", style) { issueEscortOrder(.commandEscortAggressive) }
@@ -302,12 +225,7 @@ struct ContextualActionsView: View {
     }
 }
 
-/// A contextual pill's touch target. On iOS the press is caught by the same
-/// UIKit `PressCatcher` the flight caps use: a SwiftUI `Button` floating over
-/// the SpriteKit view competes with the SKView for the very same touch, which
-/// is why taps on these pills were sometimes swallowed (or read as a fly-to
-/// tap on the world behind). The hit box is padded past the visual capsule so
-/// a thumb landing just off its edge still counts.
+/// iOS uses the UIKit `PressCatcher`: a SwiftUI `Button` over SKView competes for the touch and loses taps.
 private struct ContextPillButton<Label: View>: View {
     let action: () -> Void
     var accessibility: String = ""

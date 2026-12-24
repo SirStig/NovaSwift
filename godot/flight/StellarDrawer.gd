@@ -1,14 +1,5 @@
-# Stellar bodies, rocks and floating cargo -- GameScene.buildPlanets / updateAnimatedStellars /
-# syncAsteroids / makeFreeflightNode, plus the selection marks (updateSelectionBrackets /
-# updateNavCursor).
-#
-#   * a stellar draws its sheet at the frame the bridge's StellarAnimator reports (animated spöb:
-#     AnimDelay, Frame0Bias, Flags2 random/return-to-first, a lit hypergate); a destroyed stellar draws its
-#     wrecked art (spöb "destroyed" sheet) when the data has one;
-#   * murk (0x00438db0) mixes every stellar toward the backdrop colour by its distance from the player;
-#   * the selected stellar wears the original's nav cursor (cicn 10000-10007: four corners that fly in from
-#     256 px at 1800 px/s) in Classic, and a landable-blue / refused-red corner bracket in Nova Swift;
-#   * a lit hypergate / live wormhole keeps its glow ring.
+# Stellars, rocks, cargo and selection marks.
+# Murk 0x00438db0; original nav cursor is cicn 10000-10007, flying in from 256 px at 1800 px/s.
 extends RefCounted
 
 const Sprites = preload("res://flight/FlightSprites.gd")
@@ -29,7 +20,7 @@ func setup(renderer) -> void:
 
 
 func draw_bodies(ci: CanvasItem) -> void:
-	# No jump-distance ring: neither the original nor the Apple app draws one.
+	# Neither the original nor Apple draws a jump-distance ring.
 	var xf: PackedFloat32Array = r.body_xf
 	var ids: PackedInt32Array = r.body_ids
 	var states: PackedFloat32Array = r.stellar_states
@@ -83,7 +74,7 @@ func draw_asteroids(ci: CanvasItem) -> void:
 		n += 1
 
 
-## Jettisoned pods and a destroyed rock's resource boxes: spïn 500+n rotation sheets.
+## spïn 500+n.
 func draw_freeflight(ci: CanvasItem) -> void:
 	var xf: PackedFloat32Array = r.box_xf
 	var style: PackedInt32Array = r.box_style
@@ -100,7 +91,6 @@ func draw_freeflight(ci: CanvasItem) -> void:
 		n += 1
 
 
-## The travel-selected stellar's mark. Classic: the original nav cursor; otherwise a corner bracket.
 func draw_selection(ci: CanvasItem, dt: float) -> void:
 	var sel: int = r.selected_spob
 	if sel < 0:
@@ -129,14 +119,12 @@ func draw_selection(ci: CanvasItem, dt: float) -> void:
 			if e != null:
 				Sprites.draw(ci, e, pos + corners[k], 0)
 		return
-	# Nova Swift: landable blue / refused red corner bracket, a slow lock-on pulse.
 	var landable: bool = int(r.body_xf[idx * 4 + 3]) == 0
 	var col := Color(0.35, 0.6, 1.0) if landable else Color(0.95, 0.3, 0.25)
 	var pulse := 1.0 + 0.08 * (0.5 - 0.5 * cos(r.clock * TAU / 1.1))
 	draw_bracket(ci, pos, (maxf(radius, half) * 2.0 + 18.0) * pulse, col)
 
 
-## GameScene.bracketPath: four disconnected L-shaped corner marks around a `size`-wide square.
 static func draw_bracket(ci: CanvasItem, pos: Vector2, size: float, col: Color) -> void:
 	var half := size * 0.5
 	var arm := maxf(4.0, size * 0.22)

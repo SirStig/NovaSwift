@@ -1,8 +1,7 @@
 import XCTest
 @testable import NovaSwiftKit
 
-/// Pins `NovaUi_InitThreeStateButtonArt` 0x004a2f50 / `NovaUi_DrawThreeStateButton`
-/// 0x004a3340.
+/// 0x004a2f50, 0x004a3340.
 final class ThreeStateButtonTests: XCTestCase {
 
     func testResourceIDs() {
@@ -20,8 +19,7 @@ final class ThreeStateButtonTests: XCTestCase {
         XCTAssertEqual(ThreeStateButton.visibility(param4: -2), .hidden)
     }
 
-    /// Caps keep their own widths; a missing cap PICT is a 12-wide slot; the
-    /// middle fills what is left.
+    /// Missing cap PICT = 12 px slot.
     func testLayoutUsesCapWidths() {
         let l = ThreeStateButton.layout(width: 146, leftCapWidth: 13, rightCapWidth: 13)
         XCTAssertEqual(l.leftCapWidth, 13)
@@ -32,17 +30,14 @@ final class ThreeStateButtonTests: XCTestCase {
         XCTAssertEqual(m.leftCapWidth, 12)
         XCTAssertEqual(m.rightCapX, 80)
         XCTAssertEqual(m.middleWidth, 68)
-        // A 25-px icon button: the caps overlap and there is no middle.
         XCTAssertEqual(ThreeStateButton.layout(width: 25, leftCapWidth: 13, rightCapWidth: 13).middleWidth, 0)
     }
 
     func testGlyphs() {
-        // 25×25 button: centre (12, 12); arrows use h/10 = 2.
         XCTAssertEqual(ThreeStateButton.glyph("^", width: 25, height: 25),
                        [.init(12, 10, 8, 14), .init(12, 10, 16, 14)])
         XCTAssertEqual(ThreeStateButton.glyph("&", width: 25, height: 25),
                        [.init(12, 14, 8, 10), .init(12, 14, 16, 10)])
-        // plus h/8 = 3, minus h/9 = 2.
         XCTAssertEqual(ThreeStateButton.glyph("+", width: 25, height: 25),
                        [.init(9, 12, 15, 12), .init(12, 9, 12, 15)])
         XCTAssertEqual(ThreeStateButton.glyph("-", width: 25, height: 25), [.init(10, 12, 14, 12)])
@@ -56,7 +51,7 @@ final class ThreeStateButtonTests: XCTestCase {
         XCTAssertEqual(o.baseline, 17)
     }
 
-    /// The stock mask 7600 is a black pill on white: black lets the art through.
+    /// Stock mask 7600: black lets the art through.
     func testMaskPolarity() {
         XCTAssertTrue(ThreeStateButton.maskOpaque(r: 0, g: 0, b: 0))
         XCTAssertFalse(ThreeStateButton.maskOpaque(r: 255, g: 255, b: 255))

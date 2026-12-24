@@ -1,10 +1,6 @@
 import Foundation
 
-/// A reference to a live ship or a system stellar (planet/station/gate), used
-/// throughout the dev console/debug tooling to link a log line, a right-click,
-/// or a "cycle through everything" step back to a concrete in-game thing —
-/// `entityID` for a `Ship` (`World.shipByID`), `id` for a `spöb`
-/// (`SpobRes`/`PlanetVisual`).
+/// `spöb` id for stellars, `entityID` for ships.
 public enum DevEntityRef: Hashable, Sendable {
     case ship(id: Int, name: String)
     case spob(id: Int, name: String)
@@ -23,15 +19,9 @@ public enum DevEntityRef: Hashable, Sendable {
         }
     }
 
-    /// The console-command token for this ref — every command that takes an
-    /// entity accepts `selected` (the live selection) or a bare id, so a log
-    /// line's clickable chip can select it without needing a dedicated verb.
     public var commandArg: String { "\(id)" }
 
-    /// Round-trips through a `devent://<kind>/<id>?name=<name>` URL so a
-    /// clickable log chip can be represented as an `AttributedString` link
-    /// (SwiftUI's `Text` only renders inline tap targets via `.link`, so this
-    /// is how `ConsolePane` recovers the tapped ref from `openURL`).
+    /// SwiftUI `Text` only taps `.link` runs, so refs travel as `devent://<kind>/<id>?name=<name>`.
     public var linkURL: URL {
         var components = URLComponents()
         components.scheme = "devent"
@@ -57,12 +47,7 @@ public enum DevEntityRef: Hashable, Sendable {
     }
 }
 
-/// Parses the `«ship:<id>:<name>»` / `«spob:<id>:<name>»` markers that log
-/// call sites embed to tag a specific entity (see `Log.<category>` call
-/// sites in `NovaSwiftEngine`/`NovaSwiftStory`) into clickable console
-/// segments. Plain string scanning rather than `NSRegularExpression` — the
-/// marker characters (`«»`) are distinctive and never appear in ordinary log
-/// text, so a linear scan is both simpler and cheaper than a regex here.
+/// Parses `«ship:<id>:<name>»` / `«spob:<id>:<name>»` markers in log lines.
 public enum DevLogLinking {
     public enum Segment: Sendable {
         case text(String)
@@ -78,9 +63,7 @@ public enum DevLogLinking {
             let afterOpen = rest.index(after: open)
             guard let close = rest[afterOpen...].firstIndex(of: "»"),
                   let ref = parseTag(rest[afterOpen..<close]) else {
-                // Unterminated/malformed marker — treat the `«` as plain text
-                // and keep scanning past it rather than dropping the rest of
-                // the line.
+                // Treat a malformed marker's `«` as plain text.
                 plain.append("«")
                 rest = rest[afterOpen...]
                 continue

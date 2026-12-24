@@ -1,37 +1,5 @@
-# NOVA Swift — galaxy map screen (Godot).
-#
-# A pannable, zoomable hyperspace chart drawn entirely in code. The bridge owns
-# everything that is game state — which systems the pilot may see (fog of war),
-# links, government colors, route rules, fuel — so this file only lays out pixels
-# and turns input into bridge calls (nav_click / nav_shift_click / nav_plot_course):
-#
-#   click / A          plot — arms a jump to a linked system (the original's rule)
-#   Shift+click / Y    add a hop to the route (extends from its tail)
-#   T / X              toggle auto-route: a plot then lays the fewest-jumps course
-#                      to any system (the `autoRoutePlotting` ENHANCEMENT, off by
-#                      default — the original has no pathfinding)
-#   J / D-pad up       close the map and engage the hyperdrive
-#   F / L3             find a system by name (the original's Find: longest common prefix
-#                      of the known systems' names; selects and centres, never plots)
-#   M / Back / B / Esc close
-#   Tab / \ (Shift: back)  step the armed link through the current system's links (0x004a74f0 /
-#                      0x004a7710), the selection follows; E / Y adds a hop (was Tab)
-#   B / the Show-Hide Borders button   the political overlay (PoliticalOverlay, 0x004a9d50), persisted
-#                      in [map] show_borders; mission targets carry cicn 15000 even through fog
-#
-# Nebulae (nëbu art, drawn the way the original's map does: only active ones the pilot
-# has explored, added over the dark background) are always shown. The hypergate /
-# wormhole spokes between systems appear in the picker below (the original) and, as an
-# opt-in enhancement (Settings -> Video), on the plain map too.
-#
-# Gate picker (open_gate): landing on a hypergate the pilot may use opens this map in
-# gate mode — the gate's destinations are marked with bold blue spokes from the current
-# system, a click / A picks one and the bridge flies the transport (no fuel, no days).
-#   Gamepad: left stick drives a cursor that snaps to nearby systems, D-pad hops
-#   to the next system in that direction, right stick pans, LB/RB zoom, R3 recentre.
-#   Mouse: wheel or pinch zooms; drag (any button) or two-finger scroll pans; a click without a drag plots.
-#
-# Opened by Main.gd; emits `closed` and `jump_requested`, and `message` for the log.
+# Galaxy map. The bridge owns all game state; this draws and forwards input.
+# Plot arms a linked system (original rule); auto-route is an opt-in enhancement. Tab/\ 0x004a74f0/0x004a7710, borders 0x004a9d50.
 
 extends CanvasLayer
 
@@ -40,10 +8,7 @@ const ClassicTheme = preload("res://ui/classic/ClassicTheme.gd")
 const ClassicDialog = preload("res://ui/classic/ClassicDialog.gd")
 const DescMovie = preload("res://ui/DescMovie.gd")
 
-# Classic presentation (the default unless Prefs presentation/fullscreen_galaxy_map): the map
-# sits inside its original dialog -- DLOG/DITL 2000 on PICT 8509, as the Apple GalaxyMapView's
-# authenticChrome -- with the original's side panel (item 5), status bar (item 1) and the
-# Done / Clear Route / Find / - / + buttons; zoom 0.5...2.0 stepped by 3/4 like the original.
+# Classic: DITL 2000 on PICT 8509, zoom 0.5-2.0 in 3/4 steps.
 const FRAME_PICT := 8509
 const CLASSIC_ZOOM_MIN := 0.5
 const CLASSIC_ZOOM_MAX := 2.0
@@ -55,7 +20,7 @@ signal closed
 signal jump_requested
 signal message(text: String)
 
-# nav_systems() row layout — see NovaWorld.navSystems.
+# Row layout: NovaWorld.navSystems.
 const VIS_ADJACENT := 1
 const VIS_CHARTED := 2
 const VIS_EXPLORED := 3
@@ -125,14 +90,12 @@ var _zoom := 0.8
 var _cursor := Vector2.ZERO      # screen space
 var _hover := -1
 var _pad_mode := false           # the pad last moved the cursor (drives hint text)
-# The stick pushed the cursor off the chart: the gamepad UI cursor (ui/PadCursor.gd) takes over so the frame's
-# buttons (Done, Find, Clear Route, zoom...) are reachable; it hands back once the pointer is well inside again.
+# Stick off the chart hands the pad to PadCursor so frame buttons are reachable.
 var _pad_outside := false
 const HANDOFF_INSET := 12.0      # hysteresis: how far inside the chart the UI pointer must come to hand back
 var _auto_route := bool(Prefs.get_value("gameplay", "auto_route_plotting"))   # Settings > Automatic route plotting; the map key still toggles it
 var _dragging := false
-# Left button: a press that moves past DRAG_SLOP pans (Apple's DragGesture); one
-# that doesn't is a click that plots, decided on release.
+# Past DRAG_SLOP pans; otherwise a click plots on release.
 var _left_down := false
 var _left_dragged := false
 var _left_press := Vector2.ZERO
@@ -177,7 +140,7 @@ func is_open() -> bool:
 	return visible
 
 
-## `silent`: no snd 152 (J with no route under the auto-route enhancement opens the map without a beep).
+## `silent`: no snd 152.
 func open(silent: bool = false) -> void:
 	if nova == null or not nova.has_game():
 		return
@@ -199,8 +162,6 @@ func open(silent: bool = false) -> void:
 	_canvas.queue_redraw()
 
 
-## The hypergate picker: the map in gate mode (see the header). No-op unless the bridge
-## has a gate picker open.
 func open_gate() -> void:
 	if nova == null or not nova.has_game():
 		return
@@ -228,9 +189,7 @@ func open_gate() -> void:
 	_canvas.queue_redraw()
 
 
-## Over the docked BBS or an offer (0x0043c470 action 6 / 0x00442510 action 4): above the spaceport (40) and the
-## story dialogs (60), modal like the original's starmap. It takes the keyboard focus so Return and the arrows never
-## reach the window underneath, joins DOCKED_GROUP so that window's own key handlers stand down, and has no jump.
+## Over the BBS or an offer (0x0043c470 action 6 / 0x00442510 action 4): modal, takes focus, no jump.
 const DOCKED_GROUP := "docked_overlay"   # same name as StoryScreens.DOCKED_GROUP
 var _docked := false
 var _docked_focus: Control = null
@@ -251,7 +210,6 @@ func open_docked(system_id: int) -> void:
 	select_system(system_id)
 
 
-## Select a system without plotting (the BBS / offer map command's preselect).
 func select_system(id: int) -> void:
 	if id >= 0 and _info.has(id):
 		_selected = id
@@ -285,8 +243,7 @@ static func _pad_connected() -> bool:
 	return not Input.get_connected_joypads().is_empty()
 
 
-# Pull the (rarely changing) map tables across the bridge once per open and after
-# every plot, not per frame.
+# Fetch once per open and per plot, not per frame.
 func _reload() -> void:
 	_current = nova.nav_current_system()
 	var rows: PackedFloat32Array = nova.nav_systems()
@@ -319,8 +276,7 @@ func _reload() -> void:
 	_reload_route()
 
 
-# The Classic map marks every system an accepted mission targets, fog of war or not
-# (0x004a8100): such a system is drawn (dim, unnamed) and can be picked like the others.
+# 0x004a8100: mission targets are drawn through fog and can be picked.
 func _reload_missions() -> void:
 	_missions = []
 	if not nova.has_method("nav_mission_targets"):
@@ -357,7 +313,6 @@ func _nearest(screen: Vector2, radius: float) -> int:
 	var best := -1
 	var best_d := radius
 	if not _gate.is_empty():
-		# In gate mode only the gate's destinations can be picked.
 		for id in _gate_dests:
 			var dg := _to_screen(_gate_dests[id]["pos"]).distance_to(screen)
 			if dg < best_d:
@@ -377,13 +332,11 @@ func _process(delta: float) -> void:
 		return
 	var moved := false
 
-	# Pan: the arrow keys or the right stick.
 	var pan := Input.get_vector("map_pan_left", "map_pan_right", "map_pan_up", "map_pan_down", 0.2)
 	if pan != Vector2.ZERO:
 		_center += pan * PAN_SPEED * delta / _zoom
 		moved = true
 
-	# Stick cursor with magnetic snapping.
 	var v := Input.get_vector("map_cursor_left", "map_cursor_right", "map_cursor_up", "map_cursor_down", 0.2)
 	if _pad_outside:
 		v = Vector2.ZERO   # the UI pointer is out on the frame's buttons; the stick is its
@@ -403,7 +356,7 @@ func _process(delta: float) -> void:
 	if _pad_mode and not _pad_outside:
 		var near := _nearest(_cursor, SNAP_RADIUS)
 		if near != -1:
-			# Weak pull while the stick is held (so it can leave), strong at rest.
+			# Weak while the stick is held, strong at rest.
 			var pull := 3.0 if v != Vector2.ZERO else 14.0
 			_cursor = _cursor.lerp(_to_screen(_info[near]["pos"]), clampf(pull * delta, 0.0, 1.0))
 		if near != _hover:
@@ -418,8 +371,7 @@ func _process(delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
-	# The UI pointer is out on the frame: pad A / Y belong to it (it clicks the button under it); the d-pad
-	# brings the chart cursor back.
+	# On the frame, pad A / Y belong to the UI pointer.
 	if _pad_outside and event is InputEventJoypadButton:
 		var bi: int = (event as InputEventJoypadButton).button_index
 		if bi in [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_DOWN]:
@@ -427,7 +379,6 @@ func _input(event: InputEvent) -> void:
 		elif event.is_action_pressed("map_select") or event.is_action_pressed("map_extend"):
 			return
 
-	# The Find box owns the keyboard while it is up (Esc closes just the box).
 	if _find_box.visible:
 		if event.is_action_pressed("ui_cancel"):
 			get_viewport().set_input_as_handled()
@@ -435,7 +386,7 @@ func _input(event: InputEvent) -> void:
 			_canvas.queue_redraw()
 		return
 
-	# Closing (and the jump shortcut) first, so nothing leaks to the flight code.
+	# Close and jump first so nothing leaks to flight.
 	if event.is_action_pressed("map_close") or event.is_action_pressed("galaxy_map"):
 		get_viewport().set_input_as_handled()
 		close()
@@ -446,7 +397,6 @@ func _input(event: InputEvent) -> void:
 		jump_requested.emit()
 		return
 
-	# Tab / \ cycle the armed link (Shift: back); B toggles the borders overlay.
 	if event is InputEventKey and event.pressed and not event.echo and _gate.is_empty():
 		if event.keycode == KEY_TAB or event.keycode == KEY_BACKSLASH:
 			get_viewport().set_input_as_handled()
@@ -467,7 +417,6 @@ func _input(event: InputEvent) -> void:
 		_hover = _nearest(_cursor, MOUSE_RADIUS)
 		_canvas.queue_redraw()
 	elif event is InputEventPanGesture:
-		# Two-finger trackpad scroll pans (macOS / Linux touchpads).
 		_center += event.delta * 8.0 / _zoom
 		_canvas.queue_redraw()
 	elif event is InputEventMagnifyGesture:
@@ -524,8 +473,7 @@ func _input(event: InputEvent) -> void:
 			_plot(target2, true)
 
 
-## Tab / `\` on the map (0x004a74f0 / 0x004a7710): step the armed hyperspace link through the current
-## system's links and select it. Returns the system id, or -1 without links.
+## Returns the system id, or -1.
 func cycle_link(forward: bool) -> int:
 	if not nova.has_method("nav_cycle_link"):
 		return -1
@@ -543,7 +491,6 @@ func cycle_link(forward: bool) -> int:
 	return id
 
 
-# D-pad: move the cursor to the nearest system roughly in that direction.
 func _step_direction(dir: Vector2) -> void:
 	_pad_mode = true
 	var from_id := _hover if _hover != -1 else _nearest(_cursor, 1.0e9)
@@ -559,7 +506,6 @@ func _step_direction(dir: Vector2) -> void:
 		var dist := d.length()
 		if dist < 0.001 or d.normalized().dot(dir) < 0.5:
 			continue
-		# Prefer near systems that sit close to the requested axis.
 		var score := dist * (2.0 - d.normalized().dot(dir))
 		if score < best_score:
 			best_score = score
@@ -598,13 +544,11 @@ func _plot(id: int, extend: bool) -> void:
 	_canvas.queue_redraw()
 
 
-# Gate mode: travel through the gate to the destination system `id`.
 func _pick_gate_destination(id: int) -> void:
 	if not _gate_dests.has(id):
 		return
 	var gate_id: int = int(_gate_dests[id]["gate"])
-	# Stellar_EnterHypergate 0x00456480: the dësc movie of the chosen system plays after the map
-	# closes and before the transport (DescMovie.play_gate; nothing to play = straight through).
+	# 0x00456480: the dësc movie plays after the map closes, before transport.
 	visible = false
 	_gate = {}
 	_find_box.visible = false
@@ -644,9 +588,7 @@ func open_find() -> void:
 		DisplayServer.virtual_keyboard_show("")
 
 
-## Run the original's Find on `query`: a hit selects the system (and plots a course there
-## when auto-route is on) and centres the view; a miss just beeps. Returns the system id
-## or -1.
+## A miss beeps. Returns the id or -1.
 func do_find(query: String) -> int:
 	var id: int = nova.nav_find(query)
 	_find_box.visible = false
@@ -666,7 +608,7 @@ func _system_label(id: int) -> String:
 	return n if n != "" else "Unknown system"
 
 
-# MARK: Borders (Show / Hide Borders, STR# 150 #56 / #57)
+# STR# 150 #56 / #57.
 
 func borders_on() -> bool:
 	return bool(Prefs.get_value("map", "show_borders"))
@@ -685,7 +627,6 @@ func _borders_label() -> String:
 	return ClassicTheme.string_at(150, 57, "Hide Borders") if borders_on() else ClassicTheme.string_at(150, 56, "Show Borders")
 
 
-# Rebuilds the overlay texture when the view changed, then shows / hides its layer.
 func _sync_borders() -> void:
 	var on: bool = borders_on() and nova.has_method("nav_borders")
 	_borders.visible = on
@@ -726,8 +667,7 @@ func _cicn(id: int) -> Texture2D:
 	return tex
 
 
-# Each target system carries cicn 15000, 16 px up and to the left (0x004a8100); without that art the
-# small orange arrow (Apple drawMissionArrow). `labels`: the plain map also names the missions.
+# cicn 15000, 16 px up-left (0x004a8100), else an orange arrow. `labels` also names missions.
 func _draw_mission_marks(c: Control, labels: bool) -> void:
 	var view := Rect2(Vector2.ZERO, c.size).grow(60.0)
 	var icon: Texture2D = _cicn(15000)
@@ -764,9 +704,7 @@ func _pict_tex(id: int) -> Texture2D:
 	return tex
 
 
-# Nebula art (0x004a51f0): each nebula is placed by its map-space box and drawn with the
-# smallest of its seven zoom-level PICTs that is at least as wide or tall as the
-# destination (the last one otherwise).
+# 0x004a51f0: smallest of seven PICTs at least as wide or tall as the destination.
 func _draw_nebulae() -> void:
 	var view := Rect2(Vector2.ZERO, _neb.size)
 	for neb in _nebulae:
@@ -788,7 +726,7 @@ func _draw_nebulae() -> void:
 			_neb.draw_texture_rect(pick, rect, false)
 
 
-# --- Classic starmap (Apple GalaxyMapView.drawMap, non-fullscreen branch; orig 0x004a8100) ---
+# Classic starmap, orig 0x004a8100.
 
 func _visited(id: int) -> bool:
 	return _info.has(id) and int(_info[id]["vis"]) >= VIS_CHARTED
@@ -798,8 +736,7 @@ func _draw_classic(c: Control, size: Vector2) -> void:
 	_sync_borders()
 	var view := Rect2(Vector2.ZERO, size).grow(60.0)
 	var gate_mode := not _gate.is_empty()
-	# Links: every one in theme grey 20000 (4000 in gate mode), 1 px; only those radiating
-	# from a visited / charted system. The armed link is 0x009900.
+	# Grey 20000 (4000 in gate mode), only from visited/charted systems; armed link 0x009900.
 	var w := (4000.0 if gate_mode else 20000.0) / 65535.0
 	var grey := Color(w, w, w)
 	var i := 0
@@ -816,7 +753,6 @@ func _draw_classic(c: Control, size: Vector2) -> void:
 		c.draw_line(pa, pb, grey, 1.0)
 	if _armed and _route.size() > 0 and _info.has(_current) and _info.has(_route[0]):
 		c.draw_line(_to_screen(_info[_current]["pos"]), _to_screen(_info[_route[0]]["pos"]), Color(0, 0x99 / 255.0, 0), 1.0)
-	# Gate picker: spokes with +-45 degree barbs of 8 px, 3 px white for the selection, 2 px cyan.
 	if gate_mode:
 		var here := _to_screen(Vector2(_gate["hereX"], _gate["hereY"]))
 		var sel := _hover if _hover != -1 else _selected
@@ -829,7 +765,6 @@ func _draw_classic(c: Control, size: Vector2) -> void:
 			for barb in [ang + PI * 3.0 / 4.0, ang - PI * 3.0 / 4.0]:
 				c.draw_line(dp, dp + Vector2(cos(barb), sin(barb)) * 8.0, col, wd)
 	elif _route.size() > 0 and _info.has(_current):
-		# The plotted course: one solid 2 px green line.
 		var pts := PackedVector2Array([_to_screen(_info[_current]["pos"])])
 		for hop in _route:
 			if not _info.has(hop):
@@ -853,7 +788,6 @@ func _draw_classic(c: Control, size: Vector2) -> void:
 		if id == _current:
 			c.draw_circle(p, 3.0 if zoomed_in else 2.0, Color.CYAN)
 		if id == selected:
-			# Eight 3 px strokes, 1 px in from each corner of the box (half-size 6, or 8 zoomed).
 			var h := 8.0 if zoomed_in else 6.0
 			var l := p.x - h
 			var r := p.x + h
@@ -866,7 +800,7 @@ func _draw_classic(c: Control, size: Vector2) -> void:
 			for x in [l + 0.5, r + 0.5]:
 				c.draw_line(Vector2(x, t + 1), Vector2(x, t + 4), green, 1.0)
 				c.draw_line(Vector2(x, b - 1), Vector2(x, b - 4), green, 1.0)
-		# Geneva 9, white, pen at (x + 7, y + 4) on the baseline; explored / charted only.
+		# Geneva 9 at (x+7, y+4) baseline; explored/charted only.
 		if known and _names.get(id, "") != "" and (show_labels or id == selected):
 			c.draw_string(font, p + Vector2(7, 4), _names[id], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color.WHITE)
 	_draw_mission_marks(c, false)
@@ -886,7 +820,6 @@ func _on_draw() -> void:
 	var fs := ThemeDB.fallback_font_size
 	var view := Rect2(Vector2.ZERO, size).grow(60.0)
 
-	# Links, with the current system's own links picked out.
 	var i := 0
 	while i + 1 < _links.size():
 		var a := _links[i]
@@ -898,7 +831,7 @@ func _on_draw() -> void:
 			continue
 		c.draw_line(pa, pb, COLOR_LINK_NEAR if a == _current or b == _current else COLOR_LINK, 1.0, true)
 
-	# Hypergate (cyan) and wormhole (violet) spokes: the opt-in enhancement.
+	# Opt-in enhancement.
 	var gi := 0
 	while gi + 2 < _gate_links.size():
 		var ga := _gate_links[gi]
@@ -909,7 +842,6 @@ func _on_draw() -> void:
 			c.draw_dashed_line(_to_screen(_info[ga]["pos"]), _to_screen(_info[gb]["pos"]),
 				COLOR_GATE_WORM if worm else COLOR_GATE_HYPER, 1.3, 4.0)
 
-	# Gate picker: bold blue spokes from here to each destination, a ring on each.
 	if not _gate.is_empty():
 		var here := _to_screen(Vector2(_gate["hereX"], _gate["hereY"]))
 		for did in _gate_dests:
@@ -922,7 +854,6 @@ func _on_draw() -> void:
 				c.draw_string(ThemeDB.fallback_font, dp + Vector2(12.0, 4.0), str(_gate_dests[did]["name"]),
 					HORIZONTAL_ALIGNMENT_LEFT, -1, ThemeDB.fallback_font_size - 2, COLOR_TEXT)
 
-	# Route: green while the fuel lasts, red past it.
 	if _route.size() > 0 and _info.has(_current):
 		var prev := _to_screen(_info[_current]["pos"])
 		var reach := _jumps * _max_hops
@@ -962,7 +893,6 @@ func _on_draw() -> void:
 			c.draw_arc(p, radius + 8.0, 0.0, TAU, 32, Color.WHITE, 1.5, true)
 		if id == _hover:
 			c.draw_arc(p, radius + 11.0, 0.0, TAU, 32, Color(0.4, 0.85, 1.0), 2.0, true)
-		# Names: always for the current/route/hovered, the rest once zoomed in.
 		var named: bool = _names.get(id, "") != ""
 		if named and (_zoom >= 0.7 or id == _current or id == _hover or id == _selected or route_set.has(id)):
 			c.draw_string(font, p + Vector2(radius + 5.0, 4.0), _names[id], HORIZONTAL_ALIGNMENT_LEFT,
@@ -970,7 +900,6 @@ func _on_draw() -> void:
 
 	_draw_mission_marks(c, true)
 
-	# Cursor reticle (pad / mouse).
 	if _pad_mode and not _pad_outside:
 		c.draw_arc(_cursor, 10.0, 0.0, TAU, 24, Color(0.4, 0.85, 1.0, 0.9), 1.5, true)
 		c.draw_line(_cursor + Vector2(-16, 0), _cursor + Vector2(-6, 0), Color(0.4, 0.85, 1.0), 1.5)
@@ -1016,8 +945,7 @@ func _draw_panel(c: Control, font: Font, fs: int, size: Vector2) -> void:
 	c.draw_string(font, Vector2(20, size.y - 16), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 2, COLOR_DIM)
 
 
-# The gate picker's panel: the original's "select a destination" prompt (STR# 2002 #340)
-# and the gate's name.
+# STR# 2002 #340.
 func _draw_gate_panel(c: Control, font: Font, fs: int, size: Vector2) -> void:
 	var focus := _hover if _hover != -1 else -1
 	var lines: Array = [str(_gate["name"]), str(_gate["prompt"])]
@@ -1042,7 +970,6 @@ func _zmax() -> float:
 	return CLASSIC_ZOOM_MAX if _framed else ZOOM_MAX
 
 
-## Build (or drop) the dialog frame for this opening, from the presentation setting.
 func _apply_mode() -> void:
 	ClassicTheme.setup(nova)
 	var want: bool = ClassicTheme.has_data() and not Prefs.fullscreen_map() and ClassicTheme.pict(FRAME_PICT) != null
@@ -1092,14 +1019,14 @@ func _apply_mode() -> void:
 	_neb.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_borders.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
-	# Pointer-only buttons: pad A plots on the map, so none of them may hold focus.
+	# No button may hold focus: pad A plots on the map.
 	for b in _frame.items.values():
 		if b is BaseButton:
 			b.focus_mode = Control.FOCUS_NONE
 	_frame._focusables.clear()
 	_frame.default_item = -1
 	_info_key = ""
-	# (the Classic frame has no help line under it: the original shows none)
+	# The original shows no help line.
 	if _hint != null:
 		_hint.visible = false
 
@@ -1129,7 +1056,7 @@ func _clear_route() -> void:
 	_update_classic()
 
 
-## The system the info column describes: the selection, else the course's end, else here.
+## Selection, else course end, else here.
 func _info_id() -> int:
 	if _selected != -1:
 		return _selected
@@ -1138,7 +1065,6 @@ func _info_id() -> int:
 	return _current
 
 
-## Refresh what the frame's text items and zoom / clear buttons show.
 func _update_classic() -> void:
 	if not _framed or _frame == null:
 		return
@@ -1163,7 +1089,7 @@ func _qd(c: Control, text: String, x: float, y: float, color := Color.WHITE) -> 
 	return f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
 
 
-## Item 5 (0x004a51f0): header and name, then Government, Legal Status, Goods, Services.
+## Item 5 (0x004a51f0).
 func _draw_side(c: Control) -> void:
 	if _sys_text.is_empty():
 		return
@@ -1200,8 +1126,7 @@ func _draw_side(c: Control) -> void:
 			_qd(c, str(tags[i]), 15, 263 + 12 * i)
 
 
-## Item 1: Ports (wrapping near the right edge), Navigation Hazards, the date; in the gate
-## picker the "select a destination" prompt.
+## Item 1.
 func _draw_bar(c: Control) -> void:
 	if _sys_text.is_empty():
 		return
@@ -1245,10 +1170,7 @@ func _draw_bar(c: Control) -> void:
 	_qd(c, date, width - f.get_string_size(date, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x - 5, 36, THEME_DIM)
 
 
-## Viewport position -> the starmap canvas's own space (identity when full-screen).
-## The stick ran the chart cursor off the chart's edge (at `raw`, chart-local): hand the pad to the UI pointer,
-## placed just past that edge, unless the chart already fills the screen on that side (nothing out there to
-## reach; the edge keeps panning instead).
+## Skipped when the chart fills the screen on that side; the edge pans instead.
 func _hand_to_pad_cursor(raw: Vector2) -> void:
 	var pc: Node = get_node_or_null("/root/PadCursor")
 	if pc == null or not pc.has_method("place_at"):
@@ -1267,8 +1189,6 @@ func _hand_to_pad_cursor(raw: Vector2) -> void:
 	_canvas.queue_redraw()
 
 
-## While the UI pointer is out on the frame: once it comes back well inside the chart, the chart cursor
-## picks up where it is.
 func _reclaim_from_pad_cursor() -> void:
 	var pc: Node = get_node_or_null("/root/PadCursor")
 	if pc == null:
@@ -1282,7 +1202,7 @@ func _reclaim_from_pad_cursor() -> void:
 		_canvas.queue_redraw()
 
 
-## The pad's stick currently drives the UI pointer out on the frame (Main lifts the PadCursor "map" hold).
+## Main lifts the PadCursor "map" hold.
 func pad_outside() -> bool:
 	return visible and _pad_outside
 

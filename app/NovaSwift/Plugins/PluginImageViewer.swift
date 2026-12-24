@@ -5,9 +5,6 @@ struct PluginImageViewerItem: Equatable {
     var index: Int
 }
 
-/// Full-window screenshot viewer: fit to the window at full resolution, zoom up to
-/// 6x (pinch, buttons, double-click, + / -), pan while zoomed, swipe or arrow
-/// between pictures, thumbnail strip below.
 struct PluginImageViewer: View {
     @Binding var item: PluginImageViewerItem?
     @State private var scale: CGFloat = 1
@@ -213,7 +210,6 @@ struct PluginImageViewer: View {
     #endif
 
 
-    /// Where the picture sits at 1x: aspect-fit inside the stage.
     private var fittedRect: CGRect {
         var size = stageSize
         if let url, let image = DecodedImageCache.shared.image(for: url, maxPixelSize: Self.pixelSize),
@@ -243,7 +239,6 @@ struct PluginImageViewer: View {
         }
     }
 
-    /// Double-click: zoom to 2.5x keeping the clicked point under the pointer, or back to fit.
     private func toggleZoom(at point: CGPoint) {
         guard !zoomed else { resetZoom(animated: true); return }
         let s = Self.doubleClickScale

@@ -9,27 +9,9 @@ import ImageIO
 import UniformTypeIdentifiers
 #endif
 
-/// Godot-side HD sprites and live hulls. The catalog is the same one the Apple
-/// app builds (`GameLibrary.graphicsCatalog`): `NSgx` resources in the merged
-/// plug-in data, plus `.nsx` sidecar packs.
-///
-/// Live hulls come two ways:
-/// - **SceneKit formats (USDZ and the rest), macOS.** The bridge links
-///   NovaSwiftHD there and prepares the model exactly as the Apple app does
-///   (`HDGraphics.loadLiveModelNow`): `ModelLoader.load`, the fit and light
-///   level from `HDAssetPipeline.liveCalibration`, `MeshSimplifier` and
-///   `LiveModelCache.capTextures` for the model-detail setting, then hands
-///   Godot the posed geometry with its materials, textures, effect-layer tags
-///   and emitters (`LiveModelStore`).
-/// - **glTF**, every platform. Godot loads it itself; the bridge only
-///   describes it.
-///
-/// NovaSwiftHD needs SceneKit, so the Linux bridge does not link it: a USDZ
-/// hull there stays on its sprite.
+/// Same catalog as `GameLibrary.graphicsCatalog`. USDZ hulls go through NovaSwiftHD (SceneKit, macOS only; elsewhere sprites); glTF is loaded by Godot.
 enum HDFlight {
-    /// `ClassicFootprint.tones` (NovaSwiftHD, which only the macOS bridge links): the median and
-    /// upper-quartile luma of a classic sheet's opaque pixels over `frames` — what
-    /// `HDAssetPipeline.matchBrightness` lights a model to match.
+    /// Median and upper-quartile luma of opaque pixels; what `matchBrightness` targets.
     static func tones(of sheet: SpriteSheet, frames: [Int]) -> (mid: Double, high: Double)? {
         var hist = [Int](repeating: 0, count: 256)
         let stride = sheet.surfaceWidth * 4
@@ -55,7 +37,6 @@ enum HDFlight {
         return (at(0.5), at(0.75))
     }
 
-    /// PNG atlas bytes, or nil when this enhancement is not a PNG sprite sheet.
     static func pngBytes(_ source: GraphicsAssetSource) -> [UInt8]? {
         guard let data = source.loadData(), isPNG(data) else { return nil }
         return [UInt8](data)
@@ -68,7 +49,6 @@ enum HDFlight {
     static let gltfExtensions: Set<String> = ["glb", "gltf"]
     static let sceneKitExtensions: Set<String> = ["usdz", "usd", "usda", "usdc", "scn", "dae", "obj"]
 
-    /// A glTF file Godot can open (blobs are written to the cache first).
     static func gltfFile(_ source: GraphicsAssetSource, spriteID: Int) -> (ext: String, url: URL)? {
         guard let ext = source.fileExtension, gltfExtensions.contains(ext) else { return nil }
         switch source {
@@ -85,10 +65,6 @@ enum HDFlight {
         return sceneKitExtensions.contains(ext)
     }
 
-    /// Settings every live description shares. `banks`: the hull's shän sets
-    /// bank with turns (Apple `liveBank`). `framesPerSet`: the classic sheet's
-    /// headings per set. `overlayLayers`: effect layers the hull has a classic
-    /// overlay sprite for (`SpriteLayouts.overlays(forBase:)`).
     static func baseDescription(_ e: ResolvedGraphicsEnhancement, banks: Bool, framesPerSet: Int,
                                 overlayLayers: [String]) -> [String: Any] {
         let d = e.descriptor
@@ -104,8 +80,7 @@ enum HDFlight {
             "bankRoll": bake?.bankRoll ?? 30,
             "exposure": bake?.exposure ?? 1,
             "atmosphere": bake?.atmosphere != nil,
-            // HDAssetPipeline.calibrateLive: light-matched to the classic art unless the pack sets
-            // its own exposure (or the model is a planet).
+            // Light-matched unless the pack sets exposure or the model is a planet.
             "matchLight": bake?.exposure == nil && bake?.atmosphere == nil,
             "banks": banks,
             "framesPerSet": framesPerSet,
@@ -129,8 +104,6 @@ enum HDFlight {
         return s
     }
 
-    /// Named by the blob's content key (`GraphicsAssetSource.contentKey`, as `ModelLoader` names its
-    /// own blob files), kept to filename-safe characters; `ext` is already one of `gltfExtensions`.
     private static func writeBlob(_ data: Data, key: String?, spriteID: Int, ext: String) -> URL? {
         let dir = cacheDirectory()
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -153,9 +126,7 @@ enum HDFlight {
     }
 }
 
-/// Apple's `GameSettings.ModelDetail`: grid cubes for `MeshSimplifier` (nil =
-/// untouched) and the longest side textures are kept at. Godot menu index
-/// 0 Full, 1 High, 2 Medium, 3 Low.
+/// `cells` nil = untouched. Menu index 0 Full, 1 High, 2 Medium, 3 Low.
 struct LiveModelDetail: Hashable {
     let cells: Int?
     let texturePixels: Int
@@ -170,8 +141,6 @@ struct LiveModelDetail: Hashable {
 }
 
 #if canImport(NovaSwiftHD) && os(macOS)
-/// SceneKit-format live hulls, prepared off the main thread as the Apple app
-/// does and cached (in memory here, on disk by NovaSwiftHD's own caches).
 final class LiveModelStore: @unchecked Sendable {
     struct Ready {
         let json: [String: Any]
@@ -187,7 +156,6 @@ final class LiveModelStore: @unchecked Sendable {
     private let bakeCache = HDBakeCache()
     private let modelCache = LiveModelCache()
 
-    /// Forget everything (new data set, or a catalog rebuild).
     func reset() {
         lock.lock(); generation += 1; ready = [:]; loading = []; failed = []; lock.unlock()
     }
@@ -216,7 +184,6 @@ final class LiveModelStore: @unchecked Sendable {
         return .pending
     }
 
-    /// `HDGraphics.loadLiveModelNow`, then the export.
     private static func prepare(_ e: ResolvedGraphicsEnhancement, classic: SpriteSheet, layout: BakeLayout,
                                 detail: LiveModelDetail, simple: Bool, base: [String: Any],
                                 bakeCache: HDBakeCache?, modelCache: LiveModelCache?) -> Ready? {
@@ -229,7 +196,7 @@ final class LiveModelStore: @unchecked Sendable {
                 node = cached
             } else {
                 let loaded = try ModelLoader.load(e.source)
-                // Measured on the full model, before any simplifying.
+                // Must be measured on the full model, before simplifying.
                 calibration = try HDAssetPipeline.liveCalibration(for: e, classic: classic, layout: layout,
                                                                   model: loaded, cache: bakeCache)
                 if let cells = detail.cells { MeshSimplifier.simplify(loaded, cells: cells) }
@@ -253,7 +220,7 @@ final class LiveModelStore: @unchecked Sendable {
         }
     }
 
-    /// `HDGraphics.liveModelKey`: the same disk cache entry the Apple app uses.
+    /// Same disk cache key as the Apple app.
     private static func modelKey(_ e: ResolvedGraphicsEnhancement, detail: LiveModelDetail) -> String? {
         guard let content = e.source.contentKey() else { return nil }
         let layout = BakeLayout(frameWidth: 1, frameHeight: 1, frameCount: 1, framesPerSet: 1, sets: [.level])
@@ -262,15 +229,7 @@ final class LiveModelStore: @unchecked Sendable {
     }
 }
 
-/// A prepared model, posed in a `ModelStage` (normalised, `upright`, `yawed`),
-/// written in the stage's roll space for Godot to build meshes from.
-///
-/// Layout (little-endian): `NVM2`, texture count, geometry count; each
-/// texture as byte count + PNG; each geometry as vertex count, flags (1
-/// normals, 2 uvs), positions, normals, uvs (float), element count, and per
-/// element: effect layer (0 none, 1 engine, 2 lights, 3 weapons), a material
-/// block (see `putMaterial`), index count, `UInt32` indices — triangles wound
-/// clockwise (Godot's front face), the reverse of SceneKit's.
+/// Little-endian: `NVM2`, texture count, geometry count; textures as size + PNG; geometry as vertex count, flags (1 normals, 2 uvs), arrays, element count; per element layer (0 none, 1 engine, 2 lights, 3 weapons), material, index count, UInt32 indices (clockwise).
 enum LiveModelExport {
     static let magic: UInt32 = 0x4E564D32
     private static let layers: [GraphicsEnhancement.EffectLayer] = [.engine, .lights, .weapons]
@@ -314,10 +273,7 @@ enum LiveModelExport {
             let tk = srcs.firstIndex(where: { $0.semantic == .texcoord })
             let nrm = nk.map { readVectors(srcs[$0], components: 3) } ?? []
             let uv = tk.map { readVectors(srcs[$0], components: 2) } ?? []
-            // Unify the corners: SceneKit geometry either shares one index per corner across every
-            // source, or (USD face-varying data, as MeshSimplifier reads it) carries one index
-            // channel per source, in source order. Godot wants one index per vertex, so each
-            // distinct (position, normal, uv) triple becomes a vertex.
+            // SceneKit corners share one index, or (USD face-varying) one channel per source; Godot wants one per vertex.
             var remap: [SIMD3<Int32>: UInt32] = [:]
             var corners: [SIMD3<Int32>] = []
             var hasN = !nrm.isEmpty, hasUV = !uv.isEmpty
@@ -354,8 +310,7 @@ enum LiveModelExport {
                             tri[v] = id
                         }
                     }
-                    // SceneKit's front faces wind counter-clockwise, Godot's clockwise: kept as is,
-                    // Godot culls the hull's outside and draws its inner walls lit from behind.
+                    // SceneKit winds front faces counter-clockwise, Godot clockwise: unswapped, the hull renders inside out.
                     if whole { out.append(tri[0]); out.append(tri[2]); out.append(tri[1]) }
                 }
                 if !out.isEmpty { elementIndices.append((i, out)) }
@@ -376,7 +331,7 @@ enum LiveModelExport {
             }
             if hasN {
                 for k in corners {
-                    // A corner seen before the normals were found short still has a slot: point it up.
+                    // Short normals: point up.
                     let n = k.y >= 0 ? nrm[Int(k.y)] : [0, 1, 0]
                     let t = nm * SIMD4<Float>(n[0], n[1], n[2], 0)
                     let v = SIMD3(t.x, t.y, t.z)
@@ -417,7 +372,6 @@ enum LiveModelExport {
         return ([UInt8](out), present.sorted())
     }
 
-    /// The self-check model (see `NovaWorld.liveModelProbeWrite`), the same arrow `novaswift-hd probe` uses.
     static func writeProbe(to url: URL) -> Bool {
         let root = SCNNode()
         let cone = SCNNode(geometry: SCNCone(topRadius: 0, bottomRadius: 0.5, height: 2))
@@ -438,8 +392,7 @@ enum LiveModelExport {
         }
         let scene = SCNScene()
         scene.rootNode.addChildNode(root)
-        // SceneKit's USD writer throws when a geometry has more elements than materials (a cone
-        // has its side and base): pad them, as novaswift-hd's exportUSDZ does.
+        // SceneKit's USD writer throws if elements outnumber materials, so pad them.
         scene.rootNode.enumerateHierarchy { node, _ in
             guard let g = node.geometry, g.elementCount > g.materials.count else { return }
             let m = g.firstMaterial ?? SCNMaterial()
@@ -448,7 +401,6 @@ enum LiveModelExport {
         return scene.write(to: url, options: nil, delegate: nil, progressHandler: nil)
     }
 
-    /// `ModelStage.prepareEffects`' classify: material and node names up to the roll node.
     private static func classify(_ node: SCNNode, stop: SCNNode, descriptor: GraphicsEnhancement) -> GraphicsEnhancement.EffectLayer? {
         var names: [String] = node.geometry?.materials.compactMap(\.name) ?? []
         var n: SCNNode? = node
@@ -461,10 +413,7 @@ enum LiveModelExport {
         return nil
     }
 
-    /// Material block (76 bytes): diffuse rgba, diffuse tex, metalness, metal tex,
-    /// roughness, rough tex, emission rgb, emission tex, normal tex, lighting
-    /// (0 physically based, 1 blinn/phong, 2 lambert, 3 constant), double sided,
-    /// opacity (`SCNMaterial.transparency`), metal tex channel, rough tex channel.
+    /// 76 bytes: diffuse rgba, diffuse tex, metalness, metal tex, roughness, rough tex, emission rgb, emission tex, normal tex, lighting (0 PBR, 1 blinn/phong, 2 lambert, 3 constant), double sided, opacity, metal channel, rough channel.
     private static func putMaterial(_ out: inout Data, _ m: SCNMaterial, simple: Bool,
                                     texture: (SCNMaterialProperty) -> Int32) {
         let diffuse = color(m.diffuse) ?? SIMD4<Float>(1, 1, 1, 1)
@@ -482,13 +431,11 @@ enum LiveModelExport {
         case .constant, .shadowOnly: model = 3
         default: model = 0
         }
-        // HDGraphics simpleLighting: every lit material becomes Lambert.
         if simple, model != 3 { model = 2 }
         put(&out, model)
         put(&out, UInt32(m.isDoubleSided ? 1 : 0))
         put(&out, Float(m.transparency))
-        // Which channel of a packed texture holds the value (glTF-style ORM maps keep metalness in
-        // blue and roughness in green): 0 red, 1 green, 2 blue, 3 alpha, as Godot's TextureChannel.
+        // ORM maps keep metalness in blue, roughness in green. 0 red to 3 alpha.
         put(&out, channel(m.metalness.textureComponents))
         put(&out, channel(m.roughness.textureComponents))
     }
@@ -515,7 +462,7 @@ enum LiveModelExport {
             }
         }
         if let n = p.contents as? NSNumber { let v = n.floatValue * k; return SIMD4(v, v, v, 1) }
-        // An image: SceneKit multiplies it by white; the intensity still scales it.
+        // SceneKit multiplies an image by white; intensity still scales it.
         if p.contents != nil { return SIMD4(k, k, k, 1) }
         return nil
     }
@@ -534,7 +481,7 @@ enum LiveModelExport {
         return data as Data
     }
 
-    /// Float or double vectors (SceneKit uses both), never assuming alignment.
+    /// Float or double, never assume alignment.
     private static func readVectors(_ src: SCNGeometrySource, components want: Int) -> [[Float]] {
         let count = src.vectorCount
         let bpc = src.bytesPerComponent
@@ -559,8 +506,7 @@ enum LiveModelExport {
         return out
     }
 
-    /// A triangle element's raw corner indices: `channels` per corner (1 = shared by every source,
-    /// or one per source in source order), or nothing for an element this export can't read.
+    /// `channels` per corner is 1 (shared) or one per source in order; empty if unreadable.
     private static func cornerIndices(_ element: SCNGeometryElement, sources: Int) -> (idx: [UInt32], channels: Int) {
         guard element.primitiveType == .triangles else { return ([], 1) }
         let bpi = element.bytesPerIndex

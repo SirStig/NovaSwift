@@ -1,12 +1,5 @@
-# NOVA Swift -- multiplayer preferences in user://settings.cfg, section [net] (no Prefs.DEFAULTS entry needed:
-# every getter here supplies its own default).
-#
-#   name        display name for hosting / joining ("" = the OS user name)
-#   saved       favourites: [{name, host, port, pw}]  (Minecraft-style server list)
-#   recent      last joined addresses, newest first, at most 8: [{host, port}]
-#   host        the Host Game form: {name, max, rules, password, lan, port, pvp, ...}
-#
-# Loaded with preload() (no class_name), like Controls.gd.
+# Multiplayer prefs, settings.cfg [net]; getters supply defaults.
+# saved: [{name,host,port,pw}], recent: [{host,port}] max 8.
 extends RefCounted
 
 const Prefs = preload("res://Prefs.gd")
@@ -17,7 +10,7 @@ const MAX_RECENT := 8
 const MAX_SAVED := 64
 
 
-## The stored value, or null when never saved (Prefs.get_value logs an error for keys without a DEFAULTS entry).
+## null when never saved: Prefs.get_value errors on keys without a default.
 static func _stored(key: String) -> Variant:
 	Prefs.get_value("audio", "master")   # makes sure the file is loaded
 	if not Prefs._cfg.has_section_key(SECTION, key):
@@ -50,7 +43,6 @@ static func saved() -> Array:
 	return _get_array("saved")
 
 
-## Add or update a favourite (matched by host + port). Returns the list.
 static func save_server(nm: String, host: String, port: int, pw: String = "") -> Array:
 	var list: Array = saved()
 	var entry: Dictionary = {"name": Proto.clean_name(nm, host, Proto.MAX_SERVER_NAME), "host": host, "port": port, "pw": pw}
@@ -103,7 +95,6 @@ static func clear_recent() -> void:
 	Prefs.save()
 
 
-## The Host Game form's remembered values over sensible defaults.
 static func host_form() -> Dictionary:
 	var d: Dictionary = {"name": "", "max": 4, "preset": "safe", "password": "", "lan": true, "port": Proto.DEFAULT_PORT,
 		"allow_pvp": true, "pvp_damage_real": false, "friendly_fire": false, "death_real": false, "allow_trade": true,
@@ -122,7 +113,6 @@ static func save_host_form(form: Dictionary) -> void:
 	Prefs.save()
 
 
-## "host:port" -> {fp, pem, first_seen}
 static func trusted_keys() -> Dictionary:
 	var v: Variant = _stored("trusted_keys")
 	return (v as Dictionary).duplicate(true) if v is Dictionary else {}
@@ -164,7 +154,6 @@ static func clear_plugin_restore() -> void:
 const MAX_BLOCKED := 64
 
 
-## Blocked names, lower-cased, oldest first.
 static func blocked() -> Array:
 	var out: Array = []
 	for n in _get_array("blocked"):
@@ -177,7 +166,6 @@ static func is_blocked(nm: String) -> bool:
 	return nm != "" and blocked().has(nm.to_lower())
 
 
-## Add a name (the oldest entry drops when 64 are stored). Returns the list.
 static func block(nm: String) -> Array:
 	var key: String = Proto.clean_name(nm, "", Proto.MAX_NAME).to_lower()
 	var list: Array = blocked()

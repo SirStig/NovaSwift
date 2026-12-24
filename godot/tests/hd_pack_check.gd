@@ -1,16 +1,5 @@
-# HD pack check for pack authors: every hull in a pack's live 3D models, built exactly the way the game
-# builds it (flight/LiveHulls.gd, with the light matching the Apple app does), then checked and drawn
-# beside its classic sprite. Needs a GPU, so it runs windowed, not headless. Run it with
-#   scripts/hd-pack-check.sh <pack.nsx | folder of packs or plug-ins>
-# which stages the pack and sets:
-#   NOVA_DATA_DIR      the base game data
-#   NOVA_PLUGINS_DIR   folder holding the pack(s) under test
-#   NOVA_HDCHECK_OUT   folder for the report (report.txt) and contact sheet(s) (sheet-N.png)
-# One line per model (ship types sharing a model are listed together), then `HDCHECK: PASS|WARN|FAIL`.
-#   FAIL  the model doesn't load or builds nothing
-#   WARN  most triangles face inward (flipped normals or winding), no normals (flat, unlit-looking),
-#         or the light match hit its limit: much darker or brighter than the classic art, so set the
-#         pack's `exposure` for that model
+# HD pack check for authors; needs a GPU (windowed). Run via scripts/hd-pack-check.sh.
+# FAIL: model doesn't load. WARN: inward or missing normals, or the light match hit its limit (set `exposure`).
 extends SceneTree
 
 const LiveHulls = preload("res://flight/LiveHulls.gd")
@@ -73,7 +62,6 @@ func _init() -> void:
 		quit(1)
 		return
 
-	# Build every template through the game's own path (load, fit, light match).
 	var built := {}
 	var gone := {}
 	var t0 := Time.get_ticks_msec()
@@ -98,7 +86,6 @@ func _init() -> void:
 		await process_frame
 	say("built in %.1f s" % ((Time.get_ticks_msec() - t0) / 1000.0))
 
-	# One report line per model: types sharing a prepared model are grouped.
 	var groups := {}
 	var order: Array = []
 	for t in types:
@@ -169,8 +156,7 @@ static func _tris(n: Node) -> int:
 	return t
 
 
-## x: triangles facing outward for Godot (clockwise front face: (b - a) x (c - a) against the stored
-## normal), y: triangles with normals measured. Sampled, so a huge hull stays quick.
+## x = outward-facing (Godot: clockwise front face), y = measured. Sampled.
 static func _outward(n: Node) -> Vector2i:
 	var good := 0
 	var seen := 0
@@ -197,7 +183,6 @@ static func _outward(n: Node) -> Vector2i:
 	return Vector2i(good, seen)
 
 
-## Contact sheets: each model at the game's pitch (nose up) over its classic frame 0.
 func _sheets(nova, lh, built: Dictionary, types: Array, out: String) -> void:
 	var page := 0
 	for start in range(0, types.size(), PER_SHEET):

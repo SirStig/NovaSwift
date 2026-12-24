@@ -2,7 +2,6 @@
 import SwiftUI
 import NovaSwiftKit
 
-/// Right region: bit detail or the selected mission/cron card.
 struct StoryRightPane: View {
     @ObservedObject var model: EditorModel
     @ObservedObject var analysis: StoryAnalysisModel
@@ -33,7 +32,6 @@ struct StorySectionHeader: View {
     }
 }
 
-/// "b123" pill; click selects the bit in the index.
 struct BitChip: View {
     @ObservedObject var analysis: StoryAnalysisModel
     @ObservedObject var ui: StoryUIState
@@ -58,7 +56,6 @@ struct BitChip: View {
     }
 }
 
-/// Simple wrapping layout for chips.
 struct StoryFlowLayout: Layout {
     var spacing: CGFloat = 5
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -224,7 +221,6 @@ struct StoryResourceCard: View {
         "Rewards": "rosette", "Time & Abort": "timer", "Auxiliary Ships": "airplane.circle", "Requirements": "checklist",
         "Buttons": "rectangle.and.hand.point.up.left", "Flags": "flag", "Text": "text.quote", "Schedule": "calendar", "News": "newspaper",
     ]
-    /// dësc-valued mission fields, in reading order.
     static let descFields: [(key: String, label: String)] = [
         ("briefText", "Briefing (offer & accept dialog)"), ("quickBrief", "Quick brief (I key)"),
         ("loadCargText", "Load cargo"), ("dumpCargoText", "Drop cargo"), ("compText", "Completion"),
@@ -418,7 +414,6 @@ struct StoryResourceCard: View {
     }
 }
 
-/// Inline editor for one dësc (text only; use Resources for picture/movie).
 struct StoryDescEditor: View {
     @ObservedObject var model: EditorModel
     let descID: Int

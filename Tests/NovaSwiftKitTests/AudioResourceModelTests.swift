@@ -5,7 +5,7 @@ import Foundation
 /// Decode tests for the audio-related fields added to `wëap`/`bööm`/`shïp`/
 /// `gövt`/`spöb`: weapon fire/explosion sounds, government hail text, and
 /// stellar ambient sound. Offsets verified empirically against the real base
-/// data (`novaswift-extract raw`/`sounds`) — see docs/DATA_FORMAT.md.
+/// data (`novaswift-extract raw`/`sounds`) — see docs/reverse-engineering/DATA_FORMAT.md.
 final class AudioResourceModelTests: XCTestCase {
 
     private func payload(_ size: Int, _ set: [(Int, Int)] = [], strings: [(Int, String)] = []) -> Data {
@@ -25,7 +25,7 @@ final class AudioResourceModelTests: XCTestCase {
     // MARK: wëap — fire sound, explosion, loop flag
 
     func testWeaponFireAndExplosionSound() throws {
-        // sound@18 raw=8 -> 208; explosion@22 raw=0 -> bööm 128; flags@28 loop bit set.
+        // sound@18 raw 8 → 208; explosion@22 raw 0 → bööm 128.
         let body = payload(120, [(18, 8), (22, 0), (28, 0x0010)])
         let fork = ClassicForkBuilder.build(type: "wëap", resources: [(id: 128, name: "Light Blaster", payload: body)])
         let game = NovaGame(try ResourceFile.read(fork))
@@ -46,7 +46,7 @@ final class AudioResourceModelTests: XCTestCase {
     }
 
     func testWeaponExplosionSparksVariant() throws {
-        // raw explosion >= 1000 is the "explosion + sparks" variant: bööm id = raw - 1000 + 128.
+        // Raw >= 1000 = with sparks: bööm id = raw − 1000 + 128.
         let body = payload(120, [(22, 1005)])
         let fork = ClassicForkBuilder.build(type: "wëap", resources: [(id: 130, name: "Sparky", payload: body)])
         let game = NovaGame(try ResourceFile.read(fork))
@@ -55,7 +55,7 @@ final class AudioResourceModelTests: XCTestCase {
     }
 
     func testWeaponExplosionIdsOutsideTheBoomRangeDrawNothing() throws {
-        // 0x004211d0: only 0..63 and 1000..1063 name a bööm; 64..999 and 1064+ are ignored.
+        // 0x004211d0.
         for (raw, expected): (Int, Int?) in [(63, 191), (64, nil), (500, nil), (999, nil),
                                              (1000, 128), (1063, 191), (1064, nil)] {
             let body = payload(120, [(22, raw)])

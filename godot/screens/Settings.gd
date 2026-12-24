@@ -10,7 +10,7 @@
 #   Accessibility                  reduce flashing & motion, colourblind mode
 #   Support -> Data & Advanced     Saved Games, Support, Developer
 #
-# Every row writes the Prefs key listed in docs/GODOT_SETTINGS_KEYS.md (the SettingsPlumbing
+# Every row writes a Prefs key from Prefs.gd (the SettingsPlumbing
 # autoload applies it; nothing here talks to the bridge). Rows Apple has that Godot has no key for at
 # all (touch / haptics / cursor speed, HD & 3D, graphics-quality presets) are drawn anyway and persist
 # to Prefs [apple]; each is listed in `todo_rows` ("Page / Title -> apple.key"). Rows whose key exists
@@ -47,17 +47,13 @@ const ClassicTheme = preload("res://ui/classic/ClassicTheme.gd")
 const ClassicDialog = preload("res://ui/classic/ClassicDialog.gd")
 const ClassicPreferences = preload("res://screens/ClassicPreferences.gd")
 
-## Audio/video/deadzone changed (Main re-applies volumes to GameAudio + music).
 signal changed
 signal closed
-## "Flight Training" (Apple Settings > Gameplay): the host closes Settings and runs the course.
+## The host closes Settings and runs the course.
 signal training_requested
-## "Import Data" / "Preview Setup Wizard" (Apple Settings > Data & Advanced): the host closes
-## Settings and opens the data-setup screen.
 signal data_setup_requested
 signal data_setup_preview_requested
 
-## Page keys in sidebar order (Apple SettingsView category order), and what the sidebar calls them.
 const PAGES := ["Presentation", "Gameplay", "Enhancements", "Controls", "Video", "Audio", "Accessibility", "Support"]
 const PAGE_TITLES := {"Presentation": "Interface", "Gameplay": "Gameplay", "Enhancements": "Enhancements",
 	"Controls": "Controls", "Video": "Graphics", "Audio": "Audio", "Accessibility": "Accessibility",
@@ -72,10 +68,10 @@ var tab_buttons := {}          # page name -> Button (the sidebar entries)
 var sliders := {}              # "section.key" -> HSlider
 var controls_editor: Node      # the visual Controls Editor while it is open
 var first_control: Control
-## Set by the host before setup(): Settings was opened from the main menu, so Flight Training can run.
+## True from the main menu, so Flight Training can run.
 var allow_training := false
 var classic_prefs: Node        # the original Preferences window while it is up
-## Apple rows drawn without engine wiring on the pages built so far ("Page / Title -> apple.key").
+## "Page / Title -> apple.key".
 var todo_rows: Array = []
 var frame: Dictionary          # Chrome.card_frame result
 
@@ -104,7 +100,6 @@ func setup(nova: Object, start_page := "Presentation") -> void:
 	split.add_theme_constant_override("separation", 0)
 	body.add_child(split)
 
-	# Sidebar: one NovaSelectRow per category, then the pinned destructive reset.
 	var side_wrap := MarginContainer.new()
 	side_wrap.custom_minimum_size = Vector2(176, 0)
 	for s in ["left", "right"]:
@@ -211,7 +206,6 @@ func show_page(p: String) -> void:
 		"Accessibility": _build_accessibility()
 		"Support": _build_support()
 	_link_focus(p)
-	# Land focus on the sidebar entry, so up/down flips pages and right enters the page.
 	_focus_later(tab_buttons[p])
 
 
@@ -219,7 +213,6 @@ static func _focus_later(c: Control) -> void:
 	(func(): if is_instance_valid(c) and c.is_inside_tree(): c.grab_focus()).call_deferred()
 
 
-## Right from the sidebar enters the page; Up from the page's first control returns to it.
 func _link_focus(p: String) -> void:
 	var tab: Button = tab_buttons[p]
 	(func():
@@ -244,8 +237,7 @@ func _note_first(c: Control) -> void:
 		first_control = c
 
 
-## Pref lookup that never errors for keys the Prefs table declares no default for (the Apple rows
-## without wiring, sidebar_pause_menu): the stored value, else Prefs' own default, else `default`.
+## Never errors for keys without a declared default.
 static func _pv(section: String, key: String, default: Variant) -> Variant:
 	Prefs.get_value("audio", "master")   # makes sure the file is loaded
 	return Prefs._cfg.get_value(section, key, Prefs.DEFAULTS.get(section, {}).get(key, default))
@@ -292,9 +284,7 @@ func _caption(text: String) -> Label:
 	return h
 
 
-# TODO(wiring) rows: the Apple row exists, the engine does not read it yet. The value persists to
-# Prefs [apple] under the Apple GameSettings property name (snake_case).
-## [apple] keys the Godot frontend reads (HD sheets, live hulls, their quality options), so not to-dos.
+# [apple] keys (Apple GameSettings names) the Godot frontend does read, so not to-dos.
 const WIRED_APPLE := ["hd_graphics", "hd_detail", "hull_presentation", "model_detail", "live_lighting",
 	"graphics_quality"]
 
@@ -329,7 +319,7 @@ func _apple_menu(label: String, key: String, options: Array, default_i := 0) -> 
 	return _menu(label, "apple", key, options, default_i)
 
 
-## A menu bound to an enum pref stored as a String (Apple's raw values, docs/GODOT_SETTINGS_KEYS.md).
+## A menu bound to an enum pref stored as a String (Apple's raw values).
 func _enum_menu(label: String, section: String, key: String, values: Array, labels: Array) -> OptionButton:
 	var cur := str(Prefs.get_value(section, key))
 	var o := NC.menu(_group, label, labels, maxi(0, values.find(cur)), func(i: int):
@@ -339,7 +329,6 @@ func _enum_menu(label: String, section: String, key: String, values: Array, labe
 	return o
 
 
-## A segmented picker bound to an enum pref stored as a String.
 func _enum_segmented(section: String, key: String, values: Array, labels: Array) -> HBoxContainer:
 	var h := NC.segmented(_group, labels, maxi(0, values.find(str(Prefs.get_value(section, key)))), func(i: int):
 		Prefs.set_value(section, key, values[i])
@@ -357,9 +346,7 @@ func _apple_segmented(key: String, options: Array, default_i: int) -> HBoxContai
 	return h
 
 
-## GameSettings.GraphicsQuality.apply: [hd_detail, model_detail, live_lighting, particle_density,
-## starfield_density] per level (menu indices as stored: hd 0 1x / 1 2x / 2 4x; model 0 Full .. 3 Low;
-## lighting 0 Full / 1 Simple).
+## [hd_detail, model_detail, live_lighting, particle_density, starfield_density] as menu indices.
 const QUALITY_LEVELS := [
 	[0, 3, 1, "minimal", 0.5],
 	[1, 2, 1, "reduced", 0.8],
@@ -427,7 +414,7 @@ const PRESET_BLURB := {
 func _build_presentation() -> void:
 	var mode: String = Prefs.ui_mode()
 	_section("Presentation", PRESET_BLURB[mode] + " Presets are templates — pick one to set the interface options below, then fine-tune any of them individually.", "sparkles.tv")
-	# Nova Swift is only offered to someone already using it; Custom only reflects a hand-mixed state.
+	# Nova Swift is only offered to someone already using it.
 	var keys: Array = [Prefs.UI_CLASSIC, Prefs.UI_ENHANCED]
 	var names: Array = ["Classic", "Enhanced"]
 	if mode == Prefs.UI_NOVA_SWIFT:
@@ -443,7 +430,7 @@ func _build_presentation() -> void:
 		_mark_changed()
 		_rebuild())
 	_note_first(h.get_meta("buttons")[0])
-	# Only when the data has DLOG/DITL 4003 (Nova.rez): without it the window would be empty.
+	# Needs DITL 4003 (Nova.rez).
 	if ClassicTheme.has_data() and _has_dialog(4003):
 		_button("Original Preferences Window…", open_classic_preferences, "macwindow")
 	_section("Interface Options", "Mix the port's modern touches over the authentic EV Nova presentation. Full-screen map opens the galaxy map without its dialog frame. The sidebar pause menu (on by default) opens the port's own menu, with the Story Guide and, in debug mode, the Debug Suite; off, pausing opens the original's plain pause dialog. Storyline tags mark missions that continue a reconstructed campaign and jump to it in the Story Guide — an aftermarket hint the original game never had.", "slider.horizontal.3")
@@ -451,12 +438,11 @@ func _build_presentation() -> void:
 			["Modern dialog chrome", "modern_dialogs"], ["Modern HUD", "modern_hud"]]:
 		var c := _check(t[0], "presentation", t[1])
 		c.toggled.connect(func(_on: bool): _rebuild())
-	# Sidebar pause menu: read by screens/PauseMenu.gd (Prefs interface/sidebar_pause_menu, default on).
 	_check("Sidebar pause menu", "interface", "sidebar_pause_menu")
 	_check("Show mission storyline tags", "story", "show_mission_storyline_tags", true)
 
 
-## On-screen HUD readouts and their look (Apple hudInterfaceSection). Keys: docs/GODOT_SETTINGS_KEYS.md.
+## On-screen HUD readouts and their look (Apple hudInterfaceSection).
 func _build_hud_interface() -> void:
 	_section("HUD & Interface", "On-screen readouts and their look, in every presentation. Hull/shield bars over ships weren't in the original — set them to Hidden for the authentic look, and the original never labelled planets in flight either. Larger and high-contrast HUD affect the modern HUD; UI scale resizes menus and dialogs everywhere.", "rectangle.on.rectangle")
 	_check("Show radar", "interface", "show_radar")
@@ -469,7 +455,7 @@ func _build_hud_interface() -> void:
 	_check("Show FPS counter", "graphics", "show_fps")
 
 
-## True when the loaded data carries dialog `id` with items (Nova.rez can be missing from an import).
+## Nova.rez may be missing from an import.
 func _has_dialog(id: int) -> bool:
 	if _nova == null:
 		return false
@@ -477,12 +463,9 @@ func _has_dialog(id: int) -> bool:
 	return parsed is Dictionary and not (parsed as Dictionary).get("items", []).is_empty()
 
 
-## The original's Preferences window (DLOG 4003) over Settings; Settings comes back, focused, when
-## it closes.
 func open_classic_preferences() -> Node:
 	if classic_prefs != null:
 		return classic_prefs
-	# Overlay, not replacement: Settings stays drawn underneath (inert) while the original window is up.
 	var tok := Inert.hold(_root)
 	classic_prefs = ClassicPreferences.new()
 	add_child(classic_prefs)
@@ -522,8 +505,7 @@ func _manual_order_handle() -> Object:
 	return _pl
 
 
-## The GameplayEnhancements catalog, one row per behaviour the original lacks (Apple
-## enhancementsSection): the toggle plus its one-line "replaces" caption.
+## One toggle per behaviour the original lacks.
 func _enhancement(title_text: String, replaces: String, section: String, key: String, live: bool,
 		rebuild := false) -> void:
 	var holder := VBoxContainer.new()
@@ -557,7 +539,7 @@ func _build_enhancements() -> void:
 	NC.caption(holder, "Pick which plug-ins load and in what order. The original loads every installed plug-in, alphabetically.")
 	_group.add_row(holder, 0.0)
 	_note_first(mo)
-	# Keys: gameplay/* (docs/GODOT_SETTINGS_KEYS.md). Quick hyperjump persists but the bridge does not fly it yet.
+	# Keys: gameplay/*. Quick hyperjump persists but the bridge does not fly it yet.
 	_enhancement("Tight formations", "Escorts and fleet wings hold formation precisely. In the original they fly their own hull's momentum.", "gameplay", "formation_flying", true)
 	_enhancement("Forgiving landing", "Land from a wider circle around a planet at a higher speed. The original needs you almost stopped over it.", "gameplay", "forgiving_landing", true)
 	_enhancement("Quick hyperjump", "Jump after a short turn and burst. The original brakes to a stop, then spins up for the length of its warp-up sound.", "gameplay", "quick_hyperjump", true)
@@ -566,7 +548,6 @@ func _build_enhancements() -> void:
 	_enhancement("Nearest-first targeting", "Target cycling starts with the closest ship and wraps around. In the original it goes in arrival order, ends at No Target, and reaches every ship in the system.", "gameplay", "nearest_first_targeting", true)
 	_enhancement("Modern key layout", "Return fires secondaries, Shift is the afterburner and P pauses, applied when you reset the keys. The original layout uses Control, Z and P for Player Info.", "input", "modern_keys", true, true)
 	_enhancement("Screen shake", "The view shakes when something blows up nearby. The original never moves the camera.", "graphics", "screen_shake", true)
-	# Godot-only: the galaxy map's gate spokes (an enhancement the original lacks).
 	_enhancement("Gate links on the galaxy map", "Draw hypergate and wormhole spokes on the plain galaxy map. The original draws them only in the gate picker.", "map", "gate_links", true)
 	_section("Port Options", "System Aliveness controls how much traffic systems carry and how often ships land — Original is the exact original game; Quiet is the closest to its pace on the port's model; Normal and Bustling are livelier.", "slider.horizontal.3")
 	_enum_menu("Difficulty", "gameplay", "difficulty", ["veryEasy", "easy", "normal", "hard"], ["Very Easy", "Easy", "Normal", "Hard"])
@@ -581,10 +562,9 @@ func _build_enhancements() -> void:
 func _build_controls() -> void:
 	_section("Controls", "The dead zone is how far a stick or drag must move before it registers. Sticks and triggers are fixed; the keys and pad buttons below can be rebound.", "dpad")
 	_slider("Stick dead zone", "input", "deadzone", 0.0, 0.5, 0.01, _pct)
-	# The gamepad UI cursor (ui/PadCursor.gd): left stick pointer, A click, right stick scroll.
 	_check("Controller cursor", "input", "pad_cursor", true)
 	_slider("Controller cursor speed", "input", "cursor_speed", 0.4, 2.0, 0.05, _pct)
-	# Haptic feedback has no Godot key (docs/GODOT_SETTINGS_KEYS.md: n/a); the row stays as Apple draws it.
+	# Haptic feedback has no Godot key; the row stays as Apple draws it.
 	_check("Invert turn direction", "input", "invert_turn")
 	_apple_check("Haptic feedback", "haptics_enabled", true)
 	_check("Aim toward mouse cursor", "input", "mouse_aiming")
@@ -601,7 +581,6 @@ func _build_controls() -> void:
 		show_page("Controls"), "arrow.counterclockwise")
 
 
-## Opens the full-window Controls Editor over Settings (hidden meanwhile); returns it.
 func open_controls_editor() -> Node:
 	if controls_editor != null and is_instance_valid(controls_editor):
 		return controls_editor
@@ -624,13 +603,11 @@ func open_controls_editor() -> Node:
 
 func _build_video() -> void:
 	_section("Graphics", "Camera zoom is world pixels shown per screen point; 1.0 is the original's own native scale (higher shows more of the system at once, everything reading smaller). Camera view changes only how flight is framed: Classic is the original's fixed, north-up view; Look ahead drifts the view toward where you're heading; Ship up turns the view with your ship; Chase, with live 3D ships, lays the view back behind your ship (falls back to Ship up without them). Ships fly and fight the same in every view. In flight, Alt+O changes the view and [ and ] zoom. EV Nova's art is pixel art — leave smooth scaling off for the crisp, faithful look. Hyperspace jumps fade to white as on the Mac; the Windows look skips the fade and only flashes.", "sparkles")
-	# GameSettings.GraphicsQuality: a template over the cost options below, not a mode. Picking one
-	# sets them all; hand-changing any of them shows Custom (which can't be picked).
+	# A preset, not a mode: hand-changing any option shows Custom.
 	_quality_picker()
 	_slider("Starfield density", "graphics", "starfield_density", 0.2, 2.0, 0.05, _pct)
 	_slider("Camera zoom", "graphics", "camera_zoom", 0.5, 2.5, 0.05, _pct)
-	# CameraView.available(live3D:): Chase is offered only with live 3D hulls; a stored Chase
-	# without them shows (and flies) as Ship up.
+	# Chase needs live 3D hulls; without them a stored Chase shows as Ship up.
 	var live3d := bool(_pv("apple", "hd_graphics", false)) and int(_pv("apple", "hull_presentation", 0)) == 1
 	var views := ["Classic", "Look ahead", "Ship up", "Chase"] if live3d else ["Classic", "Look ahead", "Ship up"]
 	var cur_view := int(_pv("graphics", "camera_view", 0))
@@ -640,7 +617,7 @@ func _build_video() -> void:
 		_rebuild())
 	_note_first(cv)
 	if cur_view == 3 and live3d:
-		# CameraTilt.range: past ~40 degrees the far edge needs too much overscan.
+		# Past ~40 degrees the far edge needs too much overscan.
 		_slider("Chase camera tilt", "graphics", "chase_tilt", 15.0, 40.0, 1.0, func(x: float): return "%d°" % roundi(x))
 	_enum_menu("Frame rate limit", "graphics", "frame_rate_cap", ["fps30", "fps60", "fps120", "unlimited"], ["30 FPS", "60 FPS", "120 FPS", "Unlimited"])
 	_check("Smooth sprite scaling", "graphics", "smooth_sprites")
@@ -733,7 +710,7 @@ func _build_support() -> void:
 		_button("Preview Setup Wizard", func(): data_setup_preview_requested.emit(), "sparkles")
 
 
-## Auto-updater switches (godot/updater/, docs/UPDATER.md). Keys: updates/check, updates/beta.
+## Auto-updater switches (godot/updater/, docs/development/RELEASING.md). Keys: updates/check, updates/beta.
 func _build_updates() -> void:
 	_section("Updates", "NovaSwift looks for a newer release when the main menu opens, at most once a day, and asks before downloading anything. Updates are signed; anything that does not verify is refused. Experimental updates also offers test builds that may be unstable or break saves.", "arrow.clockwise")
 	_check("Check for updates", "updates", "check", true)
@@ -747,7 +724,6 @@ func _build_updates() -> void:
 	_button("Check Now", func(): get_tree().call_group("nova_updater", "check_now"), "arrow.clockwise")
 
 
-## Apple AboutView: the data's own About text over the NovaSwift header in the generic dësc dialog.
 func _show_about() -> void:
 	var version := str(ProjectSettings.get_setting("application/config/version", "0.7.0"))
 	if ClassicTheme.has_data() and _nova != null and _nova.has_method("about_nova_text"):
@@ -779,7 +755,6 @@ func _reset_page() -> void:
 	show_page(page)
 
 
-## Sidebar "Reset All Settings": the same destructive confirm Apple raises.
 func _reset_all_confirm() -> void:
 	Alert.show(self, {"title": "Reset every setting to its default?", "buttons": [
 		{"title": "Cancel", "role": "cancel"},
@@ -789,7 +764,6 @@ func _reset_all_confirm() -> void:
 func _reset_all() -> void:
 	for sec in ["audio", "video", "map", "input", "story", "presentation", "classic", "graphics", "gameplay", "interface", "accessibility"]:
 		Prefs.reset_section(sec)
-	# The [apple] rows without a Godot key: drop what was stored so every row reads its default again.
 	Prefs._cfg.erase_section("apple")
 	Prefs.reset_bindings()
 	Controls.register()

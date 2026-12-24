@@ -1,21 +1,16 @@
 import Foundation
 import SwiftUI
 
-/// One Steam-style action wheel: hold `trigger`, flick the right stick toward
-/// a slot, release to fire it. A quick tap of the trigger still does the
-/// button's normal bound action (see `GameControllerInput`), so a shoulder
-/// button costs nothing to turn into a wheel.
+/// Hold the trigger, flick the right stick, release. A tap still does the button's bound action.
 struct ActionWheel: Codable, Equatable, Identifiable {
     var id: String
     var title: String
     var trigger: PadButton
-    /// Clockwise from the top; 4...12 entries.
+    /// Clockwise from the top.
     var slots: [GameAction]
 
     static let slotRange = 4...12
 
-    /// Which side of the screen the wheel opens on: the side of the hand that
-    /// holds its trigger (face buttons, RB/RT/R3 and Menu are right-hand).
     var opensOnRight: Bool {
         switch trigger {
         case .rightShoulder, .rightTrigger, .rightThumbstickButton, .buttonMenu,
@@ -31,8 +26,7 @@ struct ActionWheel: Codable, Equatable, Identifiable {
         self.slots = slots
     }
 
-    // Slots decode leniently: an action a later build removed is dropped
-    // rather than invalidating the player's whole wheel setup.
+    // Unknown actions are dropped so one can't invalidate the whole setup.
     private enum CodingKeys: String, CodingKey { case id, title, trigger, slots }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -43,7 +37,6 @@ struct ActionWheel: Codable, Equatable, Identifiable {
     }
 }
 
-/// The player's set of wheels (the wheel counterpart of `PadBindings`).
 struct ActionWheels: Equatable {
     var wheels: [ActionWheel]
 
@@ -67,39 +60,29 @@ struct ActionWheels: Equatable {
 
     mutating func resetToDefaults() { wheels = Self.defaults }
 
-    /// Actions the left stick and triggers already cover (never need a slot).
     static let stickActions: Set<GameAction> = [.turnLeft, .turnRight, .accelerate, .decelerate]
 
-    /// Whether `action` may sit in a wheel slot: any fire-once action, plus
-    /// self-destruct (continuous in the original — held five seconds — so a
-    /// wheel latches it; see `GameControllerInput`). Fire/thrust/afterburner
-    /// are held controls and make no sense as a one-shot slot.
+    /// Self-destruct is continuous, so a wheel latches it.
     static func isSlotEligible(_ action: GameAction) -> Bool {
         !action.continuous || action == .selfDestruct
     }
 
-    /// Whether `button` may become a wheel trigger. A held control (fire,
-    /// afterburner, thrust) can't double as tap/hold.
     static func canTrigger(_ button: PadButton, bindings: PadBindings) -> Bool {
         bindings.action(for: button)?.continuous != true
     }
 
-    /// Every action the pad can't reach — neither bound to a button nor in a
-    /// wheel slot. (Turning and throttle ride the left stick / triggers.)
     static func uncovered(bindings: PadBindings, wheels: ActionWheels) -> [GameAction] {
         let reachable = Set(bindings.map.keys).union(wheels.wheels.flatMap(\.slots))
         return GameAction.allCases.filter { !stickActions.contains($0) && !reachable.contains($0) }
     }
 
-    /// Slot under a stick direction. `x`/`y` are stick axes (y up). Slot 0 is
-    /// centred at the top and indices run clockwise. nil inside `threshold`
-    /// (stick near centre) or for an empty wheel.
+    /// Slot 0 at top, clockwise; `y` is up.
     static func slotIndex(x: Float, y: Float, count: Int, threshold: Float = 0.5) -> Int? {
         guard count > 0, hypot(x, y) > threshold else { return nil }
         return slotIndex(angle: Double(atan2(x, y)), count: count)
     }
 
-    /// Slot for a compass angle (radians, 0 = up, clockwise positive).
+    /// Radians, 0 = up, clockwise.
     static func slotIndex(angle: Double, count: Int) -> Int {
         guard count > 0 else { return 0 }
         let step = 2 * Double.pi / Double(count)
@@ -115,8 +98,6 @@ struct ActionWheels: Equatable {
               let decoded = try? JSONDecoder().decode([ActionWheel].self, from: data) else {
             return ActionWheels()
         }
-        // Stored wheels replace the defaults wholesale; a wheel left with too
-        // few slots (actions removed since it was saved) is dropped.
         return ActionWheels(wheels: decoded.filter { ActionWheel.slotRange.contains($0.slots.count) })
     }
 
@@ -127,9 +108,6 @@ struct ActionWheels: Equatable {
     }
 }
 
-/// What the on-screen wheel shows. Written by `GameControllerInput.poll`
-/// (dispatched to main only when something changes), read by
-/// `ActionWheelOverlay`.
 @MainActor
 final class ActionWheelState: ObservableObject {
     static let shared = ActionWheelState()
@@ -144,7 +122,6 @@ final class ActionWheelState: ObservableObject {
 }
 
 extension GameAction {
-    /// SF Symbol for the action wheel and editor.
     var icon: String {
         switch self {
         case .accelerate: return "arrow.up.circle"

@@ -2,10 +2,7 @@
 import SwiftUI
 import NovaSwiftKit
 
-/// DITL / DLOG preview and layout editor: the dialog window and every item rectangle drawn to
-/// scale (pictures drawn from their PICT), hover for index/type/rect, drag to move, drag the
-/// corner handle to resize. Edits patch only the 8 rect bytes of the item
-/// (`DialogCodec.setRect`), so everything else in the resource is preserved byte for byte.
+/// Edits patch only the item's 8 rect bytes (`DialogCodec.setRect`).
 struct DialogPreviewEditor: View {
     @ObservedObject var model: EditorModel
     let key: ResourceKey
@@ -78,8 +75,7 @@ struct DialogPreviewEditor: View {
             let w = DLOGRes(r)
             window = w; ditlID = w.itemsID
         } else if key.type == ToolboxType.alrt {
-            // ALRT is bounds (8) + itemsID (2) + stages; lay it out as a DLOG (itemsID at 18)
-            // so the same window model draws it.
+            // ALRT is bounds (8) + itemsID (2) + stages; laid out as a DLOG (itemsID at 18).
             guard let r = eff.resource(ToolboxType.alrt, key.id), r.data.count >= 10 else {
                 return .failure(.init(message: "ALRT #\(key.id) not found or truncated"))
             }
@@ -277,7 +273,6 @@ struct DialogPreviewEditor: View {
     }
 }
 
-/// How one DITL item is drawn in the preview.
 private struct DialogItemChrome: View {
     let item: DITLItem
     let scale: CGFloat

@@ -5,8 +5,7 @@ import XCTest
 @testable import NovaSwiftKit
 @testable import NovaSwiftHD
 
-/// `ModelBaker.matchBrightness` (bakes and `calibrateLive`): a model is lit to match the classic art
-/// it replaces. It once measured an empty scene and always settled on 1.
+/// Regression: `matchBrightness` measured an empty scene and always returned 1.
 final class LightMatchTests: XCTestCase {
     private func hull() -> SCNNode {
         let box = SCNBox(width: 1, height: 0.3, length: 1.4, chamferRadius: 0.05)
@@ -21,7 +20,6 @@ final class LightMatchTests: XCTestCase {
         return root
     }
 
-    /// Eight 32×32 frames, each a grey block of `grey` on transparent.
     private func classic(grey: UInt8) -> SpriteSheet {
         let fw = 32, fh = 32, frames = 8
         let cols = min(frames, SpriteSheet.framesPerRow), rows = (frames + cols - 1) / cols

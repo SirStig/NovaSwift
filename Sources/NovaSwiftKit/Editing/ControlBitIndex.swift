@@ -1,10 +1,6 @@
 import Foundation
 
-/// Cross-reference of every control bit (0–9999) in a `ResourceCollection`:
-/// which resources **test** it (every schema NCB test field, plus `{bNNN …}`
-/// conditionals inside `dësc` text) and which **set / clear / toggle** it
-/// (every NCB set field). Pure data, no UI; drives the editor's Story & Bits
-/// tool (bit index, mission flow graph, dead-gate detection, free-bit finder).
+/// Which resources test, set, clear or toggle each control bit (0-9999), including `dësc` `{bNNN}` text.
 public struct ControlBitIndex: Sendable {
 
     public enum Role: String, Sendable, Hashable { case test, set, clear, toggle }
@@ -12,15 +8,14 @@ public struct ControlBitIndex: Sendable {
     public struct Reference: Hashable, Sendable, Identifiable {
         public let bit: Int
         public let key: ResourceKey
-        /// Schema field key (`availBits`, `onSuccess`, …) or `"text"` for desc markup.
+        /// Schema field key, or "text" for desc markup.
         public let fieldKey: String
         public let fieldLabel: String
         public let role: Role
-        /// Tests only: written `!bNNN` (needs the bit **clear**).
+        /// `!bNNN`
         public let negated: Bool
         public var id: String { "\(bit)/\(key.type.rawValue)/\(key.id)/\(fieldKey)/\(role.rawValue)" }
         public var isTest: Bool { role == .test }
-        /// Set or toggle: can make a bit become true.
         public var raises: Bool { role == .set || role == .toggle }
     }
 
@@ -28,19 +23,15 @@ public struct ControlBitIndex: Sendable {
         case ok
         case setNeverTested
         case testedNeverSet
-        /// Tested, and every setter is itself an unreachable mission/cron.
         case onlySetByUnreachable
     }
 
     public private(set) var byBit: [Int: [Reference]] = [:]
     public private(set) var byResource: [ResourceKey: [Reference]] = [:]
-    /// Bits referenced by something the plug-in layer touched.
     public private(set) var pluginTouchedBits: Set<Int> = []
-    /// Missions/crons that cannot become available (see `init`).
     public private(set) var unreachable: Set<ResourceKey> = []
-    /// Bits some reachable source can raise.
     public private(set) var liveBits: Set<Int> = []
-    /// Missions started by an `S`/`A`/`F` NCB operator: target → starters.
+    /// `S`/`A`/`F` operators: target → starters.
     public private(set) var startedBy: [ResourceKey: [ResourceKey]] = [:]
 
     public static let bitRange = 0...NCBSyntax.maxBit
@@ -49,7 +40,6 @@ public struct ControlBitIndex: Sendable {
 
     public func references(bit: Int) -> [Reference] { byBit[bit] ?? [] }
     public func testers(of bit: Int) -> [Reference] { (byBit[bit] ?? []).filter(\.isTest) }
-    /// Everything that writes the bit (set, clear or toggle).
     public func writers(of bit: Int) -> [Reference] { (byBit[bit] ?? []).filter { !$0.isTest } }
     public func references(of key: ResourceKey) -> [Reference] { byResource[key] ?? [] }
 
@@ -59,7 +49,6 @@ public struct ControlBitIndex: Sendable {
         let raisers = refs.filter(\.raises)
         let writers = refs.filter { !$0.isTest }
         if tests.isEmpty { return writers.isEmpty ? .ok : .setNeverTested }
-        // Only a non-negated test can be starved of a setter.
         guard tests.contains(where: { !$0.negated }) else { return .ok }
         if raisers.isEmpty { return .testedNeverSet }
         if !liveBits.contains(bit) { return .onlySetByUnreachable }
@@ -67,7 +56,6 @@ public struct ControlBitIndex: Sendable {
     }
 
 
-    /// `touched`: keys the plug-in layer owns (highlighting only).
     public init(_ collection: ResourceCollection, touched: Set<ResourceKey> = []) {
         var refs: [Reference] = []
         var starters: [ResourceKey: [ResourceKey]] = [:]
@@ -113,7 +101,6 @@ public struct ControlBitIndex: Sendable {
                 }
             }
         }
-        // {bNNN "…" "…"} conditionals in desc text.
         for r in collection.resources(of: descType) {
             let key = ResourceKey(r.type, r.id)
             let text = DescRecord(r.data).text
@@ -143,21 +130,7 @@ public struct ControlBitIndex: Sendable {
         return s
     }
 
-    /// Growing fixpoint over the *boolean structure* of each availability test.
-    ///
-    /// A mission/cron is reachable when its availability expression (`availBits` /
-    /// `enableOn`) can evaluate true for some assignment of the bits that are able to
-    /// be set, or a reachable resource starts it (`S`/`A`/`F`, përs link). A bit is
-    /// live when any non-gated source (outfit, spöb, chär, …) or a reachable
-    /// mission/cron can raise it. Bits start clear, so every bit can be false; it can
-    /// additionally be true only once live. `o`/`e`/`p`/`g` operands are free (either
-    /// value). The expression is evaluated with a port of the game's own test
-    /// interpreter (`NCBProbe`), so `&`, `|`, `!`, parentheses and `[count]` groups
-    /// behave exactly as at runtime, including the original's accumulator quirks.
-    ///
-    /// Still an over-approximation in time: each bit is treated independently, so a
-    /// `b1 & !b1`-style contradiction is caught but "b1 is set by the same mission that
-    /// also requires it clear" ordering is not.
+    /// Fixpoint: a mission/cron is reachable if its test can be true with live bits, or something starts it. `o`/`e`/`p`/`g` are free. Over-approximates: ignores ordering.
     private mutating func computeReachability(_ c: ResourceCollection, gates: [ResourceKey: String]) {
         let gatedTypes: [FourCharCode] = [NovaType.mission, FourCharCode("crön")!]
         var candidates: [ResourceKey] = []
@@ -167,7 +140,6 @@ public struct ControlBitIndex: Sendable {
         var live = Set<Int>()
         var probes: [ResourceKey: NCBProbe] = [:]
         for (k, text) in gates where candSet.contains(k) { probes[k] = NCBProbe(text) }
-        // Bits raised by sources that are not gated missions/crons are live from the start.
         for (bit, rs) in byBit { if rs.contains(where: { $0.raises && !candSet.contains($0.key) }) { live.insert(bit) } }
         var changed = true
         while changed {
@@ -186,7 +158,6 @@ public struct ControlBitIndex: Sendable {
     }
 
 
-    /// Start bits of up to `limit` runs of `count` consecutive unreferenced bits.
     public func freeRuns(count: Int, from lower: Int = 0, limit: Int = 12) -> [Int] {
         guard count > 0 else { return [] }
         var out: [Int] = []
@@ -204,7 +175,6 @@ public struct ControlBitIndex: Sendable {
     }
 
 
-    /// `bNNN` operands of a test expression (`!` directly before the `b` negates).
     public static func testBits(in text: String) -> [(bit: Int, negated: Bool)] {
         let chars = Array(text)
         var out: [(Int, Bool)] = []
@@ -224,7 +194,6 @@ public struct ControlBitIndex: Sendable {
         return out
     }
 
-    /// `{bNNN …}` / `{!bNNN …}` conditionals in desc text.
     public static func descBits(in text: String) -> [(bit: Int, negated: Bool)] {
         let chars = Array(text)
         var out: [(Int, Bool)] = []
@@ -244,8 +213,7 @@ public struct ControlBitIndex: Sendable {
         return out
     }
 
-    /// EV Nova's `"Visible Name; TagN"` convention → storyline key ("Vellos").
-    /// Same rule as `StorylineAnalyzer.storyTag` in NovaSwiftStory.
+    /// `"Name; TagN"` convention, same rule as `StorylineAnalyzer.storyTag`.
     public static func storylineKey(ofMissionName name: String) -> String? {
         guard let semi = name.lastIndex(of: ";") else { return nil }
         let tag = name[name.index(after: semi)...].trimmingCharacters(in: .whitespaces)
@@ -258,8 +226,7 @@ public struct ControlBitIndex: Sendable {
     }
 }
 
-/// Author-written names/notes for control bits, stored in the plug-in as a JSON
-/// resource the original game never loads (like `NSmd`, but kept on open).
+/// A JSON resource the game never loads.
 public struct BitNotes: Codable, Sendable, Equatable {
     public struct Note: Codable, Sendable, Equatable {
         public var name: String
@@ -285,18 +252,11 @@ public struct BitNotes: Codable, Sendable, Equatable {
 }
 
 
-/// Satisfiability of an NCB TEST expression, for the editor's reachability analysis.
-///
-/// This is a port of `NCBTest`'s interpreter (NovaSwiftStory, from the CE executable at
-/// 0x447F20 / 0x449020: left-to-right `&`/`|` accumulator, `!`, nested `( )`, `[ ]`
-/// counted groups and `= < >` comparisons) with the game-state context replaced by a
-/// closure over abstract operands. NovaSwiftKit cannot depend on NovaSwiftStory, hence
-/// the copy; keep the two in step. Satisfiability enumerates assignments of the operands
-/// that have more than one feasible value (at most `maxFree`, else it answers "maybe").
+/// Port of `NCBTest` (0x447F20 / 0x449020), copied because NovaSwiftKit can't depend on NovaSwiftStory; keep in step. Past `maxFree` operands answers "maybe".
 struct NCBProbe: Sendable {
     enum Atom: Hashable, Sendable {
         case bit(Int)
-        /// `o` outfit, `e` explored, `p` unregistered days, `g` gender (lower-cased letter).
+        /// `o` outfit, `e` explored, `p` unregistered days, `g` gender.
         case other(Character, Int)
     }
 
@@ -305,7 +265,6 @@ struct NCBProbe: Sendable {
     private let chars: [Character]
     private let alwaysTrue: Bool
     private let hasValidStart: Bool
-    /// Distinct operands in first-read order (token reads are value-independent).
     let atoms: [Atom]
 
     init(_ text: String) {
@@ -329,7 +288,6 @@ struct NCBProbe: Sendable {
         atoms = seen
     }
 
-    /// The expression's value under `value` (operand → truth).
     func evaluate(_ value: @escaping (Atom) -> Bool) -> Bool {
         if alwaysTrue { return true }
         guard hasValidStart else { return false }
@@ -339,8 +297,6 @@ struct NCBProbe: Sendable {
         return !interpreter.failed && result == 1
     }
 
-    /// Whether some assignment of the feasible operand values makes the test true.
-    /// A bit can always be false (bits start clear) and can be true when `canBeSet`.
     func isSatisfiable(canBeSet: (Int) -> Bool) -> Bool {
         if alwaysTrue { return true }
         guard hasValidStart else { return false }

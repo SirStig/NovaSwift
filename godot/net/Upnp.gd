@@ -1,12 +1,5 @@
-# NOVA Swift -- optional UPnP port mapping (opt-in: Host Game toggle, server flag --upnp).
-#
-# Asks the home router (an Internet Gateway Device) to forward UDP <port> (game) and <port + 1> (status queries)
-# to this machine, using Godot's UPNP class. Discovery blocks for up to ~2 s, so it runs on a Thread; call poll()
-# every frame. Many routers have UPnP off, and carrier-grade NAT (some ISPs, mobile hotspots) can't be forwarded
-# at all: then `message` says so and the manual steps in the hosting guide (Multiplayer > Host Game > Hosting guide) apply. Mappings are removed on
-# release() (and carry a lease of 1 h as a safety net if the game crashes).
-#
-# Loaded with preload() (no class_name), like Controls.gd.
+# Opt-in UPnP for UDP port and port + 1. Discovery blocks ~2 s, so it runs on a Thread.
+# Lease 1 h in case of a crash.
 extends RefCounted
 
 const LEASE_SEC := 3600
@@ -24,7 +17,7 @@ var _upnp: UPNP = null
 var _mapped: Array = []
 
 
-## Begin discovery + mapping on a worker thread. Returns false when already running.
+## False when already running.
 func start(port: int, description: String = "NovaSwift") -> bool:
 	if _thread != null:
 		return false
@@ -40,7 +33,6 @@ func is_running() -> bool:
 	return _thread != null and not done
 
 
-## Call every frame while running; emits `finished` once.
 func poll() -> void:
 	if _thread != null and _thread.is_started() and not _thread.is_alive():
 		_thread.wait_to_finish()
@@ -73,7 +65,7 @@ func _work(port: int, description: String) -> void:
 		message += " That address is not public: your ISP shares one address between customers (CGNAT), so friends can't reach you directly. Try Tailscale."
 
 
-## Private (10/8, 172.16/12, 192.168/16) or CGNAT shared (100.64.0.0/10) IPv4 address: friends can't reach it directly.
+## Private or CGNAT (100.64/10): friends can't reach it directly.
 static func _is_non_public(ip: String) -> bool:
 	if ip.begins_with("10.") or ip.begins_with("192.168."):
 		return true
@@ -88,7 +80,7 @@ static func _is_non_public(ip: String) -> bool:
 	return false
 
 
-## Remove the mappings we added. Safe to call anytime (blocks briefly).
+## Blocks briefly.
 func release() -> void:
 	if _thread != null and _thread.is_started():
 		_thread.wait_to_finish()

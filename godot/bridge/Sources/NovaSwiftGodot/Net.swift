@@ -5,7 +5,7 @@
 //
 // No game logic: this runs the SAME `NetSession` + `SystemSyncDriver` the Apple app
 // runs (Sources/NovaSwiftNet, Sources/NovaSwiftSync). GDScript owns the sockets
-// (ENet) and pumps bytes through an `ExternalTransport`. See docs/MULTIPLAYER.md ->
+// (ENet) and pumps bytes through an `ExternalTransport`. See docs/development/MULTIPLAYER.md ->
 // "Godot (LAN / IP / dedicated server)".
 
 import Foundation
@@ -20,10 +20,8 @@ final class NetBridge {
     let driver: SystemSyncDriver
     let isHost: Bool
     let displayName: String
-    /// The guest's host: Godot's multiplayer server peer id.
     static let serverPeerID = 1
 
-    /// Trade state machine (invite -> offers -> dual accept -> commit); NovaWorld installs the save hooks.
     let trade = TradeCoordinator()
     private(set) var closed = false
     private(set) var localManifest: PluginManifest
@@ -72,8 +70,7 @@ final class NetBridge {
         }
         session.onTrade = { [weak self] signal, peer in self?.trade.handle(signal, from: peer) }
         session.onPluginManifest = { [weak self] m, peer in self?.handleManifest(m, from: peer) }
-        // A peer sent something the session refused (forged identity, out-of-range values, flooding): tell the frontend,
-        // which reports it to the server once the strikes pile up.
+        // Reported to the frontend once, at 5 strikes.
         session.onMisbehavior = { [weak self] peer, why, strikes in
             guard let self, strikes == 5 else { return }
             self.push(["type": "invalid_peer", "id": Self.id(peer), "reason": why])
@@ -107,7 +104,7 @@ final class NetBridge {
          "outfits": o.outfits.sorted { $0.key < $1.key }.map { ["id": $0.key, "count": $0.value] }]
     }
 
-    /// Parse `{credits, cargo:[{id,tons}]|{id:tons}, outfits:[{id,count}]|{id:n}}`; nil = unparseable.
+    /// {credits, cargo, outfits} as arrays or id maps; nil = unparseable.
     static func parseOffer(_ json: String) -> TradeOffer? {
         guard let d = json.data(using: .utf8),
               let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return nil }
@@ -143,8 +140,6 @@ final class NetBridge {
         }
     }
 
-    /// `{open, partner_id, partner_name, joined, my_offer, their_offer, my_accepted, their_accepted,
-    ///   invite:{id,name}|null, allowed}`.
     func tradeStateObject() -> [String: Any] {
         var o: [String: Any] = ["open": false, "allowed": session.sessionRules.allowTrade,
                                 "my_offer": Self.offerObject(TradeOffer()), "their_offer": Self.offerObject(TradeOffer()),
@@ -164,8 +159,7 @@ final class NetBridge {
         return o
     }
 
-    /// Same policy as the Apple app: the host drops a joiner whose plug-ins differ; a
-    /// guest checks the host (Godot server = peer 1) and leaves if it can't play there.
+    /// Host drops a joiner with different plug-ins; a guest checks the host (peer 1) and leaves.
     private func handleManifest(_ m: PluginManifest, from peer: String) {
         if isHost {
             guard !m.isCompatible(with: localManifest) else { return }
@@ -221,8 +215,6 @@ final class NetBridge {
     func drainEvents() -> [[String: Any]] { let e = events; events.removeAll(); return e }
 
 
-    /// Once per `step()` call: announce a changed system / hull and re-key mirrors if
-    /// the world instance was rebuilt.
     func prepare(world: World, systemID: Int?, shipType: Int?) {
         guard !closed else { return }
         if let systemID, systemID != announcedSystem || shipType != announcedShip {
@@ -253,8 +245,7 @@ final class NetBridge {
          "game_speed_multiplier": r.gameSpeedMultiplier]
     }
 
-    /// Lenient: starts from `base`, accepts `{"preset":"safe"|"full"}` and any subset of
-    /// the snake_case (or Swift camelCase) keys of `rulesObject`. nil = unparseable.
+    /// Starts from `base`; accepts preset "safe"|"full" and snake_case or camelCase keys. nil = unparseable.
     static func parseRules(_ json: String, base: SessionRules) -> SessionRules? {
         let t = json.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.isEmpty { return base }
@@ -309,8 +300,7 @@ final class NetBridge {
     private static var cosmeticOverrides: Set<String> = []
     private static var overridesAt = Date.distantPast
 
-    /// Every enabled plug-in as a `PluginManifest`: the hash covers GAMEPLAY resources only and art / sound / text
-    /// plug-ins carry `cosmetic = true`, which the shared manifest keeps out of the gate (`PluginGameplay`).
+    /// The hash covers gameplay resources only; cosmetic plug-ins stay out of the gate.
     static func currentManifest() -> PluginManifest {
         applyCatalogOverrides()
         let fm = FileManager.default
@@ -328,7 +318,6 @@ final class NetBridge {
         return PluginManifest(reqs)
     }
 
-    /// Catalog entries tagged `cosmetic` / `client-only` are cosmetic whatever their content.
     private static func applyCatalogOverrides() {
         guard Date().timeIntervalSince(overridesAt) > 30 else { return }
         overridesAt = Date()
@@ -341,9 +330,6 @@ final class NetBridge {
         cosmeticOverrides = o
     }
 
-    /// Everything a player needs to see about a plug-in set: enabled plug-ins in load order with content hashes,
-    /// which one is the total conversion, and that conversion's enabled add-ons.
-    /// `{plugins:[{id,name,contentHash,tc}], tc:"id"|"", addons:[id], sig, count}`.
     static func pluginInfo() -> [String: Any] {
         let m = currentManifest()
         let enabled = PluginRuntime.shared.plugins.filter(\.isEnabled)
@@ -359,8 +345,7 @@ final class NetBridge {
     }
 
     static func manifestJSON(_ m: PluginManifest) -> String {
-        // The gate compares this JSON between peers, so it lists GAMEPLAY plug-ins only; cosmetic ones ride along
-        // under "cosmetic" (informational, never compared).
+        // Peers compare this JSON, so only gameplay plug-ins are compared.
         json(["plugins": m.gameplay.map { ["id": $0.id, "name": $0.name, "contentHash": $0.contentHash] },
               "cosmetic": m.cosmetic.map { ["id": $0.id, "name": $0.name] },
               "signature": m.signature, "count": m.gameplay.count])

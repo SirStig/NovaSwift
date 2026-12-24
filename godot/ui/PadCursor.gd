@@ -1,7 +1,7 @@
 # NOVA Swift — gamepad UI cursor (autoload "PadCursor").
 #
 # The Godot twin of the Apple app's stick-driven cursor (app/NovaSwift/Input/ControllerCursor.swift,
-# docs/CONTROLS.md "The UI cursor"): the left stick moves a drawn pointer anywhere on screen, A clicks, the
+# docs/players/CONTROLS.md "The UI cursor"): the left stick moves a drawn pointer anywhere on screen, A clicks, the
 # right stick scrolls, B backs out (ui_cancel, wired in Controls.gd) and the d-pad still walks focus. It works
 # by SYNTHESISING MOUSE EVENTS (Input.parse_input_event), so every Button hover style, ItemList, slider drag and
 # custom `_gui_input` in the frontend responds with no per-screen code.
@@ -38,9 +38,8 @@ const SYNTH_WINDOW_MS := 150          # our own events echo back through _input 
 
 signal activated(on: bool)
 
-## Treat a pad as connected even when the OS reports none (tests, remote play).
+## For tests and remote play.
 var assume_pad := false
-## The last input event came from a pad (or a stick pushed past the dead zone); flipped by mouse / keys.
 var last_was_pad := false
 
 var _reasons := {}
@@ -128,8 +127,7 @@ func is_suppressed() -> bool:
 	return not _reasons.is_empty()
 
 
-## The cursor system can run at all (setting on, a pad present, nobody suppressing). The left stick then no
-## longer moves focus, whether or not the pointer is currently showing.
+## The left stick then no longer moves focus.
 func available() -> bool:
 	return _enabled and _reasons.is_empty() and (assume_pad or Controls.pad_connected())
 
@@ -142,7 +140,7 @@ func cursor_position() -> Vector2:
 	return _pos
 
 
-## True for the mouse events this node synthesised (so PadKeyboard / theme trackers don't read them as a mouse).
+## So PadKeyboard and theme trackers don't read them as a mouse.
 func is_synthetic(event: InputEvent) -> bool:
 	if not (event is InputEventMouse):
 		return false
@@ -157,7 +155,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## Folds one event in; returns true when it must be consumed (pad A over a clickable control).
+## True = consume (pad A over a clickable).
 func handle_event(event: InputEvent) -> bool:
 	if is_synthetic(event):
 		return false
@@ -181,7 +179,6 @@ func handle_event(event: InputEvent) -> bool:
 		if bi in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT] \
 				and get_viewport().gui_get_focus_owner() == null and _parked_focus != null \
 				and is_instance_valid(_parked_focus) and _parked_focus.is_visible_in_tree():
-			# Focus was lifted when the pointer left it: this press brings it back (and the pointer glides there).
 			var resume: Control = _parked_focus
 			_parked_focus = null
 			resume.grab_focus()
@@ -198,8 +195,7 @@ func handle_event(event: InputEvent) -> bool:
 		if target == null:
 			return false
 		_a_held = true
-		# Deferred: a mouse event parsed + flushed from inside this joypad event's dispatch is dropped in a real
-		# window (headless delivers it, which is why the selfchecks passed while A did nothing in game).
+		# Deferred: a mouse event flushed inside this joypad dispatch is dropped in a real window (headless delivers it).
 		_send_button.call_deferred(MOUSE_BUTTON_LEFT, true)
 		return true
 	if _a_held:
@@ -279,7 +275,6 @@ func _process(delta: float) -> void:
 			_glide_t = -1.0
 	_update_hover(moved)
 
-	# Right stick -> wheel events at the pointer.
 	var right := _stick(JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
 	if right.length() > dz:
 		var rmag: float = clampf((right.length() - dz) / maxf(1.0 - dz, 0.001), 0.0, 1.0)
@@ -302,13 +297,11 @@ func _process(delta: float) -> void:
 	var pos_changed := _pointer.position != _pos or not _pointer.visible
 	_pointer.visible = true
 	_pointer.position = _pos
-	# Only redraw the pointer when it actually moved or its press/hover animation ticked.
 	if pos_changed or not is_equal_approx(prev_press, _press) or not is_equal_approx(prev_hover, _hover_anim):
 		_pointer.queue_redraw()
 
 
-## Only one pointer on screen: the OS mouse pointer is hidden while the pad cursor is up, and shown again the
-## moment the real mouse (or a key) takes over. Never touches a captured / confined mode someone else set.
+## Never touches a captured / confined mouse mode.
 func _sync_os_mouse(active: bool) -> void:
 	if active and not _hid_os_mouse and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
 		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
@@ -401,7 +394,7 @@ func _send_wheel(button: int) -> void:
 	_last_click_frame = -10
 
 
-## Re-sends a zero-motion event when idle so hover state follows UI that changed under a resting pointer.
+## Re-send idle motion so hover follows UI that changed under the pointer.
 func _update_hover(moved: bool) -> void:
 	if not moved and Engine.get_process_frames() % 20 == 0:
 		_send_motion(Vector2.ZERO)
@@ -412,11 +405,7 @@ func _update_hover(moved: bool) -> void:
 		_focus_follow(target)
 
 
-## A moving pointer lifts keyboard / pad focus (parked; the next d-pad press resumes from it), so no stale focus
-## highlight lingers and pad A (ui_accept) can never press a control the pointer has left. It never GRABS focus
-## for what it hovers: many screens act on focus_entered (outfitter / shipyard rows select, Settings tabs switch,
-## a search field starts editing), and hovering must not click anything. The pointer's own hover (synthetic mouse
-## motion) highlights the control; A clicks it.
+## Never grab focus on hover: many screens act on focus_entered. Stale focus is lifted so pad A can't press it.
 func _focus_follow(target: Control) -> void:
 	var fo: Control = get_viewport().gui_get_focus_owner()
 	if fo == null or fo == target:
@@ -428,8 +417,7 @@ func _focus_follow(target: Control) -> void:
 
 
 
-## The clickable Control under the pointer (a live button, field, list, slider, scroll bar, tab bar... or a
-## scripted STOP control with its own `_gui_input`), or null over empty space.
+## Or null over empty space.
 func _clickable_at() -> Control:
 	var c: Control = get_viewport().gui_get_hovered_control()
 	if _popup_at():
@@ -493,16 +481,13 @@ func _restore_stick_nav() -> void:
 
 
 func draw_pointer(ci: CanvasItem) -> void:
-	# The Apple cursor's look (ControllerCursor.swift `cursorShape`): a 30-pt amber ring with a soft fill and a
-	# centre dot, drop shadow; it swells over something clickable and squeezes on A. No arrow -- the centre is
-	# the hit point. Viewport units are points (WindowScale), so 30 here is 30 pt like the Apple app.
+	# ControllerCursor.swift look: 30 pt amber ring; the centre is the hit point.
 	if _alpha <= 0.01:
 		return
 	var a := _alpha
 	var k: float = lerpf(1.0, 1.15, _hover_anim) * lerpf(1.0, 0.72, _press)
 	var r: float = 15.0 * k
 	var line: float = 2.5 * k
-	# Shadow: a few soft dark discs (SwiftUI .shadow(radius: 3) at 0.6 black).
 	for i in 3:
 		ci.draw_circle(Vector2(0, 1), r + 3.0 - i, Color(0, 0, 0, a * 0.12))
 	ci.draw_circle(Vector2.ZERO, r, Color(AMBER.r, AMBER.g, AMBER.b, a * lerpf(0.15, 0.3, _hover_anim)))
@@ -510,8 +495,7 @@ func draw_pointer(ci: CanvasItem) -> void:
 	ci.draw_circle(Vector2.ZERO, 2.5, Color(AMBER.r, AMBER.g, AMBER.b, a))
 
 
-## Put the pointer at viewport position `p` (the galaxy map hands the stick over here when its chart cursor runs
-## off the chart, so the frame's buttons are reachable).
+## Used by the galaxy map when the chart cursor runs off the chart.
 func place_at(p: Vector2) -> void:
 	last_was_pad = true
 	_have_pos = true
@@ -525,7 +509,6 @@ func place_at(p: Vector2) -> void:
 
 
 
-## Put the pointer at viewport position `p` (active, shown) and deliver the hover.
 func debug_move_to(p: Vector2) -> void:
 	assume_pad = true
 	last_was_pad = true
@@ -540,7 +523,6 @@ func debug_move_to(p: Vector2) -> void:
 	_focus_follow(target)
 
 
-## Press / release pad A through the real handler; returns whether the event would be consumed.
 func debug_press_a(pressed := true) -> bool:
 	var e := InputEventJoypadButton.new()
 	e.button_index = JOY_BUTTON_A

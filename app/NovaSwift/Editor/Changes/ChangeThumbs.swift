@@ -5,8 +5,7 @@ import ImageIO
 import NovaSwiftKit
 import NovaSwiftHD
 
-/// Small decoded thumbnails for the Changes view (classic art, HD atlas frames, dialog pictures).
-/// All work is synchronous and meant to be called off the main actor; results sit in a small LRU.
+/// Synchronous; call off the main actor.
 final class ChangeThumbCache: @unchecked Sendable {
     static let shared = ChangeThumbCache()
 
@@ -28,7 +27,6 @@ final class ChangeThumbCache: @unchecked Sendable {
         return img
     }
 
-    /// Frame 0 of a classic graphic (rlëD / PICT / cicn / ppat), shrunk to fit `maxPixel`.
     func classic(type: NovaSwiftKit.FourCharCode, id: Int, data: Data, maxPixel: Int = 72) -> CGImage? {
         cached(Key(tag: type.rawValue, id: id, size: maxPixel, hash: data.hashValue)) {
             Self.decodeSheet(type: type, data: data)
@@ -37,8 +35,7 @@ final class ChangeThumbCache: @unchecked Sendable {
         }
     }
 
-    /// Frame 0 of an HD PNG atlas. `classic` (the sheet being replaced) lets the atlas be cropped
-    /// the way the game does; without it the whole atlas is shown.
+    /// `classic` lets the atlas be cropped the way the game does; without it the whole atlas shows.
     func hdSprite(spriteID: Int, png: Data, descriptor: GraphicsEnhancement,
                   classic: (type: NovaSwiftKit.FourCharCode, data: Data)?, maxPixel: Int = 72) -> CGImage? {
         cached(Key(tag: 0x4E534758, id: spriteID, size: maxPixel, hash: png.hashValue)) {
@@ -82,9 +79,7 @@ final class ChangeThumbCache: @unchecked Sendable {
     }
 }
 
-/// A thumbnail that decodes off-main when it scrolls into view and cancels when it leaves.
 struct AsyncThumb: View {
-    /// Identity of what's drawn (changes → reload).
     let id: AnyHashable
     var size: CGFloat = 40
     let load: @Sendable () -> CGImage?
@@ -113,7 +108,6 @@ struct AsyncThumb: View {
     }
 }
 
-/// Cube placeholder for 3D model attachments.
 struct ModelThumb: View {
     var size: CGFloat = 40
     var body: some View {

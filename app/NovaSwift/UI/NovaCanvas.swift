@@ -1,16 +1,7 @@
 import SwiftUI
 
-/// The shared layout system for all authentic EV Nova UI.
-///
-/// EV Nova's interface is authored in a fixed **design coordinate space** — the
-/// title screen in 1024×768, the status bar in its backdrop PICT's own size,
-/// dialogs in their PICT's size — and every element (button, bar, image, text)
-/// sits at exact coordinates in that space. `NovaLayout` maps that design space
-/// onto whatever view size we're given, once, so *every* screen positions things
-/// the same reliable way. Add UI by giving it design coordinates via `novaPlace`
-/// — never by hand-rolling GeometryReader math per screen.
+/// Maps the original's fixed design spaces onto the view size. Position via `novaPlace`.
 struct NovaLayout: Equatable {
-    /// How the design space is fitted into the view.
     enum Fit {
         case fit        // whole design visible, letterboxed (menus, dialogs)
         case fill       // cover the view, cropping overflow
@@ -34,7 +25,6 @@ struct NovaLayout: Equatable {
     private var sx: CGFloat { design.width  > 0 ? viewSize.width  / design.width  : 1 }
     private var sy: CGFloat { design.height > 0 ? viewSize.height / design.height : 1 }
 
-    /// Top-left of the mapped design region, in view coordinates.
     var origin: CGPoint {
         let w = design.width * scale, h = design.height * scale
         switch fit {
@@ -46,13 +36,11 @@ struct NovaLayout: Equatable {
         }
     }
 
-    /// Convert a design-space point to a view point.
     func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
         CGPoint(x: origin.x + x * scale, y: origin.y + y * scale)
     }
     func point(_ p: CGPoint) -> CGPoint { point(p.x, p.y) }
 
-    /// Scale a scalar / size from design units to view units.
     func length(_ v: CGFloat) -> CGFloat { v * scale }
     func size(_ s: CGSize) -> CGSize { CGSize(width: s.width * scale, height: s.height * scale) }
     func center(ofRectAt origin: CGPoint, size: CGSize) -> CGPoint {
@@ -60,7 +48,6 @@ struct NovaLayout: Equatable {
     }
 }
 
-/// Provides a `NovaLayout` for its content, computed once from the view size.
 struct NovaCanvas<Content: View>: View {
     let design: CGSize
     var fit: NovaLayout.Fit = .fit
@@ -80,7 +67,6 @@ struct NovaCanvas<Content: View>: View {
 }
 
 extension View {
-    /// Place this view at a design-space rectangle (origin = top-left, in design units).
     func novaPlace(_ layout: NovaLayout, x: CGFloat, y: CGFloat, w: CGFloat, h: CGFloat) -> some View {
         let s = layout.size(CGSize(width: w, height: h))
         let c = layout.center(ofRectAt: CGPoint(x: x, y: y), size: CGSize(width: w, height: h))

@@ -3,7 +3,6 @@ import NovaSwiftKit
 import NovaSwiftEngine
 @testable import NovaSwiftStory
 
-/// OS-02: the escape-pod respawn as pure edits of the pilot.
 final class EscapePodRespawnTests: XCTestCase {
 
     private func system(_ id: Int, links: [Int], spobs: [Int]) -> Resource {
@@ -22,7 +21,6 @@ final class EscapePodRespawnTests: XCTestCase {
         return Resource(type: NovaType.spob, id: id, name: "P\(id)", data: Data(b))
     }
 
-    /// 128 (death, has a yard) — 129 (no yard) — 130 (yard); 128 — 131 (yard, unexplored).
     private func world() -> NovaGame {
         makeGame([
             system(128, links: [129, 131], spobs: [128]),
@@ -52,8 +50,7 @@ final class EscapePodRespawnTests: XCTestCase {
         XCTAssertNil(EscapePodRespawn.respawnStellar(from: 128, state: state, game: game, isVisible: { _ in true }))
     }
 
-    /// D-8: a map-charted (level 2) neighbour qualifies; a "land only when
-    /// destroyed" port qualifies only as a wreck (0x004677a0 / 0x0046e440).
+    /// D-8 (0x004677a0 / 0x0046e440).
     func testRespawnCountsChartedSystemsAndTheDestroyedRule() {
         let game = world()
         var state = PlayerState(currentSystem: 128)

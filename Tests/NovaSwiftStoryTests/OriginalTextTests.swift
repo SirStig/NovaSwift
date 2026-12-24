@@ -2,8 +2,6 @@ import XCTest
 import NovaSwiftKit
 @testable import NovaSwiftStory
 
-/// Batch 7 text: legal-status levels (UI-14), dates, status-bar and landing
-/// lines (UI-08, UI-11) built from the string resources, never from English.
 final class OriginalTextTests: XCTestCase {
 
     private func strList(_ id: Int, _ items: [String]) -> Resource {
@@ -12,7 +10,6 @@ final class OriginalTextTests: XCTestCase {
         return Resource(type: NovaType.strList, id: id, name: "STR#\(id)", data: Data(b))
     }
 
-    /// STR# 2002 with every entry "#n", except the ones a test reads as text.
     private func misc(_ overrides: [Int: String]) -> Resource {
         strList(2002, (1...400).map { overrides[$0] ?? "#\($0)" })
     }
@@ -36,7 +33,7 @@ final class OriginalTextTests: XCTestCase {
     // MARK: UI-14
 
     func testLegalLevelsScaleByCrimeTolerance() {
-        // CrimeTol 10: −50 is below −4T → Offender (4); −200 below −16T → Criminal (5).
+        // CrimeTol 10: −50 below −4T → 4; −200 below −16T → 5.
         XCTAssertEqual(LegalStatus.level(reputation: -50, crimeTolerance: 10), 4)
         XCTAssertEqual(LegalStatus.level(reputation: -200, crimeTolerance: 10), 5)
         XCTAssertEqual(LegalStatus.level(reputation: 0, crimeTolerance: 10), 1, "No Record")
@@ -79,7 +76,7 @@ final class OriginalTextTests: XCTestCase {
         XCTAssertEqual(line, "Arriving in the Sol system on October 9th, 1177 NC. No stellar objects present.")
     }
 
-    /// 0x0044f3d0 appends the bay fighters a jump left behind.
+    /// 0x0044f3d0.
     func testArrivalLineCountsAbandonedFighters() {
         let game = makeGame([dates(), misc([45: "Arriving in the", 48: "system on",
                                             165: "fighters abandoned"])])
@@ -105,7 +102,6 @@ final class OriginalTextTests: XCTestCase {
                                    104: "[Landing fee is", 105: ".]", 33: "credits",
                                    83: "Landing request denied."])])
         let text = OriginalText(game: game)
-        // rand(3) = 0 → "<name> traffic control reads you"; rand(2) = 0 → ", <pilot>".
         XCTAssertEqual(text.landingRequest(body: .planet, stellar: "Earth", pilot: "Kay") { _ in 0 },
                        "Earth traffic control reads you, Kay. Begin initial approach.")
         XCTAssertEqual(text.landingRequest(body: .planet, stellar: "Earth", pilot: "Kay") { _ in 1 },

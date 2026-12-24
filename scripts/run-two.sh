@@ -1,15 +1,5 @@
 #!/usr/bin/env bash
-# Build NovaSwift once and launch TWO copies on this Mac so you can test local
-# multiplayer against yourself (host in one, jump to the same system in the other,
-# chat, see each other). The second copy runs with NOVASWIFT_INSTANCE=2 so it
-# keeps its OWN pilot saves (see AppInstance.swift) while both share the game data
-# you've already imported.
-#
-# Usage:  scripts/run-two.sh
-#
-# The two windows land on top of each other — drag one aside. Quit both when done.
-# Each instance discovers the other over local Wi-Fi/Bonjour (MultipeerTransport),
-# so the machine's network must be up; no Game Center or internet needed.
+# Build once and launch two copies for local multiplayer (second has NOVASWIFT_INSTANCE=2, own saves).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -37,8 +27,6 @@ echo "→ Launching instance 1 (primary store)…"
 "$BIN" >/tmp/novaswift-1.log 2>&1 &
 PID1=$!
 
-# Small stagger so the two don't race to grab the same window position/first frame.
-# (No shell `sleep` dependency beyond this convenience.)
 sleep 1
 
 echo "→ Launching instance 2 (NOVASWIFT_INSTANCE=2, isolated saves)…"

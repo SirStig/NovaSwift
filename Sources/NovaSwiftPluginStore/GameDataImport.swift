@@ -1,26 +1,12 @@
 import Foundation
 import NovaSwiftKit
 
-/// Cross-platform "bring your own data" importer: inspect a source the player picked, then
-/// copy it into a managed data directory with progress, cancel, a disk-space check and an
-/// atomic finish (copy to a sibling temp dir, validate the copy, rename into place).
-///
-/// This is the Godot frontend's `DataImporter` + `DataSetupWizard` backend (the bridge only
-/// plumbs it: `data_import_*`). It shares its file discovery and "what is missing" rules with
-/// the Apple `DataImporter` through `NovaSwiftKit.GameFileDiscovery`. It lives in
-/// NovaSwiftPluginStore (not Kit) only because zip support (`GameDataArchiver`) is linked here.
-///
-/// Accepted sources: a game folder (Windows / Community Edition install, Mac install or
-/// `.app` with its `Nova Files`), a `Nova Files` folder, a single `.rez`/`.ndat` (or audio,
-/// font, holovid) file, or a `.zip` of any of those. Music (`Nova Music.mp3`), fonts, race
-/// movies and `EVNova.ini` come along; plug-in folders found alongside the game
-/// (`Nova Plug-ins`) are kept separate as `Nova Plug-ins/` inside the destination, where the
-/// plug-in runtime already looks for them.
+/// Importer behind the Godot setup wizard: copy to a sibling temp dir, validate, rename into place. Shares discovery rules with the Apple `DataImporter` (`GameFileDiscovery`).
+/// Accepts a game folder, `Nova Files`, a single data file or a zip.
 public enum GameDataImport {
 
-    /// Folder names (lower-case) treated as plug-in folders, not base data.
     public static let pluginFolderNames: Set<String> = ["nova plug-ins", "nova plugins", "nova plug-in", "plug-ins", "plugins"]
-    /// Where plug-ins are copied inside the destination (matches `PluginRuntime.gameFolderNames`).
+    /// Matches `PluginRuntime.gameFolderNames`.
     public static let destPluginFolder = "Nova Plug-ins"
 
 
@@ -47,15 +33,12 @@ public enum GameDataImport {
         public var resourceForkOnly: [String] = []
         public var warnings: [String] = []
         public var error = ""
-        /// Parsed (deep) rather than just listed.
         public var deep = false
-        /// Something recognisable was found (even if incomplete).
         public var hasBase: Bool { !baseFiles.isEmpty }
-        /// Parsed clean and nothing essential missing: safe to import.
         public var valid = false
     }
 
-    /// One planned copy: source file and its path relative to the destination root.
+    /// `rel` is relative to the destination root.
     struct Item { var src: URL; var rel: String; var size: Int64 }
 
     struct Plan {
@@ -67,14 +50,12 @@ public enum GameDataImport {
     private static let lock = NSLock()
     private static var extracted: [String: URL] = [:]
 
-    /// Remove every zip extraction made by `inspect` (call when leaving the wizard / after import).
     public static func discardExtractions() {
         lock.lock(); let all = extracted; extracted = [:]; lock.unlock()
         for (_, u) in all { try? FileManager.default.removeItem(at: u) }
     }
 
-    /// Inspect `source`. `deep` also parses every resource container (version, counts,
-    /// missing essentials) -- seconds on a full install, so frontends run it off the UI thread.
+    /// `deep` parses every container; takes seconds, keep off the UI thread.
     public static func inspect(_ source: URL, deep: Bool, includePlugins: Bool = true,
                                cancelled: @escaping () -> Bool = { false }) -> Inspection {
         var plan = makePlan(source, includePlugins: includePlugins)
@@ -93,7 +74,6 @@ public enum GameDataImport {
         Int64((try? u.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
     }
 
-    /// Resolves a zip to its (cached) extraction folder.
     private static func resolveZip(_ zip: URL) throws -> URL {
         let key = zip.standardizedFileURL.path
         lock.lock(); let have = extracted[key]; lock.unlock()
@@ -141,7 +121,7 @@ public enum GameDataImport {
         }
         plan.root = root
 
-        // The resolved folder. A zip often wraps everything in one folder: look through it.
+        // A zip often wraps everything in one folder.
         root = lookThroughWrapper(root)
         plan.root = root
         let top = ((try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey])) ?? [])
@@ -149,7 +129,6 @@ public enum GameDataImport {
         let hasExe = names.contains { $0.hasSuffix(".exe") && $0.contains("nova") } || names.contains("ddraw.dll") || names.contains("evnova.ini")
         let hasApp = top.contains { $0.pathExtension.lowercased() == "app" }
 
-        // Plug-in folders anywhere in the tree (depth <= 4), outermost only.
         var pluginDirs: [URL] = []
         collectPluginDirs(root, depth: 0, into: &pluginDirs)
         let pluginPrefixes = pluginDirs.map { $0.standardizedFileURL.path + "/" }
@@ -157,7 +136,6 @@ public enum GameDataImport {
             let p = u.standardizedFileURL.path
             return pluginPrefixes.contains { p.hasPrefix($0) }
         }
-        // Base = everything importable outside the plug-in folders.
         let rootPath = root.standardizedFileURL.path
         func rel(_ u: URL) -> String {
             let p = u.standardizedFileURL.path
@@ -165,14 +143,12 @@ public enum GameDataImport {
         }
         var seen = Set<String>()
         for f in GameFileDiscovery.importableFiles(in: root) where !inPlugins(f) {
-            // Flat copy (as the Apple importer); first one wins on a name clash.
+            // Flat copy like the Apple importer; first name wins.
             if seen.insert(f.lastPathComponent.lowercased()).inserted {
                 plan.items.append(Item(src: f, rel: f.lastPathComponent, size: size(f)))
             }
         }
-        // The dialog layouts: a Mac (WineNova) install keeps Nova.rez inside
-        // EV Nova.app, and a Windows import of just Nova Files leaves it a
-        // folder up. Bring it along when it can be found.
+        // Mac installs keep Nova.rez inside EV Nova.app; a Nova Files-only import leaves it a folder up.
         if !plan.items.isEmpty, !NovaRezLocator.hasNovaRez(plan.items.map(\.src)),
            let rez = NovaRezLocator.locate(in: root) {
             plan.items.append(Item(src: rez, rel: "Nova.rez", size: size(rez)))
@@ -192,7 +168,7 @@ public enum GameDataImport {
             }
         }
         classify(&ins, items: plan.items, hasExe: hasExe, hasApp: hasApp, rootName: root.lastPathComponent)
-        // Classic Mac resource-fork-only files ("Nova Data 1" with no extension).
+        // Classic resource-fork-only files have no extension.
         let baseNames = Set(plan.items.map { $0.src.lastPathComponent.lowercased() })
         if let e = fm.enumerator(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
             for case let f as URL in e where f.pathExtension.isEmpty && f.lastPathComponent.lowercased().hasPrefix("nova ")
@@ -256,11 +232,10 @@ public enum GameDataImport {
                 ins.layoutLabel = isNdat ? "Mac / cross-platform data files (.ndat)" : "Nova Files folder" }
             else { ins.layout = "none" }
         }
-        // Version: format + markers; the 'vers' resource refines it when parsed.
         let fmt = isNdat ? ".ndat (Mac / cross-platform)" : (base.isEmpty ? "" : ".rez (Windows)")
         let ce = ins.hasIni || ins.audioFiles.contains { $0.lowercased() == "nova music.mp3" } || hasExe
         ins.version = base.isEmpty ? "" : ((ce ? "EV Nova (Windows / Community Edition data)" : "EV Nova") + (fmt.isEmpty ? "" : " - " + fmt))
-        // Expected families (warnings only: editions differ).
+        // Warnings only: editions differ.
         let lower = base.map { $0.lowercased() }
         func has(_ prefix: String) -> Bool { lower.contains { $0.hasPrefix(prefix) } }
         if ins.layout != "file" {
@@ -277,7 +252,6 @@ public enum GameDataImport {
         }
     }
 
-    /// Parse every container: unreadable ones, resource count, missing essentials, 'vers' text.
     static func validate(_ ins: inout Inspection, files: [URL], cancelled: () -> Bool) {
         var merged = ResourceCollection()
         var unreadable: [String] = []
@@ -311,7 +285,7 @@ public enum GameDataImport {
         }
     }
 
-    /// The short version text from `vers` 1 (pascal string after the 6-byte header), e.g. "1.1.0".
+    /// `vers` 1: pascal string after the 6-byte header.
     static func versionString(_ c: ResourceCollection) -> String? {
         guard let tag = FourCharCode("vers") else { return nil }
         for id in [1, 2] {
@@ -354,7 +328,6 @@ public enum GameDataImport {
         public var version = ""
     }
 
-    /// One import run on a worker thread. `snapshot()` is safe from any thread.
     public final class Job: @unchecked Sendable {
         private let source: URL
         private let destination: URL
@@ -397,7 +370,6 @@ public enum GameDataImport {
             let total = items.reduce(Int64(0)) { $0 + $1.size }
             update { $0.filesTotal = items.count; $0.bytesTotal = total; $0.warnings = plan.inspection.warnings }
 
-            // Source is the managed folder itself: nothing to copy, just validate.
             let srcPath = (plan.root ?? source).standardizedFileURL.path
             if srcPath == destination.path || srcPath.hasPrefix(destination.path + "/") {
                 update { $0.phase = "Checking" }
@@ -405,7 +377,7 @@ public enum GameDataImport {
                 return
             }
 
-            // Disk space (copy + the old data is kept until the swap, so need the full size).
+            // The old data stays until the swap, so the full size is needed.
             let parent = destination.deletingLastPathComponent()
             do { try fm.createDirectory(at: parent, withIntermediateDirectories: true) }
             catch { fail("Can't create \(parent.path): \(error.localizedDescription)"); return }
@@ -440,7 +412,7 @@ public enum GameDataImport {
             }
             if isCancelled { try? fm.removeItem(at: tmp); fail("Cancelled.", cancelled: true); return }
 
-            // Validate the COPY before it replaces anything.
+            // Validate the copy before it replaces anything.
             update { $0.phase = "Checking the copy"; $0.fraction = 0.88 }
             var ins = Inspection()
             let files = ((try? fm.contentsOfDirectory(at: tmp, includingPropertiesForKeys: nil)) ?? []).filter { GameDataImport.isResource($0) }

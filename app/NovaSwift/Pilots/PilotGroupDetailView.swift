@@ -2,18 +2,11 @@ import SwiftUI
 import NovaSwiftKit
 import NovaSwiftStory
 
-/// A single pilot's detail screen: which save slot to play (our own native
-/// format supports up to `PilotRoster.maxSlotsPerPilot` independent slots per
-/// pilot, unlike a single obfuscated `.plt`), plus access to every slot's
-/// full backup history. Reached by tapping a row in `PilotListView` — replaces
-/// what used to be an immediate "load the most recent save" tap.
+/// Apply to the in-memory pilot too, or progress since the last save is lost.
 struct PilotGroupDetailView: View {
     @EnvironmentObject private var model: AppModel
     let group: PilotRoster.PilotGroup
-    /// Dismisses just this screen, back to the pilot list.
     var onClose: () -> Void = {}
-    /// Collapses the *entire* pilot-selection flow — called once a slot is
-    /// actually chosen to play (mirrors `PilotListView`'s own `onClose`).
     var onPlay: () -> Void = {}
 
     @State private var showBackups = false
@@ -22,13 +15,13 @@ struct PilotGroupDetailView: View {
     @State private var pendingDeleteSlot: PilotSave?
     @State private var editingSlotID: UUID?
 
-    /// The roster's copy, so a rename or an edit shows up without leaving the screen.
+    /// Collapses the whole pilot-selection flow.
     private var shown: PilotRoster.PilotGroup {
         model.roster.groups.first { $0.id == group.id } ?? group
     }
     private var pilotName: String { shown.mostRecent.displayName }
     private var scenarioName: String { shown.mostRecent.scenarioName }
-    /// Oldest-first, matching `group.slots` — "Slot 1" is always the original.
+    /// From the roster so renames and edits show live.
     private var slots: [PilotSave] { shown.slots }
 
     var body: some View {
@@ -67,8 +60,6 @@ struct PilotGroupDetailView: View {
                    buttons: deleteSlotButtons)
     }
 
-    /// Captures the slot now: the alert clears `pendingDeleteSlot` (via its
-    /// binding) before a button's action runs.
     private var deleteSlotButtons: [NovaAlertButton] {
         let slot = pendingDeleteSlot
         return [

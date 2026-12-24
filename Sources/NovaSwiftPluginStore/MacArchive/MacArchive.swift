@@ -1,17 +1,10 @@
 import Foundation
 import NovaSwiftKit
 
-/// Opens classic Mac archives (.sit, .hqx, .sit.hqx, .sea, .bin / MacBinary,
-/// and any nesting of those) and writes their contents to disk.
-///
-/// Fork handling: GameLibrary reads resource containers from a file's *data*
-/// bytes and auto-detects the classic resource-fork layout, so a resource
-/// fork is written out as an ordinary `.ndat` file next to the data fork.
-/// That works on every platform (no `..namedfork/rsrc`, no AppleDouble).
+/// Unpacks .sit, .hqx, .sea, .bin and nestings. Resource forks are written as ordinary `.ndat` files, which works on every platform.
 public enum MacArchive {
     public static let fileExtensions: Set<String> = ["sit", "hqx", "bin", "macbin", "sea", "sitx"]
 
-    /// Whether `data` is something this extractor should be tried on.
     public static func recognizes(_ data: Data, name: String? = nil) -> Bool {
         let b = [UInt8](data.prefix(8192))
         if StuffIt.kind(b) != nil || BinHex.bodyStart(b) != nil { return true }
@@ -19,14 +12,12 @@ public enum MacArchive {
         return MacBinary.decode([UInt8](data)) != nil
     }
 
-    /// Fully unwraps `data` into a flat list of files and folders.
     public static func extract(_ data: Data, name: String? = nil) throws -> [MacFile] {
         try expand([UInt8](data), isSea: (name as NSString?)?.pathExtension.lowercased() == "sea", depth: 0,
                    budget: MacBytes.maxUnpackedBytes)
     }
 
-    /// `budget` is shared down the nesting: a wrapper's output stays in memory
-    /// while the archive inside it is opened, so it counts against the same limit.
+    /// `budget` is shared down the nesting, since wrapper output stays in memory.
     private static func expand(_ b: [UInt8], isSea: Bool, depth: Int, budget: Int) throws -> [MacFile] {
         guard depth < 5 else { throw MacArchiveError.corrupt("archives nested too deeply") }
         if StuffIt.kind(b) != nil { return try StuffIt.extract(b, budget: budget) }
@@ -36,8 +27,6 @@ public enum MacArchive {
         throw MacArchiveError.unrecognized
     }
 
-    /// A wrapper (BinHex/MacBinary) yielded one file: if that file is itself an
-    /// archive, open it; otherwise it is the payload.
     private static func unwrap(_ f: MacFile, isSea: Bool, depth: Int, budget: Int) throws -> [MacFile] {
         let sea = isSea || f.fileType == "APPL" || (f.name as NSString).pathExtension.lowercased() == "sea"
         let left = budget - f.data.count - f.rsrc.count
@@ -59,7 +48,6 @@ public enum MacArchive {
         return t
     }
 
-    /// Writes `files` under `dest`, recreating folders. Returns the number of files written.
     @discardableResult
     public static func write(_ files: [MacFile], to dest: URL) throws -> Int {
         let fm = FileManager.default
@@ -72,7 +60,7 @@ public enum MacArchive {
                                        withIntermediateDirectories: true)
                 continue
             }
-            // Finder custom-icon stubs and similar junk.
+            // Finder custom-icon stubs and junk.
             if f.name.hasPrefix("Icon") && f.name.unicodeScalars.last == "\r" { continue }
             if f.name == ".DS_Store" || f.name == "__MACOSX" { continue }
             try fm.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -85,7 +73,7 @@ public enum MacArchive {
                 written += 1
             }
             if !f.rsrc.isEmpty {
-                // Resource fork -> a data-fork-style resource file the loader understands.
+                // Resource fork becomes a data-fork resource file.
                 let rsrcName: String
                 if f.data.isEmpty { rsrcName = isResourceName ? name : name + ".ndat" }
                 else { rsrcName = name + ".rsrc.ndat" }
@@ -96,7 +84,6 @@ public enum MacArchive {
         return written
     }
 
-    /// Extract the file at `url` into `dest`.
     @discardableResult
     public static func extractArchive(at url: URL, name: String? = nil, to dest: URL) throws -> Int {
         let data = try Data(contentsOf: url)

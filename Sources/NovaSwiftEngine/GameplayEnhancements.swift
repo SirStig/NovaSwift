@@ -3,7 +3,7 @@ import Foundation
 /// NovaSwift behaviours the original game doesn't have. Default gameplay
 /// matches the original exactly, quirks included; anything the port invented
 /// survives only as one of these opt-in toggles, all off by default (see
-/// docs/reverse-engineering/FIDELITY_PLAN.md §3).
+/// docs/reverse-engineering/ENGINE_RULES.md).
 ///
 /// Adding a toggle is a stored `Bool` plus one `catalog` row: coding and the
 /// Settings ▸ Enhancements list are both driven by the catalog, and a saved
@@ -11,59 +11,37 @@ import Foundation
 /// catalog no longer lists (toggles since removed) are ignored.
 public struct GameplayEnhancements: Codable, Equatable, Sendable {
 
-    /// Plug-ins start disabled, load in the launcher's drag order, and are
-    /// discovered recursively. Off: every installed plug-in loads, in
-    /// case-insensitive alphabetical order, the later one winning (UI-16).
+    /// Off: all plug-ins load alphabetically, later wins (UI-16).
     public var manualPluginOrder = false
 
-    /// Escorts and fleet members holding formation fly the port's driftless
-    /// model instead of their hull's momentum (FL-11).
     public var formationFlying = false
 
-    /// Land anywhere within `radius + 70` of a body below 130 px/s, with no
-    /// clearance step (FL-12).
     public var forgivingLanding = false
 
-    /// The port's quick jump: turn to the exit with no braking, a 0.45 s burst
-    /// at 4 × top speed and a 0.14 s flash; a fast-jump outfit skips the turn
-    /// too, and ModType 22 shortens it (FL-04, FL-06).
     public var quickHyperjump = false
 
-    /// Save on every jump, on a timer, on backgrounding and after combat
-    /// events, keeping the in-flight position. The original saves only for a
-    /// new pilot, on leaving a spaceport and after a Strict Play pod (UI-01).
+    /// The original saves only for a new pilot, on leaving a spaceport and after a Strict Play pod (UI-01).
     public var frequentAutosave = false
 
-    /// Tap a system to plot the fewest-jumps course to it (through unexplored
-    /// systems too, with no hop limit), plus the map's "Nearest System" button.
-    /// The original has no pathfinding: a click arms one linked system and
-    /// Shift+click builds a route hop by hop, up to 31 (UI-05).
+    /// The original has no pathfinding: routes are built hop by hop, up to 31 (UI-05).
     public var autoRoutePlotting = false
 
-    /// The ship-target cycle runs nearest first, wraps, and stops at 3000 px; R
-    /// targets the nearest ship. The original cycles in arrival order with no
-    /// wrap or range limit, and R picks the nearest ship attacking you (UI-07).
+    /// Original: arrival order, no wrap or range limit; R picks the nearest attacker (UI-07).
     public var nearestFirstTargeting = false
 
-    /// The port's key layout: Return fires secondaries (sidestepping macOS's
-    /// Control-arrow shortcuts), Shift is the afterburner, P pauses, I opens
-    /// ship info and X orders escorts evasive (UI-15). Applies when the key
-    /// bindings are reset to defaults.
+    /// UI-15. Applies on reset to default bindings.
     public var modernKeyBindings = false
 
-    /// Camera shake on nearby explosions and impacts. The original never
-    /// shakes the view; still suppressed by "Reduce flashing & motion".
+    /// "Reduce flashing & motion" still suppresses it.
     public var screenShake = false
 
     public init() {}
 
-    /// One toggle as the Settings screen lists it.
     public struct Entry: Sendable {
-        /// Stable coding key; never rename once shipped.
+        /// Never rename once shipped.
         public let key: String
         public let keyPath: WritableKeyPath<GameplayEnhancements, Bool> & Sendable
         public let title: String
-        /// One line: what the toggle keeps, and what the original does instead.
         public let replaces: String
     }
 

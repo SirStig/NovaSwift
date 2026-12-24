@@ -4,20 +4,13 @@ import CoreGraphics
 import NovaSwiftKit
 import NovaSwiftEngine
 
-/// Stellar graphics, keyed by the spöb `type` value (spïn id = 1000 + type): frame 0 for
-/// still drawing plus EVERY frame for animated stellars (`StellarAnimationClock` picks one),
-/// decoded off-main from a snapshot of the effective collection; nothing is decoded while
-/// drawing. One `NovaGame` is shared by every sprite decode of a revision (it is rebuilt only
-/// by `invalidate()`). With HD on, the HD frames from `EditorHD` replace the classic ones once
-/// the HD layer for the collection is ready (a second, later publish; classic shows meanwhile).
+/// spïn id = 1000 + spöb `type`.
 @MainActor
 final class StellarSpriteCache: ObservableObject {
     struct Entry {
-        /// Frame 0 (HD when available).
         let image: CGImage
-        /// The classic logical size in points; HD images are drawn into this rect.
+        /// Points; HD images draw into this size.
         let size: CGSize
-        /// All frames (just `[image]` for a still sprite).
         var frames: [CGImage]
         var isHD = false
         var isAnimatable: Bool { frames.count > 1 }
@@ -34,22 +27,18 @@ final class StellarSpriteCache: ObservableObject {
     private var hdBase: ResourceCollection?
     private var ownsHD = false
 
-    /// Types of resources whose change invalidates sprites (incl. the HD attachments).
     static let relevant: Set<NovaSwiftKit.FourCharCode> = [
         NovaType.spin, NovaType.rleD, NovaType.pict, NovaType.rle8,
         GraphicsEnhancementType.descriptor, GraphicsEnhancementType.blob,
     ]
 
-    /// Enable HD thumbnails (the user's setting decides at decode time).
     func bindHD(app: AppModel, base: ResourceCollection?) {
         let first = self.app == nil
         self.app = app
         hdBase = base
-        // Sprites decoded before HD was bound would stay classic: decode them again.
         if first, !entries.isEmpty || !loading.isEmpty { invalidate() }
     }
 
-    /// Release the HD layer hold (call from `onDisappear`).
     func teardown() {
         guard ownsHD else { return }
         ownsHD = false
@@ -63,10 +52,9 @@ final class StellarSpriteCache: ObservableObject {
         version += 1
     }
 
-    /// Already-decoded entry; never starts a load (safe to call from layout code).
+    /// Never starts a load, so safe from layout code.
     func peek(type: Int) -> Entry? { entries[type] }
 
-    /// Cached sprite, or nil (a load is started; `version` bumps when it lands).
     func entry(type: Int, collection: @autoclosure () -> ResourceCollection) -> Entry? {
         if let e = entries[type] { return e }
         if type < 0 || missing.contains(type) || loading.contains(type) { return nil }
@@ -89,7 +77,6 @@ final class StellarSpriteCache: ObservableObject {
                 }
                 return
             }
-            // Cap runaway sheets: the layout canvas never needs more than this to animate.
             let count = min(sheet.frameCount, 64)
             var frames: [CGImage] = [first]
             if count > 1 { for i in 1..<count { if let f = sheet.frameCGImage(i) { frames.append(f) } } }
@@ -101,8 +88,6 @@ final class StellarSpriteCache: ObservableObject {
                 self.entries[type] = classic
                 self.version += 1
             }
-            // HD upgrade: install/prepare the HD layer for this collection (shared with the
-            // preview — a no-op when it is already current), then swap in the HD frames.
             guard let hdInputs, hdInputs.settings.hdGraphics else { return }
             EditorHD.shared.ensure(collection: snapshot, game: game, inputs: hdInputs)
             guard HDGraphics.shared.isActive else { return }
@@ -123,7 +108,6 @@ final class StellarSpriteCache: ObservableObject {
     }
 }
 
-/// One `NovaGame` per cache revision, shared by every detached sprite decode.
 private final class SharedGame: @unchecked Sendable {
     private let lock = NSLock()
     private var cached: NovaGame?
@@ -137,9 +121,7 @@ private final class SharedGame: @unchecked Sendable {
 }
 
 
-/// The animation fields of one spöb (`AnimDelay`, `FirstFrameBias`, `Flags2`, `CustPicID`) —
-/// nil for a still stellar, and for one that only animates while destroyed (an intact stellar
-/// rests on frame 0, as in the game).
+/// nil for a still stellar or one that only animates while destroyed (intact rests on frame 0).
 struct StellarAnimParams: Equatable, Sendable {
     var delay: Int
     var bias: Int
@@ -153,10 +135,7 @@ struct StellarAnimParams: Equatable, Sendable {
     }
 }
 
-/// Steps one `StellarAnimator` (the engine's port of the original's frame logic, the same type
-/// `GameScene` animates stellars with) per animated stellar, in 30 Hz ticks of wall-clock
-/// time. Call `advance(to:)` once per timeline date, then `frame(...)` for each stellar that is
-/// actually on screen — off-screen stellars don't step.
+/// 30 Hz ticks, same `StellarAnimator` as `GameScene`; off-screen stellars don't step.
 final class StellarAnimationClock {
     private struct Slot {
         var params: StellarAnimParams
@@ -174,7 +153,6 @@ final class StellarAnimationClock {
 
     func reset() { slots.removeAll(); last = nil; ticks = 0 }
 
-    /// The frame of spöb `id` now (0 for a single-frame sheet).
     func frame(spob id: Int, params: StellarAnimParams, frameCount: Int) -> Int {
         guard frameCount > 1 else { return 0 }
         var slot: Slot
@@ -191,9 +169,6 @@ final class StellarAnimationClock {
     }
 }
 
-/// A searchable pick-list in a popover (for the 1.5k systems / hundreds of stellars).
-/// The item list is gathered once when the popover opens and pre-lowercased, so typing
-/// only filters a cached array.
 struct MapSearchPicker<Label: View>: View {
     let items: () -> [(id: Int, name: String)]
     let onPick: (Int) -> Void

@@ -1,28 +1,5 @@
-# NOVA Swift — flight training: the offer shown to a brand-new pilot and the coaching overlay.
-#
-# Port of the Apple app's Tutorial/ folder. The rules are shared Swift (NovaSwiftStory
-# `TutorialCurriculum` steps + `TutorialProgression` machine, behind the bridge's `tutorial_*`
-# calls); this file is the presentation and the watching of the live flight:
-#
-#   Tutorial.make_offer(nova, host)  -> TutorialOfferView: "Flight Training" dialog, Skip / Start
-#                                       Training (Classic dialog panel or the plain Nova Swift panel)
-#   Tutorial.new().setup(nova, ...)  -> TutorialCoachView over the training flight (a throwaway
-#                                       pilot the bridge swaps in: invulnerable, never saved, landing
-#                                       only completes the lesson). A bottom card with the step's
-#                                       title / instruction / progress dots, "Continue" (finish
-#                                       label on the last card) on manual steps, "Try it - this
-#                                       advances on its own" + "Skip step" on objective ones, and an
-#                                       always-available "Skip Tutorial".
-#
-# Wording follows the control style: a connected pad names its buttons ("A", "RB"), else the bound
-# keys (Controls.describe_*). Objective watching (Apple TutorialContainerView.sample, 5 Hz): fly =
-# 650 px travelled since the step began, turn = 1.2 rad of heading change, afterburner = engaged,
-# target = a lock, fire = the primary fire action, change weapon = a secondary cycle, land =
-# the bridge's tutorial_take_landed. Buttons are mouse-only on purpose (A / Space fire the ship):
-# keyboard Enter / pad A continue on manual cards, Backspace skips a step, Delete skips the tutorial,
-# and Esc / Start opens the pause menu whose entry reads "Leave Training".
-#
-# Loaded with preload() (no class_name), like the other screens.
+# Flight training (port of Tutorial/). Steps are shared Swift; this presents them and watches the flight (5 Hz: fly 650 px, turn 1.2 rad).
+# Throwaway pilot, never saved. Mouse-only buttons; Enter/A continue, Backspace skips a step, Delete the tutorial.
 extends CanvasLayer
 
 const Controls = preload("res://Controls.gd")
@@ -34,7 +11,7 @@ const NC = preload("res://ui/novaswift/NovaControls.gd")
 const Chrome = preload("res://ui/novaswift/NovaChrome.gd")
 const Icons = preload("res://ui/novaswift/NovaIcons.gd")
 
-## The course ended (finished, or Skip Tutorial / Leave Training).
+## Finished or left.
 signal finished
 
 const AMBER := Color(1.0, 0.7, 0.28)
@@ -42,7 +19,7 @@ const FLY_DISTANCE := 650.0       # Apple: distanceSinceBaseline > 650
 const TURN_RADIANS := 1.2         # Apple: |angle delta| > 1.2
 const SAMPLE_EVERY := 0.2         # Apple: Timer 0.2 s
 
-# TutorialAction raw value -> Godot input action (Apple GameAction names -> Controls.BINDINGS).
+# TutorialAction raw value -> input action.
 const ACTIONS := {"accelerate": "thrust", "turnLeft": "turn_left", "turnRight": "turn_right",
 	"afterburner": "afterburner", "targetNearest": "target_nearest", "nearestHostile": "target_nearest_hostile",
 	"targetNext": "target_next", "firePrimary": "fire_primary", "selectSecondaryNext": "secondary_next",
@@ -68,7 +45,7 @@ const OFFER_TEXT := "New to the cockpit? Take a short practice flight to learn h
 const OFFER_NOTE := "It won't affect your pilot, and you can skip it any time."
 
 
-## Show the training offer over `host` (a Node); returns an object with signals `start` and `skip`.
+## The returned node has `start` and `skip` signals.
 static func make_offer(nova: Object, host: Node) -> Node:
 	var o: Node = _Offer.new()
 	host.add_child(o)
@@ -96,7 +73,6 @@ class _Offer extends CanvasLayer:
 			buttons["skip"] = dialog.item(0)
 			buttons["start"] = dialog.item(1)
 			return
-		# TutorialOfferView: NovaDialog "Flight Training" (Skip / Start Training).
 		var d := Chrome.dialog(self, {"title": "Flight Training", "width": 460.0, "buttons": [
 			{"text": "Skip", "cb": func(): skip.emit()},
 			{"text": "Start Training", "default": true, "cb": func(): start.emit()}]})
@@ -111,7 +87,7 @@ class _Offer extends CanvasLayer:
 			skip.emit()
 
 
-## Start the course. `shell` answers `is_paused()` / `in_menu()` (the overlay hides while a menu is up).
+## `shell` answers is_paused() / in_menu().
 func setup(nova: Object, shell: Object, label: String) -> void:
 	_nova = nova
 	_shell = shell
@@ -130,8 +106,7 @@ func setup(nova: Object, shell: Object, label: String) -> void:
 	_rebaseline()
 
 
-## The label for each control the instruction text names: pad button names when a pad is connected
-## (falling back to the bound key), else the bound keys.
+## Pad names when connected, else bound keys.
 func _labels(pad: bool) -> Dictionary:
 	var out := {}
 	for ta in ACTIONS:
@@ -173,7 +148,6 @@ func _build_card() -> void:
 	var step := current_step()
 	if step.is_empty():
 		return
-	# Skip Tutorial, always available, top right: a dark capsule with a hairline (TutorialCoachView).
 	var skip := Button.new()
 	skip.text = "Skip Tutorial"
 	skip.icon = T.icon("xmark", 12, Color(1, 1, 1, 0.85))
@@ -239,7 +213,6 @@ func _footer(step: Dictionary) -> Control:
 		h.add_child(sp)
 		var hint := NC.label(h, "A / Enter" if Controls.pad_connected() else "Enter", "caption", "regular", Color(1, 1, 1, 0.45))
 		hint.add_theme_font_size_override("font_size", 11)
-		# the amber capsule (22 / 9 padding, black text)
 		var b := NC.button(finish_label if bool(state["is_last"]) else "Continue", "pill_default", continue_step)
 		var cb := T.box(AMBER, 20, Color(0, 0, 0, 0), 0, Vector2(22, 9))
 		for st in ["normal", "hover", "pressed"]:
@@ -257,7 +230,6 @@ func _footer(step: Dictionary) -> Control:
 	return h
 
 
-## Continue on a manual card; the last card's button ends the course.
 func continue_step() -> void:
 	if _done:
 		return
@@ -269,7 +241,6 @@ func continue_step() -> void:
 	_rebaseline()
 
 
-## "Skip step" on an objective card.
 func skip_step() -> void:
 	if _done:
 		return
@@ -278,7 +249,7 @@ func skip_step() -> void:
 	_rebaseline()
 
 
-## An observed goal: advances only when the current step waits on exactly it.
+## Advances only if the current step waits on it.
 func complete(goal: String) -> void:
 	if _done:
 		return
@@ -305,7 +276,6 @@ func _process(delta: float) -> void:
 	_root.visible = not _hidden()
 	if _hidden():
 		return
-	# Event-driven goals (Apple onPlayerFired / handleDiscrete / landAttempt).
 	if InputMap.has_action("fire_primary") and Input.is_action_just_pressed("fire_primary"):
 		complete("fire")
 	if _has_secondary and InputMap.has_action("secondary_next") and InputMap.has_action("secondary_prev") and (Input.is_action_just_pressed("secondary_next") or Input.is_action_just_pressed("secondary_prev")):
@@ -318,7 +288,7 @@ func _process(delta: float) -> void:
 		sample()
 
 
-## Apple's 5 Hz poll: accumulate travel and check the current step's goal.
+## 5 Hz.
 func sample() -> void:
 	if _done:
 		return
@@ -340,7 +310,7 @@ func sample() -> void:
 				complete("target")
 
 
-## Shortest signed angular difference a - b, wrapped to (-PI, PI].
+## Wrapped to (-PI, PI].
 static func _angle_delta(a: float, b: float) -> float:
 	var d := fposmod(a - b, TAU)
 	if d > PI:

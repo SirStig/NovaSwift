@@ -5,9 +5,7 @@ import NovaSwiftNet
 import FoundationNetworking   // HTTPURLResponse / URLSession on Linux and Windows
 #endif
 
-/// The Apple host (`ENetHostTransport`) against the Apple client (`ENetTransport`) over real loopback ENet sockets,
-/// plus beacon / status-query round trips. The wire format is the Godot one; `testGodotClientJoinsSwiftHost`
-/// (opt-in) runs a real headless Godot client against it.
+/// Swift host against Swift client over loopback ENet. Godot wire format.
 final class ENetHostTransportTests: XCTestCase {
     static var nextPort = 54100
 
@@ -104,7 +102,6 @@ final class ENetHostTransportTests: XCTestCase {
         XCTAssertEqual(r.hostRec.received.map(\.0), [Data([9]), Data([4])])
         XCTAssertEqual(r.hostRec.received.first?.1, String(a.localID))
 
-        // Host -> one client and host broadcast.
         r.host.send(Data([7]), to: String(a.localID), channel: .reliable)
         r.host.broadcast(Data([8]), channel: .unreliable)
         pump(r, [a, b], until: { ra.received.count >= 2 && rb.received.count >= 3 })
@@ -123,7 +120,7 @@ final class ENetHostTransportTests: XCTestCase {
             pump(r, [c.0], until: { c.0.state == .closed || c.0.state == .connected }, seconds: 3)
             return c.2.items.first
         }
-        // A different app release (same protocol) is NOT refused: it joins, and the host notes it.
+        // Different app release with the same protocol joins.
         let (v, _, lv) = makeClient(r, name: "v", pw: "secret", version: "1.0.0", manifest: manifest)
         try v.connect()
         pump(r, [v], until: { v.state == .connected })
@@ -135,7 +132,6 @@ final class ENetHostTransportTests: XCTestCase {
         XCTAssertEqual(c2, "password")
         guard case .rejected(let c3, _)? = try attempt(makeClient(r, name: "m", pw: "secret", manifest: "{\"plugins\":[]}")) else { return XCTFail("plugins") }
         XCTAssertEqual(c3, "plugins")
-        // A cosmetic-only difference doesn't count: the same gameplay plug-in plus an extra cosmetic one joins.
         let withCosmetic = ENetTransport.manifestJSON(PluginManifest([
             PluginRequirement(id: "p", name: "P", contentHash: "h1"),
             PluginRequirement(id: "art", name: "Art", contentHash: "zz", cosmetic: true)]))
@@ -144,7 +140,7 @@ final class ENetHostTransportTests: XCTestCase {
         try ok.connect()
         pump(r, [ok], until: { ok.state == .connected })
         XCTAssertEqual(ok.state, .connected, "\(lok.items)")
-        // max 2 = host + 1 client, so the next one is told the server is full.
+        // max 2 = host + 1 client.
         guard case .rejected(let c4, _)? = try attempt(makeClient(r, name: "late", pw: "secret", manifest: manifest)) else { return XCTFail("full") }
         XCTAssertEqual(c4, "full")
         XCTAssertTrue(r.hostLog.items.contains { if case .refused("full", _, _) = $0 { return true } else { return false } })
@@ -207,7 +203,7 @@ final class ENetHostTransportTests: XCTestCase {
         try a.connect()
         pump(r, [a], until: { a.state == .connected })
 
-        // Announce on a private beacon port (not the real 53736), unicast to loopback.
+        // Private beacon port, not the real 53736.
         let beaconPort = Self.nextPort + 1000
         let svc = LANBeaconService(listenPort: beaconPort)
         let listener = LANBeaconService(listenPort: beaconPort)
@@ -215,8 +211,7 @@ final class ENetHostTransportTests: XCTestCase {
         heard.assertForOverFulfill = false
         listener.onServers = { list in if list.first?.beacon.name == "Test Game" { heard.fulfill() } }
         XCTAssertTrue(listener.startListening())
-        // Game port + 1 is the query responder; the service answers on its own thread, so the host's
-        // player count is read through the provider each time.
+        // Query responder is game port + 1.
         XCTAssertTrue(svc.startAnnouncing(gamePort: r.port, provider: { r.host.beacon() }, broadcastTarget: in_addr(s_addr: UInt32(0x7f000001).bigEndian)))
         wait(for: [heard], timeout: 5)
         let b = try XCTUnwrap(listener.servers.first?.beacon)
@@ -227,7 +222,6 @@ final class ENetHostTransportTests: XCTestCase {
         XCTAssertEqual(q?.beacon.name, "Test Game")
         XCTAssertEqual(q?.beacon.ver, "9.9.9")
         XCTAssertGreaterThanOrEqual(q?.rttMilliseconds ?? 0, 1)
-        // Wrong port -> no answer.
         XCTAssertNil(ServerStatusQuery.query(host: "127.0.0.1", gamePort: r.port + 10, timeout: 0.4))
 
         let prober = ServerStatusProber(callbackQueue: DispatchQueue(label: "t"))
@@ -267,7 +261,6 @@ final class ENetHostTransportTests: XCTestCase {
         XCTAssertEqual(st, .ok); XCTAssertEqual(calls.last ?? nil, "\"v1\"", "revalidates with If-None-Match")
         XCTAssertEqual(c.servers.count, 1)
 
-        // A new client picks up the cache; offline refresh keeps it.
         mode = -1
         clock.addTimeInterval(25 * 3600)
         let c2 = ServerDirectoryClient(cacheURL: cache, fetcher: fetcher, now: { clock })
@@ -278,7 +271,7 @@ final class ENetHostTransportTests: XCTestCase {
     }
 
     /// NOVASWIFT_GODOT_CLIENT=1 NOVASWIFT_HOST_SECONDS=20 NOVASWIFT_HOST_PORT=53777 swift test --filter testHostForGodotClient
-    /// Hosts for N seconds with a NetSession so an external (headless Godot) client can join. See docs/MULTIPLAYER.md.
+    /// Hosts for N seconds with a NetSession so an external (headless Godot) client can join. See docs/development/MULTIPLAYER.md.
     func testHostForGodotClient() throws {
         let env = ProcessInfo.processInfo.environment
         guard env["NOVASWIFT_GODOT_CLIENT"] != nil else { throw XCTSkip("opt-in interop host") }
@@ -316,7 +309,7 @@ final class ENetHostTransportTests: XCTestCase {
 
 import CENet
 extension ENetHostTransportTests {
-    /// Godot's ENetMultiplayerPeer asks for 255 channels in CONNECT; the host must accept that and negotiate down.
+    /// Godot asks for 255 channels in CONNECT.
     func testHostAcceptsAClientRequestingManyChannels() throws {
         let r = try makeHost()
         defer { r.host.disconnect() }
@@ -339,7 +332,7 @@ extension ENetHostTransportTests {
 }
 
 extension ENetHostTransportTests {
-    /// The exact CONNECT datagram a Godot 4.7 `ENetMultiplayerPeer.create_client` sends (captured).
+    /// Captured from Godot 4.7 `create_client`.
     func testHostRepliesToACapturedGodotConnect() throws {
         let r = try makeHost()
         defer { r.host.disconnect() }

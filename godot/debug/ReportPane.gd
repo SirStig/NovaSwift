@@ -1,14 +1,5 @@
-# NOVA Swift — Report tab / "Report a Bug" (port of BugReport.swift + BugReportView.swift).
-#
-# Builds one shareable .zip: report.txt (your note + build, data set, pilot, outfits, cargo,
-# missions, legal record, every control bit set), pilot.json (the full save -- a repro),
-# diagnostics.txt (the self-test battery) and console.log (the captured log: the engine's
-# `Logging` output with control-bit writes attributed to their source, plus Godot's own log).
-# No game data is included (BYO-data model): nothing from the imported EV Nova files, plug-ins
-# by name only. The text assembly is shared Swift (BugReportText); this script zips with
-# ZIPPacker and saves to a user-visible folder (Documents/NovaSwift/Diagnostics, falling back to
-# user://Diagnostics; NOVA_REPORT_DIR overrides), then offers to reveal it in the file manager.
-# Always reachable (Settings > Support), independent of debug mode.
+# Report a Bug: zips report.txt, pilot.json, diagnostics.txt, console.log. No game data (BYO-data).
+# NOVA_REPORT_DIR overrides the folder. Available without debug mode.
 extends ScrollContainer
 
 const DevUI = preload("res://debug/DevUI.gd")
@@ -40,7 +31,6 @@ func setup(tools: Node) -> void:
 	var m := DevUI.margin(self, 14, 12, 14, 14)
 	var grid := DevUI.responsive_grid(m, 2, 520, 12, 12)
 
-	# --- left: write it up, and what gets collected
 	var left := DevUI.vbox(grid, 12)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var desc := DevUI.section_card(left, "Describe it", "pencil", DevUI.GREEN)
@@ -77,7 +67,6 @@ func setup(tools: Node) -> void:
 	DevUI.icon_rect(priv, "shield.fill", 14, DevUI.GREEN).size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	DevUI.wrap_label(priv, "No game data is included. None of your imported EV Nova files, artwork or sound is copied into the report; plug-ins are listed by name only.", 11, DevUI.DIM)
 
-	# --- right: the freshly built report, then the history
 	var right := DevUI.vbox(grid, 12)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_result = DevUI.vbox(right, 12)
@@ -95,7 +84,6 @@ func focus_first() -> void:
 		_note.grab_focus()
 
 
-## Where reports are written.
 static func reports_dir() -> String:
 	var env := OS.get_environment("NOVA_REPORT_DIR")
 	if env != "":
@@ -118,7 +106,6 @@ static func os_info() -> String:
 	return "%s %s%s" % [OS.get_name(), OS.get_version(), gpu]
 
 
-## Assemble and zip. Returns {ok, path, summary, files: [names], error}.
 static func make_report(dbg: Object, note: String, dir := "") -> Dictionary:
 	if dir == "":
 		dir = reports_dir()

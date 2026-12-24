@@ -9,7 +9,6 @@ import CryptoKit
 import Crypto
 #endif
 
-/// Small OS helpers: run a program, open the browser, start-with-the-computer, self-update.
 public enum PlatformTools {
 
     public static var platformName: String {
@@ -30,7 +29,6 @@ public enum PlatformTools {
         #endif
     }
 
-    /// `NovaSwiftServer-linux-x86_64.tar.gz` etc.
     public static var releaseAssetName: String {
         let ext = platformName == "linux" ? "tar.gz" : "zip"
         return "NovaSwiftServer-\(platformName)-\(archName).\(ext)"
@@ -40,7 +38,7 @@ public enum PlatformTools {
         URL(fileURLWithPath: CommandLine.arguments.first ?? "NovaSwiftServer").resolvingSymlinksInPath().standardizedFileURL
     }
 
-    /// Running under systemd / Docker / launchd: something will restart the program if it exits.
+    /// systemd / Docker / launchd will restart us on exit.
     public static var isSupervised: Bool {
         let env = ProcessInfo.processInfo.environment
         return env["INVOCATION_ID"] != nil || env["NOVASWIFT_SUPERVISED"] == "1" || FileManager.default.fileExists(atPath: "/.dockerenv")
@@ -147,7 +145,7 @@ public enum PlatformTools {
             """
             try? FileManager.default.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)
             do { try xml.write(to: plist, atomically: true, encoding: .utf8) } catch { return (false, "Couldn't write \(plist.path): \(error.localizedDescription)") }
-            // Not loaded now: this very process is already running; it starts at the next login.
+            // Not loaded now since we're already running; starts at next login.
             return (true, "The server will start automatically when you log in.")
         } else {
             _ = run("/bin/launchctl", ["unload", plist.path])
@@ -204,8 +202,7 @@ public enum PlatformTools {
 }
 
 
-/// Looks for newer server releases on GitHub (tags `server-v<version>`) and, only if the admin asks (or opted in to
-/// automatic updates), replaces the program file. Nothing is ever downloaded without a visible setting or click.
+/// Replaces the program only if the admin asks or opted in to auto-update.
 public final class UpdateChecker {
     public struct Info: Equatable {
         public var current: String
@@ -213,7 +210,7 @@ public final class UpdateChecker {
         public var available: Bool
         public var pageURL: String
         public var assetURL: String?
-        /// The signed manifest and its signature (release assets). Without both, an update can't be installed from here.
+        /// Both are needed to install an update.
         public var manifestURL: String? = nil
         public var signatureURL: String? = nil
         public var notes: String
@@ -234,8 +231,7 @@ public final class UpdateChecker {
 
     public var current: Info { lock.lock(); defer { lock.unlock() }; return info }
 
-    /// Set by the Linux installer's service (`NOVASWIFT_UPDATE_REQUEST`): creating this file asks the root updater unit
-    /// to install the newest signed release. When set, `apply()` never touches the (read-only) program file.
+    /// Set by the Linux service (`NOVASWIFT_UPDATE_REQUEST`): creating this file asks the root updater to install. `apply()` then never touches the program.
     public var systemUpdaterRequestURL: URL? {
         #if os(Linux)
         guard PlatformTools.isSupervised, let p = ProcessInfo.processInfo.environment["NOVASWIFT_UPDATE_REQUEST"], p.hasPrefix("/") else { return nil }
@@ -245,10 +241,7 @@ public final class UpdateChecker {
         #endif
     }
 
-    /// Numeric dotted compare: "0.10.0" > "0.9.2".
-    /// Semantic-version ordering (semver.org §11): numeric core first, then a pre-release ranks below its
-    /// release (`1.0.0-beta.1` < `1.0.0-beta.2` < `1.0.0`), pre-release ids compare numerically when both are
-    /// numbers. A plain string compare got `1.0.0-beta.1` > `1.0.0`, so beta servers would never update to final.
+    /// semver §11 ordering, so `1.0.0-beta.1` < `1.0.0` (a string compare gets this wrong).
     public static func isNewer(_ a: String, than b: String) -> Bool { compareVersions(a, b) > 0 }
 
     public static func compareVersions(_ a: String, _ b: String) -> Int {
@@ -317,7 +310,7 @@ public final class UpdateChecker {
 
     private func set(_ i: Info) { lock.lock(); info = i; lock.unlock() }
 
-    /// Blocking download into memory with a hard size cap.
+    /// Blocking, size-capped.
     static func download(_ url: URL, maxBytes: Int64) -> Data? {
         let sem = DispatchSemaphore(value: 0)
         var result: Data?
@@ -331,17 +324,14 @@ public final class UpdateChecker {
         return result
     }
 
-    /// Download the release for this platform and replace the program file - but only after the signed manifest checks out
-    /// (see `ServerUpdateTrust`). The new version runs after a restart.
+    /// Installs only after the signed manifest verifies (`ServerUpdateTrust`); takes effect after restart.
     public func apply() -> (ok: Bool, message: String) {
         let i = current
         guard i.available, let asset = i.assetURL, let url = URL(string: asset), ServerUpdateTrust.isTrustedAssetURL(asset) else {
             return (false, "There's no update file for this system in the latest release. Download it from the releases page.")
         }
         if let request = systemUpdaterRequestURL {
-            // Sandboxed systemd install: the program file is root-owned and read-only here. Ask the root updater
-            // (novaswift-server-update.service, see install-server.sh) instead; it verifies the signed release itself,
-            // replaces the program and restarts this service. The file's contents are informational only.
+            // Under systemd the program is read-only, so the root updater unit (install-server.sh) does it. File contents are informational.
             do {
                 try Data("\(i.latest ?? "latest")\n".utf8).write(to: request, options: .atomic)
             } catch {
@@ -409,9 +399,7 @@ public final class UpdateChecker {
             try FileManager.default.moveItem(at: exe, to: old)
             try FileManager.default.moveItem(at: staged, to: exe)
             #endif
-            // Also refresh any sidecar runtime libs / helper scripts that ship next to the
-            // binary (same layout as a fresh unpack). Static-stdlib builds have none today;
-            // this keeps auto-update correct if a later release bundles shared libraries.
+            // Also refresh sidecar libs and scripts next to the binary.
             Self.installServerSidecars(from: payloadRoot, into: installDir, skipping: binaryName)
         } catch {
             return (false, "Couldn't replace the program file (\(error.localizedDescription)). Download the update by hand.")
@@ -420,9 +408,7 @@ public final class UpdateChecker {
         return (true, "Updated to \(i.latest ?? "the new version"). Restart the server to start using it.")
     }
 
-    /// Copy release sidecars (Swift runtime `.so`/`.dll`, helper scripts, README) into the
-    /// install directory. Never touches `data/`, logs, or config — only files that live next
-    /// to the program in the signed archive.
+    /// Never touches `data/`, logs or config.
     static func installServerSidecars(from payloadRoot: URL, into installDir: URL, skipping binaryName: String) {
         let fm = FileManager.default
         guard let items = try? fm.contentsOfDirectory(at: payloadRoot, includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey], options: [.skipsHiddenFiles]) else { return }
@@ -445,7 +431,7 @@ public final class UpdateChecker {
                 }
                 #endif
             } catch {
-                // Best-effort: the binary itself already replaced successfully.
+                // Best-effort: the binary is already replaced.
             }
         }
     }

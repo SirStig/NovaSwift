@@ -1,10 +1,7 @@
 import SwiftUI
 import GameController
 
-/// The controller silhouettes the editor can draw. All art is procedural vector
-/// paths in millimetres (origin = body centre, y down) (no bitmaps, no vendor marks): each style
-/// supplies a body, decor and hit-target controls, and `ControllerCanvas` scales
-/// it to fit.
+/// Procedural paths in mm, origin at body centre, y down. No bitmaps or vendor marks.
 enum PadStyle: String, Codable, CaseIterable, Identifiable {
     case xbox, playstation, switchPro, steamDeck
 
@@ -19,8 +16,6 @@ enum PadStyle: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// The family of a connected controller, nil when there is none (the editor
-    /// then falls back to Xbox).
     static func detect(_ controller: GCController?) -> PadStyle? {
         guard let controller else { return nil }
         if controller.extendedGamepad is GCDualSenseGamepad || controller.extendedGamepad is GCDualShockGamepad { return .playstation }
@@ -33,7 +28,6 @@ enum PadStyle: String, Codable, CaseIterable, Identifiable {
         return nil
     }
 
-    /// Face-button/shoulder label as printed on this family's controller.
     func glyph(_ b: PadButton) -> String {
         switch (self, b) {
         case (.playstation, .buttonA): return "✕"
@@ -66,8 +60,7 @@ enum PadStyle: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// Letter on a face cap. South / east / west / north, with the swapped layout
-    /// exchanged, so the picture matches the pad in hand. Callouts keep `name`.
+    /// Switch swaps face letters.
     func faceLetter(_ b: PadButton) -> String {
         let swap = self == .switchPro
         switch b {
@@ -79,7 +72,6 @@ enum PadStyle: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// What this family calls the control (callout caption).
     func name(_ b: PadButton) -> String {
         switch (self, b) {
         case (.playstation, .buttonA): return "Cross"
@@ -104,8 +96,6 @@ enum PadStyle: String, Codable, CaseIterable, Identifiable {
 
 enum PadSide { case left, right }
 
-/// One hit-target on the pad. Positions and sizes are millimetres on the real
-/// device, origin at the body centre.
 struct PadControl: Identifiable {
     enum DpadDir { case up, down, left, right }
     enum Kind { case round, stick, pill, trigger, bumper, dpadArm(DpadDir) }
@@ -116,11 +106,11 @@ struct PadControl: Identifiable {
     let size: CGSize
     var glyph = ""
     var symbol: String?
-    /// Face colour; nil = neutral plastic.
+    /// nil = neutral.
     var fill: Color?
     var glyphColor: Color = .white
     var fixedRole: String?
-    /// Degrees, clockwise; triggers/bumpers lean with the shoulder contour.
+    /// Degrees, clockwise.
     var rotation: Double = 0
 
     var id: String { button.rawValue }
@@ -141,12 +131,11 @@ struct PadDecor: Identifiable {
     var bottom: Color = Color(white: 0.1)
     var label: String?
     var dashed = false
-    /// Drawn outside the shell mask. Grip tabs sit past the outline.
+    /// Drawn outside the shell mask.
     var spills = false
 }
 
-/// A greyed callout for something the editor shows but can't bind (back grips,
-/// trackpads — those are Steam Input's).
+/// Shown but not bindable (Steam Input owns these).
 struct PadFixedNote: Identifiable {
     let id: String
     let text: String
@@ -156,31 +145,25 @@ struct PadFixedNote: Identifiable {
 
 struct PadArt {
     var body = Path()
-    /// Outer shell, the lip around the top case.
     var bodyTop = Color(white: 0.3)
     var bodyBottom = Color(white: 0.1)
-    /// Lighter top case, inset from the outline.
     var caseTop = Color(white: 0.42)
     var caseBottom = Color(white: 0.22)
     var decor: [PadDecor] = []
     var controls: [PadControl] = []
     var notes: [PadFixedNote] = []
 
-    /// Everything drawn (body, triggers, bumpers, back tabs), with a small margin.
     var bounds: CGRect {
         var r = body.boundingRect
         for c in controls { r = r.union(c.frame.insetBy(dx: -2, dy: -2)) }
         for d in decor { r = r.union(d.rect) }
-        // Extra room under the outline for the chassis wall.
         r = r.insetBy(dx: -4, dy: -4)
         r.size.height += 4
         return r
     }
 
 
-    /// A symmetric body from its right half: `start` is the top centre, each
-    /// segment (to, c1, c2) continues clockwise to the bottom centre; the left
-    /// half is the mirror image walked back.
+    /// Right half only; the left is mirrored.
     private static func symmetricBody(start: CGPoint, _ segs: [(CGPoint, CGPoint, CGPoint)]) -> Path {
         func m(_ p: CGPoint) -> CGPoint { CGPoint(x: -p.x, y: p.y) }
         var p = Path()
@@ -213,7 +196,6 @@ struct PadArt {
             CGRect(x: c.x - w / 2, y: c.y - h / 2, width: w, height: h)
         }
 
-        /// Recessed well (radius `r`) with a concave cap control inside it.
         mutating func stick(_ b: PadButton, _ c: CGPoint, r: CGFloat, role: String) {
             deco(.circle, square(c, r * 2, r * 2), top: Color(white: 0.03), bottom: Color(white: 0.2))
             art.controls.append(PadControl(button: b, kind: .stick, center: c,
@@ -223,7 +205,6 @@ struct PadArt {
         static let cap = Color(red: 0.20, green: 0.205, blue: 0.22)
         static let letter = Color(red: 0.94, green: 0.95, blue: 0.97)
 
-        /// One cross plate, plus four arm hit-targets that only tint it.
         mutating func dpad(_ c: CGPoint, span: CGFloat) {
             deco(.roundRect(3.2), square(c, span * 1.08, span * 1.08), top: Color(white: 0.05), bottom: Color(white: 0.11))
             deco(.cross, square(c, span, span), top: Color(white: 0.34), bottom: Color(white: 0.16))
@@ -239,8 +220,6 @@ struct PadArt {
             arm(.dpadRight, .right, off, 0, vertical: false)
         }
 
-        /// Y top, A bottom, X left, B right. Caps are one neutral dome; the letter
-        /// is the family's printing (swapped on Switch). No coloured jewels.
         mutating func face(_ style: PadStyle, _ c: CGPoint, offset: CGFloat, r: CGFloat) {
             let dish = (offset + r + 2.4) * 2
             let shade: Double = style == .playstation ? 0.14 : 0.22
@@ -254,8 +233,6 @@ struct PadArt {
             }
         }
 
-        /// Bumpers overlap the top edge; triggers sit just behind them. `top` is the
-        /// body's top y. The outer end of each capsule lifts, matching the horn.
         mutating func shoulders(_ style: PadStyle, bump: (CGFloat, CGFloat), trig: (CGFloat, CGFloat), top: CGFloat) {
             let light = style == .playstation
             let tilt: Double = style == .steamDeck ? 2 : 6
@@ -335,7 +312,6 @@ struct PadArt {
             (pt(14, 24), pt(30, 32), pt(24, 26)),
             (pt(0, 22), pt(8, 23), pt(3, 22.5))])
         paint(&b.art, .graphite)
-        // Plain centre disc with a dark hole. Not a logo.
         b.deco(.circle, b.square(pt(0, -28), 10, 10), top: Color(red: 0.34, green: 0.345, blue: 0.37), bottom: Color(red: 0.16, green: 0.165, blue: 0.18))
         b.deco(.circle, b.square(pt(0, -28), 4.4, 4.4), top: Color(red: 0.08, green: 0.08, blue: 0.09), bottom: Color(red: 0.04, green: 0.04, blue: 0.05))
         b.shoulders(.xbox, bump: (28, 64), trig: (34, 60), top: -40)
@@ -365,7 +341,6 @@ struct PadArt {
         b.stick(.rightThumbstickButton, pt(21, 17), r: 12, role: "Aim")
         b.dpad(pt(-41, -8), span: 25)
         b.face(.playstation, pt(41, -8), offset: 10, r: 5.8)
-        // After the face dish, so the pad stays on top of that circle.
         b.deco(.roundRect(5.5), CGRect(x: -24, y: -28, width: 48, height: 28),
                top: Color(red: 0.16, green: 0.17, blue: 0.19), bottom: Color(red: 0.08, green: 0.085, blue: 0.10))
         b.deco(.circle, b.square(pt(0, 10), 8.4, 8.4), top: Color(red: 0.28, green: 0.29, blue: 0.31), bottom: Color(red: 0.14, green: 0.145, blue: 0.16))

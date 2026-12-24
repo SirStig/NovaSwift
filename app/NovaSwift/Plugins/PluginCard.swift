@@ -7,8 +7,6 @@ import UIKit
 import AppKit
 #endif
 
-/// Rounded icon tile: the catalog icon, else (for installed plug-ins) one built
-/// from the plug-in's own resources, else a symbol for the plug-in's kind.
 struct PluginIconTile: View {
     @EnvironmentObject private var model: AppModel
     let entry: PluginCatalogEntry
@@ -83,8 +81,7 @@ struct PluginBadge: View {
     }
 }
 
-/// Install-state pill used on cards and in the detail header: Get / Update / Installed / Failed,
-/// and while a download runs, a compact progress indicator.
+/// Real destination is set in onAppear (needs the environment object).
 struct PluginStateLabel: View {
     @EnvironmentObject private var model: AppModel
     let entry: PluginCatalogEntry
@@ -154,9 +151,6 @@ struct PluginCard: View {
     }
 }
 
-/// The picture strip at the top of a plug-in card: its first screenshot, else its
-/// icon over generated space art. The frame is fixed before the image is laid in,
-/// so a wide screenshot can never widen the card past its grid column.
 struct PluginHeroImage: View {
     let entry: PluginCatalogEntry
     var height: CGFloat
@@ -202,7 +196,6 @@ struct PluginHeroImage: View {
     }
 }
 
-/// Large card for the "Featured total conversions" row: icon, name and blurb over procedural space art.
 struct PluginFeaturedCard: View {
     @EnvironmentObject private var model: AppModel
     let entry: PluginCatalogEntry

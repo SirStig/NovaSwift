@@ -1,8 +1,4 @@
-# Plugin Editor. Full-screen stand-in for the Apple PluginEditorView: top bar (document, undo,
-# file, save, validation, test run), sidebar (tools + resource types by category), and eight
-# tools — Overview, Resources (list + inspector), Galaxy Map, Star System, Story & Bits,
-# Validation, Project & Export, Bundle Files.
-# The document lives in NovaEditor (the bridge). This scene draws it and forwards edits.
+# Full-screen port of PluginEditorView. The document lives in NovaEditor (bridge); this draws it and forwards edits.
 extends CanvasLayer
 
 const EdTheme = preload("res://editor/EditorTheme.gd")
@@ -403,7 +399,6 @@ func _doc_path() -> String:
 	return path if path != "" else str(_st.get("folder", ""))
 
 
-## After any document change: status, type counts, lint (debounced).
 func _on_edited() -> void:
 	_pull()
 	_refresh_type_counts()
@@ -591,7 +586,6 @@ func _host(c: Control) -> Control:
 	return c
 
 
-## A scrolling, padded, width-capped page for card-based tools.
 func _page(max_w := 920.0) -> VBoxContainer:
 	var v := EdTheme.vbox(14)
 	var cap := HBoxContainer.new()

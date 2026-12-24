@@ -2,13 +2,7 @@ import XCTest
 import NovaSwiftKit
 @testable import NovaSwiftStory
 
-/// 2026-10-13 closing pass: the two mission-side corners the decompile read turned up.
-///  • `<DL>` for a mission without a time limit reads whatever its slot last held
-///    (`Mission_ActivateMissionAtSlot` 0x0043f100 writes the slot's date only when TimeLimit > 0,
-///    `NovaText_FormatLongDateString` via 0x004444f0).
-///  • `Mission_HandleMissionOrSurrenderShipReaction` (0x00443c60) resolves an auto-abort mission
-///    even when its OnShipDone script already aborted it (`Mission_ResolveMisnSlot` 0x00447d90), so
-///    OnAbort runs a second time.
+/// 0x0043f100 / 0x004444f0: `<DL>` slot date; 0x00443c60 / 0x00447d90: auto-abort resolves even after OnShipDone aborted, so OnAbort runs twice.
 final class ClosingPassMissionTests: XCTestCase {
 
     private func engine(_ resources: [Resource]) -> StoryEngine {
@@ -40,8 +34,6 @@ final class ClosingPassMissionTests: XCTestCase {
     }
 
     func testOnAbortRunsTwiceWhenOnShipDoneAbortsAnAutoAbortMission() {
-        // Destroy goal, return leg so the mission is still active when the ship goes down;
-        // Flags 0x0001 auto-abort; OnShipDone aborts its own mission (`A200`).
         let spec = MissionSpec(id: 200, returnStellar: 300, shipCount: 1, shipGoal: 0,
                                flags1: 0x0001, onAbort: "G500", onShipDone: "A200").resource()
         let eng = engine([spec])

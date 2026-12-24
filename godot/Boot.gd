@@ -1,4 +1,4 @@
-# NOVA Swift -- the boot guard (run/main_scene). docs/GODOT_LAYER.md "Errors and crash reporting".
+# NOVA Swift -- the boot guard (run/main_scene). godot/README.md "Errors and crash reporting".
 #
 # Godot happily opens Main.tscn even when Main.gd (or a script it preloads) failed to compile -- the scene then has
 # no script and the console floods with "Nonexistent function ... in base 'Nil'". Booting through this tiny scene
@@ -18,12 +18,11 @@ const ErrorReport = preload("res://ui/ErrorReport.gd")
 const ErrorScreen = preload("res://ui/ErrorScreen.gd")
 const ErrorWatch = preload("res://ui/ErrorWatch.gd")
 
-## Test hooks (tests/error_boundary_selfcheck.gd points these at bogus targets).
+## Test hooks.
 var main_scene_path: String = "res://Main.tscn"
 var bridge_class: String = "NovaWorld"
 var required_method: String = "recover_to_menu"
 var auto_start: bool = true
-## `main_script_path` must be a compiled script attached to the instantiated root.
 var main_script_path: String = "res://Main.gd"
 
 var screen: Control = null
@@ -48,8 +47,7 @@ func _install_watch() -> void:
 		root.add_child.call_deferred(w)
 
 
-## Updater mode: show only the progress window, never touch NovaWorld / Main. Loaded at runtime so a broken
-## updater script reports instead of taking Boot down.
+## Loaded at runtime so a broken updater script reports instead of taking Boot down.
 func _run_updater_if_requested() -> bool:
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	if not args.has("--updater") and not OS.get_cmdline_args().has("--updater"):
@@ -70,8 +68,7 @@ func _run_updater_if_requested() -> bool:
 	return true
 
 
-## Dedicated server mode (`-- --server ...`, net/ServerMain.gd): headless host, no menus, no Main scene.
-## Loaded at runtime so a broken net script reports instead of taking Boot down.
+## Loaded at runtime so a broken net script can't take Boot down.
 func _run_server_if_requested() -> bool:
 	if not OS.get_cmdline_user_args().has("--server") and not OS.get_cmdline_args().has("--server"):
 		return false
@@ -85,7 +82,6 @@ func _run_server_if_requested() -> bool:
 	return true
 
 
-## Build a failure record.
 func _fail(kind: String, title: String, message: String, detail: String) -> Dictionary:
 	var hints: Array = []
 	if kind == "bridge":
@@ -106,13 +102,11 @@ func _fail(kind: String, title: String, message: String, detail: String) -> Dict
 	return {"ok": false, "kind": kind, "title": title, "message": message, "detail": detail, "hints": hints}
 
 
-## The recent error lines logged since boot, for the "why" of a scene that won't load.
 func _error_context() -> String:
 	var lines: PackedStringArray = CrashLogger.recent_errors(10)
 	return "\n".join(lines)
 
 
-## Check everything; returns {ok: true, node: Node} or a failure record ({ok:false, kind, title, message, detail, hints}).
 func diagnose() -> Dictionary:
 	if not ClassDB.class_exists(bridge_class):
 		return _fail("bridge", "NovaSwift couldn't start", "The engine bridge is missing or is for the wrong platform, so the game can't run.",

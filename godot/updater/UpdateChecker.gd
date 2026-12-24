@@ -1,12 +1,10 @@
-# NOVA Swift updater -- choosing the release to offer from the GitHub releases listing (pure, no network).
-# Loaded with preload() (no class_name).
+# Picks the release to offer from the GitHub listing; no network.
 extends RefCounted
 
 const UpdateConfig = preload("res://updater/UpdateConfig.gd")
 const Semver = preload("res://updater/Semver.gd")
 
 
-## A release tag we accept: "v" + a valid semver (v1.2.3, v1.2.3-beta.1).
 static func tag_version(tag: String) -> String:
 	if not tag.begins_with("v"):
 		return ""
@@ -14,15 +12,12 @@ static func tag_version(tag: String) -> String:
 	return v if Semver.is_valid(v) else ""
 
 
-## True if a release looks experimental: GitHub's pre-release flag OR a semver pre-release suffix on the tag
-## (v1.3.0-experimental.1, -beta.2, -rc.1). The signed manifest's "channel" overrides this once it is verified.
+## GitHub flag or semver suffix; the signed manifest's channel overrides once verified.
 static func looks_experimental(rel: Dictionary, version: String) -> bool:
 	return bool(rel.get("prerelease", false)) or Semver.is_prerelease(version)
 
 
-## Every installable (non-draft, valid tag, with update.json + .sig when `need_assets`) release in the listing,
-## as {tag, version, name, body, html_url, prerelease, channel, assets}, channel = "experimental" | "stable"
-## from the GitHub flag / tag only. Unsorted.
+## Unsorted; channel comes from the GitHub flag / tag only.
 static func eligible(releases: Variant, need_assets: bool) -> Array:
 	var out: Array = []
 	if not (releases is Array):
@@ -70,13 +65,11 @@ static func _sort_desc(list: Array) -> Array:
 	return out
 
 
-## Releases strictly newer than `current`, newest first. Experimental-looking ones only when `experimental`.
+## Strictly newer, newest first.
 static func candidates(releases: Variant, current: String, experimental: bool, need_assets: bool = true) -> Array:
 	var list: Array = []
 	for rel in eligible(releases, need_assets):
-		# With experimental off, skip only releases GitHub flags as pre-release. A suffix-only "experimental" guess
-		# (e.g. a full release tagged v0.7.0-beta.2) stays a candidate: its SIGNED manifest channel decides later,
-		# so a stable-signed beta-named release reaches everyone and an experimental-signed one is still refused.
+		# With experimental off, only GitHub pre-releases are skipped; suffix-only ones wait for their signed channel.
 		if str(rel["channel"]) == "experimental" and not experimental and bool(rel.get("gh_prerelease", true)):
 			continue
 		if Semver.is_newer(str(rel["version"]), current):
@@ -84,7 +77,7 @@ static func candidates(releases: Variant, current: String, experimental: bool, n
 	return _sort_desc(list)
 
 
-## The newest stable release regardless of `current` (for "Return to stable"), or {}.
+## For "Return to stable"; {} if none.
 static func newest_stable(releases: Variant, need_assets: bool = true) -> Dictionary:
 	var list: Array = []
 	for rel in eligible(releases, need_assets):
@@ -94,13 +87,11 @@ static func newest_stable(releases: Variant, need_assets: bool = true) -> Dictio
 	return sorted[0] if not sorted.is_empty() else {}
 
 
-## The newest release to offer (see candidates), or {}.
 static func pick_release(releases: Variant, current: String, beta: bool, need_assets: bool = true) -> Dictionary:
 	var c: Array = candidates(releases, current, beta, need_assets)
 	return c[0] if not c.is_empty() else {}
 
 
-## Release notes as plain text for a Label: strips common Markdown, caps the length.
 static func clean_notes(body: String) -> String:
 	var out: PackedStringArray = PackedStringArray()
 	for line in body.replace("\r\n", "\n").split("\n"):

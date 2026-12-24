@@ -3,9 +3,6 @@ import XCTest
 import NovaSwiftEngine
 import NovaSwiftNet
 
-/// The Godot path end to end: `ExternalTransport` pumped like the bridge does,
-/// `NetSession` + `SystemSyncDriver` per node, real engine `World`s. Proves join,
-/// presence, co-located system sync and authority handoff with no app and no sockets.
 final class SystemSyncDriverTests: XCTestCase {
 
     final class Node {
@@ -46,7 +43,6 @@ final class SystemSyncDriverTests: XCTestCase {
         for a in nodes { for b in nodes where a.id != b.id { a.transport.peerConnected(id: b.id, name: "p\(b.id)") } }
     }
 
-    /// One 30 Hz tick on every live node, then deliver the packets.
     private func tick(_ nodes: [Node], alive: Set<Int>) {
         for n in nodes where alive.contains(n.id) {
             n.driver.syncPreStep(world: n.world)
@@ -61,7 +57,6 @@ final class SystemSyncDriverTests: XCTestCase {
         var alive: Set<Int> = [1, 2, 3]
         connect(nodes); pump(nodes, alive: alive)
 
-        // Presence converged; smallest id is the authority everywhere.
         for n in nodes {
             XCTAssertEqual(Set(n.session.presence.keys), ["1", "2", "3"])
             XCTAssertEqual(n.driver.currentAuthorityID, "1")
@@ -70,12 +65,10 @@ final class SystemSyncDriverTests: XCTestCase {
 
         for _ in 0..<20 { tick(nodes, alive: alive) }
 
-        // Authority holds a driven ship for each client; each client mirrors the others.
         XCTAssertEqual(Set(nodes[0].world.remotePlayerShips.compactMap { $0.remotePlayer?.peerID }), ["2", "3"])
         XCTAssertEqual(Set(nodes[1].world.remotePlayerShips.compactMap { $0.remotePlayer?.peerID }), ["1", "3"])
         XCTAssertEqual(Set(nodes[2].world.remotePlayerShips.compactMap { $0.remotePlayer?.peerID }), ["1", "2"])
 
-        // Authority (1) drops: 2 takes over (smallest remaining), 3 re-targets it and keeps 1's... gone.
         alive.remove(1)
         for n in nodes where alive.contains(n.id) { n.transport.peerDisconnected(id: 1) }
         pump(nodes, alive: alive)
@@ -87,7 +80,6 @@ final class SystemSyncDriverTests: XCTestCase {
         XCTAssertTrue(nodes[2].world.remotePlayerShips.contains { $0.remotePlayer?.peerID == "2" },
                       "client mirrors the new authority's player")
 
-        // Last other player leaves: back to the single-player sim, mirrors cleared.
         alive.remove(3)
         nodes[1].transport.peerDisconnected(id: 3)
         XCTAssertNil(nodes[1].driver.currentAuthorityID)
@@ -107,7 +99,6 @@ final class SystemSyncDriverTests: XCTestCase {
         XCTAssertTrue(nodes[0].world.remotePlayerShips.isEmpty)
         XCTAssertTrue(nodes[1].world.remotePlayerShips.isEmpty)
 
-        // Player 2 jumps into 100: now co-located and syncing.
         nodes[1].driver.setLocalSystem(100)
         nodes[1].session.updateLocalPresence(name: "P2", systemID: 100)
         pump(nodes, alive: alive)
@@ -170,7 +161,7 @@ final class SystemSyncDriverTests: XCTestCase {
     }
 }
 
-/// Receiver-side validation (docs/SECURITY.md): a malicious peer can't wreck another player's world.
+/// Receiver-side validation (docs/development/SECURITY.md): a malicious peer can't wreck another player's world.
 final class SyncValidationTests: XCTestCase {
     typealias Node = SystemSyncDriverTests.Node
 
@@ -183,7 +174,6 @@ final class SyncValidationTests: XCTestCase {
         let me = Node(2, system: 7, x: 0)
         me.session.updateLocalPresence(name: "P2", systemID: 7)
         me.transport.peerConnected(id: 1, name: "a"); me.transport.peerConnected(id: 3, name: "b")
-        // Presence for both others in my system; 1 is the authority.
         for (id, name) in [(1, "a"), (3, "b")] {
             me.transport.receive(from: id, data: [UInt8](try! NetCodec.encode(.presence(PlayerPresence(playerID: String(id), name: name, currentSystemID: 7)))))
         }
@@ -194,7 +184,6 @@ final class SyncValidationTests: XCTestCase {
         XCTAssertEqual(reports.first?.0, "3")
         me.driver.syncPreStep(world: me.world)
         XCTAssertEqual(me.world.npcs.count, 0, "the forged snapshot spawned nothing")
-        // The real authority's snapshot is accepted even after the forgery.
         me.driver.receiveSnapshot(snapshot(ships: [ship(9, x: 5)]), from: "1")
         me.driver.syncPreStep(world: me.world)
         XCTAssertEqual(me.world.npcs.count, 1)
@@ -226,11 +215,9 @@ final class SyncValidationTests: XCTestCase {
         XCTAssertLessThanOrEqual(w.player.shield, 100); XCTAssertLessThanOrEqual(w.player.armor, 100)
         XCTAssertEqual(w.npcs.count, 1, "only the plausible ship with a known hull was mirrored")
         XCTAssertGreaterThanOrEqual(c.rejectedEntries, 3)
-        // When death isn't real, no snapshot can kill the player.
         c.deathReal = false
         c.apply(snapshot(ships: [ship(1, player: "2", shield: 0, armor: 0)]), to: w, authorityPeer: "1")
         XCTAssertGreaterThanOrEqual(w.player.armor, 1)
-        // A "correction" across the galaxy is ignored.
         let before = w.player.position
         c.apply(snapshot(ships: [ship(1, player: "2", x: 900_000)]), to: w, authorityPeer: "1")
         XCTAssertEqual(w.player.position.x, before.x, accuracy: 1)

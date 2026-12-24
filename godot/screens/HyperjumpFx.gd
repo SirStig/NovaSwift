@@ -1,17 +1,5 @@
-# NOVA Swift — hyperjump visual (Godot).
-#
-# The engine flies the maneuver itself (brake -> turn -> spin-up tunnel, then the
-# fire); this layer only reads `hyperjump_state()` and dresses it: speed streaks
-# the original's fade to white once the jump's progress passes 55 (1.5 s, the Mac build), then the
-# arrival boom flash that fades back out over 1.5 s -- exactly GameScene.stepJump `.engaged` / `.arrive`.
-# The original draws NO speed streaks (the tunnel is only the ship's own position step and the parallax
-# dust the starfield already shows), so none are drawn here. "Reduce flashing" caps the white at 0.45;
-# Classic Preferences > Hyperspace Fx off skips the fade and flashes black for 0.1 s.
-#
-# With the `quickHyperjump` enhancement (Prefs gameplay/quick_hyperjump) the shared QuickHyperjump flies the
-# turn and burst instead: hyperjump_state() reports phases 4 align / 5 accelerate / 6 flash plus the white
-# level, streak opacity and stretch the frame asked for (GameScene.stepJump's `.align/.accelerate/.flash`),
-# and the arrival fades in over jump_arrival_fade() (0.35 s) instead of the Mac's 1.5 s.
+# Hyperjump visuals from `hyperjump_state()` (GameScene.stepJump): white fade past progress 55, then 1.5 s fade out. The original draws no speed streaks.
+# quickHyperjump adds phases 4 align / 5 accelerate / 6 flash and a 0.35 s arrival fade.
 
 extends CanvasLayer
 
@@ -54,12 +42,11 @@ func setup(world) -> void:
 		})
 
 
-## Reduce flashing caps the white at 0.45 (Apple `cap`).
 func _cap() -> float:
 	return 0.45 if bool(Prefs.get_value("graphics", "reduce_flashing")) else 1.0
 
 
-## Classic Preferences "Hyperspace Fx" off = the original's noHyperspaceEffects.
+## The original's noHyperspaceEffects.
 func _no_fx() -> bool:
 	return not bool(Prefs.get_value("classic", "hyperspace_effects"))
 
@@ -77,7 +64,6 @@ func _process(delta: float) -> void:
 	if _phase == 0:
 		_fade = 0.0
 	elif _phase >= 4 and st.size() >= 7:
-		# quickHyperjump: the white-out ramp is the shared frame's, capped by Reduce Flashing.
 		_fade = st[4] * _cap()
 		if not _no_fx():
 			_quick_streak = st[5]
@@ -117,9 +103,7 @@ func _on_draw() -> void:
 		_canvas.draw_rect(Rect2(Vector2.ZERO, size), c)
 
 
-## The quickHyperjump streak fan (GameScene.buildJumpOverlays): thin bright lines running along the outbound
-## bearing, spread across the view, `_quick_stretch` times longer as the burst builds. Compass bearing on a
-## north-up view: 0 = up, clockwise.
+## `_bearing` is compass: 0 = up, clockwise.
 func _draw_quick_streaks(size: Vector2) -> void:
 	var dir := Vector2(sin(_bearing), -cos(_bearing))
 	var side := Vector2(-dir.y, dir.x)

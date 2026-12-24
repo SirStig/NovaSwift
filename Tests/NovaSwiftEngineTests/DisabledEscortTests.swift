@@ -1,10 +1,7 @@
 import XCTest
 @testable import NovaSwiftEngine
 
-/// AI-38 / AI-41: a disabled ship in the player's wing drops out of it at
-/// once (`Ship_ApplyDamageToShip` 0x004192d0), remembering what it was; its
-/// repair system or the player boarding it brings it back
-/// (`Ship_HandleShip` 0x00433050, `Player_HandleBoardTargetCommand` 0x0045a3d0).
+/// AI-38 / AI-41: 0x004192d0, 0x00433050, 0x0045a3d0.
 final class DisabledEscortTests: XCTestCase {
     private let tick = 1.0 / 30.0
 
@@ -73,8 +70,6 @@ final class DisabledEscortTests: XCTestCase {
         XCTAssertNil(world.recoverOnBoarding(shipID: hulk.entityID))
     }
 
-    /// A hulk of a class the player's bay launches, with room, is captured
-    /// straight into the bay; a full bay leaves it to the plunder window.
     func testFighterOfABayClassIsCapturedIntoTheBay() {
         let world = World(player: ship("P", at: Vec2()))
         let bay = Ship.FighterBay(spec: FighterBaySpec(bayWeaponID: 900, fighterShipID: 310,
@@ -94,9 +89,7 @@ final class DisabledEscortTests: XCTestCase {
         XCTAssertNil(world.recoverOnBoarding(shipID: another.entityID), "the bay is full")
     }
 
-    /// AI-41: a player's bay fighter carries × 1.333 pools only while it flies
-    /// as one (behavior 5); dropping out disabled takes them off, a repair
-    /// puts them back.
+    /// AI-41: × 1.333 only while behavior 5.
     func testFighterLosesAndRegainsItsCarriedScale() {
         let world = World(player: ship("P", at: Vec2()))
         let bay = Ship.FighterBay(spec: FighterBaySpec(bayWeaponID: 900, fighterShipID: 310,

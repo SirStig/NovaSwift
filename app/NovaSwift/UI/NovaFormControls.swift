@@ -1,16 +1,7 @@
 import SwiftUI
 
-/// Authentic-chrome replacements for stock `Toggle`/`Slider`/`Picker`, sharing
-/// `NovaDialog.swift`'s dark-panel/amber visual language (the same
-/// convention `NovaSelectRow`/`NovaDialogButton` already use) rather than
-/// system controls. SwiftUI has no public `SliderStyle` and no arbitrary
-/// custom `PickerStyle`, so only the toggle is a real style conformance —
-/// the slider and pickers are standalone replacement views swapped in at
-/// their call sites.
+/// SwiftUI has no public `SliderStyle` or custom `PickerStyle`, so only the toggle is a style.
 
-/// Checkbox-style `ToggleStyle` — apply once via `.toggleStyle(NovaToggleStyle())`
-/// on a container to reskin every descendant `Toggle` without touching each
-/// call site.
 struct NovaToggleStyle: ToggleStyle {
     @Environment(\.isEnabled) private var isEnabled
 
@@ -45,16 +36,11 @@ struct NovaToggleStyle: ToggleStyle {
     }
 }
 
-/// Drag-driven slider (amber-filled track + circular thumb) replacing the
-/// stock `Slider` — swapped in at `sliderRow`'s one chokepoint in
-/// `SettingsView`, so it covers every slider row without per-call-site changes.
 struct NovaSlider: View {
     @Binding var value: Double
     let range: ClosedRange<Double>
 
-    // A raw `DragGesture` — unlike native `Slider` — doesn't automatically
-    // stop responding under an ambient `.disabled()`, so this reads it
-    // explicitly (sliderRow's disabled audio-volume sliders rely on it).
+    // A raw `DragGesture` ignores `.disabled()`, so check it.
     @Environment(\.isEnabled) private var isEnabled
 
     private let trackHeight: CGFloat = 4
@@ -68,8 +54,6 @@ struct NovaSlider: View {
 
     var body: some View {
         #if os(tvOS)
-        // tvOS has no drag gestures — flank the same amber track with
-        // focusable −/+ buttons that step the value (20 steps per range).
         HStack(spacing: 10) {
             stepButton("minus", direction: -1)
             track
@@ -104,7 +88,6 @@ struct NovaSlider: View {
                     .position(x: thumbCenterX, y: geo.size.height / 2)
             }
             .contentShape(Rectangle())
-            // Controller cursor: Ⓐ on the track jumps the thumb there.
             .cursorClickable(at: { local in
                 guard isEnabled else { return }
                 let x = min(max(local.x - inset, 0), travel)
@@ -144,9 +127,6 @@ struct NovaSlider: View {
     #endif
 }
 
-/// A manual row of tappable segments — amber-filled + black text when
-/// selected, dark + white otherwise (the same convention `NovaSelectRow`
-/// uses) — replacing `Picker(...).pickerStyle(.segmented)`.
 struct NovaSegmentedPicker<T: Hashable>: View {
     @Binding var selection: T
     let options: [T]
@@ -175,10 +155,6 @@ struct NovaSegmentedPicker<T: Hashable>: View {
     }
 }
 
-/// A row with a trailing popup-style value chip (current selection + chevron)
-/// that opens a native `Menu` — replacing the default (`.menu`-style) `Picker`.
-/// Uses a real `Menu` for the open/close interaction and accessibility, with
-/// only the closed-state chip custom-drawn to match the dialog's chrome.
 struct NovaMenuPicker<T: Hashable>: View {
     let title: String
     @Binding var selection: T
@@ -192,9 +168,7 @@ struct NovaMenuPicker<T: Hashable>: View {
             Text(title).novaFont(.body).foregroundStyle(.white)
             Spacer()
             #if os(tvOS)
-            // No native `Menu` on tvOS — it's a focusable control the focus
-            // engine would inflate (see CursorButton), and its popup can't be
-            // driven by the cursor anyway. Ⓐ on the chip cycles the value.
+            // tvOS: no native `Menu`; Ⓐ cycles.
             chip
                 .cursorClickable(cycleSelection)
                 .disabled(!isEnabled)
@@ -216,8 +190,7 @@ struct NovaMenuPicker<T: Hashable>: View {
             }
             .menuStyle(.borderlessButton)
             .disabled(!isEnabled)
-            // The cursor can't open a native Menu popup, so Ⓐ cycles to the
-            // next option instead — every value stays reachable on a pad.
+            // The cursor can't open a native Menu, so Ⓐ cycles.
             .cursorClickable(cycleSelection)
             #endif
         }

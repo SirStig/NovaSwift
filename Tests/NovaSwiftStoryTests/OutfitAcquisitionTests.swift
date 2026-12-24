@@ -4,9 +4,6 @@ import NovaSwiftKit
 import NovaSwiftEngine
 @testable import NovaSwiftStory
 
-/// Acquisition-time outfit effects on the pilot: map reveal (ModType 16) into
-/// the charted set, legal-record clearing (ModType 21), and the save-format
-/// compatibility of the new `chartedSystems` field.
 final class OutfitAcquisitionTests: XCTestCase {
 
     private func put16(_ b: inout [UInt8], _ off: Int, _ v: Int) {
@@ -45,8 +42,7 @@ final class OutfitAcquisitionTests: XCTestCase {
         XCTAssertFalse(player.isSystemCharted(130), "2 jumps out — beyond a 1-jump map")
     }
 
-    /// UI-04: a map writes discovery level 2, so a charted system satisfies
-    /// the NCB `Exxx` test — while staying distinct from a visited one.
+    /// UI-04.
     func testMapAcquisitionCountsAsExploredForE() {
         var player = PlayerState(currentSystem: 128)
         let game = mapGame()
@@ -56,8 +52,7 @@ final class OutfitAcquisitionTests: XCTestCase {
         XCTAssertEqual(player.exploredSystems, [128], "only the start system is visited")
     }
 
-    /// ModType 21 lifts criminal reputations in the named government's systems
-    /// (0x00427770); systems 128/129 belong to govts 128/129.
+    /// 0x00427770.
     func testCleanRecordClearsNamedGovtOnly() {
         var col = ResourceCollection()
         col.add(outfit(600, modType: 21, modVal: 128))   // clean record with govt 128
@@ -84,12 +79,7 @@ final class OutfitAcquisitionTests: XCTestCase {
 
     // MARK: charts are consumed, so they can be bought again in the next region
 
-    /// A star chart reveals the systems around *wherever it is bought* — so it
-    /// has to be re-buyable at the next port. The stock records only carry
-    /// `Max 1` and never set `Flags` 0x0010, which read literally means one
-    /// chart per pilot per game: bought once at Earth, greyed out at every other
-    /// world forever (exactly what a tester hit). Buying consumes it instead; the
-    /// reveal it paid for is already permanent in `chartedSystems`.
+    /// Stock charts have Max 1 without Flags 0x0010; buying consumes them so they can be re-bought.
     func testChartLastsTheVisitThenCanBeBoughtAgainElsewhere() {
         var col = ResourceCollection()
         col.add(system(128, links: [129]))
@@ -114,8 +104,6 @@ final class OutfitAcquisitionTests: XCTestCase {
         XCTAssertFalse(PilotEconomy.canBuyOutfit(player, chart, galaxy: galaxy),
                        "a second chart is refused for the rest of the visit (DAT_007d4c08)")
 
-        // Leaving the outfitter zeroes it; the next landing is a new visit, and
-        // the next port sells one again, revealing its own neighbourhood.
         PilotEconomy.closeOutfitter(&player, game: game)
         XCTAssertNil(player.outfits[500])
         PilotEconomy.beginVisit(&player)
@@ -125,7 +113,6 @@ final class OutfitAcquisitionTests: XCTestCase {
         XCTAssertTrue(PilotEconomy.buyOutfit(&player, chart, galaxy: galaxy))
         XCTAssertEqual(player.chartedSystems, [128, 129, 130])
 
-        // One per visit: a bulk "buy 50" stops at the latch.
         PilotEconomy.closeOutfitter(&player, game: game)
         PilotEconomy.beginVisit(&player)
         player.currentSystem = 130
@@ -143,8 +130,6 @@ final class OutfitAcquisitionTests: XCTestCase {
         XCTAssertEqual(decoded.chartedSystems, [200, 201, 202])
     }
 
-    /// A legacy save written before `chartedSystems` existed must still decode
-    /// (the field is optional, exactly like `fuel`/`armor`).
     func testLegacySaveWithoutChartedSystemsDecodes() throws {
         let player = PlayerState(currentSystem: 128)
         let data = try JSONEncoder().encode(player)

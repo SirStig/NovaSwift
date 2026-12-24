@@ -1,7 +1,6 @@
 import XCTest
 @testable import NovaSwiftKit
 
-/// përs decoding + the ItemClass boarding-loot grant.
 final class PersTests: XCTestCase {
     private func put16(_ b: inout [UInt8], _ off: Int, _ v: Int) {
         let u = UInt16(bitPattern: Int16(truncatingIfNeeded: v))
@@ -93,8 +92,7 @@ final class PersTests: XCTestCase {
         XCTAssertTrue(NovaGame(col).personBoardingGrant(p, seed: 1).isEmpty)
     }
 
-    /// The original's loader reads count @310 and probability @312 (0x004bd3c0);
-    /// stock përs 162 grants with 50% odds, one item.
+    /// count @310, probability @312 (0x004bd3c0).
     func testStockPersGrantFieldsDecodeAsTheOriginal() throws {
         let repo = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

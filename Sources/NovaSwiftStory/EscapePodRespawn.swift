@@ -2,32 +2,16 @@ import Foundation
 import NovaSwiftKit
 import NovaSwiftEngine
 
-/// OS-02: what happens to the pilot when the escape pod comes down
-/// (`PlayerTick_TimedActionTransition` 0x0044d490 / 0x0044d570 and
-/// `Ship_ResetPlayerShipState` 0x004b3350), as pure edits of `PlayerState`.
-/// The host runs them in the original's order: abort every active mission,
-/// `resetToClassZero`, move to `respawnStellar`'s system, run `rand(30) + 15`
-/// days, then `finishRespawn` (registration, standing, meters).
+/// Escape pod respawn (0x0044d490, 0x0044d570, 0x004b3350). Host order: abort missions, `resetToClassZero`, move to `respawnStellar`, run `rand(30) + 15` days, `finishRespawn`.
 public enum EscapePodRespawn {
 
-    /// The respawn hull: class 0, the first `shïp` (Q-UI-02: the original
-    /// ignores the scenario's ship).
+    /// First shïp; the original ignores the scenario's ship.
     public static let classZeroShipID = 128
 
-    /// Days the world moves on while the pod drifts: `rand(30) + 15`.
     public static func driftDays(roll30: Int) -> Int { roll30 + 15 }
 
-    /// `Stellar_FindValidRespawnStellar` (0x00467710): a depth-first flood out
-    /// of the death system over visible neighbours with a discovery level
-    /// above 0 (visited **or charted by a map**) — at each system it checks
-    /// every unvisited neighbour's stellars before recursing — for a stellar
-    /// usable for travel (`usableForTravel`: landable, not a gate, destroyed
-    /// exactly when its Flags 0x0080 asks), with a shipyard (spöb Flags
-    /// 0x0008) and whose `MinStatus` the player's standing there meets
-    /// (`-32767` always does, `32767` never). The death system itself is
-    /// never chosen.
-    /// Returns the stellar and its system, or nil (the host then uses the
-    /// first system).
+    /// 0x00467710: depth-first from the death system over visible discovered neighbours; wants a travel-usable stellar with a shipyard (Flags 0x0008) and MinStatus met (-32767 always, 32767 never).
+    /// The death system is never chosen. nil = host uses the first system.
     public static func respawnStellar(from deathSystem: Int, state: PlayerState, game: NovaGame,
                                       isVisible: (Int) -> Bool) -> (spob: Int, system: Int)? {
         var visited: Set<Int> = [deathSystem]
@@ -59,10 +43,7 @@ public enum EscapePodRespawn {
         return recurse(deathSystem).map { (spob: $0.0, system: $0.1) }
     }
 
-    /// The ship side of `Ship_ResetPlayerShipState`: class 0 with its stock
-    /// weapons and DefaultItems (and its `OnPurchase` run), the outfits that
-    /// stay with the pilot (`oütf` Flags 0x0004) kept, everything else — and
-    /// all cargo and junk — gone.
+    /// Class 0 with stock fit and OnPurchase; keeps only `oütf` Flags 0x0004 outfits; cargo and junk are lost.
     public static func resetToClassZero(_ state: inout PlayerState, game: NovaGame) {
         state.outfits = state.outfits.filter { id, _ in (game.outfit(id)?.flags ?? 0) & 0x0004 != 0 }
         state.cargo = [:]
@@ -74,10 +55,7 @@ public enum EscapePodRespawn {
         }
     }
 
-    /// The rest of the respawn: a fresh registration — the class name and
-    /// four digits 1–9 — every system's standing back to its government's
-    /// InitialRec, full shields and fuel, and armor refilled to the maximum
-    /// *shield* value (the original's bug, 0x0044d83f).
+    /// New registration (class name + four digits 1-9), standing reset to InitialRec. Armor refills to the max *shield* value (original bug, 0x0044d83f).
     public static func finishRespawn(_ state: inout PlayerState, game: NovaGame, galaxy: Galaxy,
                                      registrationDigits: [Int]) {
         let className = game.ship(state.shipType)?.displayName ?? ""
@@ -89,9 +67,7 @@ public enum EscapePodRespawn {
         state.armor = PilotEconomy.loadout(state, galaxy: galaxy)?.maxShield
     }
 
-    /// Ejecting (0x00451024): the old hull's `OnRetire` runs, the outfits
-    /// that don't stay with the pilot are lost, and the new craft's stock
-    /// fittings are owned.
+    /// Ejecting (0x00451024): old hull's OnRetire, non-persistent outfits lost, new stock fit owned.
     public static func eject(_ state: inout PlayerState, from oldShip: Int, into newShip: Int, game: NovaGame) {
         if let old = game.ship(oldShip) {
             runControlBitSet(&state, old.onRetire, game: game,

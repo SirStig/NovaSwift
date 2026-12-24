@@ -4,13 +4,10 @@ import XCTest
 final class WeaponCadenceTests: XCTestCase {
 
     func testPlainWeaponStaggeredAndSimultaneous() {
-        // 1 mount, reload 30 ticks: one shot per second.
         XCTAssertEqual(WeaponCadence.compute(reloadTicks: 30, burstCount: 0, burstReloadTicks: 0, mounts: 1,
                                              simultaneous: false).shotsPerSecond, 1, accuracy: 1e-9)
-        // 3 staggered mounts: 3 shots per reload period overall.
         XCTAssertEqual(WeaponCadence.compute(reloadTicks: 30, burstCount: 0, burstReloadTicks: 0, mounts: 3,
                                              simultaneous: false).shotsPerSecond, 3, accuracy: 1e-9)
-        // 3 simultaneous mounts: 3 shots per reload period too.
         XCTAssertEqual(WeaponCadence.compute(reloadTicks: 30, burstCount: 0, burstReloadTicks: 0, mounts: 3,
                                              simultaneous: true).shotsPerSecond, 3, accuracy: 1e-9)
     }
@@ -21,21 +18,19 @@ final class WeaponCadenceTests: XCTestCase {
     }
 
     func testBurstSingleMount() {
-        // 4 shots at reload 3, then burst reload 60: cycle = 3 x 3 + 60 = 69 ticks for 4 shots.
+        // 3 × 3 + 60 = 69 ticks for 4 shots.
         let c = WeaponCadence.compute(reloadTicks: 3, burstCount: 4, burstReloadTicks: 60, mounts: 1, simultaneous: false)
         XCTAssertEqual(c.shotsPerCycle, 4)
         XCTAssertEqual(c.cycleSeconds, 69.0 / 30, accuracy: 1e-9)
     }
 
     func testBurstScalesWithMountsWhenStaggered() {
-        // 2 staggered mounts: the burst is 2 x 4 = 8 volleys of reload/2 = 3 ticks, then 60.
         let c = WeaponCadence.compute(reloadTicks: 6, burstCount: 4, burstReloadTicks: 60, mounts: 2, simultaneous: false)
         XCTAssertEqual(c.shotsPerCycle, 8)
         XCTAssertEqual(c.cycleSeconds, (7 * 3.0 + 60) / 30, accuracy: 1e-9)
     }
 
     func testBurstIndependentOfMountsWhenSimultaneous() {
-        // 2 simultaneous mounts: 4 volleys of 2 shots each, volley cooldown = reload.
         let c = WeaponCadence.compute(reloadTicks: 6, burstCount: 4, burstReloadTicks: 60, mounts: 2, simultaneous: true)
         XCTAssertEqual(c.shotsPerCycle, 8)
         XCTAssertEqual(c.cycleSeconds, (3 * 6.0 + 60) / 30, accuracy: 1e-9)
@@ -72,10 +67,8 @@ final class WeaponCadenceTests: XCTestCase {
     }
 
     func testSelfSplittingWeaponHonoursSubLimit() {
-        // Splits into 2 copies of itself, at most 2 generations deep (SubLimit 2).
         let g = graph([128: SubmunitionNode(shieldDamage: 1, armorDamage: 0, subID: 128, subCount: 2, subLimit: 2)])
-        // gen0 -> 2 children (gen1) -> each spawns 2 (gen2) -> gen2 stops (limit 2 <= generation 2).
-        // damage = 2 x (1 + 2 x 1) = 6
+        // 2 × (1 + 2 × 1) = 6
         let t = SubmunitionDamage.total(of: 128, node: g)
         XCTAssertEqual(t.shield, 6); XCTAssertFalse(t.truncated)
     }

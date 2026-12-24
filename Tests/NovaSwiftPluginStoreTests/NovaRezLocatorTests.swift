@@ -5,7 +5,6 @@ import Foundation
 import ZIPFoundation
 #endif
 
-/// `NovaRezLocator` against the real dialog archive (skipped without local data).
 final class NovaRezLocatorTests: XCTestCase {
     private var realNovaRez: URL {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
@@ -19,8 +18,7 @@ final class NovaRezLocatorTests: XCTestCase {
         return d
     }
 
-    /// A WineNova install: `EV Nova/` holds Nova Files and EV Nova.app, and
-    /// Nova.rez exists only inside the app's SharedSupport.zip.
+    /// WineNova keeps Nova.rez only inside SharedSupport.zip.
     func testFindsNovaRezInsideAWineNovaApp() throws {
         #if canImport(ZIPFoundation)
         guard FileManager.default.fileExists(atPath: realNovaRez.path) else {
@@ -46,7 +44,6 @@ final class NovaRezLocatorTests: XCTestCase {
         #endif
     }
 
-    /// A Windows import of just Nova Files: Nova.rez is one folder up.
     func testFindsNovaRezBesideAPickedNovaFilesFolder() throws {
         guard FileManager.default.fileExists(atPath: realNovaRez.path) else {
             throw XCTSkip("no local data/EV Nova/Nova.rez")
@@ -58,8 +55,7 @@ final class NovaRezLocatorTests: XCTestCase {
         XCTAssertEqual(NovaRezLocator.locate(in: novaFiles)?.lastPathComponent, "Nova.rez")
     }
 
-    /// The original Mac release: a classic app file whose resources (the
-    /// dialogs) are in its resource fork. They come out as a plain Nova.rez.
+    /// Original Mac release keeps dialogs in the app's resource fork.
     func testFindsDialogsInAClassicAppResourceFork() throws {
         #if os(macOS)
         guard FileManager.default.fileExists(atPath: realNovaRez.path) else {
@@ -78,7 +74,6 @@ final class NovaRezLocatorTests: XCTestCase {
         #endif
     }
 
-    /// A file that merely carries the name is not taken for the dialogs.
     func testRejectsAFileWithoutDialogs() throws {
         let f = try tempDir().appendingPathComponent("Nova.rez")
         try Data("not a resource file".utf8).write(to: f)

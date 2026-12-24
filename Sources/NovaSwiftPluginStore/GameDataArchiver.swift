@@ -4,20 +4,10 @@ import Crypto
 import ZIPFoundation
 #endif
 
-/// Zips and unzips the imported base-data directory ("Nova Files") for
-/// cross-device sync, plus a content fingerprint to tell whether two copies
-/// are the same data set without comparing bytes.
-///
-/// Lives in this package (rather than the app) because it's where ZIPFoundation
-/// is already linked. All functions are synchronous and blocking — callers run
-/// them off the main actor.
+/// Lives in this package because ZIPFoundation is linked here. Blocking; call off the main actor.
 public enum GameDataArchiver {
 
-    /// A stable fingerprint of a directory's contents: SHA-256 over every
-    /// file's relative path and size, sorted. Deliberately excludes
-    /// modification times — a copy of the same files (e.g. restored on another
-    /// device) must fingerprint identically or every device would re-upload
-    /// the data it just downloaded. Returns nil for a missing/empty directory.
+    /// SHA-256 of sorted relative paths and sizes. No mtimes, or every device would re-upload what it downloaded. nil if empty.
     public static func fingerprint(of directory: URL) -> String? {
         let files = regularFiles(under: directory)
         guard !files.isEmpty else { return nil }
@@ -29,9 +19,7 @@ public enum GameDataArchiver {
         return digest.map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Zips `directory`'s *contents* (no wrapping parent folder) into a fresh
-    /// temporary file and returns its URL. The caller owns the file and should
-    /// delete it once consumed.
+    /// Contents only, no wrapping folder. Caller deletes the temp file.
     public static func zip(directory: URL) throws -> URL {
         let dest = FileManager.default.temporaryDirectory
             .appendingPathComponent("novaswift-gamedata-\(UUID().uuidString)")
@@ -41,14 +29,11 @@ public enum GameDataArchiver {
         return dest
     }
 
-    /// Replaces `destDir` with the archive's contents and returns how many
-    /// files landed. On failure the half-written destination is removed so a
-    /// partial download never masquerades as a valid data set.
+    /// On failure the partial destination is removed.
     @discardableResult
     public static func unzip(archive: URL, into destDir: URL) throws -> Int {
         let fm = FileManager()
-        // Same checks as plug-in archives: no paths leaving the folder, no
-        // symlinks, no zip bombs. Done before the old data is removed.
+        // Validate (path escapes, symlinks, zip bombs) before removing the old data.
         try PluginInstaller.validateZip(at: archive)
         if fm.fileExists(atPath: destDir.path) { try fm.removeItem(at: destDir) }
         try fm.createDirectory(at: destDir, withIntermediateDirectories: true)
@@ -61,10 +46,7 @@ public enum GameDataArchiver {
         return regularFiles(under: destDir).count
     }
 
-    /// Unzips `archive` into a fresh temporary directory and returns it. The
-    /// caller owns the directory and should delete it once consumed. Used by
-    /// the import paths that accept a .zip (a zipped "Nova Files" folder or
-    /// the Windows build's download) instead of a live folder.
+    /// Caller deletes the directory.
     public static func unzipToTemporary(archive: URL) throws -> URL {
         try PluginInstaller.validateZip(at: archive)
         let fm = FileManager()

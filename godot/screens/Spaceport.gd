@@ -1,24 +1,10 @@
-# NOVA Swift — the docked spaceport (Godot): landing screen, Trade Center,
-# Outfitter, Shipyard (+ Ship Info), Recharge and Leave.
-#
-# Every rule — which services a spöb offers, what the outfitter/shipyard list,
-# prices, trade-ins, whether a purchase is allowed, refuelling — lives in shared
-# Swift (SpaceportShops / PilotEconomy / LandedServices, reached through
-# NovaWorld's "Spaceport" bridge section), the same code the Apple SwiftUI
-# spaceport calls.
-#
-# Controller-first, using only Godot focus navigation: arrows / d-pad / left
-# stick move focus, Enter / A press, Esc / B back out (from the landing screen B
-# launches). Extra actions (Controls.gd): X / S sell, Y / Q buy-quantity prompt,
-# RB / E sell-quantity prompt, Y / I ship info. Mouse works everywhere.
-#
-# Loaded with preload() (no class_name), like PilotMenu.gd.
+# Docked spaceport. Rules live in shared Swift (SpaceportShops / PilotEconomy / LandedServices).
+# X/S sell, Y/Q buy quantity, RB/E sell quantity, Y/I ship info.
 extends CanvasLayer
 
-## The player chose Leave / pressed back on the landing screen. Main performs
-## the actual nova.launch().
+## Main performs the actual nova.launch().
 signal launch_requested
-## Map / Player Info / Mission Info pressed on the Mission BBS (0x00440c90).
+## 0x00440c90.
 signal command_window(kind: String)
 
 const BarScreens = preload("res://screens/BarScreens.gd")   # Hire Escort, Gamble
@@ -53,7 +39,6 @@ var _detail: Dictionary = {}      # nodes updated when the selection changes
 var _tiles := {}
 var _message := ""
 
-# Story: Bar, Mission BBS, Holovid, lane offers
 var _story_labels := {}
 var _bar_active := false          # the patrons are still lining up to make their pitch
 var _bar_wait := 0.0
@@ -106,20 +91,17 @@ func is_open() -> bool:
 	return visible
 
 
-## Keep `w` px on the right clear for the Classic status bar: the original never hides the ship's
-## readout (credits, cargo, fuel, shields) behind the landing screen. Apple: SpaceportView is framed
-## to the play width beside AuthenticHUDView. 0 = full window.
+## Patrons are still making their pitches.
 func set_reserved_right(w: float) -> void:
 	if not is_equal_approx(_root.offset_right, -w):
 		_root.offset_right = -w
 
 
-## True when the docked UI is drawn in the Classic (original EV Nova) presentation.
+## The original keeps the ship's status bar visible while docked. 0 = full window.
 func _classic() -> bool:
 	return ClassicTheme.classic("dialogs")
 
 
-## Common start of every screen build: drop the overlay, reset per-screen handles.
 func _begin(back: Callable) -> void:
 	_close_overlay()
 	_back = back
@@ -128,15 +110,13 @@ func _begin(back: Callable) -> void:
 	_status = null
 
 
-## Show the landing screen (call once per landing).
 func open() -> void:
 	_message = ""
 	visible = true
 	_modern_center.visible = not _classic()
 	_story_labels = JSON.parse_string(_nova.story_labels()) if _nova.has_game() else {}
 	_show_hub()
-	# Docking plays the stellar's dësc movie first (Stellar_RunDockAndLaunchSequence 0x00455e10 ->
-	# Ui_LoadDescAndPlayMovie 0x0049e3c0, whatever the Flags say about "after the text").
+	# Once per landing.
 	var clip: Dictionary = {}
 	if _nova.has_game() and _info is Dictionary:
 		clip = DescMovie.lookup(int(_info.get("id", -1)))
@@ -146,14 +126,13 @@ func open() -> void:
 		DescMovie.play(self, clip, _roll_landing_offer)
 
 
-## The main spaceport makes one lane offer as the player lands (0x00448670):
-## simply touching down can hand over a mission. Its dialog is StoryScreens'.
+## 0x00455e10 -> 0x0049e3c0: the dock movie plays first, whatever the Flags say.
 func _roll_landing_offer() -> void:
 	if _nova.has_game() and visible:
 		_nova.offer_roll("spaceport")
 
 
-## Leaving the outfitter zeroes Flags 0x0010 items and charts (EC-28).
+## 0x00448670: the landing rolls one lane offer.
 func _outfitter_closed() -> void:
 	if _nova != null and _nova.has_method("outfitter_close"):
 		_nova.outfitter_close()
@@ -278,7 +257,7 @@ func _focus(b: Control) -> void:
 	(func(): if is_instance_valid(b) and b.is_inside_tree(): b.grab_focus()).call_deferred()
 
 
-# A focusable table row: cells laid out in fixed-width columns.
+# Flags 0x0010 items and charts (EC-28).
 func _row(cells: Array, widths: Array, cb: Callable, header := false) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(0, 30)
@@ -326,7 +305,6 @@ func _pict_tex(pict_id: int) -> Texture2D:
 	return tex
 
 
-# A station has no landing PICT: its own space sprite (frame 0) stands in.
 func _spob_sprite_tex(spob_id: int) -> Texture2D:
 	if _spob_tex.has(spob_id):
 		return _spob_tex[spob_id]
@@ -342,8 +320,7 @@ func _spob_sprite_tex(spob_id: int) -> Texture2D:
 
 
 func _show_hub() -> void:
-	# Closing a shop resets the lane-offer context (0x00448660); leaving the
-	# Mission BBS drops its shown listing.
+	# Stations have no landing PICT; use the space sprite.
 	if _screen == "outfitter":
 		_outfitter_closed()
 	if _screen in ["trade", "outfitter", "shipyard"]:
@@ -394,7 +371,7 @@ func _show_hub() -> void:
 	side.custom_minimum_size = Vector2(260, 0)
 	body.add_child(side)
 	var first: Button = null
-	# Left column of the original: Bar, Mission BBS, Trade Center.
+	# Closing a shop resets the lane-offer context (0x00448660).
 	if _info.get("bar", false):
 		first = _button(lb.get("bar", "Bar"), _show_bar, side)
 	if not _info.get("uninhabited", false) and _nova.has_game():
@@ -514,8 +491,6 @@ func _trade_prompt(buying: bool) -> void:
 		_show_trade())
 
 
-# A modal "how many?" box, prefilled with the maximum as the original's is.
-# Left/right ±1, up/down ±10, digits type, Backspace erases; OK / Cancel.
 func _prompt(title: String, maxv: int, initial: int, on_ok: Callable) -> void:
 	if _classic():
 		_c.prompt(title, maxv, initial, on_ok)
@@ -831,8 +806,7 @@ func _show_shipyard() -> void:
 	for it in _items:
 		var t := _tile(it, str(it.name))
 		var id := int(it.id)
-		# Buying a hull is destructive (the old fittings are traded in), so a
-		# tile press selects and moves to Buy Ship rather than buying outright.
+		# Maximum prefilled, as in the original. Left/right ±1, up/down ±10.
 		t.pressed.connect(func():
 			_sel_id = id
 			_select(id)
@@ -949,16 +923,13 @@ func _ship_info() -> void:
 	_focus(done)
 
 
-# The original ticks these at 60 Hz: the bar's first patron 15 ticks after walking
-# in, each next 30 + Rand(30) ticks after the last offer closes; an open shop makes
-# its next offer on the same 30 + Rand(30) idle timer (0x00448670, 0x0048d190).
+# Selects instead of buying: buying a hull trades in the old fittings.
 func _next_wait() -> float:
 	return (30 + randi() % 30) / 60.0
 
 
 func _shop_opened(shop: String) -> void:
-	# Opening a shop can surface an offer (its own AvailLocation), as walking into
-	# the trade centre / shipyard / outfitter can hand you a mission.
+	# 60 Hz ticks: first patron after 15, then 30 + Rand(30) after each offer closes (0x00448670, 0x0048d190).
 	_shop_wait = _next_wait()
 	_nova.offer_roll(shop)
 
@@ -966,8 +937,6 @@ func _shop_opened(shop: String) -> void:
 func _process(delta: float) -> void:
 	if not visible or _nova == null or not _nova.has_game():
 		return
-	# A `Q` fired by a mission accepted here closes whatever screen is open (its
-	# message waits for the launch); one that bounces the pilot is Main's.
 	if _nova.story_text_pending() == false and _reopen_bbs_pending:
 		_reopen_bbs_pending = false
 		_reopen_bbs()
@@ -995,7 +964,7 @@ func _process(delta: float) -> void:
 				_nova.offer_roll(_screen)
 
 
-## A `Q` from a mission script: back to the main spaceport screen.
+## A mission `Q` closes the screen; one that launches the pilot is Main's.
 func story_close_screen() -> void:
 	if visible and _screen != "hub":
 		_close_overlay()
@@ -1036,7 +1005,6 @@ func _show_bar() -> void:
 	_add_status()
 	var bar := HBoxContainer.new()
 	_col.add_child(bar)
-	# The original's bar: Hire Escort (live under the six-escort cap), Holovid, Gamble, Leave.
 	var hire := _button(str(b.get("hire", "Hire Escort")), _bar_screens.open_hire, bar)
 	hire.name = "bar_hire"
 	hire.disabled = not bool(b.get("canHire", true))
@@ -1052,7 +1020,7 @@ func _show_bar() -> void:
 	_focus(holo)
 
 
-# The bar's news screen — read on demand, never forced on landing.
+# Six-escort cap.
 func _holovid() -> void:
 	var h = JSON.parse_string(_nova.holovid_info())
 	if not (h is Dictionary) or h.is_empty():
@@ -1095,8 +1063,7 @@ func _open_bbs() -> void:
 		_show_bbs(str(r.get("date", "")))
 
 
-# After an accept the board closes and reopens afresh, or not at all when nothing
-# is left to offer (silently — 0x0043c470, 0x00491f30).
+# Read on demand, never forced on landing.
 func _reopen_bbs() -> void:
 	if _screen != "bbs":
 		return
@@ -1151,7 +1118,7 @@ func _show_bbs(date: String) -> void:
 	_add_status()
 	var bar := HBoxContainer.new()
 	_col.add_child(bar)
-	# The BBS's own fixed labels: STR# 150 #26 "Accept" and #1 "Leave".
+	# After an accept the board reopens, or silently not at all when empty (0x0043c470, 0x00491f30).
 	_bbs_nodes.accept = _button(str(_story_labels.get("accept", "Accept")), _bbs_accept, bar)
 	_bbs_nodes.accept.disabled = true
 	var leave := _button(str(_story_labels.get("leave", "Leave")), _show_hub, bar)
@@ -1166,7 +1133,7 @@ func _show_bbs(date: String) -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.clip_text = true
 		b.custom_minimum_size = Vector2(0, 32)
-		# Stepping to a listing presents it (Tab / Down in the original).
+		# STR# 150 #26 and #1.
 		b.focus_entered.connect(_bbs_show.bind(id))
 		b.pressed.connect(_bbs_show.bind(id))
 		var _b = StoryGuide.make_badge(_nova, id, self)
@@ -1205,7 +1172,6 @@ func _bbs_show(id: int) -> void:
 func _bbs_accept() -> void:
 	if _screen != "bbs" or _bbs_nodes.is_empty() or _bbs_nodes.accept.disabled:
 		return
-	# A failed activation keeps the board open (its no-room text shows over it).
 	if _nova.bbs_accept():
 		_bbs_after_accept()
 

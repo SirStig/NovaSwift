@@ -8,21 +8,16 @@ import AppKit
 import UIKit
 #endif
 
-/// SceneKit's vector component type: `CGFloat` on macOS, `Float` elsewhere.
 #if os(macOS)
 public typealias SCNScalar = CGFloat
 #else
 public typealias SCNScalar = Float
 #endif
 
-/// Which pose a frame set shows: EV Nova hull sheets pack a level set and,
-/// for banking hulls, a bank-left and a bank-right set (shän ExtraFrames 1).
 public enum SetPose: String, Sendable, Hashable, Codable {
     case level, bankLeft, bankRight
 
-    /// The poses for a hull's sets, the way `HullAnim.baseSet` picks them:
-    /// set 1 = turning left, set 2 = turning right; any other mode draws
-    /// every set level.
+    /// Set 1 = turning left, 2 = right, as `HullAnim.baseSet`.
     public static func poses(setCount: Int, banking: Bool) -> [SetPose] {
         (0..<max(1, setCount)).map { i in
             guard banking else { return .level }
@@ -31,9 +26,7 @@ public enum SetPose: String, Sendable, Hashable, Codable {
     }
 }
 
-/// Loads a model asset (USDZ, or anything SceneKit opens) as a node,
-/// centred on its bounds and scaled so its widest horizontal extent is 2
-/// units (radius 1) — the stage fits it to the classic sprite afterwards.
+/// Centred, widest horizontal extent 2 units.
 public enum ModelLoader {
     public enum LoadError: Error, CustomStringConvertible {
         case unreadable(String)
@@ -49,8 +42,7 @@ public enum ModelLoader {
         }
     }
 
-    /// Where blob-embedded models are written so SceneKit can open them
-    /// (it loads USDZ from a URL). Keyed by content, so each is written once.
+    /// SceneKit loads USDZ only from a URL; keyed by content.
     static var blobDirectory: URL {
         let caches = (try? FileManager.default.url(for: .cachesDirectory, in: .userDomainMask,
                                                    appropriateFor: nil, create: true))
@@ -69,8 +61,6 @@ public enum ModelLoader {
             url = dir.appendingPathComponent("\(key).\(source.fileExtension ?? "usdz")")
             if !FileManager.default.fileExists(atPath: url.path) { try data.write(to: url, options: .atomic) }
         }
-        // SceneKit reads USD(Z/A/C), SCN, DAE and OBJ; name the common
-        // formats it can't, rather than failing with a vague error.
         let ext = url.pathExtension.lowercased()
         if ["glb", "gltf", "fbx", "blend", "3ds", "stl"].contains(ext) { throw LoadError.unsupportedFormat(ext) }
         let scene: SCNScene
@@ -80,10 +70,7 @@ public enum ModelLoader {
         return try normalized(scene.rootNode)
     }
 
-    /// A copy of a loaded model whose materials can be changed without
-    /// touching the original: `clone()` shares geometry objects, so an effect
-    /// pass on a clone would rewrite the original's materials. Each geometry
-    /// here is its own object; the vertex data is still shared.
+    /// `clone()` shares geometry, so copy geometry objects or material edits hit the template.
     public static func instance(of template: SCNNode) -> SCNNode {
         let copy = template.clone()
         copy.enumerateHierarchy { n, _ in
@@ -92,8 +79,6 @@ public enum ModelLoader {
         return copy
     }
 
-    /// Wrap `root`'s children in a container centred on their bounds and
-    /// scaled to radius 1 in the horizontal (XZ) plane.
     public static func normalized(_ root: SCNNode) throws -> SCNNode {
         let content = SCNNode()
         for child in root.childNodes { content.addChildNode(child.clone()) }
@@ -111,17 +96,10 @@ public enum ModelLoader {
     }
 }
 
-/// A model posed the way EV Nova's pre-rendered sprites were shot: a fixed
-/// camera looking down at the ship at `pitch` degrees, a key light fixed to
-/// the screen (upper left, in front), a cool fill, a rim light and a dark
-/// environment for metal reflections. The ship turns under the camera; the
-/// lights never move — which is why every classic frame is lit the same way.
-///
-/// Used both to bake sprite frames and, live, inside the game scene.
+/// Matches the original pre-rendered sprites: fixed camera and screen-fixed lights; only the ship turns.
 public final class ModelStage {
     public let scene = SCNScene()
     public let camera = SCNNode()
-    /// Heading (yaw) node; `roll` (bank) sits inside it, the model inside that.
     public let pivot = SCNNode()
     public let roll = SCNNode()
     public let settings: GraphicsEnhancement.BakeSettings
@@ -129,8 +107,7 @@ public final class ModelStage {
     public var pitchDegrees: Double { settings.pitch ?? 38 }
     public var bankDegrees: Double { settings.bankRoll ?? 30 }
 
-    /// Brighter, softer lighting for UI portraits: the shipyard pictures were
-    /// lit like studio shots, with the shadow side still well lit.
+    /// For shipyard-style portraits.
     public let studio: Bool
 
     public init(model: SCNNode, settings: GraphicsEnhancement.BakeSettings, studio: Bool = false) {
@@ -140,11 +117,10 @@ public final class ModelStage {
         scene.rootNode.addChildNode(pivot)
         pivot.addChildNode(roll)
         roll.addChildNode(model)
-        // Orientation fix first (its own node, so it composes with the yaw):
-        // an exact 3×3 (`orientation`), Euler degrees (`rotate`), or a tilt.
+        // Separate node so it composes with yaw.
         let upright = SCNNode()
         if let m = settings.orientation, m.count == 9 {
-            // Rows map model axes onto (x, y, z); SceneKit stores columns.
+            // Rows map model axes; SceneKit stores columns.
             upright.transform = SCNMatrix4(
                 m11: SCNScalar(m[0]), m12: SCNScalar(m[3]), m13: SCNScalar(m[6]), m14: 0,
                 m21: SCNScalar(m[1]), m22: SCNScalar(m[4]), m23: SCNScalar(m[7]), m24: 0,
@@ -179,11 +155,8 @@ public final class ModelStage {
         if let a = settings.atmosphere, a.count == 3 { addAtmosphere(around: model, color: a) }
     }
 
-    /// The atmosphere shell's radius relative to the planet's.
     public static let atmosphereScale = 1.035
 
-    /// A slightly larger shell around a (spherical) model that glows at the
-    /// limb — strongest on the sunlit side — and is clear face-on.
     private func addAtmosphere(around model: SCNNode, color a: [Double]) {
         let (lo, hi) = model.boundingBox
         let s = Double(model.scale.x)
@@ -198,7 +171,6 @@ public final class ModelStage {
         m.isDoubleSided = false
         let key = simd_normalize(SIMD3<Double>(-0.75, 0.85, 0.65))
         let l = world(key)
-        // Fresnel rim × sun side, in the fragment stage (view space).
         m.shaderModifiers = [.fragment: """
         #pragma body
         float3 n = normalize(_surface.normal);
@@ -213,7 +185,7 @@ public final class ModelStage {
         roll.addChildNode(node)
     }
 
-    /// Screen-space direction (x right, y up, z toward the viewer) → world.
+    /// x right, y up, z toward viewer.
     private func world(_ v: SIMD3<Double>) -> SIMD3<Double> {
         let p = pitchDegrees * .pi / 180
         let right = SIMD3<Double>(1, 0, 0)
@@ -240,8 +212,6 @@ public final class ModelStage {
             scene.rootNode.addChildNode(n)
         }
         if settings.atmosphere != nil {
-            // A planet: one sun, a hard terminator, the night side near black —
-            // the classic stellar look. No fill, rim or reflections.
             directional(keyDir, intensity: 2600, 1.0, 0.98, 0.94)
             let ambient = SCNLight()
             lights.append(ambient)
@@ -267,12 +237,9 @@ public final class ModelStage {
         scene.lightingEnvironment.intensity = environmentIntensity
     }
 
-    /// The hull pass's reflection strength (0 for planets).
     private var environmentIntensity: CGFloat = 0
     private var lights: [SCNLight] = []
 
-    /// Brighten or dim the whole rig (every light and the reflections) by `k`
-    /// — how a model is matched to its classic art's brightness.
     public func scaleLights(by k: Double) {
         for l in lights { l.intensity *= CGFloat(k) }
         environmentIntensity *= CGFloat(k)
@@ -287,9 +254,7 @@ public final class ModelStage {
         #endif
     }
 
-    /// A small equirectangular "space" environment: near-black with a soft
-    /// warm glow toward the key light and a faint cool band — enough for
-    /// metals to read as metal.
+    /// So metals read as metal.
     static let environmentImage: CGImage = {
         let w = 256, h = 128
         let ctx = HDAtlas.makeContext(width: w, height: h)!
@@ -311,9 +276,7 @@ public final class ModelStage {
         return ctx.makeImage()!
     }()
 
-    /// Pose the ship: `heading` in radians, clockwise from screen-up (frame
-    /// k of N is `k * 2π / N`, as in the classic sheets); `bank` in −1…1
-    /// (+1 = fully banked into a left turn).
+    /// Radians clockwise from screen-up; `bank` +1 = full left.
     public func pose(heading: Double, bank: Double) {
         pivot.eulerAngles.y = SCNScalar(.pi - heading)
         roll.eulerAngles.z = SCNScalar(-bank * bankDegrees * .pi / 180)
@@ -328,10 +291,7 @@ public final class ModelStage {
     }
 
 
-    /// What to draw: the hull (its glowing parts switched off, except the
-    /// layers in `baked`, which have no classic overlay to live in), or one
-    /// effect layer alone — glowing parts and emitters, with the rest of the
-    /// hull drawn black so the glow is hidden wherever the hull is in front.
+    /// Effect passes draw the rest of the hull black so it occludes the glow.
     public enum Pass: Equatable {
         case hull(baked: Set<GraphicsEnhancement.EffectLayer>)
         case layer(GraphicsEnhancement.EffectLayer)
@@ -345,11 +305,9 @@ public final class ModelStage {
     private var parts: [Part] = []
     private var emitters: [(node: SCNNode, layer: GraphicsEnhancement.EffectLayer)] = []
 
-    /// The layers this model actually has content for (tagged parts or emitters).
     public private(set) var layersPresent: Set<GraphicsEnhancement.EffectLayer> = []
 
-    /// Sort the model's parts into effect layers by node/material name and
-    /// add the descriptor's emitters. Call once, before rendering passes.
+    /// Call once, before rendering passes.
     public func prepareEffects(for descriptor: GraphicsEnhancement) {
         func classify(_ node: SCNNode) -> GraphicsEnhancement.EffectLayer? {
             var names: [String] = node.geometry?.materials.compactMap(\.name) ?? []
@@ -371,7 +329,6 @@ public final class ModelStage {
         addEmitters(descriptor.effects ?? [])
     }
 
-    /// Add glowing emitters (descriptor ones, or ones derived from a classic overlay).
     public func addEmitters(_ effects: [GraphicsEnhancement.Effect]) {
         for e in effects where e.at.count == 3 {
             let r = e.radius ?? 0.06
@@ -391,8 +348,7 @@ public final class ModelStage {
             roll.addChildNode(node)
             emitters.append((node, e.layer))
             layersPresent.insert(e.layer)
-            // Engines also get an exhaust plume: a flame streak lying flat
-            // behind the nozzle along the ship's tail (−Z), seen from above.
+            // Engine plume trails -Z.
             if e.layer == .engine {
                 let len = r * 9, wid = r * 2.2
                 let flame = SCNPlane(width: CGFloat(wid), height: CGFloat(len))
@@ -413,18 +369,16 @@ public final class ModelStage {
         }
     }
 
-    /// A bright blob of a classic overlay's frame 0, in hull-frame pixels
-    /// (origin top-left of the hull's frame; overlays are centred on it).
+    /// Hull-frame pixels, origin top-left.
     public struct GlowBlob {
         public let x: Double, y: Double
         public let radius: Double
-        /// Share of the overlay frame it covers (big blobs = lit panels, not lamps).
+        /// Share of the overlay frame.
         public let coverage: Double
         public let color: [Double]
     }
 
-    /// The bright regions of a classic overlay's frame 0 (heading up, level —
-    /// the hull seen from behind, so engines and tail lights are in view).
+    /// Frame 0: heading up, level.
     public static func glowBlobs(in overlay: SpriteSheet, hullFrameWidth: Int, hullFrameHeight: Int) -> [GlowBlob] {
         let w = overlay.frameWidth, h = overlay.frameHeight
         guard w > 0, h > 0 else { return [] }
@@ -487,19 +441,16 @@ public final class ModelStage {
             case .layer(let layer): e.node.isHidden = e.layer != layer
             }
         }
-        // Layer passes are unlit glow on black; reflections only on the hull.
         if case .hull = pass { scene.lightingEnvironment.intensity = environmentIntensity }
         else { scene.lightingEnvironment.intensity = 0 }
     }
 
-    /// A copy with its emission switched off (an engine at rest).
     static func unlit(_ m: SCNMaterial) -> SCNMaterial {
         let c = m.copy() as! SCNMaterial
         c.emission.contents = color(0, 0, 0)
         return c
     }
 
-    /// Just the glow: the part's emission (or, failing that, its colour) unlit.
     static func glowOnly(_ m: SCNMaterial) -> SCNMaterial {
         let c = SCNMaterial()
         c.lightingModel = .constant
@@ -523,7 +474,6 @@ public final class ModelStage {
         return c
     }
 
-    /// Hull geometry in an effect pass: black, but still hiding what's behind it.
     static let occluder: SCNMaterial = {
         let m = SCNMaterial()
         m.lightingModel = .constant
@@ -531,8 +481,7 @@ public final class ModelStage {
         return m
     }()
 
-    /// An exhaust flame: brightest at the nozzle end (bottom row), tapering
-    /// and fading toward the tail.
+    /// Nozzle at the bottom row.
     static let plumeImage: CGImage = {
         let w = 32, h = 128
         let ctx = HDAtlas.makeContext(width: w, height: h)!
@@ -553,7 +502,6 @@ public final class ModelStage {
         return ctx.makeImage()!
     }()
 
-    /// A soft round glow (white, multiplied by the emitter colour).
     static let glowImage: CGImage = {
         let size = 64
         let ctx = HDAtlas.makeContext(width: size, height: size)!

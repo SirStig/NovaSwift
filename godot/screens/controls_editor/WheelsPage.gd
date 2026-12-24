@@ -1,8 +1,3 @@
-# NOVA Swift -- Controls Editor "Action Wheels" page: per wheel the trigger button, the clockwise slot list
-# (4-12 Flight actions: change, move up/down, remove, add), reset to defaults, the "pause while open" switch and a
-# live "unreachable on the pad" warning from ActionWheels.uncovered(). Every control is a plain focusable
-# Button / OptionButton / CheckBox, so the d-pad and the PadCursor drive it; the page rebuilds after each edit and
-# puts focus back on the control that was used.
 extends VBoxContainer
 
 const T = preload("res://ui/novaswift/NovaTheme.gd")
@@ -15,7 +10,7 @@ const Art = preload("res://screens/controls_editor/ControllerArt.gd")
 
 signal changed
 
-## Buttons offered as a trigger (the Guide button is the OS's).
+## Guide belongs to the OS.
 const TRIGGER_CHOICES := [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_BACK, JOY_BUTTON_START,
 	JOY_BUTTON_LEFT_STICK, JOY_BUTTON_RIGHT_STICK, JOY_BUTTON_X, JOY_BUTTON_Y, JOY_BUTTON_DPAD_UP,
 	JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]
@@ -34,7 +29,6 @@ func setup() -> void:
 	rebuild()
 
 
-## Focus the first control (the editor calls this when the tab opens).
 func focus_first() -> void:
 	var f: Control = find_child("fk_pause", true, false) as Control
 	if f != null:

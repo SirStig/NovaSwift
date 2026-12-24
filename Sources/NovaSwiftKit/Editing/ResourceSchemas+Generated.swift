@@ -1,6 +1,4 @@
-// GENERATED from the ResForge NovaTools templates (third_party/ResForge/Plugins/Sources/NovaTools/Templates.rsrc),
-// reconciled against the typed decoders and resource_field_layouts.tsv, with help text from the Nova Bible.
-// Edit freely: this file is the source of truth now; nothing regenerates it.
+// Originally generated from ResForge NovaTools templates; now hand-edited, nothing regenerates it.
 
 import Foundation
 

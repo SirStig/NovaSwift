@@ -1,7 +1,4 @@
-# Plugin Editor chrome. Pane colours are the Apple editor's (PluginEditorView: 0.10 / 0.13 / 0.09).
-# Type, fields, sliders, menus and the amber accent come from the NovaSwift kit, which is the
-# Godot mirror of the SwiftUI theme (NovaTheme / NovaControls). Icons are the kit's SVG glyphs
-# (NovaSVG) plus the editor-only glyphs registered below.
+# Pane colours match the Apple editor; the rest comes from the NovaSwift kit.
 extends RefCounted
 
 const T = preload("res://ui/novaswift/NovaTheme.gd")
@@ -30,7 +27,7 @@ const INK := Color(0.12, 0.08, 0.02)
 const HOVER := Color(1, 1, 1, 0.06)
 const SELECT := Color(1.0, 0.7, 0.28, 0.16)
 
-## type code -> [icon, category]. Unlisted types fall back on their editor kind.
+## type -> [icon, category]; unlisted types fall back on editor kind.
 const TYPE_INFO := {
 	"shïp": ["rocket", "Ships & Combat"], "shän": ["film", "Ships & Combat"],
 	"wëap": ["bolt.fill", "Ships & Combat"], "oütf": ["cpu", "Ships & Combat"],
@@ -52,7 +49,7 @@ const TYPE_INFO := {
 }
 const CATEGORIES := ["Ships & Combat", "Universe", "Story & Economy", "Text", "Graphics", "Sound", "Interface", "Other"]
 
-## Editor-only glyphs (24 x 24 bodies, `C` = colour), registered into the kit's SVG set once.
+## 24x24 SVG bodies, `C` = colour.
 const GLYPHS := {
 	"undo": "<path d='M9 14L4 9l5-5'/><path d='M4 9h10.5a5.5 5.5 0 010 11H11'/>",
 	"redo": "<path d='M15 14l5-5-5-5'/><path d='M20 9H9.5a5.5 5.5 0 000 11H13'/>",
@@ -104,15 +101,13 @@ static func _register() -> void:
 			SVG.register(str(name), str(GLYPHS[name]))
 
 
-## Backing scale of the screen (2 on Retina), so icons rasterise at physical resolution.
 static func screen_scale() -> float:
 	if DisplayServer.get_name() == "headless":
 		return 1.0
 	return maxf(1.0, DisplayServer.screen_get_scale())
 
 
-## An icon texture rasterised at `px` logical pixels times the backing scale. Display it at `px`
-## (button `icon_max_width`, or `icon_rect`).
+## `px` is logical; display at that size.
 static func icon(name: String, px := 16, color: Color = TEXT) -> Texture2D:
 	_register()
 	var key := "%s/%d/%s" % [name, px, color.to_html()]
@@ -175,8 +170,7 @@ static func fill(color: Color, radius := 0) -> StyleBoxFlat:
 	return T.box(color, radius)
 
 
-## Put the shared SwiftUI-matched theme on a screen, plus the editor's list, text, split, tooltip
-## and dialog styling on a copy so Settings and Plug-ins keep their own.
+## Styles go on a theme copy so Settings and Plug-ins keep their own.
 static func install(root: Control) -> void:
 	var theme: Theme = T.theme().duplicate()
 	theme.set_font("font", "ItemList", T.font("body"))
@@ -245,8 +239,7 @@ static func install(root: Control) -> void:
 	root.theme = theme
 
 
-## kind: "plain" (bordered grey), "accent" (amber fill), "ghost" (no fill until hover),
-## "danger" (red text), "nav" (sidebar row).
+## kind: plain | accent | ghost | danger | nav.
 static func button(text: String, cb: Callable, kind := "plain", icon_name := "") -> Button:
 	var b := Button.new()
 	b.text = text
@@ -298,7 +291,6 @@ static func set_icon(b: Button, icon_name: String, color: Color = TEXT, px := 15
 	b.add_theme_color_override("icon_disabled_color", Color(1, 1, 1, 0.35))
 
 
-## Square icon-only button with a tooltip.
 static func icon_button(icon_name: String, tip: String, cb: Callable, color: Color = TEXT, kind := "ghost") -> Button:
 	var b := button("", cb, kind, "")
 	set_icon(b, icon_name, color, 16)
@@ -324,7 +316,6 @@ static func heading(text: String, size := 18) -> Label:
 	return l
 
 
-## Small caps section label ("PERFORMANCE").
 static func caps(text: String, color: Color = TERTIARY) -> Label:
 	var l := label(text.to_upper(), 10, color, "semibold")
 	return l
@@ -364,8 +355,6 @@ static func spin(value: int, lo := -32768, hi := 32767) -> SpinBox:
 	return s
 
 
-## A rounded card panel; `pad` is the inner margin. Returns the PanelContainer, children go in
-## the VBox at `card.get_child(0)` — use `card_body(card)`.
 static func card(pad := 14, bg: Color = CARD, border: Color = CARD_LINE) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", T.box(bg, 10, border, 1, Vector2(pad, pad)))
@@ -380,7 +369,6 @@ static func card_body(c: PanelContainer) -> VBoxContainer:
 	return c.get_child(0) as VBoxContainer
 
 
-## Rounded pill with text, tinted by `color`.
 static func chip(text: String, color: Color = SECONDARY, icon_name := "") -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", T.box(Color(color.r, color.g, color.b, 0.14), 9, Color(color.r, color.g, color.b, 0.28), 1, Vector2(7, 1)))
@@ -435,7 +423,6 @@ static func hline() -> ColorRect:
 	return r
 
 
-## Centered illustration + title + body + optional buttons, for empty panes.
 static func empty_state(icon_name: String, title: String, body: String, actions: Array = []) -> CenterContainer:
 	var c := CenterContainer.new()
 	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -464,7 +451,6 @@ static func empty_state(icon_name: String, title: String, body: String, actions:
 	return c
 
 
-## A full-width clickable row: Button with an HBox of children laid over it.
 static func row_button(cb: Callable, selected := false) -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_ALL
@@ -480,7 +466,7 @@ static func row_button(cb: Callable, selected := false) -> Button:
 	return b
 
 
-## Lay `content` over `b` with padding; children ignore the mouse so the button gets clicks.
+## Children ignore the mouse so the button gets clicks.
 static func fill_row(b: Button, content: Control, pad_h := 10, pad_v := 6) -> void:
 	var m := margin(content, pad_h, pad_v, pad_h, pad_v)
 	m.set_anchors_preset(Control.PRESET_FULL_RECT)

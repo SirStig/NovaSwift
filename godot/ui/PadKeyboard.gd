@@ -1,29 +1,5 @@
-# NOVA Swift — gamepad on-screen keyboard (autoload "PadKeyboard").
-#
-# Port of the Apple app's `Input/PadKeyboard.swift` (the controller-drivable key grid with suggestion
-# chips) for the Godot frontend, which has no OS keyboard on a Steam Deck game-mode session or a
-# couch setup. It is a catch-all: this node watches the viewport's focus, and the moment ANY LineEdit
-# takes focus while the last input was a gamepad it opens over the screen, pre-filled with the field's
-# text. Done writes the text back and emits the field's `text_changed` + `text_submitted`; Cancel (B /
-# Esc) leaves the field untouched. Pilot name entry, the debug console, the plug-in search and the map's
-# Find field all work with no screen edits.
-#
-#   PadKeyboard.attach(line_edit, {title, suggestions, style})   optional per-field configuration
-#   PadKeyboard.open_for(line_edit)                              open explicitly (any input device)
-#   PadKeyboard.close(commit := false)
-#   PadKeyboard.is_open()
-#   PadKeyboard.pad_active()    # Controls.pad_connected() and the last input was a gamepad
-#
-# `attach` opts (all optional): `title` (heading; default the field's placeholder, else "Enter text"),
-# `suggestions` (a Callable returning an Array of strings -- chips above the keys, like the Apple random
-# pilot names; "More" rerolls), `style` ("auto" | "classic" | "novaswift"; auto follows the
-# presentation: the original's greys when dialogs are Classic, the port's dark/amber otherwise), and
-# `auto` (false = never auto-open for this field). A field named like "pilot" gets random pilot names
-# from the bridge with no attach at all (placeholder "Pilot name"). Prefs `ui/pad_keyboard` = "off" disables the auto-open (the
-# explicit API still works).
-#
-# Pad controls while it is open: d-pad / left stick move between keys, A presses, B cancels, Y deletes,
-# X adds a space, Start is Done. A hardware keyboard also types into it.
+# On-screen keyboard autoload (port of PadKeyboard.swift): opens whenever a LineEdit gets focus while the last input was a pad.
+# `attach` opts: title, suggestions (Callable), style auto|classic|novaswift, auto. Prefs `ui/pad_keyboard` = "off" disables auto-open.
 extends Node
 
 const Prefs = preload("res://Prefs.gd")
@@ -43,9 +19,8 @@ const LETTER_ROWS := [
 signal opened(line_edit: LineEdit)
 signal closed(committed: bool)
 
-## The last input event came from a gamepad (any button, or a stick past half throw).
 var last_was_pad := false
-## Treat a pad as connected even when the OS reports none (tests, Steam Input / remote play oddities).
+## For tests and Steam Input oddities.
 var assume_pad := false
 
 var _layer: CanvasLayer
@@ -69,7 +44,6 @@ func _ready() -> void:
 			_nova = n)
 
 
-## Configure one field (title, suggestions, style, auto). The global focus hook reads it.
 static func attach(line_edit: LineEdit, opts := {}) -> void:
 	line_edit.set_meta(META_OPTS, opts)
 
@@ -78,7 +52,6 @@ func is_open() -> bool:
 	return _layer != null
 
 
-## A gamepad is plugged in AND the last input was a gamepad (a keyboard / mouse touch flips it back).
 func pad_active() -> bool:
 	return last_was_pad and (assume_pad or Controls.pad_connected())
 
@@ -102,7 +75,7 @@ func open_for(line_edit: LineEdit) -> void:
 	opened.emit(line_edit)
 
 
-## Close it; `commit` writes the text into the field and submits it.
+## `commit` writes and submits.
 func close(commit := false) -> void:
 	if _layer == null:
 		return
@@ -125,7 +98,6 @@ func close(commit := false) -> void:
 	closed.emit(commit)
 
 
-## Type into the open keyboard (also what its keys call).
 func type_text(s: String) -> void:
 	if _layer == null:
 		return
@@ -133,7 +105,6 @@ func type_text(s: String) -> void:
 	if max_len > 0 and _text.length() + s.length() > max_len:
 		s = s.substr(0, maxi(0, max_len - _text.length()))
 	_text += s
-	# Auto-downshift after a letter, shift back up after a space (new word), like a name field expects.
 	if s == " ":
 		_shifted = true
 	elif s.length() > 0 and s.to_lower() != s.to_upper():
@@ -147,7 +118,6 @@ func backspace() -> void:
 		_refresh()
 
 
-## The text currently in the keyboard's entry line.
 func text() -> String:
 	return _text
 
@@ -165,7 +135,7 @@ func _on_focus_changed(node: Control) -> void:
 	var opts: Dictionary = le.get_meta(META_OPTS, {})
 	if not le.editable or not bool(opts.get("auto", true)):
 		return
-	# Deferred: focus often lands mid-way through building a screen.
+	# Deferred: focus often lands mid-build.
 	(func():
 		if is_instance_valid(le) and le.has_focus() and _layer == null and pad_active():
 			open_for(le)).call_deferred()
@@ -185,7 +155,6 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and event.relative.length() > 2.0:
 		last_was_pad = false
 	if _layer == null:
-		# A (ui_accept) on a focused field re-opens it after a cancel.
 		if _pad_accept(event):
 			var fo := get_viewport().gui_get_focus_owner()
 			if fo is LineEdit and str(Prefs.get_value("ui", "pad_keyboard")) != "off" \
@@ -193,14 +162,12 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				open_for(fo)
 		return
-	# Open: it owns the input.
 	if event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE) \
 			or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B):
 		get_viewport().set_input_as_handled()
 		close(false)
 	elif _pad_accept(event):
-		# A presses the focused key. (Some Godot builds map no pad button to ui_accept until a pad is
-		# plugged in, so do not depend on the action.)
+		# Some Godot builds map no pad button to ui_accept until a pad is plugged in.
 		get_viewport().set_input_as_handled()
 		var fo := get_viewport().gui_get_focus_owner()
 		if fo is Button:
@@ -215,7 +182,6 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		type_text(" ")
 	elif event is InputEventKey and event.pressed and not event.echo:
-		# A hardware keyboard types straight in (Backspace / Enter handled; focused buttons keep ui_accept).
 		if event.keycode == KEY_BACKSPACE:
 			get_viewport().set_input_as_handled()
 			backspace()
@@ -224,7 +190,6 @@ func _input(event: InputEvent) -> void:
 			type_text(char(event.unicode))
 
 
-## Pad A, whether or not the engine mapped it to ui_accept.
 func _pad_accept(event: InputEvent) -> bool:
 	return event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_A
 
@@ -384,7 +349,7 @@ func _build(title: String) -> void:
 	start.grab_focus()
 
 
-## (Re)build the suggestion chips; returns the first chip (or null).
+## Returns the first chip or null.
 func _fill_chips() -> Button:
 	for c in _chips.get_children():
 		c.queue_free()

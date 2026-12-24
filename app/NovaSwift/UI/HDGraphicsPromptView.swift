@@ -1,9 +1,5 @@
 import SwiftUI
 
-/// Shown when HD/3D art turns up (a plug-in installed from the Plugins screen,
-/// or a pack found when the game data loads) while HD graphics are off. HD is
-/// opt-in, so we ask rather than switch it on. The same choice lives in
-/// Settings → Graphics.
 struct HDGraphicsPromptView: View {
     let packNames: [String]
     var onEnable: () -> Void

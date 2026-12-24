@@ -2,7 +2,6 @@
 import SwiftUI
 import NovaSwiftKit
 
-/// A game object that draws with an HD-upgraded sprite ("Kestrel (ship)").
 struct HDOwnerRef: Hashable, Sendable {
     let key: ResourceKey
     let name: String
@@ -10,13 +9,10 @@ struct HDOwnerRef: Hashable, Sendable {
     var title: String { name.isEmpty ? "\(noun) #\(key.id)" : "\(name) (\(noun))" }
 }
 
-/// One NSgx attachment with the game objects it upgrades.
 struct HDAttachmentInfo: Identifiable, Sendable {
     let spriteID: Int
     let attachment: HDPackAuthoring.Attachment
-    /// Distinct owners, primary category first. Empty when nothing draws this sprite.
     let owners: [HDOwnerRef]
-    /// True when the open plug-in's own layer carries the NSgx (vs. base / another plug-in).
     let inLayer: Bool
     var id: Int { spriteID }
 
@@ -27,21 +23,16 @@ struct HDAttachmentInfo: Identifiable, Sendable {
     var kindText: String {
         attachment.kind == .model ? "3D model" : "HD sprite ×\(SpecFormat.num(attachment.descriptor.effectiveScale))"
     }
-    /// Where a click should go: the first owner, else the sprite resource itself.
     var target: ResourceKey? { owners.first?.key }
 }
 
 struct HDIndexResult: Sendable {
     let revision: Int
     let attachments: [HDAttachmentInfo]
-    /// Resources that should carry an "HD" badge in the browser.
     let badgeKeys: Set<ResourceKey>
     static let empty = HDIndexResult(revision: -1, attachments: [], badgeKeys: [])
 }
 
-/// Resolves every NSgx descriptor (keyed by sprite id) to the resources that draw with it,
-/// off the main actor, once per data revision. Shared by the Changes view and the browser's
-/// HD badges so the (non-trivial) `SpriteOwnerIndex` walk happens at most once.
 @MainActor
 final class EditorHDIndex: ObservableObject {
     @Published private(set) var result: HDIndexResult?
@@ -50,7 +41,6 @@ final class EditorHDIndex: ObservableObject {
 
     private static var current: (model: ObjectIdentifier, index: EditorHDIndex)?
 
-    /// The one index for this editor model.
     static func shared(for model: EditorModel) -> EditorHDIndex {
         let id = ObjectIdentifier(model)
         if let c = current, c.model == id { return c.index }

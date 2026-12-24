@@ -3,12 +3,9 @@ import UniformTypeIdentifiers
 import NovaSwiftKit
 import NovaSwiftPluginStore
 
-/// Plugins: browse the catalog, install and update, enable and disable, check
-/// load order, import your own files. Modern layout only, full screen on every
-/// platform (the Classic/Enhanced/Nova Swift modes do not restyle it).
+/// Same modern layout in every UI mode.
 struct PluginsView: View {
     @EnvironmentObject private var model: AppModel
-    /// Closes this screen (injected by the full-screen overlay presenter).
     var onClose: () -> Void = {}
 
     enum Tab: String, CaseIterable, Identifiable {
@@ -35,10 +32,6 @@ struct PluginsView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     #endif
 
-    /// Phone-sized screen: the pinned chrome (title bar + tab row + search) ate most of a
-    /// landscape iPhone, leaving a sliver to scroll. In compact mode the title bar tightens,
-    /// the tab pill rides in it when there's room (landscape), and the search field moves
-    /// into the scrolling content so it scrolls away with the filter chips.
     private var compact: Bool {
         #if os(iOS)
         return verticalSizeClass == .compact || horizontalSizeClass == .compact
@@ -46,7 +39,6 @@ struct PluginsView: View {
         return false
         #endif
     }
-    /// Short screen (landscape phone): every point of height matters.
     private var shortScreen: Bool {
         #if os(iOS)
         return verticalSizeClass == .compact
@@ -86,7 +78,6 @@ struct PluginsView: View {
                                                   set: { if !$0 { importMessage = nil } }),
                    message: importMessage,
                    buttons: [NovaAlertButton(title: "OK") { importMessage = nil }])
-        // Ⓑ steps back out of a plug-in's detail page first, then closes the screen.
         .cursorCancel {
             if viewer != nil { viewer = nil } else if selected != nil { selected = nil } else { onClose() }
         }
@@ -109,7 +100,6 @@ struct PluginsView: View {
                 if !(shortScreen && horizontalNarrow) {
                     Text("Plugins").font(compact ? .headline : .title2.weight(.bold)).lineLimit(1)
                 }
-                // Landscape phone: the tab pill lives in the title bar (no separate tab row).
                 if shortScreen { tabPill }
             }
             Spacer(minLength: 8)
@@ -132,7 +122,6 @@ struct PluginsView: View {
         .padding(.horizontal, compact ? 12 : 20).padding(.vertical, compact ? 6 : 12)
     }
 
-    /// Too narrow for title + pill + buttons on one line even in landscape (small iPhones).
     private var horizontalNarrow: Bool {
         #if os(iOS)
         return UIScreen.main.bounds.width < 700
@@ -141,7 +130,6 @@ struct PluginsView: View {
         #endif
     }
 
-    /// Icon segmented pill (Browse / Installed / Load order), with the search field alongside on Browse.
     private var tabBar: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 12) {
@@ -151,7 +139,6 @@ struct PluginsView: View {
             }
             VStack(alignment: .leading, spacing: 10) {
                 tabPill
-                // Compact: the search field scrolls with the Browse content instead.
                 if tab == .browse && !compact { searchField }
             }
         }
@@ -194,7 +181,7 @@ struct PluginsView: View {
     private var results: [PluginCatalogEntry] { model.store.browser.results(filter: filter, query: query) }
 
     private var showFeatured: Bool { filter == .popular && query.trimmingCharacters(in: .whitespaces).isEmpty }
-    /// Pinned plug-ins first, then the highest-ranked total conversions, four at most.
+    /// Four at most: pinned first, then top total conversions.
     private var featured: [PluginCatalogEntry] {
         let pinned = model.store.browser.results(filter: .popular).filter(\.featured)
         let fill = model.store.browser.results(filter: .totalConversions)
@@ -205,7 +192,6 @@ struct PluginsView: View {
     private var browse: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                // Compact: search lives here so it scrolls away (see `compact`).
                 if compact { searchField }
                 filterChips
                 banners
@@ -248,7 +234,6 @@ struct PluginsView: View {
         .cursorScrollable()
     }
 
-    /// Offline / refreshing / update-all cards.
     @ViewBuilder private var banners: some View {
         if let notice = catalogNotice {
             PluginBanner(symbol: "wifi.slash", tint: .orange, title: "You're offline", message: notice) {

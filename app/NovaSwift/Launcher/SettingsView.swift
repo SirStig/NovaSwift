@@ -1,16 +1,8 @@
 import SwiftUI
 import NovaSwiftEngine
 
-/// Full settings, bound to the persisted `GameSettings`. A sidebar of
-/// categories plus a scrolling detail `Form` — rather than one long stacked
-/// list — so each category reads as its own short pane, like a normal game's
-/// options screen. Covers gameplay, controls, graphics, audio (with a live
-/// sound test), interface and accessibility. Every row control (toggle,
-/// slider, picker) is one of `NovaFormControls.swift`'s authentic dark/amber
-/// replacements rather than the stock iOS widgets.
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
-    /// Closes this dialog (injected by the full-screen overlay presenter).
     var onClose: () -> Void = {}
 
     @State private var selectedCategory: SettingsCategory = .interface
@@ -18,16 +10,11 @@ struct SettingsView: View {
     @State private var showResetConfirm = false
     @State private var showImportData = false
     @State private var showControls = false
-    /// Debug: preview the full first-run setup wizard from the top, regardless of
-    /// whether data is already imported.
     @State private var showWizardDebug = false
-    /// The diagnostic bug reporter — always available, not gated on debug mode:
-    /// a tester hitting something odd shouldn't have to find a developer switch
-    /// first. See `BugReportView`.
+    /// Deliberately not gated on debug mode.
     @State private var showBugReport = false
     @State private var showAbout = false
-    /// The original's Preferences window (DLOG 4003), opened from the
-    /// Presentation section. Settings itself always opens on this screen.
+    /// DLOG 4003.
     @State private var showClassicPreferences = false
 
     var body: some View {
@@ -37,22 +24,15 @@ struct SettingsView: View {
                 Divider()
                 detailPane
             }
-            // `content()` renders edge-to-edge inside DialogChrome's card — the
-            // old single Form's own list insets masked that; this sidebar/detail
-            // split has no such implicit margin, so it needs its own.
             .padding(.horizontal, 14)
             .padding(.bottom, 10)
         }
-        // No `.novaResponsive()` — it scales ambient text by window width, which
-        // at the dialog's design size blows every Form row up ~1.6×. The grouped
-        // Form controls want their native point sizes; `DialogChrome` then scales
-        // the whole card uniformly to fit the screen. (Same reasoning as PluginsView.)
+        // No `.novaResponsive()`: it blows Form rows up ~1.6× here.
         .onAppear {
-            // Populate the sound library so the sound test works (and enables menu music).
             if model.data.hasBaseData || model.data.game != nil { model.prepareAudioAndData() }
             if let first = model.audio.availableSoundIDs().first { previewSoundID = first }
         }
-        // `.novaAlert`, not `.confirmationDialog`: the controller can't operate system dialogs.
+        // The controller can't operate system dialogs.
         .novaAlert("Reset every setting to its default?", isPresented: $showResetConfirm, buttons: [
             .destructive("Reset All") {
                 model.settings.resetToDefaults()
@@ -60,9 +40,6 @@ struct SettingsView: View {
             },
             .cancel("Cancel") {}
         ])
-        // Data import now lives here (moved off the main menu once data is present).
-        // Presented as a full-screen overlay over the settings card, matching how
-        // the menus present their own dialogs.
         .overlay {
             if showImportData {
                 DataSetupWizard(onClose: { showImportData = false }, startAtImport: true)
@@ -70,9 +47,7 @@ struct SettingsView: View {
                     .preferredColorScheme(.dark)
             }
         }
-        // The Controls editor draws a full keyboard / controller beside its
-        // action list, which needs the whole window — a sheet clipped it — so
-        // it's a full-window overlay with its own title bar and Cancel/Done.
+        // Full-window overlay: a sheet clips the editor.
         .overlay {
             if showControls {
                 ControlsView(onClose: { showControls = false })
@@ -82,9 +57,6 @@ struct SettingsView: View {
             }
         }
         .sheet(isPresented: $showBugReport) {
-            // No `debug:` here — Settings can be opened from the launcher, where
-            // there's no live flight session. The report's data-set and pilot
-            // checks still run; only the live-world ones are skipped.
             BugReportView()
                 .environmentObject(model)
                 .environmentObject(model.pilot)
@@ -100,8 +72,6 @@ struct SettingsView: View {
                     .transition(.opacity)
             }
         }
-        // Debug: the full first-run wizard from the welcome step (no `startAtImport`),
-        // so the whole guide can be reviewed even after data is imported.
         .overlay {
             if showWizardDebug {
                 DataSetupWizard(onClose: { showWizardDebug = false })
@@ -112,9 +82,6 @@ struct SettingsView: View {
     }
 
 
-    /// The category rail: one row per `SettingsCategory`, plus a pinned
-    /// destructive reset button underneath — it's a global action, not any
-    /// one category's content, so it lives outside the switched detail pane.
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(SettingsCategory.allCases) { category in
@@ -140,9 +107,6 @@ struct SettingsView: View {
         .frame(maxHeight: .infinity)
     }
 
-    /// The selected category's section(s), in the same scrolling `Form` the
-    /// screen always used — just showing one category's worth at a time
-    /// instead of all ten stacked together.
     private var detailPane: some View {
         Form {
             switch selectedCategory {
@@ -174,9 +138,7 @@ struct SettingsView: View {
     }
 
 
-    /// A one-tap preset stamps the interface toggles below; editing any of them
-    /// flips the selector to "Custom". `.custom` isn't user-selectable — it only
-    /// reflects a hand-mixed state.
+    /// `.custom` isn't user-selectable.
     private var graphicsQualityBinding: Binding<GameSettings.GraphicsQuality> {
         Binding(
             get: { model.settings.matchedGraphicsQuality },
@@ -199,8 +161,6 @@ struct SettingsView: View {
 
     private var live3DOn: Bool { model.settings.hdGraphics && model.settings.hullPresentation == .live }
 
-    /// The camera view, shown as the one that draws (chase reads as ship-up
-    /// while live 3D is off).
     private var cameraViewBinding: Binding<CameraView> {
         Binding(
             get: { model.settings.cameraView.effective(live3D: live3DOn) },
@@ -214,13 +174,11 @@ struct SettingsView: View {
             set: {
                 model.settings.hullPresentation = $0
                 model.commitSettings()
-                // Models load and fit as ships need them, so nothing to rebuild.
                 HDGraphics.shared.update(settings: model.settings)
             }
         )
     }
 
-    /// Re-prepare HD art for changed settings, off the main thread.
     private func rebuildHDGraphics() {
         HDGraphics.shared.update(settings: model.settings)
         Task { await model.data.prewarmHDGraphics() }
@@ -240,12 +198,11 @@ struct SettingsView: View {
     @ViewBuilder
     private var presentationSection: some View {
         Section {
-            // The Nova Swift preset is hidden; it only shows for someone already using it.
+            // The Nova Swift preset is hidden unless already in use.
             NovaSegmentedPicker(selection: presetBinding,
                                 options: GameSettings.UIMode.allCases.filter {
                                     $0 != .novaSwift || model.settings.matchedPreset == .novaSwift
                                 }) { $0.label }
-            // Only when the data has DLOG/DITL 4003 — otherwise it's an empty window.
             if model.data.game?.hasDialogItems(4003, [0]) == true {
                 Button {
                     showClassicPreferences = true
@@ -290,15 +247,11 @@ struct SettingsView: View {
                 Button("Show all hints again") {
                     model.audio.play(.uiSelect)
                     HintTracker.resetAll()
-                    // The first-flight controls card and the one-time
-                    // spaceport/BBS/outfitter banners all clear together.
                     UserDefaults.standard.removeObject(forKey: "novaswift.seenFlightHints")
                 }
                 .novaFormButton()
             }
-            // Replayable flight-training run, moved here off the main menu. Needs
-            // decoded ship/outfit data to fly, so it's gated on base data; close
-            // Settings first so the tutorial hands back to a clean menu.
+            // Close Settings first so the tutorial returns to a clean menu.
             if model.data.hasBaseData {
                 Button {
                     model.audio.play(.uiSelect)
@@ -317,9 +270,7 @@ struct SettingsView: View {
         }
     }
 
-    /// Every NovaSwift behaviour the original doesn't have, off by default. The
-    /// toggles come straight from `GameplayEnhancements.catalog`, so a new one
-    /// shows up here without touching this view.
+    /// Toggles come from `GameplayEnhancements.catalog`.
     @ViewBuilder
     private var enhancementsSection: some View {
         Section {
@@ -387,7 +338,6 @@ struct SettingsView: View {
 
     private var graphicsSection: some View {
         Section {
-            // Custom only shows when the options don't match a level.
             NovaSegmentedPicker(selection: graphicsQualityBinding,
                                 options: GameSettings.GraphicsQuality.allCases.filter {
                                     $0 != .custom || model.settings.matchedGraphicsQuality == .custom
@@ -412,7 +362,6 @@ struct SettingsView: View {
                            options: GameSettings.FrameRateCap.allCases) { $0.label }
             Toggle("Smooth sprite scaling", isOn: binding(\.smoothSprites))
             Toggle("HD graphics from plug-ins", isOn: binding(\.hdGraphics))
-            // HD is opt-in, so say when installed packs are waiting on it.
             if !model.settings.hdGraphics, let n = HDGraphics.shared.lastSearch?.packs.count, n > 0 {
                 Text(n == 1 ? "1 HD graphics pack is installed. Turn this on to use it."
                             : "\(n) HD graphics packs are installed. Turn this on to use them.")
@@ -422,9 +371,6 @@ struct SettingsView: View {
                 NovaMenuPicker(title: "HD detail", selection: hdDetailBinding, options: [1, 2, 4]) {
                     switch $0 { case 1: return "Low (1×)"; case 4: return "Sharp (4×)"; default: return "Standard (2×)" }
                 }
-                // Live 3D turns each modelled ship in real time. It costs more
-                // than sprites, so it's opt-in and drawn only for as many ships
-                // as the device keeps its frame rate with.
                 NovaMenuPicker(title: "Ships with 3D models", selection: livePresentationBinding,
                                options: GameSettings.HullPresentation.allCases) { $0.label }
                 if model.settings.hullPresentation == .live {
@@ -489,8 +435,6 @@ struct SettingsView: View {
         }
     }
 
-    /// On-screen HUD readouts and their look — grouped with the presentation
-    /// section above so all the interface/UI controls sit together.
     private var hudInterfaceSection: some View {
         Section {
             Toggle("Show radar", isOn: binding(\.showRadar))
@@ -527,13 +471,10 @@ struct SettingsView: View {
                 set: { on in
                     model.settings.iCloudGameData = on
                     model.commitSettings()
-                    // Turning it on should take effect now, not next launch.
                     if on { Task { await model.syncGameDataWithCloud() } }
                 }
             ))
             #endif
-            // Re-import or update game data. Only offered once data is already
-            // present — the first-run import lives on the pre-data launcher.
             if model.data.hasBaseData {
                 Button {
                     model.audio.play(.uiSelect)
@@ -574,8 +515,6 @@ struct SettingsView: View {
                 Label("Report a Bug", systemImage: "ladybug")
             }
             .novaFormButton()
-            // The authentic main menu's About button shows the data's own
-            // dësc 32767, as the original does; the port's About lives here.
             Button {
                 model.audio.play(.uiSelect)
                 showAbout = true
@@ -615,8 +554,6 @@ struct SettingsView: View {
         return "Sound \(id)"
     }
 
-    /// Icon + amber Charcoal title, matching the dialog's own heading —
-    /// replaces the default gray SF-Symbol `Label` section headers used before.
     private func sectionHeader(_ title: String, icon: String) -> some View {
         Label(title, systemImage: icon)
             .novaFont(.button, weight: .semibold)
@@ -647,8 +584,6 @@ struct SettingsView: View {
     }
 }
 
-/// The sidebar's categories — 10 old stacked sections consolidated into 8,
-/// each shown as its own pane instead of one long scroll.
 private enum SettingsCategory: CaseIterable, Identifiable, Hashable {
     case interface, gameplay, enhancements, controls, graphics, audio, accessibility, data
 

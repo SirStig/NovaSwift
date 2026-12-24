@@ -11,7 +11,7 @@ import AppKit
 #endif
 
 /// The live HD layer: the graphics packs' HD sprites and 3D models, ready to
-/// draw in place of the original sprites (docs/HD_PIPELINE.md).
+/// draw in place of the original sprites (docs/development/HD_PACKS.md).
 ///
 /// Everything expensive — decoding HD atlases, baking 3D models — happens in
 /// `prewarm`, on the loading screen, and bakes persist across launches. In
@@ -34,47 +34,33 @@ final class HDGraphics: @unchecked Sendable {
     private var presentation: GameSettings.HullPresentation = .sprites
     private var modelDetail: GameSettings.ModelDetail = .full
     private var simpleLighting = false
-    /// Live 3D: each model hull's classic sheet (noted by `prepare`, for fitting).
     private var liveSheets: [Int: SpriteSheet] = [:]
-    /// Live 3D: each model hull's fit and light level, by base sprite id;
-    /// kept when its model is evicted, so a reload measures nothing.
+    /// Kept when a model is evicted, so reload measures nothing.
     private var liveFits: [Int: LiveFit] = [:]
-    /// Live 3D: loaded models at the current detail, least recently used first
-    /// in `liveModelOrder`. Only the hulls actually flying are kept, up to
-    /// `liveModelCap`, so memory follows the system, not the whole pack.
+    /// Least recently used first in `liveModelOrder`, capped at `liveModelCap`.
     private var liveModels: [Int: LiveModel] = [:]
     private var liveModelOrder: [Int] = []
     private var liveLoading: Set<Int> = []
     private var liveFailed: Set<Int> = []
     private var generation = 0
-    /// Bumped whenever new HD art becomes ready, so a scene that drew a
-    /// sprite classic while it was still being prepared can swap it in.
     private var readyRevision = 0
     var revision: Int { lock.lock(); defer { lock.unlock() }; return readyRevision }
     private var atlases: [Int: HDAtlas] = [:]
     private var textures: [Int: [SKTexture]] = [:]
-    /// Shield bubbles for hulls whose pack asks for one (`shield`), by base sprite id.
     private var shieldAtlases: [Int: HDAtlas] = [:]
     private var shieldTextures: [Int: [SKTexture]] = [:]
     private var pending: Set<Int> = []
     private var failed: Set<Int> = []
-    /// Base sprite id of each hull drawn by a model → whether it replaces the
-    /// classic overlays (`overlays: hide`, the model default).
+    /// Value: whether it replaces the classic overlays (`overlays: hide`, the model default).
     private var modelHulls: [Int: Bool] = [:]
-    /// UI portraits of model hulls (front three-quarter), transparent and on black.
     private var portraits: [Int: CGImage] = [:]
     private var portraitsOnBlack: [Int: CGImage] = [:]
-    /// Portraits over their classic shipyard picture's government-coloured backdrop.
     private var portraitsOnBackdrop: [String: CGImage] = [:]
     private var tintedPortraits: [Int: CGImage] = [:]
     private let hdTextures = NSHashTable<SKTexture>.weakObjects()
     private let bakeCache = HDBakeCache()
-    /// Game-ready live models (simplified, textures capped), across launches.
     private let liveModelCache = LiveModelCache()
 
-    /// Point the layer at a freshly loaded data set. Drops everything built
-    /// for the previous one.
-    /// Where the last `install` looked and what it found (for `hd status`).
     private(set) var lastSearch: (dirs: [URL], packs: [URL], at: Date)?
 
     func noteSearch(dirs: [URL], packs: [URL]) {
@@ -97,13 +83,11 @@ final class HDGraphics: @unchecked Sendable {
         }
     }
 
-    /// Follow the Settings toggles. A detail change rebuilds on next prewarm.
     func update(settings: GameSettings) {
         lock.lock(); defer { lock.unlock() }
         let oldScale = maxScale, oldDetail = modelDetail
         apply(settings)
         if oldScale != maxScale { atlases = [:]; textures = [:]; failed = []; modelHulls = [:]; shieldAtlases = [:]; shieldTextures = [:]; generation += 1 }
-        // Models reload at the new detail as ships need them.
         if oldDetail != modelDetail { liveModels = [:]; liveModelOrder = [] }
     }
 
@@ -124,19 +108,12 @@ final class HDGraphics: @unchecked Sendable {
         return enabled && !catalog.isEmpty
     }
 
-    /// Prepare every enhancement whose classic sprite is an `rlëD` (the
-    /// sheets the loader can open by id alone) all the way to GPU textures,
-    /// so the game opens with everything in place — nothing pops in later.
-    /// PICT-sheet sprites are prepared on first sight instead (logged as
-    /// "built on demand"). Call off the main thread.
-    /// `first`: sprite ids to prepare before the rest (the pilot's hull, so
-    /// the main menu's picture and the first frame of flight never wait
-    /// behind a whole pack). With live 3D on, their models are loaded here
-    /// too, so the player's ship is live from the first frame.
+    /// Prepares `rlëD` enhancements to GPU textures; PICT-sheet sprites are built on first sight. `first` ids go first.
+    /// Call off the main thread.
     func prewarm(first: Set<Int> = [], progress: (_ done: Int, _ total: Int) -> Void) {
         lock.lock()
         guard enabled, let game else { lock.unlock(); return }
-        // Worker w takes entries w, w+n, …: the ones at the front start at once.
+        // Worker w takes entries w, w+n, ...: front entries start at once.
         let entries = catalog.bySprite.values.sorted {
             (first.contains($0.spriteID) ? 0 : 1, $0.spriteID) < (first.contains($1.spriteID) ? 0 : 1, $1.spriteID)
         }
@@ -144,8 +121,6 @@ final class HDGraphics: @unchecked Sendable {
         lock.unlock()
         let start = Date()
         progress(0, entries.count)
-        // Across the cores (one left for the UI): cached bakes decode in
-        // parallel; a model that has to be baked waits its turn for the renderer.
         var uploads: [SKTexture] = []
         var done = 0
         let gather = NSLock()
@@ -167,19 +142,15 @@ final class HDGraphics: @unchecked Sendable {
             }
         }
         for id in first.sorted() { preloadLiveModel(baseSpriteID: id) }
-        // The effect layers baked with each hull (engine glows, lights) are
-        // sheets of their own: build them too, or the first ship of a type to
-        // appear builds them mid-frame (the 30–140 ms `sync.npcs` spikes).
+        // Effect layers need building too, or the first ship of a type builds them mid-frame (30-140 ms).
         lock.lock()
         let layerSheets = atlases.filter { textures[$0.key] == nil }
         lock.unlock()
         for (id, atlas) in layerSheets { uploads += texturesIfReady(id: id, frameCount: atlas.frameCount) }
-        // Push them to the GPU now rather than on the first frame that draws them.
         if !uploads.isEmpty {
             let done = DispatchSemaphore(value: 0)
             SKTexture.preload(uploads) { done.signal() }
-            // Never let the upload hold the loading screen hostage: if SpriteKit
-            // doesn't call back, the textures still upload on first use.
+            // Time out: if SpriteKit never calls back, textures still upload on first use.
             if done.wait(timeout: .now() + 10) == .timedOut {
                 NovaSwiftKit.Log.graphics.error("HD: GPU preload didn't report back in 10 s — continuing")
             }
@@ -188,8 +159,6 @@ final class HDGraphics: @unchecked Sendable {
         NovaSwiftKit.Log.graphics.notice("HD: ready — \(s.sheets, privacy: .public) sheet(s), \(s.atlasMB, privacy: .public) MB, \(s.textureSheets, privacy: .public) on GPU, in \(Int(Date().timeIntervalSince(start) * 1000), privacy: .public) ms")
     }
 
-    /// Build (once) the GPU textures for a prepared sheet; the first frame
-    /// stands for the whole sheet, which shares one texture.
     private func texturesIfReady(id: Int, frameCount: Int) -> [SKTexture] {
         lock.lock()
         if let built = textures[id] { lock.unlock(); return Array(built.prefix(1)) }
@@ -203,7 +172,6 @@ final class HDGraphics: @unchecked Sendable {
         return Array(built.prefix(1))
     }
 
-    /// For the performance log.
     func stats() -> (enabled: Bool, sheets: Int, atlasMB: Int, textureSheets: Int) {
         lock.lock(); defer { lock.unlock() }
         let bytes = atlases.values.reduce(0) { $0 + $1.byteCount } + shieldAtlases.values.reduce(0) { $0 + $1.byteCount }
@@ -211,20 +179,12 @@ final class HDGraphics: @unchecked Sendable {
     }
 
 
-    /// Remember a model hull's classic sheet: live 3D fits the model to it
-    /// when a ship first needs one. Nothing is measured or loaded here, so
-    /// turning live 3D on costs nothing until ships appear.
     private func noteLiveSheet(_ e: ResolvedGraphicsEnhancement, classic: SpriteSheet) {
         guard e.descriptor.kind == .model, e.descriptor.live != false else { return }
         lock.lock(); liveSheets[e.spriteID] = classic; lock.unlock()
     }
 
-    /// A live 3D hull for a ship whose hull is a model, or nil to draw the
-    /// sprite: the presentation is sprites, the hull has no model (or its
-    /// sprite hasn't been prepared yet), or its model is still loading
-    /// (asked for here; a later call gets it).
-    /// Call from the scene's main thread; how many to draw is the scene's
-    /// call (`LiveHullBudget`).
+    /// nil means draw the sprite (a missing model may still be loading). Main thread only.
     func makeLiveHull(baseSpriteID id: Int) -> LiveHull? {
         lock.lock()
         guard enabled, presentation == .live, let e = catalog.bySprite[id], let classic = liveSheets[id] else {
@@ -251,9 +211,6 @@ final class HDGraphics: @unchecked Sendable {
                         overlayLayers: model.overlayLayers, size: fit.size, simpleLighting: simple)
     }
 
-    /// Load (and simplify) a hull's model off the main thread, and fit it on
-    /// first use: the calibration renders a few frames under the bake lock,
-    /// then is cached on disk, so this is a one-time cost per hull.
     private func loadLiveModel(_ e: ResolvedGraphicsEnhancement, classic: SpriteSheet, layout: BakeLayout?,
                                detail: GameSettings.ModelDetail, generation gen: Int) {
         DispatchQueue.global(qos: .userInitiated).async { [self] in
@@ -261,8 +218,7 @@ final class HDGraphics: @unchecked Sendable {
         }
     }
 
-    /// `loadLiveModel`'s work, on the calling thread. The caller has put
-    /// the hull in `liveLoading`.
+    /// The caller has put the hull in `liveLoading`.
     private func loadLiveModelNow(_ e: ResolvedGraphicsEnhancement, classic: SpriteSheet, layout: BakeLayout?,
                                   detail: GameSettings.ModelDetail, generation gen: Int) {
         let layers = Set(overlayTargets(forBase: e.spriteID).map(\.target.layer))
@@ -271,8 +227,6 @@ final class HDGraphics: @unchecked Sendable {
         var loaded: SCNNode?
         do {
             guard let layout else { throw HDAssetPipeline.PipelineError.unreadable }
-            // The game-ready copy from an earlier run (simplified, textures
-            // capped): milliseconds, against ~0.5 s to open and simplify the pack's.
             let key = liveModelKey(e, detail: detail)
             if let key, let cached = liveModelCache?.load(key) {
                 if fit == nil {   // no model passed: on a miss the full model is opened for it
@@ -291,8 +245,6 @@ final class HDGraphics: @unchecked Sendable {
                     let t = MeshSimplifier.simplify(node, cells: cells)
                     NovaSwiftKit.Log.graphics.info("HD: live model \(e.spriteID, privacy: .public) simplified \(t.before, privacy: .public) → \(t.after, privacy: .public) triangles")
                 }
-                // Decode the textures now, at the size they're drawn, rather
-                // than at full size on the first frame that shows the ship.
                 LiveModelCache.capTextures(node, maxPixels: detail.texturePixels)
                 if let key { liveModelCache?.store(node, key: key) }
                 loaded = node
@@ -312,8 +264,6 @@ final class HDGraphics: @unchecked Sendable {
         NovaSwiftKit.Log.graphics.info("HD: live model \(e.spriteID, privacy: .public) ready in \(Int(Date().timeIntervalSince(start) * 1000), privacy: .public) ms")
     }
 
-    /// Load a hull's live model now, on the calling thread (the loading
-    /// screen), if live 3D is on and it isn't loaded yet.
     func preloadLiveModel(baseSpriteID id: Int) {
         lock.lock()
         guard enabled, presentation == .live, let e = catalog.bySprite[id], let classic = liveSheets[id],
@@ -326,7 +276,6 @@ final class HDGraphics: @unchecked Sendable {
         loadLiveModelNow(e, classic: classic, layout: layout, detail: detail, generation: gen)
     }
 
-    /// Where a model's game-ready copy at `detail` is kept.
     private func liveModelKey(_ e: ResolvedGraphicsEnhancement, detail: GameSettings.ModelDetail) -> String? {
         guard let content = e.source.contentKey() else { return nil }
         let layout = BakeLayout(frameWidth: 1, frameHeight: 1, frameCount: 1, framesPerSet: 1, sets: [.level])
@@ -334,13 +283,11 @@ final class HDGraphics: @unchecked Sendable {
                                part: "live-model-v\(LiveModelCache.version)-\(detail.cells ?? 0)-\(detail.texturePixels)")
     }
 
-    /// Live 3D counts for the dev console (`hd 3d`).
     func liveStatus() -> (fitted: Int, loaded: Int, failed: Int) {
         lock.lock(); defer { lock.unlock() }
         return (liveFits.count, liveModels.count, liveFailed.count)   // fitted = measured at least once
     }
 
-    /// The most live hulls this device is ever given (`LiveHullBudget.ceiling`).
     static let liveCeiling: Int = {
         let memoryGB = Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824
         #if os(macOS)
@@ -352,8 +299,7 @@ final class HDGraphics: @unchecked Sendable {
         #endif
     }()
 
-    /// Distinct live models kept loaded. Ships already flying keep theirs
-    /// (a live hull holds its own clone); an evicted type reloads on demand.
+    /// Ships already flying keep their own clone after eviction.
     static let liveModelCap: Int = {
         #if os(macOS)
         return liveCeiling >= 10 ? 16 : 8
@@ -385,14 +331,12 @@ final class HDGraphics: @unchecked Sendable {
                 modelHulls[e.spriteID] = e.descriptor.kind == .model ? e.descriptor.hidesClassicOverlays : nil
             }
             lock.unlock()
-            // A shield bubble when the pack asks for one, one frame per heading.
             if let color = e.descriptor.shield, let base = made[e.spriteID],
                let shield = HDAssetPipeline.shield(for: e, hull: base, frames: layout.framesPerSet, color: color, cache: bakeCache) {
                 lock.lock()
                 if gen == generation { shieldAtlases[e.spriteID] = shield }
                 lock.unlock()
             }
-            // Hull models also get a UI portrait (shipyard, hail, target display).
             let isHull = layouts?.isHull(e.spriteID) ?? false
             if isHull, let portrait = try? HDAssetPipeline.portrait(for: e, cache: bakeCache) {
                 lock.lock()
@@ -409,8 +353,6 @@ final class HDGraphics: @unchecked Sendable {
         }
     }
 
-    /// The classic overlay sheets of the hull drawn with `baseSpriteID`, as
-    /// targets for the model's effect layers.
     private func overlayTargets(forBase baseSpriteID: Int) -> [HDAssetPipeline.OverlayTarget] {
         lock.lock()
         let ids = layouts?.overlays(forBase: baseSpriteID) ?? [:]
@@ -427,19 +369,14 @@ final class HDGraphics: @unchecked Sendable {
         }.sorted { $0.spriteID < $1.spriteID }
     }
 
-    /// The HD frames for a classic sheet, in the same order and count, or nil
-    /// to draw the classic frames (HD off, no enhancement, not ready yet).
+    /// Same order and count as the classic frames; nil = draw classic.
     func frames(for sheet: SpriteSheet) -> [SKTexture]? {
         guard let id = sheet.sourceSpriteID else { return nil }
         lock.lock()
         guard enabled, !failed.contains(id) else { lock.unlock(); return nil }
         if let built = textures[id] { lock.unlock(); return built }
         guard let atlas = atlases[id] else {
-            // Effect layers rendered from a model exist only as atlases; a
-            // sprite with no enhancement of its own is otherwise classic.
             guard let entry = catalog[id] else { lock.unlock(); return nil }
-            // Not prewarmed (e.g. a PICT-sheet sprite): prepare in the background.
-            // The classic art shows until then — a visible pop-in, so log it.
             if !pending.contains(id) {
                 pending.insert(id)
                 NovaSwiftKit.Log.graphics.warning("HD: sprite \(id, privacy: .public) wasn't prepared on the loading screen — building it now (classic art shows until it's ready)")
@@ -463,8 +400,6 @@ final class HDGraphics: @unchecked Sendable {
         return built
     }
 
-    /// The HD shield bubble of the hull drawn with `baseSpriteID`, one frame
-    /// per heading, or nil (HD off, no shield asked for, not ready yet).
     func shieldFrames(baseSpriteID id: Int) -> [SKTexture]? {
         lock.lock()
         guard enabled else { lock.unlock(); return nil }
@@ -479,8 +414,6 @@ final class HDGraphics: @unchecked Sendable {
         return built
     }
 
-    /// One GPU texture per sheet, carved into frames: a hull's NPCs batch,
-    /// and each frame reports the original frame size.
     private func makeTextures(_ atlas: HDAtlas) -> [SKTexture] {
         let logical = CGSize(width: atlas.logicalWidth, height: atlas.logicalHeight)
         #if canImport(UIKit)
@@ -497,20 +430,13 @@ final class HDGraphics: @unchecked Sendable {
         }
     }
 
-    /// Whether a hull drawn with `baseSpriteID` should skip the classic
-    /// overlay `overlaySpriteID` (engine glow, lights, weapon glow, alt
-    /// sprites). Those are pixel-matched to the classic art, so a model hull
-    /// drops each one it doesn't replace with its own effect layer; the ones
-    /// it does replace draw as usual (HD frames via `frames(for:)`), driven
-    /// by the game exactly like the originals.
+    /// Classic overlays are pixel-matched to classic art, so model hulls drop those they don't replace.
     func hidesOverlay(baseSpriteID: Int, overlaySpriteID: Int) -> Bool {
         lock.lock(); defer { lock.unlock() }
         guard enabled, modelHulls[baseSpriteID] == true else { return false }
         return atlases[overlaySpriteID] == nil
     }
 
-    /// HD textures always filter smoothly; the crisp-pixel setting is for
-    /// the original pixel art.
     func isHD(_ texture: SKTexture?) -> Bool {
         guard let texture else { return false }
         lock.lock(); defer { lock.unlock() }
@@ -518,7 +444,6 @@ final class HDGraphics: @unchecked Sendable {
     }
 
 
-    /// One enhancement's state, for the HD debug tools.
     struct EntryStatus: Identifiable {
         enum State: String { case ready, pending, failed, notPrepared = "not prepared" }
         var id: Int { spriteID }
@@ -526,10 +451,9 @@ final class HDGraphics: @unchecked Sendable {
         let origin: String
         let kind: GraphicsEnhancement.Kind
         let state: State
-        /// Sheet + effect-layer atlases, bytes.
+        /// Bytes.
         let bytes: Int
         let pixelScale: Double?
-        /// Effect layers it supplies, by name ("engine" …).
         let layers: [String]
     }
 
@@ -556,16 +480,13 @@ final class HDGraphics: @unchecked Sendable {
         return Status(enabled: enabled, maxScale: maxScale, entries: entries, problems: catalog.problems)
     }
 
-    /// The classic overlay sprite ids of the hull drawn with `baseSpriteID`.
     func overlayIDs(forBase baseSpriteID: Int) -> [GraphicsEnhancement.EffectLayer: Int] {
         lock.lock(); defer { lock.unlock() }
         if layouts == nil, let game { layouts = SpriteLayouts(game: game) }
         return layouts?.overlays(forBase: baseSpriteID) ?? [:]
     }
 
-    /// One frame of a sheet's HD art as an image (for UI panels — the target
-    /// display, shipyard pictures), or nil when HD isn't on / ready for it.
-    /// Larger than the classic frame by `pixelScale`; callers scale to fit.
+    /// Larger than the classic frame by `pixelScale`.
     func frameImage(for sheet: SpriteSheet, frame: Int) -> CGImage? {
         guard let id = sheet.sourceSpriteID else { return nil }
         lock.lock(); defer { lock.unlock() }
@@ -573,10 +494,7 @@ final class HDGraphics: @unchecked Sendable {
         return atlas.frameImage(frame)
     }
 
-    /// The HD UI portrait for a hull's base sprite: front three-quarter,
-    /// transparent (`onBlack: false`, for the red target silhouette) or on
-    /// black like the original shipyard art (`onBlack: true`). nil when HD is
-    /// off or the hull has no model.
+    /// `onBlack: false` is for the red target silhouette.
     func portrait(baseSpriteID: Int, onBlack: Bool) -> CGImage? {
         lock.lock(); defer { lock.unlock() }
         guard enabled, let p = portraits[baseSpriteID] else { return nil }
@@ -591,9 +509,6 @@ final class HDGraphics: @unchecked Sendable {
         return out
     }
 
-    /// The HD portrait on the coloured gradient behind `classic` (the hull's
-    /// original shipyard picture), so factions still read at a glance.
-    /// `key` names the classic picture (e.g. its PICT id) for caching.
     func portrait(baseSpriteID: Int, over classic: CGImage, key: Int) -> CGImage? {
         let cacheKey = "\(baseSpriteID)-\(key)"
         lock.lock()
@@ -606,16 +521,13 @@ final class HDGraphics: @unchecked Sendable {
         return out
     }
 
-    /// The HD portrait recoloured like a classic pre-tinted picture (the main
-    /// menu's targeting PICT): its brightness, in the classic picture's
-    /// average lit colour, on black — so it composites additively the same way.
+    /// Recoloured to the classic PICT's average lit colour on black, so it composites additively.
     func tintedPortrait(baseSpriteID: Int, like classic: CGImage) -> CGImage? {
         lock.lock()
         let cached = tintedPortraits[baseSpriteID]
         lock.unlock()
         if let cached { return cached }
         guard let p = portrait(baseSpriteID: baseSpriteID, onBlack: false) else { return nil }
-        // The classic picture's lit colour.
         func pixels(_ img: CGImage) -> (CGContext, UnsafeMutablePointer<UInt8>)? {
             guard let ctx = HDAtlas.makeContext(width: img.width, height: img.height), let d = ctx.data else { return nil }
             ctx.draw(img, in: CGRect(x: 0, y: 0, width: img.width, height: img.height))
@@ -636,7 +548,7 @@ final class HDGraphics: @unchecked Sendable {
         for y in 0..<p.height {
             for x in 0..<p.width {
                 let i = y * pctx.bytesPerRow + x * 4
-                // Premultiplied: luminance already carries coverage → on black.
+                // Premultiplied, so luminance already carries coverage.
                 let l = (0.3 * Double(pp[i]) + 0.59 * Double(pp[i + 1]) + 0.11 * Double(pp[i + 2])) / 255
                 let v = min(1, l * 1.35)
                 pp[i] = UInt8(v * tint.x * 255); pp[i + 1] = UInt8(v * tint.y * 255)
@@ -648,15 +560,11 @@ final class HDGraphics: @unchecked Sendable {
         return out
     }
 
-    /// Whether `spriteID` has HD art ready (its own enhancement or a model's
-    /// effect layer).
     func isReady(_ spriteID: Int) -> Bool {
         lock.lock(); defer { lock.unlock() }
         return enabled && atlases[spriteID] != nil
     }
 
-    /// Forget every prepared atlas and texture (and, with `disk`, the bake
-    /// cache) so the next prewarm re-reads and re-renders everything.
     func reset(clearDiskCache disk: Bool) {
         lock.lock()
         atlases = [:]; textures = [:]; failed = []; pending = []; modelHulls = [:]; shieldAtlases = [:]; shieldTextures = [:]; generation += 1
@@ -665,8 +573,6 @@ final class HDGraphics: @unchecked Sendable {
         if disk { bakeCache?.removeAll(); liveModelCache?.removeAll() }
     }
 
-    /// Release GPU textures (memory warning / system change). Atlases stay,
-    /// so they rebuild instantly on next use.
     func evictTextures() {
         lock.lock(); defer { lock.unlock() }
         if !textures.isEmpty { PerfMonitor.shared.noteEviction("HD textures (\(textures.count) sheets)") }
@@ -674,14 +580,11 @@ final class HDGraphics: @unchecked Sendable {
     }
 }
 
-/// A model hull's live-drawing fit, and the frame size it's fitted to.
 private struct LiveFit {
     let calibration: LiveHullCalibration
     let size: CGSize
 }
 
-/// A loaded live model (at the current detail) and the effect layers its
-/// hull has classic overlays for (those glow as their own baked sheets).
 private struct LiveModel {
     let node: SCNNode
     let overlayLayers: Set<GraphicsEnhancement.EffectLayer>

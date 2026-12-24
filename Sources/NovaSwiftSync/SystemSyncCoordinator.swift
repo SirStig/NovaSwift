@@ -21,72 +21,42 @@ import NovaSwiftNet
 ///
 /// Scope of this slice: **player ships** (the "come help me" core). NPC/projectile
 /// sync rides the same snapshot channel and is layered on next. See
-/// `docs/MULTIPLAYER.md` → "Layer 2".
+/// `docs/development/MULTIPLAYER.md`.
 public final class SystemSyncCoordinator {
     public let localPlayerID: String
 
-    /// Client side: authority entity id → our local mirror ship's entity id, for
-    /// every remote **player** we've injected into the local `World`. Reset when the
-    /// local player changes system (a fresh `World` invalidates all mirrors).
-    /// Keyed by the owning **playerID** (not the authority's entity id) so a mirror
-    /// survives an authority handoff — the new authority reports the same players by
-    /// id, so their ships update in place instead of blinking out and respawning.
+    /// Keyed by playerID so mirrors survive an authority handoff.
     private var playerMirrorID: [String: Int] = [:]
-    /// Client side: authority entity id → our local mirror id, for every **NPC**
-    /// mirrored from the authority's snapshot (shared world / co-op combat).
     private var npcMirrorIDByAuthorityID: [Int: Int] = [:]
-    /// Client side: one-shot effects (explosions) from applied snapshots, waiting to
-    /// be replayed into the world *after* its step (step clears events). Drained by
-    /// `flushEffects`.
+    /// Replayed after the world's step, which clears events.
     private var pendingEffects: [EffectNetState] = []
-    /// Ships dropped from received snapshots as impossible (finite/range/hull checks): the driver reports a peer whose
-    /// snapshots keep losing entries.
     public private(set) var rejectedEntries = 0
-    /// `SessionRules.deathReal`: when false a snapshot can never put our own armor below 1 (death isn't real in this game).
     public var deathReal = true
 
-    /// Authority side: the freshest input each client has sent, plus the highest
-    /// `seq` seen from it so stale/out-of-order unreliable frames are dropped.
+    /// Drops stale unreliable frames by `seq`.
     private var latestInput: [String: NetIntent] = [:]
     private var highestSeq: [String: UInt32] = [:]
-    /// Authority side: each client's newest reported pose, applied once to its ship on the next `applyInputs` (between
-    /// frames the ship simulates from that client's intent).
     private var pendingPose: [String: ShipPose] = [:]
-    /// Authority side: client playerID → local entity id of the mirror ship we
-    /// inject for that co-located client and simulate from its inputs.
     private var clientShipID: [String: Int] = [:]
-    /// Monotonic clock (seconds) for input staleness and loadout refresh. Tests replace it.
     public var clock: () -> Double = { ProcessInfo.processInfo.systemUptime }
 
-    /// Authority side: when each client's newest accepted input arrived (`clock()` time).
     private var lastInputAt: [String: Double] = [:]
-    /// A client that sent nothing newer for this long is treated as releasing every control (coast, no fire) instead of
-    /// replaying its last held keys forever.
+    /// After this, treat all controls as released.
     public static let staleInputSeconds = 0.5
-    /// Authority side: each client's latest combat loadout, applied to its simulated copy. `loadoutDirty` marks one
-    /// that arrived since the copy was last configured.
     private var pendingLoadout: [String: ShipLoadoutNet] = [:]
     private var loadoutDirty: Set<String> = []
     private var appliedLoadoutKey: [String: [Double]] = [:]
-    /// Highest loadout `rev` applied per client, echoed in its snapshots (`ackLoadoutRev`).
     private var ackedLoadoutRev: [String: UInt32] = [:]
-    /// A hull we failed to rebuild a copy into (type unknown to the game data), so we don't retry every frame.
     private var typeRebuildFailed: [String: Int] = [:]
-    /// Each client's reported life generation (`InputFrame.lifeID`).
     private var clientLife: [String: UInt32] = [:]
-    /// Clients whose simulated copy was destroyed and who have not reported a new life yet: no re-injection (that
-    /// instant full-health respawn is what hid the death), and their snapshot entry stays `destroyed`.
+    /// No re-injection until the client reports a new life.
     private struct DeathMark { var life: UInt32?; var at: Double; var lastType: Int; var name: String }
     private var deathPending: [String: DeathMark] = [:]
-    /// Clients that told us they are landed: no ship in the world or snapshot until they launch.
     private var landedClients: Set<String> = []
-    /// Kills credited to a client, resent in each of its snapshots until it acks them.
     private var pendingCredits: [String: [KillCreditNet]] = [:]
     private var creditSeq: [String: UInt32] = [:]
     private static let maxPendingCredits = 64
 
-    // Client side.
-    /// Our life generation: bumped whenever our ship starts over (respawn, world rebuild). Never reset to 0.
     private var lifeID: UInt32 = 1
     private var wasPlayerAlive = true
     private var loadoutRev: UInt32 = 0
@@ -96,9 +66,7 @@ public final class SystemSyncCoordinator {
     private var launchPending = false
     private var holdingHealth = false
     private var holdRev: UInt32?
-    /// Seconds between loadout refreshes when nothing changed (covers a dropped unreliable frame / a new authority).
     public static let loadoutRefreshSeconds = 2.0
-    /// The app/driver sets this while the local player is landed: snapshots must not touch our (just repaired) health.
     public var suspendHealthAdoption = false
     private var lastCreditSeq: UInt32 = 0
     private var pendingKillCredits: [KillCreditNet] = []
@@ -136,8 +104,6 @@ public final class SystemSyncCoordinator {
         launchPending = false
     }
 
-    /// Drop all per-system state. Call on a local system change or role change —
-    /// the old `World`'s entity ids and the old authority's ids no longer apply.
     public func reset() {
         playerMirrorID.removeAll()
         npcMirrorIDByAuthorityID.removeAll()
@@ -147,10 +113,7 @@ public final class SystemSyncCoordinator {
         wasPlayerAlive = true
     }
 
-    /// Drop only the **NPC** mirrors + NPC-side state, keeping player mirrors. Used
-    /// on an authority handoff (same system, new host): NPC entity ids are the old
-    /// authority's and no longer valid, but players are keyed by stable id so their
-    /// ships carry through the switch without blinking.
+    /// NPC ids belong to the old authority; players are keyed by stable id.
     public func resetForAuthorityChange() {
         npcMirrorIDByAuthorityID.removeAll()
         clearAuthorityState()
@@ -161,9 +124,7 @@ public final class SystemSyncCoordinator {
         lastLoadoutKey = nil
     }
 
-    /// The local player just launched from a landing (called by the driver on the landed -> flying edge). The next input
-    /// carries a fresh loadout, and snapshots may not touch our health until the authority confirms it built our copy
-    /// from it - otherwise the pre-launch copy's health would undo the repair done on landing.
+    /// Blocks health adoption until the authority rebuilds our copy, or the stale copy undoes the landing repair.
     public func beginLaunchHold() {
         launchPending = true
         holdingHealth = true
@@ -171,15 +132,11 @@ public final class SystemSyncCoordinator {
         forceLoadout = true
     }
 
-    /// The hull the authority should simulate for `client`: its reported loadout's, nil until one arrived.
     public func desiredShipType(for client: String) -> Int? {
         guard let t = pendingLoadout[client]?.shipTypeID, t >= 0 else { return nil }
         return t
     }
 
-    /// Replay one-shot effects (explosions) from applied snapshots into the world,
-    /// then clear them. Call **after** `world.step` (which clears the frame's
-    /// events) and before the scene drains — so a client sees the authority's booms.
     public func flushEffects(into world: World) {
         if !pendingEffects.isEmpty {
             for e in pendingEffects {
@@ -187,8 +144,6 @@ public final class SystemSyncCoordinator {
             }
             pendingEffects.removeAll(keepingCapacity: true)
         }
-        // Kills the authority credited to us: replay as the engine's own player-kill bookkeeping (rating, legal
-        // record, "destroy" mission goal), after the step like the effects above.
         if !pendingKillCredits.isEmpty {
             for c in pendingKillCredits {
                 world.applyNetworkKillCredit(government: c.government, shipStrength: max(1, min(c.strength, 100_000)),
@@ -199,23 +154,13 @@ public final class SystemSyncCoordinator {
     }
 
 
-    /// Promote the world we were mirroring (as a client) into one we now own (as the
-    /// new authority) — a **seamless handoff**: nothing is torn down and respawned.
-    /// The co-located friends' `remotePlayer` ships become the client ships we drive
-    /// from their inputs; the `networkMirror` NPCs are handed back so the app can
-    /// re-attach AI brains, keeping the same cast rather than re-rolling it. Call
-    /// this instead of `reset()` when transitioning client → authority.
-    ///
-    /// Returns the NPC ships to promote (the app clears `networkMirror` + attaches a
-    /// brain on each).
+    /// Client to authority handoff without respawn; use instead of `reset()`. Returns NPCs needing a brain and `networkMirror` cleared.
     @discardableResult
     public func promoteToAuthority(world: World) -> [Ship] {
-        // Adopt co-located players as the clients we now simulate.
         clientShipID.removeAll()
         for ship in world.remotePlayerShips {
             if let peer = ship.remotePlayer?.peerID { clientShipID[peer] = ship.entityID }
         }
-        // Hand back the NPC mirrors for promotion; drop the client-side maps.
         let npcs = world.npcs.filter { $0.networkMirror }
         playerMirrorID.removeAll()
         npcMirrorIDByAuthorityID.removeAll()
@@ -224,16 +169,7 @@ public final class SystemSyncCoordinator {
     }
 
 
-    /// Ensure the authority's `World` holds a driven mirror ship for every
-    /// co-located client, and remove mirrors for clients who left. The population
-    /// comes from **presence** (not a snapshot) — these ships are what
-    /// `applyInputs` then steers from each client's streamed input, and what the
-    /// broadcast snapshot reports back so everyone sees them. Call when the
-    /// co-located set changes (and it's cheap to call every frame).
-    ///
-    /// `makeShip(clientID, name)` builds the hull — the app sizes/sprites it and
-    /// positions it near the authority's player; the default is a headless combat
-    /// hull at the origin.
+    /// Population comes from presence, not snapshots.
     @discardableResult
     public func syncClients(_ clients: [(id: String, name: String)], into world: World,
                             makeShip: (String, String) -> Ship = SystemSyncCoordinator.defaultClientShip,
@@ -247,7 +183,6 @@ public final class SystemSyncCoordinator {
         for client in clients {
             let id = client.id
             present.insert(id)
-            // Landed: no ghost ship (in the world or the snapshot) until the client launches.
             if landedClients.contains(id) {
                 if let localID = clientShipID[id] {
                     world.removeShip(entityID: localID)
@@ -256,8 +191,7 @@ public final class SystemSyncCoordinator {
                 }
                 continue
             }
-            // Destroyed: stay dead until the client reports a new life (or, for a build that doesn't report one, a
-            // short cooldown) instead of re-injecting a fresh full-health copy the next frame.
+            // Stay dead until a new life is reported (short cooldown for older builds).
             if let mark = deathPending[id] {
                 let cleared: Bool
                 if mark.life != nil || clientLife[id] != nil { cleared = clientLife[id] != mark.life }
@@ -270,8 +204,7 @@ public final class SystemSyncCoordinator {
             }
             let wanted = desiredShipType(for: id) ?? typeOf(id)
             if let localID = clientShipID[id], let existing = world.ship(id: localID) {
-                // A wreck plays out its death sequence (noteDeaths marked it); a living copy of the wrong hull (the
-                // client bought a ship) is rebuilt in place, keeping its pose.
+                // A living copy of the wrong hull is rebuilt in place.
                 guard existing.isAlive, let wanted, wanted >= 0, existing.shipTypeID != wanted,
                       typeRebuildFailed[id] != wanted else { continue }
                 let fresh = makeShip(id, client.name)
@@ -322,7 +255,6 @@ public final class SystemSyncCoordinator {
         return (injected, removed)
     }
 
-    /// Mark clients whose simulated copy just died (while the wreck is still in the world, so it can't be missed).
     private func noteDeaths(in world: World) {
         for (client, localID) in clientShipID where deathPending[client] == nil {
             if let ship = world.ship(id: localID), !ship.isAlive {
@@ -332,8 +264,6 @@ public final class SystemSyncCoordinator {
         }
     }
 
-    /// Make a client's copy match its reported loadout: health maxima and regen (the client owns those), the weapon
-    /// set, and - only for a freshly created copy - the starting health the client had.
     private func configureCopy(_ ship: Ship, for client: String, world: World, fresh: Bool) {
         guard let l = pendingLoadout[client] else { return }
         loadoutDirty.remove(client)
@@ -348,8 +278,7 @@ public final class SystemSyncCoordinator {
             ship.shield = min(ship.shield, l.maxShield)
             ship.armor = min(ship.armor, l.maxArmor)
         }
-        // Weapons: rebuild the mounts only when the fitted set changed (rebuilding resets cooldowns); otherwise just
-        // follow the client's ammo count.
+        // Rebuilding mounts resets cooldowns, so only on a changed set.
         let have = ship.weapons.flatMap { [Double($0.spec.id), Double($0.count)] }
         let want = l.weapons.flatMap { [Double($0.id), Double($0.count)] }
         if have != want, let galaxy = world.galaxy {
@@ -365,9 +294,6 @@ public final class SystemSyncCoordinator {
         if let rev = l.rev { ackedLoadoutRev[client] = rev }
     }
 
-    /// Record a client's input (wire `NetSession.onInput` to this). Keeps only the
-    /// freshest frame per client by `seq`, so a late/duplicate unreliable packet
-    /// can't rewind a client's control.
     public func receiveInput(_ frame: InputFrame, from client: String) {
         if let seen = highestSeq[client], frame.seq <= seen { return }
         highestSeq[client] = frame.seq
@@ -386,16 +312,7 @@ public final class SystemSyncCoordinator {
         }
     }
 
-    /// Publish each client's freshest input into `world.remoteIntents`, keyed by the
-    /// mirror ship whose `remotePlayer.peerID` is that client, and move the ship to the
-    /// pose the client last reported. Call **before** `world.step`. A client with no ship
-    /// yet (not injected) is skipped; a ship with no fresh input keeps coasting (handled
-    /// in the engine as an empty intent).
-    ///
-    /// The client owns its own movement: replaying only its relative turn/thrust keys
-    /// from a hull we spawned at a guessed heading keeps that heading error forever (the
-    /// friend's ship shows rotated, and pulling the client toward our copy bends its
-    /// thrust and stops its jump brake from settling).
+    /// Call before `world.step`. The client owns its movement: replaying relative keys alone keeps heading error forever.
     public func applyInputs(to world: World) {
         guard !latestInput.isEmpty || !pendingPose.isEmpty || !loadoutDirty.isEmpty else { return }
         let now = clock()
@@ -417,15 +334,11 @@ public final class SystemSyncCoordinator {
         }
     }
 
-    /// Build the snapshot to send to clients. Call **after** `world.step`. Recipient-agnostic; use
-    /// `snapshot(for:from:)` to add the parts that are per client.
     public func snapshot(of world: World, tick: UInt32, ackInputSeq: UInt32 = 0) -> WorldSnapshot {
         noteDeaths(in: world)
         var snap = WorldSnapshot.build(from: world, localPlayerID: localPlayerID,
                                        tick: tick, ackInputSeq: ackInputSeq)
         snap.clientPosesAuthoritative = true
-        // A client whose copy is gone but whose death is still pending keeps a `destroyed` entry (armor 0), so the
-        // client learns it died instead of the entry just vanishing. Entries are tagged with the client's life.
         for i in snap.ships.indices where snap.ships[i].destroyed == true {
             if let owner = snap.ships[i].playerID { snap.ships[i].life = deathPending[owner]?.life }
         }
@@ -435,7 +348,6 @@ public final class SystemSyncCoordinator {
                 x: 0, y: 0, vx: 0, vy: 0, angle: 0, shield: 0, armor: 0, control: .remote,
                 destroyed: true, life: mark.life))
         }
-        // Kills a client's copy landed since the last frame, queued with a per-client sequence.
         for credit in world.drainRemoteKillCredits() where clientShipID[credit.peerID] != nil {
             let seq = (creditSeq[credit.peerID] ?? 0) &+ 1
             creditSeq[credit.peerID] = seq
@@ -448,8 +360,6 @@ public final class SystemSyncCoordinator {
         return snap
     }
 
-    /// `base` addressed to one client: its own kill credits, the loadout revision the authority has applied for it, and
-    /// the newest input seq received from it.
     public func snapshot(for client: String, from base: WorldSnapshot) -> WorldSnapshot {
         var s = base
         s.ackInputSeq = highestSeq[client] ?? 0
@@ -459,9 +369,6 @@ public final class SystemSyncCoordinator {
     }
 
 
-    /// This frame's input to send to the authority (from the local player's intent),
-    /// carrying our ship's predicted pose, and its combat loadout when that changed (plus a slow refresh).
-    /// `landed` flags us as docked so the authority drops our ship from the shared world.
     public func input(from intent: ControlIntent, tick: UInt32, seq: UInt32, ship: Ship? = nil,
                       landed: Bool = false) -> InputFrame {
         let pose = ship.map {
@@ -469,7 +376,6 @@ public final class SystemSyncCoordinator {
         }
         var loadout: ShipLoadoutNet?
         if let ship, !landed {
-            // Coming back to life (respawn, eject into a pod) starts a new life generation.
             let alive = ship.isAlive
             if alive && !wasPlayerAlive { lifeID &+= 1; forceLoadout = true }
             wasPlayerAlive = alive
@@ -502,22 +408,8 @@ public final class SystemSyncCoordinator {
         return l
     }
 
-    /// Reconcile a received snapshot into the local `World` — the shared co-op
-    /// world. For each ship the authority reports:
-    /// - **our own ship** (`playerID == localPlayerID`): we keep predicting its
-    ///   position locally but adopt the authority's **health** (shield/armor), so
-    ///   damage the authority's sim deals to us actually lands, and blend/snap our
-    ///   predicted transform toward the authority's report (`reconcileOwnShip`) so
-    ///   the two independent sims can't drift apart unbounded;
-    /// - **another player**: inject/update a `remotePlayer` mirror (nameplate/blip);
-    /// - **an NPC** (`playerID == nil`): inject/update a `networkMirror` mirror, so
-    ///   both players see and fight the same ambient/AI ships.
-    /// Mirrors for ships that dropped out of the snapshot are removed.
-    ///
-    /// `makeMirror` builds a player-mirror hull, `makeNPCMirror` an NPC-mirror hull,
-    /// both from the wire state (the app sprites them from `state.shipTypeID`);
-    /// defaults are provided for headless use/tests. The client's own spawner must
-    /// be paused (`World.spawningPaused`) so it doesn't fight these injected NPCs.
+    /// Own ship: keep predicted position, adopt authority health and converge. Mirrors absent from the snapshot are removed.
+    /// The client's spawner must be paused (`World.spawningPaused`).
     @discardableResult
     public func apply(_ rawSnapshot: WorldSnapshot, to world: World, authorityPeer: String,
                       shipTypeKnown: ((Int) -> Bool)? = nil,
@@ -525,8 +417,7 @@ public final class SystemSyncCoordinator {
                       makeNPCMirror: (ShipNetState) -> Ship = SystemSyncCoordinator.defaultMirror)
         -> (injected: [Int], removed: [Int])
     {
-        // Never trust the wire: drop non-finite / out-of-range ships, cap list sizes, and (when the game data is
-        // known) ships whose hull doesn't exist. A bad entry is simply absent, as if the ship had left.
+        // Never trust the wire.
         var snapshot = NetValidation.sanitized(rawSnapshot)
         if let shipTypeKnown {
             snapshot.ships = snapshot.ships.filter { $0.shipTypeID < 0 || shipTypeKnown($0.shipTypeID) }
@@ -539,12 +430,9 @@ public final class SystemSyncCoordinator {
 
         for state in snapshot.ships {
             if state.playerID == localPlayerID {
-                // Our own ship: predicted locally, but health is authoritative.
                 ownAuthorityID = state.id
                 if state.destroyed == true {
-                    // The authority destroyed our ship: run the normal local death (armor <= 0). A notice from an
-                    // earlier life, or while we're landed / just launched, must not kill the current one; when death
-                    // isn't real it can't kill us at all.
+                    // Ignore death notices from an earlier life or while landed.
                     if deathReal, state.life == nil || state.life == lifeID, !holdingHealth,
                        !suspendHealthAdoption, world.player.isAlive {
                         world.player.shield = 0
@@ -552,8 +440,7 @@ public final class SystemSyncCoordinator {
                     }
                     continue
                 }
-                // After a launch (or while landed) the authority's copy of us predates the repair: don't adopt its
-                // health until it confirms it rebuilt the copy from our fresh loadout.
+                // The authority's copy predates the repair until it confirms the rebuild.
                 var adoptHealth = !suspendHealthAdoption
                 if holdingHealth {
                     adoptHealth = false
@@ -565,22 +452,17 @@ public final class SystemSyncCoordinator {
                         }
                     }
                 }
-                // Health is authoritative for damage, but a snapshot can't heal past our own maxima, and
-                // when death isn't real it can't kill us.
                 if adoptHealth {
                     world.player.shield = max(0, min(state.shield, world.player.maxShield))
                     world.player.armor = max(deathReal ? 0 : 1, min(state.armor, world.player.maxArmor))
                 }
-                // An authority that adopts our sent pose echoes it back a round trip late: converging toward
-                // that would drag us backwards. Only older, input-replaying authorities need the correction.
+                // Authorities that adopt our pose echo it late; converging would drag us back.
                 if snapshot.clientPosesAuthoritative != true {
                     reconcileOwnShip(world.player, authoritative: state)
                 }
                 continue
             }
             if let owner = state.playerID {
-                // Another player — keyed by stable playerID so it survives a handoff. A destroyed one is simply
-                // absent (its mirror is removed below).
                 if state.destroyed == true { continue }
                 seenPlayerIDs.insert(owner)
                 if let localID = playerMirrorID[owner], let ship = world.ship(id: localID) {
@@ -593,7 +475,6 @@ public final class SystemSyncCoordinator {
                     injected.append(localID)
                 }
             } else {
-                // An NPC in the authority's world.
                 seenNPCIDs.insert(state.id)
                 if let localID = npcMirrorIDByAuthorityID[state.id], let ship = world.ship(id: localID) {
                     updateMirror(ship, from: state)
@@ -607,7 +488,6 @@ public final class SystemSyncCoordinator {
             }
         }
 
-        // Anyone/anything that dropped out of the snapshot: remove its mirror.
         var removed: [Int] = []
         for (owner, localID) in playerMirrorID where !seenPlayerIDs.contains(owner) {
             world.removeShip(entityID: localID)
@@ -621,9 +501,6 @@ public final class SystemSyncCoordinator {
         }
         remapEscortLeaders(snapshot, world: world, ownAuthorityID: ownAuthorityID)
 
-        // Re-seed the authority's in-flight shots as visual echoes (skip our own —
-        // we already fired those locally). Replaced wholesale each snapshot; they
-        // dead-reckon on their velocity in between.
         world.clearVisualProjectiles()
         for shot in snapshot.shots where shot.ownerID != ownAuthorityID {
             world.spawnVisualProjectile(
@@ -633,8 +510,6 @@ public final class SystemSyncCoordinator {
                 spinShots: shot.spinShots, translucentShots: shot.translucentShots)
         }
 
-        // Same for beams (also skip our own — the authority welds ours to our
-        // predicted ship, but we draw those from our own local beam already).
         world.clearVisualBeams()
         for beam in snapshot.beams where beam.shooterID != ownAuthorityID {
             let color = beam.color.flatMap { c -> (r: Double, g: Double, b: Double)? in
@@ -649,11 +524,8 @@ public final class SystemSyncCoordinator {
                                   coronaColor: coronaColor, coronaFalloff: beam.coronaFalloff)
         }
 
-        // Buffer one-shot effects; the app flushes them into the world after its
-        // step (events are cleared at the start of `step`, so we can't emit now).
         pendingEffects.append(contentsOf: snapshot.effects)
-        // Kills the authority credits to us. Each is resent until we ack it (the channel is unreliable), so apply
-        // each sequence number once.
+        // Resent until acked, so apply each seq once.
         if let credits = snapshot.credits {
             for c in credits.sorted(by: { $0.seq < $1.seq }) where c.seq > lastCreditSeq {
                 pendingKillCredits.append(c)
@@ -663,9 +535,7 @@ public final class SystemSyncCoordinator {
         return (injected, removed)
     }
 
-    /// Keep the NPC's original disposition on the mirror so a promotion resumes it.
-    /// Out-of-range wire values are ignored. A snapshot with none of these fields
-    /// (an older build) leaves a brain-less mirror; promotion then falls back to the hull.
+    /// Older builds send none, so promotion falls back to the hull.
     private func adoptNPCIdentity(_ ship: Ship, from state: ShipNetState, world: World) {
         if let pid = state.personID, (1...100_000).contains(pid) { ship.personID = pid }
         let hasWire = state.aiType != nil || state.personID != nil || state.leaderID != nil
@@ -698,8 +568,6 @@ public final class SystemSyncCoordinator {
         ship.brain = brain
     }
 
-    /// `leaderID` on the wire is the authority's entity id. Point it at the local mirror
-    /// (or the local player) once every ship in this snapshot exists.
     private func remapEscortLeaders(_ snapshot: WorldSnapshot, world: World, ownAuthorityID: Int?) {
         var authToLocal = npcMirrorIDByAuthorityID
         if let ownAuthorityID { authToLocal[ownAuthorityID] = World.playerEntityID }
@@ -711,15 +579,10 @@ public final class SystemSyncCoordinator {
         for state in snapshot.ships where state.playerID == nil {
             guard let local = npcMirrorIDByAuthorityID[state.id],
                   let ship = world.ship(id: local) else { continue }
-            // Unconditional: an escort the authority released (leaderID nil) must drop its
-            // old leader too, or a promoted mirror resumes escorting a ship that is gone.
             ship.brain?.leaderID = state.leaderID.flatMap { authToLocal[$0] }
         }
     }
 
-    /// Snap a mirror ship to its latest networked state. Position/velocity/angle are
-    /// set directly; between snapshots the engine coasts the ship on that velocity
-    /// (empty intent, no brain) — simple dead-reckoning until the next snapshot.
     private func updateMirror(_ ship: Ship, from state: ShipNetState) {
         ship.position = Vec2(state.x, state.y)
         ship.velocity = Vec2(state.vx, state.vy)
@@ -728,18 +591,14 @@ public final class SystemSyncCoordinator {
         ship.armor = state.armor
     }
 
-    /// Small per-snapshot blend factor for the own-ship convergence correction.
     private static let ownShipBlendFactor = 0.15
-    /// Divergence (world units) beyond which we snap instead of blending — a gap
-    /// this big means the two sims have genuinely desynced (e.g. differing
-    /// per-device `gameSpeed`, a dropped input) rather than ordinary float drift,
-    /// so smoothing it out over many frames would just look like sliding.
+    /// Beyond this the sims have desynced, so snap.
     private static let ownShipSnapDistance = 400.0
     private static let ownShipMaxCorrection = 60_000.0
 
     /// Correct our own predicted ship toward the authority's report of it. We don't
     /// keep an input-seq history to replay (no true client-side reconciliation
-    /// yet — see docs/MULTIPLAYER.md), so this is a convergence correction: each
+    /// yet — see docs/development/MULTIPLAYER.md), so this is a convergence correction: each
     /// snapshot nudges position/velocity a fraction of the way toward the
     /// authoritative value. Without this, the two sims run independent, unsynced
     /// physics steps (different `dt` sequences, possibly different per-device
@@ -750,7 +609,6 @@ public final class SystemSyncCoordinator {
         let authoritativeVelocity = Vec2(state.vx, state.vy)
         let error = (authoritativePosition - ship.position).length
         guard error > 0.01 else { return }
-        // An authority can't fling us across the galaxy: a "correction" far beyond any star system is ignored.
         guard error <= Self.ownShipMaxCorrection else { rejectedEntries += 1; return }
         if error > Self.ownShipSnapDistance {
             ship.position = authoritativePosition
@@ -762,9 +620,7 @@ public final class SystemSyncCoordinator {
         }
     }
 
-    /// Default mirror hull for headless use: generous stats so the dead-reckoning
-    /// speed clamp is inert (we set velocity from the wire). The app overrides this
-    /// to build a properly-sized/sprited hull from the player's `shipTypeHint`.
+    /// Huge speed cap so dead reckoning isn't clamped.
     public static func defaultMirror(_ state: ShipNetState) -> Ship {
         let stats = ShipStats(maxSpeed: 1_000_000, acceleration: 0, turnRate: 0)
         let ship = Ship(name: state.name, stats: stats,
@@ -775,10 +631,6 @@ public final class SystemSyncCoordinator {
         return ship
     }
 
-    /// Default authority-side hull for a co-located client (headless use): a real
-    /// combat hull so it responds to the client's inputs under the authority's
-    /// simulation. The app overrides this to build the friend's actual hull from
-    /// their `shipTypeHint` and place it beside the authority's player.
     public static func defaultClientShip(_ id: String, _ name: String) -> Ship {
         Ship(name: name, stats: ShipStats(maxSpeed: 300, acceleration: 200, turnRate: .pi))
     }

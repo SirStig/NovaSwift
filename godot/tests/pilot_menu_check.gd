@@ -1,5 +1,4 @@
-# Headless drive of screens/PilotMenu.gd: new pilot -> chosen signal -> reopen ->
-# list shows it -> delete flow. Run like pilot_selfcheck.gd.
+# Run like pilot_selfcheck.gd.
 extends SceneTree
 
 const PilotMenu = preload("res://screens/PilotMenu.gd")

@@ -1,8 +1,6 @@
 import XCTest
 @testable import NovaSwiftNet
 
-/// Host moderation: kick removes a player and tells them to leave; ban also
-/// blacklists the id so a rejoin is refused for the rest of the session.
 final class ModerationTests: XCTestCase {
 
     private func makeSessions(_ ids: [String]) -> [NetSession] {
@@ -44,7 +42,6 @@ final class ModerationTests: XCTestCase {
         XCTAssertTrue(host.isBanned("guest"))
         XCTAssertNil(host.presence["guest"])
 
-        // A banned player re-announcing is ignored by the host.
         guest.updateLocalPresence(name: "Guest", systemID: 2)
         XCTAssertNil(host.presence["guest"], "a banned player's presence is refused")
     }

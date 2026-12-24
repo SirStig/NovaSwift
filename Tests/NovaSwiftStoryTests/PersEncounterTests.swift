@@ -2,7 +2,6 @@ import XCTest
 import NovaSwiftKit
 @testable import NovaSwiftStory
 
-/// pêrs hail quotes + LinkMission offering, honouring the flag conditions.
 final class PersEncounterTests: XCTestCase {
     private func put16(_ b: inout [UInt8], _ off: Int, _ v: Int) {
         let u = UInt16(bitPattern: Int16(truncatingIfNeeded: v))
@@ -11,7 +10,6 @@ final class PersEncounterTests: XCTestCase {
     private func putStr(_ b: inout [UInt8], _ off: Int, _ s: String) {
         for (i, byte) in Array(s.utf8).enumerated() { b[off + i] = byte }
     }
-    /// A STR# resource from a list of strings.
     private func strList(_ id: Int, _ items: [String]) -> Resource {
         var b: [UInt8] = [UInt8(items.count >> 8), UInt8(items.count & 0xff)]
         for s in items { let bytes = Array(s.utf8); b.append(UInt8(bytes.count)); b += bytes }
@@ -23,7 +21,6 @@ final class PersEncounterTests: XCTestCase {
         put16(&b, 44, commQuote); put16(&b, 46, hailQuote); put16(&b, 48, linkMission); put16(&b, 50, flags)
         return Resource(type: NovaType.pers, id: id, name: "Jack Folstam", data: Data(b))
     }
-    /// A ship-offered (AvailLoc 2) mission that passes every offering gate.
     private func mission(_ id: Int) -> Resource {
         MissionSpec(id: id, availLocation: 2, availRandom: 100).resource()
     }
@@ -46,13 +43,11 @@ final class PersEncounterTests: XCTestCase {
     }
 
     func testHailQuoteGatedByGrudge() {
-        // Flag 0x0004: only show HailQuote when the ship has a grudge.
+        // Flag 0x0004.
         let g = game(persFlags: 0x0004)
         var player = PlayerState(currentSystem: 128)
         let engine = StoryEngine(game: g, player: player)
-        // No grudge yet → the grudge-only hail quote is withheld.
         XCTAssertNil(PersEncounter.hail(g.pers(131)!, player: engine.player, game: g, engine: engine).hailQuote)
-        // With a grudge recorded → it shows.
         player.recordPersGrudge(131)
         let engine2 = StoryEngine(game: g, player: player)
         XCTAssertEqual(PersEncounter.hail(g.pers(131)!, player: player, game: g, engine: engine2).hailQuote,
@@ -61,7 +56,7 @@ final class PersEncounterTests: XCTestCase {
 
     func testHailQuoteGatedByAttackingContext() {
         // Flag 0x0010: only show HailQuote when the ship begins to attack
-        // the player (SESSION_AUDIT_FOLLOWUPS.md §A — previously decoded but
+        // the player (previously decoded but
         // never actually consulted by `hail`'s gating).
         let g = game(persFlags: 0x0010)
         let engine = StoryEngine(game: g, player: PlayerState(currentSystem: 128))
@@ -73,7 +68,7 @@ final class PersEncounterTests: XCTestCase {
     }
 
     func testMissionOnBoardNotOfferedOnHail() {
-        // Flag 0x0200: LinkMission is offered on boarding, not hailing.
+        // Flag 0x0200.
         let g = game(persFlags: 0x0200)
         let engine = StoryEngine(game: g, player: PlayerState(currentSystem: 128))
         XCTAssertNil(PersEncounter.hail(g.pers(131)!, player: engine.player, game: g, engine: engine).offerMissionID)

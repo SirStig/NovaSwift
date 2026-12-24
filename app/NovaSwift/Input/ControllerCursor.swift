@@ -1,83 +1,48 @@
 import SwiftUI
 import GameController
 
-/// Registry of controller-clickable UI targets. Views opt in with
-/// `.cursorClickable(action)`, which records their global-space frame here;
-/// `ControllerCursorOverlay` reads it to decide what a press of Ⓐ activates.
-///
-/// Three things scope which targets a press can reach, so the cursor only ever
-/// acts on what the player can actually see on top:
-/// - **Host** — each window-like surface (the root view, every sheet / full-
-///   screen cover) mounts its own cursor via `.cursorHost()`; targets belong to
-///   the host they're drawn in, and only the topmost host's cursor runs. (A
-///   sheet is a separate presentation: the root overlay draws *under* it on
-///   iOS/tvOS and in another window on macOS, and its global coordinates are
-///   its own.)
-/// - **Layer** — `.cursorModal()` lifts an in-hierarchy dialog/overlay one
-///   layer above what it covers; only the highest occupied layer in the host is
-///   live, so Ⓐ can't press a button hidden behind a dialog and Ⓑ can't cancel
-///   the screen underneath it.
-/// - **Suspension** — while something else owns the pad (a rebind capture, the
-///   tvOS system keyboard) the cursor is inert.
+/// `.cursorClickable` targets are scoped by host (each sheet needs `.cursorHost()`), modal layer (`.cursorModal()`) and suspension.
 @MainActor
 final class CursorTargets: ObservableObject {
     static let shared = CursorTargets()
 
-    /// The root view's host id — the default for anything not inside a sheet.
     nonisolated static let rootHost = UUID()
 
-    /// True while the flight scene owns the controller (sticks are flying the
-    /// ship) — the cursor hides and Ⓐ stays a weapon trigger. Kept current by
-    /// `GameContainerView`; false outside the game, so menus are cursorable.
+    /// The flight scene owns the pad: cursor hidden, Ⓐ fires.
     @Published var suppressed = false
 
-    /// Reasons the cursor is temporarily inert (see `suspend(_:)`).
     @Published private(set) var suspensions: Set<String> = []
 
-    /// Presented cursor hosts, bottom to top. The root is always first.
     @Published private(set) var hostStack: [UUID] = [CursorTargets.rootHost]
     var activeHost: UUID { hostStack.last ?? Self.rootHost }
 
-    /// The target currently under the visible cursor / being pressed by Ⓐ.
-    /// Published so each `CursorClickable` can render its own hover-grow and
-    /// press-squish (the pointer affordances a mouse gets for free). Written
-    /// by the overlay's poll loop, only on actual change — not per tick.
     @Published private(set) var hoveredID: UUID?
     @Published private(set) var pressedID: UUID?
 
     struct Target {
         var frame: CGRect
         var action: () -> Void
-        /// Optional point-aware press (cursor position in the target's own
-        /// coordinates) — lets a slider jump its thumb to where Ⓐ landed, and
-        /// keeps tracking while Ⓐ is held (drag).
+        /// Point in the target's coordinates; repeats while Ⓐ is held.
         var actionAt: ((CGPoint) -> Void)?
-        /// False for track-like targets (sliders, the star map) where a
-        /// whole-view hover-grow would look wrong; buttons leave it true.
         var hoverEffect = true
-        /// Point-aware targets only: whether holding Ⓐ keeps re-sending the
-        /// point as the cursor moves (a slider drag) or it's one pick per press.
         var drags = true
         var host = CursorTargets.rootHost
         var layer = 0
     }
 
-    /// A dialog's Esc/Return equivalent for Ⓑ / Menu (see `.cursorCancel`).
     struct KeyAction {
         enum Kind { case cancel, `default` }
         var kind: Kind
         var host: UUID
         var layer: Int
-        /// First-registration order: the newest dialog on a layer wins.
+        /// Newest on a layer wins.
         var sequence: Int
         var action: () -> Void
     }
 
-    /// Deliberately NOT `@Published`: frames refresh on every layout pass and
-    /// publishing would re-render the world per frame. The overlay polls.
+    /// Not `@Published`: frames change every layout pass.
     private(set) var targets: [UUID: Target] = [:]
-    /// `.cursorModal()` surfaces: (host, layer) occupied even if the dialog has
-    /// no clickable control of its own (a pure message still blocks Ⓐ).
+    /// So a buttonless dialog still blocks Ⓐ.
     private var blockers: [UUID: (host: UUID, layer: Int)] = [:]
     private var keyActions: [UUID: KeyAction] = [:]
     private var nextSequence = 0
@@ -86,11 +51,7 @@ final class CursorTargets: ObservableObject {
                 actionAt: ((CGPoint) -> Void)? = nil, hoverEffect: Bool = true,
                 drags: Bool = true,
                 host: UUID = CursorTargets.rootHost, layer: Int = 0) {
-        // No freezing while hovered/pressed: `CursorClickable` reads its frame
-        // outside its own hover-grow/press-squish, so that animation provably
-        // never feeds back into the measurement (verified — a 1.07 hover scale
-        // leaves the reported frame byte-identical). Freezing only ever pinned a
-        // stale rect across a real layout change.
+        // Don't freeze frames while hovered: the hover scale doesn't feed back, and freezing pins stale rects.
         targets[id] = Target(frame: frame, action: action, actionAt: actionAt,
                              hoverEffect: hoverEffect, drags: drags, host: host, layer: layer)
     }
@@ -108,11 +69,7 @@ final class CursorTargets: ObservableObject {
         hostStack.append(id)
     }
 
-    /// Guarded because mutating a `@Published` array publishes even when nothing
-    /// changes, and `forget` calls this for every freed `CursorRegistration`, not
-    /// just hosts. Unguarded, a button rebuilt by a re-render freed a registration,
-    /// which re-rendered everything observing this registry, in a self-sustaining
-    /// loop that ate mouse clicks.
+    /// Guard: a no-op mutation of a `@Published` array still publishes, which looped re-renders and ate mouse clicks.
     func popHost(_ id: UUID) {
         guard id != Self.rootHost, hostStack.contains(id) else { return }
         hostStack.removeAll { $0 == id }
@@ -121,8 +78,6 @@ final class CursorTargets: ObservableObject {
     func addBlocker(_ id: UUID, host: UUID, layer: Int) { blockers[id] = (host, layer) }
     func removeBlocker(_ id: UUID) { blockers.removeValue(forKey: id) }
 
-    /// Park the cursor while something else owns the pad. Balanced by
-    /// `resume(_:)` with the same reason; idempotent both ways.
     func suspend(_ reason: String) {
         if !suspensions.contains(reason) { suspensions.insert(reason) }
     }
@@ -131,9 +86,7 @@ final class CursorTargets: ObservableObject {
         if suspensions.contains(reason) { suspensions.remove(reason) }
     }
 
-    /// Drop everything a view registered (target, blocker, key, host). Called
-    /// from `CursorRegistration.deinit` — the backstop for the times SwiftUI
-    /// tears a view down without ever sending it `onDisappear`.
+    /// For views torn down without `onDisappear`.
     func forget(_ id: UUID) {
         remove(id)
         blockers.removeValue(forKey: id)
@@ -141,29 +94,19 @@ final class CursorTargets: ObservableObject {
         popHost(id)
     }
 
-    /// The highest occupied layer in a host — the only live one. Only modal
-    /// blockers count: every layer above 0 exists because a `.cursorModal()`
-    /// put it there, and blockers are the one registration with a balanced
-    /// appear/disappear lifecycle. Letting a stray target or key raise the
-    /// layer meant one leaked registration (a hidden view re-running its body)
-    /// silently made every visible button unpressable while the cursor still
-    /// moved.
+    /// Only blockers raise the layer: they alone have a balanced lifecycle, and a leaked target would disable every button.
     func topLayer(in host: UUID) -> Int {
         var top = 0
         for b in blockers.values where b.host == host { top = max(top, b.layer) }
         return top
     }
 
-    /// Targets the cursor in `host` may currently reach.
     func live(in host: UUID) -> [(id: UUID, target: Target)] {
         let top = topLayer(in: host)
         return targets.compactMap { $0.value.host == host && $0.value.layer == top ? ($0.key, $0.value) : nil }
     }
 
-    /// The target under a point. Smallest containing frame wins, so a button
-    /// always beats the sheet or panel registered behind it. With `slop`, a
-    /// point just outside a small control still lands on it (the nearest edge
-    /// within `slop` points) — tiny chrome on a big screen stays pressable.
+    /// Smallest containing frame wins; `slop` catches near misses.
     func hit(at point: CGPoint, in host: UUID = CursorTargets.rootHost,
              slop: CGFloat = 0) -> (id: UUID, target: Target)? {
         let candidates = live(in: host)
@@ -179,11 +122,7 @@ final class CursorTargets: ObservableObject {
             .min { $0.d < $1.d }?.hit
     }
 
-    /// D-pad snapping: the best target in `direction` from `point` — the one
-    /// whose centre is ahead and most nearly in line (sideways offset costs
-    /// more than distance, so ↓ in a column picks the next row, not a nearer
-    /// button off to the side). Track targets (sliders, the map) are skipped;
-    /// the d-pad steps between buttons.
+    /// Sideways offset costs more than distance. Skips sliders and map.
     func neighbor(from point: CGPoint, toward direction: CGVector,
                   in host: UUID, excluding current: UUID?) -> (id: UUID, target: Target)? {
         var best: (id: UUID, target: Target)?
@@ -194,7 +133,7 @@ final class CursorTargets: ObservableObject {
             let along = v.dx * direction.dx + v.dy * direction.dy
             guard along > 4 else { continue }
             let across = abs(v.dx * direction.dy - v.dy * direction.dx)
-            // Outside a ~63° cone it's not really "that way".
+            // ~63° cone.
             guard across <= along * 2 else { continue }
             let score = along + across * 2.5
             if score < bestScore { bestScore = score; best = candidate }
@@ -219,8 +158,6 @@ final class CursorTargets: ObservableObject {
 
     func removeKeyAction(_ id: UUID) { keyActions.removeValue(forKey: id) }
 
-    /// Fire the newest live dialog's cancel (Ⓑ) or default (Menu) item.
-    /// Returns false when nothing on the live layer offers one.
     @discardableResult
     func performKey(_ kind: KeyAction.Kind, in host: UUID) -> Bool {
         let top = topLayer(in: host)
@@ -232,8 +169,6 @@ final class CursorTargets: ObservableObject {
     }
 
 
-    /// Hover/press bookkeeping for the overlay's ~60 Hz loop: assigns only on
-    /// real change so the published state doesn't re-render the UI per tick.
     func setHovered(_ id: UUID?) {
         if hoveredID != id { hoveredID = id }
     }
@@ -246,7 +181,6 @@ final class CursorTargets: ObservableObject {
 extension CGRect {
     fileprivate var area: CGFloat { width * height }
 
-    /// Distance from a point to the nearest point of this rect (0 inside).
     fileprivate func distance(to p: CGPoint) -> CGFloat {
         let dx = Swift.max(minX - p.x, 0, p.x - maxX)
         let dy = Swift.max(minY - p.y, 0, p.y - maxY)
@@ -254,10 +188,7 @@ extension CGRect {
     }
 }
 
-/// A view's registration identity, tied to the view's *lifetime* rather than
-/// its appear/disappear callbacks: when SwiftUI destroys the view's state —
-/// even on a path that skips `onDisappear` — the deinit clears whatever it
-/// still holds in the registries.
+/// Deinit clears registrations even when `onDisappear` is skipped.
 final class CursorRegistration: ObservableObject {
     let id = UUID()
 
@@ -277,45 +208,18 @@ private struct CursorLayerKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// Which cursor host (root or a sheet) this view draws in.
     var cursorHost: UUID {
         get { self[CursorHostKey.self] }
         set { self[CursorHostKey.self] = newValue }
     }
 
-    /// The cursor modal layer this view sits on (see `.cursorModal()`).
     var cursorLayer: Int {
         get { self[CursorLayerKey.self] }
         set { self[CursorLayerKey.self] = newValue }
     }
 }
 
-/// `scaleEffect(_:)` for containers holding cursor-clickable controls.
-///
-/// This is now a plain alias, kept because a dozen call sites read better for
-/// saying "this scale has cursor targets under it" — and because the name is a
-/// warning: a container that scales its contents used to have to *tell* its
-/// descendants so they could correct their hit frames. It doesn't any more, and
-/// must not try.
-///
-/// Measured on this SwiftUI generation (macOS 27 / iOS 26 / tvOS 26, probe in
-/// the session notes), a descendant's `frame(in: .global)` is already reported
-/// in **drawn** space: ancestor `scaleEffect` *and* ancestor `offset` (which is
-/// how `novaPlace` positions every authentic control) are both folded in, and
-/// nested scale containers compose on their own — outer 1.4 × inner 0.5 reports
-/// a ratio of exactly 0.7. So a hit frame read at the control is already correct
-/// and needs no adjustment whatsoever.
-///
-/// What used to happen: `CursorScaleEffect` probed whether the OS folded the
-/// scale in by comparing its *own* `frame(in: .global)` against its layout size.
-/// A geometry read at the modifier's own level always reports layout space, so
-/// that comparison always concluded "the OS does not fold it in" — at every
-/// scale, on every OS — and descendants dutifully scaled their already-drawn
-/// frames a second time. The hit rect drifted away from the drawn control by
-/// (scale − 1) × its distance from the container's centre, so the cursor had to
-/// sit well off a button to press it. `novaFrameScale` floors at 1.0 on a phone
-/// (no error, which is why it felt fine there) and rises to ~1.41 on a 1080p-
-/// point 4K TV and up to 2.6 on a large desktop — precisely where it was worst.
+/// `frame(in: .global)` already includes ancestor `scaleEffect` and `offset`. Never adjust hit frames for scale.
 extension View {
     func cursorScaleEffect(_ scale: CGFloat) -> some View {
         scaleEffect(scale)
@@ -328,51 +232,30 @@ private struct CursorClickable: ViewModifier {
     var drags = true
     @StateObject private var registration = CursorRegistration()
     private var id: UUID { registration.id }
-    /// Only an on-screen view may register: a view kept alive off screen (a
-    /// covered navigation level, an inactive tab) still re-runs layout, and
-    /// re-registering after `onDisappear` leaked a target nobody could see.
+    /// Off-screen views still run layout; registering then leaks a target.
     @State private var onScreen = false
-    /// Ambient `.disabled()` must gate the cursor exactly like it gates taps —
-    /// a disabled control's frame is deregistered so Ⓐ can't fire its action.
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.cursorHost) private var host
     @Environment(\.cursorLayer) private var layer
     @Environment(\.cursorHoverScale) private var hoverScale
-    /// Re-renders this target when the cursor's hover/press target changes
-    /// (an occasional event, not a per-tick one — see `setHovered`).
     @ObservedObject private var registry = CursorTargets.shared
 
-    /// Track-like targets (the point-aware slider variant) skip the whole-view
-    /// hover-grow; a stretched track bouncing under the cursor looks wrong.
     private var hoverEffect: Bool { actionAt == nil }
 
     func body(content: Content) -> some View {
         let hovered = hoverEffect && registry.hoveredID == id
         let pressed = hoverEffect && registry.pressedID == id
         content
-            // The pointer affordances a mouse gets for free: grow a touch
-            // under the cursor, squish while Ⓐ is held.
             .scaleEffect(pressed ? 1 - (hoverScale - 1) : (hovered ? hoverScale : 1))
             .animation(.spring(response: 0.22, dampingFraction: 0.65), value: hovered)
             .animation(.spring(response: 0.18, dampingFraction: 0.6), value: pressed)
             .background(
                 GeometryReader { geo in
-                    // Runs on every layout pass, keeping both the frame and the
-                    // captured action fresh. Safe during view updates because the
-                    // registry publishes nothing on target mutation.
+                    // Safe during view updates: target mutation publishes nothing.
                     let _ = {
                         guard isEnabled, onScreen else { CursorTargets.shared.remove(id); return }
-                        // Already drawn-space: every ancestor `scaleEffect` and
-                        // `offset` (i.e. `novaPlace`) is folded in here by
-                        // SwiftUI, and nested scale containers compose. Register
-                        // it verbatim — adjusting it is what put the hit rect
-                        // beside the button. This reader sits *outside* the
-                        // hover-grow below, so that effect can't feed back in.
+                        // Register verbatim; this sits outside the hover-grow so it can't feed back.
                         let drawn = geo.frame(in: .global)
-                        // ...which also makes the drawn/layout width ratio the
-                        // exact cumulative visual scale, needed to hand a
-                        // point-aware target (a slider track) a hit point in its
-                        // own layout coordinates.
                         let visualScale = geo.size.width > 0 ? drawn.width / geo.size.width : 1
                         let mappedActionAt = actionAt.map { f in
                             { (p: CGPoint) in
@@ -393,9 +276,7 @@ private struct CursorClickable: ViewModifier {
                 }
             )
             #if os(tvOS)
-            // The cursor IS the interaction model — keep cursor-driven controls
-            // out of the focus engine so Ⓐ can't also activate an invisibly
-            // focused button somewhere else on screen.
+            // So Ⓐ can't also fire an invisibly focused button.
             .focusable(false)
             #endif
     }
@@ -406,8 +287,6 @@ private struct CursorHoverScaleKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// How much a cursor-clickable view grows under the cursor. Large cards in a
-    /// grid use a smaller value: 7% of a 300 pt card spills onto its neighbours.
     var cursorHoverScale: CGFloat {
         get { self[CursorHoverScaleKey.self] }
         set { self[CursorHoverScaleKey.self] = newValue }
@@ -415,16 +294,10 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Lets the controller-driven UI cursor press this view (Ⓐ while the
-    /// circle cursor hovers it). Pass the same action the control performs.
     func cursorClickable(_ action: @escaping () -> Void) -> some View {
         modifier(CursorClickable(action: action))
     }
 
-    /// Point-aware variant: the closure receives the cursor position in this
-    /// view's own coordinate space (for sliders/tracks, not plain buttons).
-    /// It's called on the Ⓐ press and — with `drags` — again as the cursor
-    /// moves while Ⓐ is held, so tracks can be dragged.
     func cursorClickable(drags: Bool = true, at actionAt: @escaping (CGPoint) -> Void) -> some View {
         modifier(CursorClickable(action: {}, actionAt: actionAt, drags: drags))
     }
@@ -452,14 +325,11 @@ private struct CursorKey: ViewModifier {
     @Environment(\.cursorLayer) private var layer
     @Environment(\.isEnabled) private var isEnabled
     @StateObject private var registration = CursorRegistration()
-    /// Gate as in `CursorClickable`: a body re-run after `onDisappear` (a
-    /// hidden screen observing live state) must not resurrect its Ⓑ action.
+    /// A body re-run after `onDisappear` must not resurrect its Ⓑ action.
     @State private var onScreen = false
 
     func body(content: Content) -> some View {
         let id = registration.id
-        // Re-registered on every update so the captured action stays current;
-        // the registry publishes nothing here, so this is safe mid-update.
         let _ = CursorTargets.shared.setKeyAction(id, kind: kind, host: host, layer: layer,
                                                   action: isEnabled && onScreen ? action : nil)
         content
@@ -485,9 +355,7 @@ private struct CursorHost: ViewModifier {
     }
 }
 
-/// What a sheet's host draws over its content: the pad keyboard (when this is
-/// the top host — it must appear inside the sheet the text field is in), any
-/// `novaAlert` raised inside the sheet, and the sheet's own cursor.
+/// The keyboard must appear inside the sheet that holds the text field.
 private struct CursorHostChrome: View {
     let host: UUID
     @EnvironmentObject private var model: AppModel
@@ -508,38 +376,25 @@ private struct CursorHostChrome: View {
 }
 
 extension View {
-    /// Marks an in-hierarchy dialog / overlay / panel that covers other UI:
-    /// while it's on screen, only cursor targets inside it are pressable and
-    /// only its Ⓑ/Menu keys fire. Put it on the dialog's outermost view
-    /// (scrim included). Nest freely — each modal lifts one more layer.
     func cursorModal() -> some View {
         modifier(CursorModal())
     }
 
-    /// Makes Ⓑ on a controller do what Esc does here (dismiss / cancel / back).
-    /// Pass nil while there's nothing to cancel. The newest live registration
-    /// wins, so a nested dialog's cancel beats the screen underneath it.
+    /// nil while there's nothing to cancel.
     func cursorCancel(_ action: (() -> Void)?) -> some View {
         modifier(CursorKey(kind: .cancel, action: action))
     }
 
-    /// Makes the controller's Menu/Start button do what Return does here (the
-    /// dialog's default item).
     func cursorDefault(_ action: (() -> Void)?) -> some View {
         modifier(CursorKey(kind: .default, action: action))
     }
 
-    /// Gives a separately-presented surface (`.sheet` / `.fullScreenCover`
-    /// content) its own controller cursor. Required: the root cursor draws
-    /// beneath sheets on iOS/tvOS and in a different window on macOS.
+    /// The root cursor draws under sheets (iOS/tvOS) or in another window (macOS).
     func cursorHost() -> some View {
         modifier(CursorHost())
     }
 }
 
-/// A plain-style `Button` the controller cursor can press — drop-in for the
-/// `Button { … } label: { … }.buttonStyle(.plain)` pattern all the custom
-/// chrome uses, without duplicating the action into a separate registration.
 struct CursorButton<Label: View>: View {
     let action: () -> Void
     @ViewBuilder var label: () -> Label
@@ -551,11 +406,7 @@ struct CursorButton<Label: View>: View {
 
     var body: some View {
         #if os(tvOS)
-        // No real `Button` on tvOS: buttons there are ALWAYS focusable — the
-        // focus engine ignores `.focusable(false)` for them — so the moment a
-        // controller moves focus, the system paints its huge white focused
-        // platter over the label. The cursor is the only pointer on tvOS, so
-        // the label + a cursor target is the whole control.
+        // No real `Button` on tvOS: it's always focusable and gets the system's white focus platter.
         label()
             .contentShape(Rectangle())
             .cursorClickable(action)
@@ -567,11 +418,6 @@ struct CursorButton<Label: View>: View {
     }
 }
 
-/// Drop-in for `.buttonStyle(.plain)` that also makes the button a controller
-/// cursor target — `.buttonStyle(.novaPlain)`. Off-tvOS it renders exactly a
-/// plain button (re-wrapped via `Button(configuration)`); on tvOS it skips the
-/// `Button` machinery entirely, keeping the control out of the focus engine
-/// (see `CursorButton` — buttons there ignore `.focusable(false)`).
 struct NovaPlainButtonStyle: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         #if os(tvOS)
@@ -591,22 +437,7 @@ extension PrimitiveButtonStyle where Self == NovaPlainButtonStyle {
 }
 
 
-/// The circle cursor itself — one per host: `RootView` mounts the root one,
-/// `.cursorHost()` one per sheet; only the topmost host's runs. When a
-/// controller is connected and flight isn't consuming the sticks:
-///
-/// - **Left stick** moves the cursor (speed scales with the surface size, so a
-///   full-tilt sweep takes the same time on a phone as on a 4K TV; it slows
-///   over a pressable control for precision).
-/// - **Right stick** scrolls / pans whatever scrollable is under the cursor
-///   (lists, outfit/ship grids, the star map).
-/// - **D-pad** snaps the cursor to the next control in that direction (holding
-///   repeats); with nothing further that way, it scrolls instead.
-/// - **Ⓐ** presses what the cursor is over (held on a slider or the map, it
-///   drags). **Ⓑ** is back/cancel (Esc), **Menu** the default button (Return).
-///
-/// It shows when a menu takes over from flight and fades after a few idle
-/// seconds. Draws nothing without a pad.
+/// Left stick moves, right scrolls, d-pad snaps, Ⓐ presses, Ⓑ cancels, Menu = default.
 struct ControllerCursorOverlay: View {
     var host: UUID = CursorTargets.rootHost
 
@@ -615,8 +446,6 @@ struct ControllerCursorOverlay: View {
     @ObservedObject private var registry = CursorTargets.shared
 
     @State private var position: CGPoint?
-    /// The surface size `position` was last laid out against — a resize,
-    /// rotation or window change keeps the cursor at the same relative spot.
     @State private var lastSize: CGSize?
     @State private var visible = false
     @State private var clickPulse = false
@@ -624,13 +453,7 @@ struct ControllerCursorOverlay: View {
 
     @Environment(\.novaDebugEnabled) private var novaDebug
 
-    /// Where the overlay sits on screen + whether the loop should run — the
-    /// poll task's identity, so it restarts when either changes. Targets
-    /// register in *global* coordinates while the cursor draws (and its
-    /// position state lives) in the overlay's *local* ones; the loop needs
-    /// the local→global origin so the point it hit-tests is exactly the point
-    /// under the drawn dot even when an ancestor keeps the overlay inset from
-    /// the screen edge (e.g. the tvOS safe area, a form-sheet on iPad).
+    /// Targets register in global coordinates, the cursor draws local; the origin maps between them.
     private struct Space: Hashable {
         var active: Bool
         var originX: CGFloat, originY: CGFloat
@@ -646,14 +469,8 @@ struct ControllerCursorOverlay: View {
                               width: geo.size.width, height: geo.size.height)
             ZStack {
                 if novaDebug, registry.activeHost == host {
-                    // UI-debug: outline every live hit frame (green buttons,
-                    // cyan tracks, dashed orange scrollables), so a misaligned
-                    // target is visible without a controller — the rects should
-                    // sit exactly on the drawn controls.
                     TimelineView(.periodic(from: .now, by: 0.25)) { _ in
                         Canvas { ctx, _ in
-                            // Target frames are global; this canvas draws in
-                            // the overlay's local space.
                             ctx.translateBy(x: -globalFrame.minX, y: -globalFrame.minY)
                             for (_, target) in CursorTargets.shared.live(in: host) {
                                 ctx.stroke(Path(target.frame),
@@ -683,16 +500,10 @@ struct ControllerCursorOverlay: View {
     }
 
     private var active: Bool {
-        // tvOS included: the pointer model is deliberately the same on every
-        // platform — stick moves the circle, Ⓐ presses — instead of making TV
-        // players hop focus between buttons.
         padState.isConnected && !registry.suppressed && registry.suspensions.isEmpty
             && registry.activeHost == host
     }
 
-    /// The special circle icon: a soft ring + centre dot that squeezes on Ⓐ
-    /// and swells slightly over a clickable target (mirroring the target's
-    /// own hover-grow, so "this is pressable" reads from both sides).
     private var cursorShape: some View {
         ZStack {
             Circle()
@@ -709,17 +520,11 @@ struct ControllerCursorOverlay: View {
         .animation(.spring(response: 0.22, dampingFraction: 0.65), value: hovering)
     }
 
-    /// Stick response: rescale past the dead zone to 0…1, then ease in
-    /// (mostly quadratic) — precise at small deflection, fast at full tilt.
     static func response(_ magnitude: Double, deadzone: Double) -> Double {
         let t = min(1, max(0, (magnitude - deadzone) / max(0.01, 1 - deadzone)))
         return t * t * 0.8 + t * 0.2
     }
 
-    /// ~60 Hz pad poll while active: move, scroll, snap, show/auto-hide, and
-    /// the Ⓐ/Ⓑ/Menu press edges. Lives in `.task(id:)` so it stops when a pad
-    /// disconnects, flight takes the sticks back, or another host covers this
-    /// one.
     private func loop(in space: Space) async {
         guard space.active else { return }
         let bounds = space.size
@@ -728,7 +533,6 @@ struct ControllerCursorOverlay: View {
         let registry = CursorTargets.shared
         let scrolls = CursorScrollTargets.shared
 
-        /// The cursor's local position in the global space targets register in.
         func global(_ p: CGPoint) -> CGPoint {
             CGPoint(x: p.x + space.originX, y: p.y + space.originY)
         }
@@ -739,29 +543,21 @@ struct ControllerCursorOverlay: View {
             CGPoint(x: min(max(p.x, 0), bounds.width), y: min(max(p.y, 0), bounds.height))
         }
 
-        // Resolution independence: a resize/rotation/window move keeps the
-        // cursor at the same relative spot instead of stranding it off-screen.
         if let p = position, let last = lastSize, last != bounds, last.width > 0, last.height > 0 {
             position = CGPoint(x: p.x / last.width * bounds.width, y: p.y / last.height * bounds.height)
         }
         lastSize = bounds
         position = clamp(position ?? CGPoint(x: bounds.width / 2, y: bounds.height / 2))
-        // A menu just took over from flight (or a sheet opened): show where
-        // the cursor is rather than making the player wiggle a stick to find it.
         visible = true
 
         defer {
-            // Leave no stale hover/press behind when a pad disconnects or
-            // flight takes the sticks back mid-hover.
             registry.setHovered(nil)
             registry.setPressed(nil)
             hovering = false
             clickPulse = false
         }
 
-        // Buttons already down when the loop starts (Ⓐ still held from firing
-        // as a dialog popped up, Menu still held from opening the menu) must
-        // be released before they count — no phantom press on activation.
+        // Buttons already held must be released before they count.
         let pad0 = GCController.active?.extendedGamepad
         var wasA = pad0?.buttonA.isPressed ?? false
         var wasB = pad0?.buttonB.isPressed ?? false
@@ -779,14 +575,10 @@ struct ControllerCursorOverlay: View {
                 let dz = max(0.1, model.settings.stickDeadzone)
                 var acted = false
 
-                // Left stick: move.
                 let lx = Double(pad.leftThumbstick.xAxis.value)
                 let ly = Double(pad.leftThumbstick.yAxis.value)
                 let lMag = (lx * lx + ly * ly).squareRoot()
                 if lMag > dz {
-                    // A full-tilt sweep crosses ~¾ of the diagonal per second
-                    // on any surface; a hovered control adds friction so it's
-                    // easy to stop on, even when it's small on a big screen.
                     var speed = diagonal * 0.75 * model.settings.cursorSensitivity
                         * Self.response(lMag, deadzone: dz) / 60
                     if hovering { speed *= 0.55 }
@@ -796,19 +588,15 @@ struct ControllerCursorOverlay: View {
                     acted = true
                 }
 
-                // Right stick: scroll/pan the scrollable under the cursor (or
-                // the screen's main one when the cursor isn't over any).
                 let rx = Double(pad.rightThumbstick.xAxis.value)
                 let ry = Double(pad.rightThumbstick.yAxis.value)
                 let rMag = (rx * rx + ry * ry).squareRoot()
                 if rMag > dz, let scroll = scrolls.target(at: global(p), in: host) {
                     let speed = Double(bounds.height) * 1.6 * Self.response(rMag, deadzone: dz) / 60
-                    // Content-offset convention: +dy shows what's further down.
                     scroll.scrollBy(CGVector(dx: rx / rMag * speed, dy: -ry / rMag * speed))
                     acted = true
                 }
 
-                // D-pad: snap between controls; scroll at the end of the line.
                 let direction: CGVector? =
                     pad.dpad.up.isPressed ? CGVector(dx: 0, dy: -1)
                     : pad.dpad.down.isPressed ? CGVector(dx: 0, dy: 1)
@@ -846,16 +634,12 @@ struct ControllerCursorOverlay: View {
 
                 let here = global(p)
 
-                // Hover: whatever's under the visible cursor (with a little
-                // slop so tiny chrome isn't a pixel hunt). `setHovered`
-                // publishes only on change, so this is cheap per tick.
                 if !clickPulse {
                     let hit = visible ? registry.hit(at: here, in: host, slop: 6) : nil
                     registry.setHovered(hit?.target.hoverEffect == true ? hit?.id : nil)
                     hovering = hit != nil
                 }
 
-                // Ⓐ: press on the edge; held on a point-aware target, drag.
                 let a = pad.buttonA.isPressed
                 if a, !wasA {
                     clickPulse = true
@@ -886,7 +670,6 @@ struct ControllerCursorOverlay: View {
                 }
                 wasA = a
 
-                // Ⓑ = Esc (cancel / back), Menu = Return (default item).
                 let b = pad.buttonB.isPressed
                 if b, !wasB, registry.performKey(.cancel, in: host) { Haptics.play(.light) }
                 wasB = b

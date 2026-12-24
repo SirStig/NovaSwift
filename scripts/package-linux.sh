@@ -1,27 +1,6 @@
 #!/usr/bin/env bash
-# Build a self-contained Linux x86_64 (Steam Deck / SteamOS 3) package:
-#   1. build the NovaSwiftGodot bridge (release)         [scripts/build-gdextension.sh]
-#   2. collect the Swift runtime libs it needs into godot/bin/ (dynamic runtime,
-#      $ORIGIN rpath) so a machine WITHOUT Swift can dlopen it
-#   3. headless Godot export with the "Linux" preset
-#   4. copy the runtime libs beside the executable, verify nothing is unresolved
-#   5. tar.gz  ->  godot/export/NovaSwift-linux-x86_64.tar.gz
-#
-# Run it on an OLD-ENOUGH glibc (CI uses swift:6.3-jammy = glibc 2.35; SteamOS 3
-# ships 2.38+). Building on a newer distro silently raises the glibc floor.
-# No EV Nova data is ever included (BYO-data).
-#
-#   scripts/package-linux.sh [--godot /path/to/godot] [--skip-build] [--skip-export] [--libs-only]
-#
-# Normally driven from a Mac by scripts/package-linux-docker.sh, which runs
-# --libs-only in a container, exports the .pck/binary with the host Godot, then
-# runs --skip-build --skip-export in the container to assemble + verify.
-#
-# Why a dynamic Swift runtime and not -static-stdlib: SwiftGodot is itself a
-# dynamic library that libNovaSwiftGodot.so links, and both would embed their own
-# copy of the Swift runtime/metadata (duplicate type metadata and protocol
-# conformance tables across two .so files is a known source of crashes and
-# `as?` failures). One shared libswiftCore.so beside the libs is the safe layout.
+# Self-contained Linux package: scripts/package-linux.sh [--godot PATH] [--skip-build] [--skip-export] [--libs-only]
+# Build on old glibc (2.35). Dynamic Swift runtime: static would duplicate it across two .so files and crash.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -45,7 +24,6 @@ BIN=godot/bin
 OUT=godot/export/linux
 ARCHIVE=godot/export/NovaSwift-linux-x86_64.tar.gz
 
-# --- 1. bridge ---------------------------------------------------------------
 if [ "$SKIP_BUILD" -eq 0 ]; then
   scripts/build-gdextension.sh release
 fi
@@ -53,9 +31,7 @@ for f in libNovaSwiftGodot.so libSwiftGodot.so; do
   [ -f "$BIN/$f" ] || { echo "error: $BIN/$f missing (build first)" >&2; exit 1; }
 done
 
-# --- 2. Swift runtime closure ------------------------------------------------
-# System libs every SteamOS/glibc box has; never bundle these (bundling libc or
-# libstdc++ breaks more than it fixes).
+# Never bundle system libs such as libc or libstdc++.
 is_system_lib() {
   case "$(basename "$1")" in
     linux-vdso.so*|ld-linux*|libc.so*|libm.so*|libdl.so*|libpthread.so*|librt.so*|\
@@ -64,8 +40,6 @@ is_system_lib() {
   return 1
 }
 
-# Resolve every transitive dependency of the bridge libs with ldd and copy the
-# non-system ones next to them.
 export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}:/usr/lib/swift/linux"
 collect() {
   local lib="$1" dep path
@@ -84,7 +58,6 @@ echo "→ bundling Swift runtime libs into $BIN/"
 collect "$BIN/libNovaSwiftGodot.so"
 collect "$BIN/libSwiftGodot.so"
 
-# Every shipped .so must find its siblings via $ORIGIN (RUNPATH/RPATH).
 for so in "$BIN"/*.so*; do
   if ! readelf -d "$so" 2>/dev/null | grep -Eq "(RUNPATH|RPATH).*\\\$ORIGIN"; then
     if command -v patchelf >/dev/null 2>&1; then
@@ -95,8 +68,6 @@ for so in "$BIN"/*.so*; do
   fi
 done
 
-# Drop debug symbols from bridge + Swift runtime. Godot's export binary is already
-# stripped; these .so files were shipping unstripped and dominated archive size.
 echo "→ stripping shipped shared libraries"
 if command -v strip >/dev/null 2>&1; then
   for so in "$BIN"/*.so*; do
@@ -109,8 +80,6 @@ if [ "$LIBS_ONLY" -eq 1 ]; then
   exit 0
 fi
 
-# --- 3. Godot export ---------------------------------------------------------
-# Prefer a maintained thin custom template when present (scripts/build-godot-template.sh).
 CUSTOM_LINUX_TEMPLATE="${CUSTOM_LINUX_TEMPLATE:-godot/export_templates/linux_release.x86_64}"
 PRESETS_BAK=""
 restore_presets() {
@@ -149,10 +118,8 @@ PY
   restore_presets
 fi
 
-# --- 4. assemble -------------------------------------------------------------
 echo "→ assembling $OUT"
 cp -f "$BIN"/*.so* "$OUT/"
-# Re-strip after copy in case anything was refreshed by the export step.
 if command -v strip >/dev/null 2>&1; then
   for so in "$OUT"/*.so*; do
     strip --strip-unneeded "$so" 2>/dev/null || strip -S "$so" 2>/dev/null || true
@@ -162,7 +129,6 @@ fi
 install -m 755 packaging/linux/NovaSwift.sh "$OUT/NovaSwift.sh"
 install -m 644 packaging/linux/novaswift.desktop "$OUT/novaswift.desktop"
 cp -f godot/icon.png "$OUT/novaswift.png"
-# Bundled decode-only ffmpeg for the original movies (scripts/build-mini-ffmpeg.sh linux).
 [ -x godot/bin/ffmpeg/linux/ffmpeg ] || scripts/build-mini-ffmpeg.sh linux
 install -m 755 godot/bin/ffmpeg/linux/ffmpeg "$OUT/ffmpeg"
 install -m 644 godot/bin/ffmpeg/linux/LICENSE.txt "$OUT/FFMPEG-LICENSE.txt"
@@ -173,10 +139,9 @@ Run ./NovaSwift.sh (or add it to Steam as a Non-Steam Game).
 This package contains NO game data. Put your own EV Nova data (the "Nova Files"
 and "Nova Plug-ins" folders) in ~/.local/share/NovaSwift/data, or pick the
 folder from the in-game "Game Data" screen.
-See docs/PACKAGING.md in the source tree for Steam Deck setup.
+See docs/development/RELEASING.md in the source tree for Steam Deck setup.
 TXT
 
-# Verify: with a clean environment every library must resolve inside OUT or the system.
 echo "→ verifying dependency resolution"
 bad=0
 for so in "$OUT"/*.so* $( [ -f "$OUT/ffmpeg" ] && echo "$OUT/ffmpeg" ); do
@@ -185,22 +150,20 @@ for so in "$OUT"/*.so* $( [ -f "$OUT/ffmpeg" ] && echo "$OUT/ffmpeg" ); do
     env -i PATH="$PATH" ldd "$so" | grep "not found" >&2; bad=1
   fi
 done
-# glibc floor report (SteamOS 3 = 2.38+; fail if we need newer than 2.38).
+# SteamOS 3 has glibc 2.38; fail if newer is needed.
 maxglibc="$(objdump -T "$OUT"/*.so* "$OUT/NovaSwift.x86_64" $( [ -f "$OUT/ffmpeg" ] && echo "$OUT/ffmpeg" ) 2>/dev/null | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -1 || true)"
 echo "  highest GLIBC symbol required: ${maxglibc:-unknown}"
 if [ -n "${maxglibc:-}" ] && [ "$(printf '%s\n2.38\n' "$maxglibc" | sort -V | tail -1)" != "2.38" ]; then
   echo "error: needs glibc $maxglibc > 2.38 (SteamOS 3) — build on an older distro" >&2; bad=1
 fi
 [ "$bad" -eq 0 ] || exit 1
-# Size report (helps catch regressions before signing a release).
 echo "→ package component sizes"
 du -h "$OUT"/NovaSwift.x86_64 "$OUT"/libSwiftGodot.so "$OUT"/libNovaSwiftGodot.so "$OUT"/lib_FoundationICU.so* "$OUT"/ffmpeg "$OUT"/NovaSwift.pck 2>/dev/null | sort -hr || true
 so_total="$(du -cb "$OUT"/*.so* 2>/dev/null | tail -1 | awk '{print $1}')"
 echo "  all .so total: $(( so_total / 1024 / 1024 )) MB"
 
 mkdir -p "$(dirname "$ARCHIVE")"
-# No macOS metadata in the archive: COPYFILE_DISABLE drops ._* files; --no-xattrs/--no-mac-metadata (bsdtar) drop the
-# extended attributes (com.apple.provenance...) that GNU tar warns about on the player's machine.
+# Strip macOS xattrs and ._ files; GNU tar warns about them.
 export COPYFILE_DISABLE=1
 TAR_FLAGS=()
 tar --no-xattrs -cf /dev/null /dev/null 2>/dev/null && TAR_FLAGS+=(--no-xattrs)

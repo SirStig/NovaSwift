@@ -4,11 +4,10 @@ import CoreGraphics
 import ImageIO
 #endif
 
-/// A plain top-left-origin straight-alpha RGBA8 image (portable; no CoreGraphics).
+/// Top-left, straight alpha.
 public struct RGBAImage: Sendable, Equatable {
     public let width: Int
     public let height: Int
-    /// `width * height * 4` bytes.
     public var rgba: [UInt8]
 
     public init(width: Int, height: Int, rgba: [UInt8]) throws {
@@ -20,24 +19,11 @@ public struct RGBAImage: Sendable, Equatable {
     }
 }
 
-/// Builds `SpriteSheet`s (the editor's in-memory sprite model, directly
-/// encodable with `RLEDEncoder` / `PICTEncoder`) from imported artwork.
-///
-/// Every builder normalises the result to what the game can store in an
-/// `rlëD`: alpha becomes 0 or 255 (`alphaThreshold`), colour is snapped to
-/// 5 bits per channel and transparent pixels are cleared. The preview a user
-/// sees is therefore exactly what encoding and decoding will produce.
-///
-/// Frame order for rotation sheets follows EV Nova: frame 0 faces up (north)
-/// and frame `n` is heading `n * 360 / N` degrees **clockwise**
-/// (`SpriteFrames.headingFrame`: `trunc(heading° × frames / 360)`). Source art
-/// is assumed to face up.
+/// Results are quantised to what `rlëD` stores. Frame 0 faces north, clockwise; source art faces up.
 public enum SpriteImport {
 
     public struct Options: Sendable {
-        /// Pixels with alpha at or above this are opaque.
         public var alphaThreshold: UInt8 = 128
-        /// Snap colour to 5 bits per channel (what `rlëD` stores).
         public var quantizeTo555 = true
         public init(alphaThreshold: UInt8 = 128, quantizeTo555: Bool = true) {
             self.alphaThreshold = alphaThreshold; self.quantizeTo555 = quantizeTo555
@@ -45,8 +31,6 @@ public enum SpriteImport {
     }
 
 
-    /// Cut one grid image into frames, row-major from the top-left. `frameCount`
-    /// nil = every complete cell. Frames are repacked into the usual 6-wide grid.
     public static func fromGrid(_ image: RGBAImage, frameWidth fw: Int, frameHeight fh: Int,
                                 frameCount: Int? = nil, options: Options = Options()) throws -> SpriteSheet {
         guard fw > 0, fh > 0, fw <= image.width, fh <= image.height else {
@@ -69,7 +53,6 @@ public enum SpriteImport {
         return try fromFrames(frames, options: options)
     }
 
-    /// One image per frame, all the same size.
     public static func fromFrames(_ frames: [RGBAImage], options: Options = Options()) throws -> SpriteSheet {
         guard let first = frames.first else { throw GraphicsEncodeError.badGeometry("no frames") }
         let fw = first.width, fh = first.height
@@ -94,15 +77,11 @@ public enum SpriteImport {
                            surfaceWidth: sw, surfaceHeight: sh, rgba: rgba)
     }
 
-    /// A single picture that already is a one-frame sprite.
     public static func singleFrame(_ image: RGBAImage, options: Options = Options()) throws -> SpriteSheet {
         try fromFrames([image], options: options)
     }
 
-    /// Rotate one up-facing picture into `frames` headings (36 = EV Nova's
-    /// standard ship/shot rotation, 10° apart). `frameSize` defaults to a square
-    /// that holds the picture at any heading (its diagonal, rounded up to even).
-    /// Resampling is bilinear on premultiplied colour, then thresholded.
+    /// 36 frames is the stock rotation; default size is the diagonal rounded up to even.
     public static func rotated(_ image: RGBAImage, frames: Int = 36, frameSize: Int? = nil,
                                options: Options = Options()) throws -> SpriteSheet {
         guard frames > 0, frames <= Int(Int16.max) else { throw GraphicsEncodeError.badGeometry("frames \(frames)") }
@@ -111,7 +90,6 @@ public enum SpriteImport {
         guard size > 0, size < 4096 else { throw GraphicsEncodeError.badGeometry("frame size \(size)") }
 
         let w = image.width, h = image.height
-        // Premultiplied float copy for filtering.
         var pm = [Float](repeating: 0, count: w * h * 4)
         for i in 0..<(w * h) {
             let a = Float(image.rgba[i * 4 + 3]) / 255
@@ -136,7 +114,6 @@ public enum SpriteImport {
                 for y in 0..<size {
                     for x in 0..<size {
                         let dx = Float(x) + 0.5 - cx, dy = Float(y) + 0.5 - cy
-                        // inverse of the clockwise rotation
                         let u = dx * c + dy * s + sx0 - 0.5
                         let v = -dx * s + dy * c + sy0 - 0.5
                         let x0 = Int(floor(u)), y0 = Int(floor(v))
@@ -164,7 +141,6 @@ public enum SpriteImport {
                            surfaceWidth: sw, surfaceHeight: sh, rgba: rgba)
     }
 
-    /// Snap alpha to 0/255, colour to 5 bits, and clear transparent pixels.
     static func normalize(_ rgba: inout [UInt8], _ o: Options) {
         rgba.withUnsafeMutableBufferPointer { p in
             var i = 0
@@ -187,7 +163,6 @@ public enum SpriteImport {
 
 #if canImport(CoreGraphics)
 public extension RGBAImage {
-    /// Straight-alpha RGBA8 from any CGImage (drawn into an sRGB canvas).
     init(cgImage: CGImage) throws {
         let w = cgImage.width, h = cgImage.height
         guard w > 0, h > 0 else { throw GraphicsEncodeError.badGeometry("empty CGImage") }
@@ -214,7 +189,6 @@ public extension RGBAImage {
         try self.init(width: w, height: h, rgba: px)
     }
 
-    /// Decode PNG/JPEG/etc. bytes with ImageIO.
     init(imageData: Data) throws {
         guard let src = CGImageSourceCreateWithData(imageData as CFData, nil),
               let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else {

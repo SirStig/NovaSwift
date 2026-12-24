@@ -12,54 +12,26 @@ import GameKit
 import UIKit
 #endif
 
-/// App-level owner of a live multiplayer `NetSession` (from `NovaSwiftNet`),
-/// bridged into SwiftUI as an `ObservableObject`. Hangs off `AppModel` so every
-/// view reaches it via `model.session`.
-///
-/// P0 scope: local (same-Wi-Fi) sessions over `MultipeerTransport`, presence, and
-/// session-wide chat. Game Center / join-code transports and Layer-2 simulation
-/// sync land in later phases; the `NetSession` seam underneath already supports
-/// them.
 @MainActor
 final class MultiplayerSession: ObservableObject {
-    /// A session is running (advertising/browsing + connected or waiting).
     @Published private(set) var isActive = false
-    /// Session-wide chat history, oldest-first (mirrors `NetSession.chatLog`).
     @Published private(set) var chatLog: [ChatMessage] = []
-    /// Everyone's presence, keyed by player id (mirrors `NetSession.presence`).
     @Published private(set) var presence: [String: PlayerPresence] = [:]
-    /// Unread chat count while the panel is closed (drives the badge).
     @Published private(set) var unreadCount = 0
-    /// The agreed session rules.
     @Published private(set) var rules: SessionRules = .fullStakes
-    /// The current lobby's display name (empty when not in a session).
     @Published private(set) var lobbyName = ""
-    /// Whether this player hosts the current lobby (can set rules, kick/ban).
     @Published private(set) var isHost = false
-    /// Local lobbies discovered while browsing (the "join" list). Empty unless
-    /// `startBrowsingLocalLobbies` is active.
     @Published private(set) var localLobbies: [LobbyDescriptor] = []
-    /// Set true briefly when the host kicked us, so the UI can explain the exit.
     @Published var wasKicked = false
-    /// Non-nil when the last join attempt was refused because our enabled plug-ins
-    /// don't match the host's — the UI shows what to install/disable, then clears it.
     @Published var pluginMismatch: PluginMismatch?
-    /// The lobby name the `pluginMismatch` was for (for the explaining sheet).
     @Published private(set) var pluginMismatchLobbyName = ""
-    /// Our own enabled-plug-in signature, published while browsing local lobbies so
-    /// the list can flag compatibility before you try to join.
     @Published private(set) var localPluginSignature = ""
 
 
-    /// The live trade with another player, or nil. Drives the trade window overlay.
     @Published private(set) var trade: TradeState?
-    /// A pending trade invite from another player awaiting our yes/no.
     @Published private(set) var incomingTradeInvite: TradeInvite?
-    /// The app applies a committed trade to the pilot (remove `give`, add `receive`)
-    /// and saves. Set by `AppModel`.
     var onTradeCommitted: ((_ give: TradeOffer, _ receive: TradeOffer) -> Void)?
 
-    /// Live two-sided trade state.
     struct TradeState {
         let partnerID: String
         var partnerName: String
@@ -67,7 +39,6 @@ final class MultiplayerSession: ObservableObject {
         var theirOffer = TradeOffer()
         var myAccepted = false
         var theirAccepted = false
-        /// Whether the partner has joined the window (acknowledged the invite).
         var partnerJoined: Bool
     }
     struct TradeInvite: Identifiable, Equatable {
@@ -75,14 +46,9 @@ final class MultiplayerSession: ObservableObject {
         var name: String
     }
 
-    /// This player's id in the live session — always equal to the transport's peer
-    /// id (`NetSession.localPlayerID`). Seeded with a per-launch id used for the
-    /// Multipeer display name; replaced by the transport's own id when a session
-    /// starts (e.g. Game Center's `gamePlayerID`). Distinct from the pilot's
-    /// display name (two friends can share a name).
+    /// Equals the transport's peer id; replaced when a session starts.
     private(set) var localPlayerID: String = "p-" + String(UUID().uuidString.prefix(8))
 
-    /// Set by the chat UI so incoming messages don't count as unread while open.
     var chatVisible = false {
         didSet { if chatVisible { unreadCount = 0 } }
     }
@@ -91,41 +57,28 @@ final class MultiplayerSession: ObservableObject {
     private var transport: Transport?
 
 
-    /// Why the last ENet join/host attempt (or an established ENet session) ended badly. The hub shows it.
     struct ENetFailure: Equatable {
-        /// REJECT code ("version", "proto", "password", "full", "plugins", "banned", "bad_request") or
-        /// "timeout" / "disconnected" / "bind".
         var code: String
         var message: String
-        /// For code "plugins": the server's manifest (REJECT detail), to build the "what do I need" diff.
         var serverManifestJSON: String?
     }
     @Published var enetFailure: ENetFailure?
-    /// "Connecting to host:port…" while an ENet join is in flight.
     @Published private(set) var connectingTo: String?
-    /// Host-side one-liners ("Bob couldn't join: plug-ins differ"), shown in the roster.
     @Published var hostNotice: String?
-    /// Fired after a live session ends, however it ends (the app restores borrowed plug-ins here).
     var onSessionEnded: (() -> Void)?
 
 
-    /// Everything needed to rejoin the server we are in, kept in memory only while a cross-play session is live
-    /// (the password is never written anywhere by this type; saved servers keep their own copy as before).
-    /// The borrowed-plug-in state is deliberately NOT here: it lives in `AppModel.crossPlay.borrowedFrom`, and a
-    /// reconnect never runs `stop()`, so it is never touched.
+    /// In memory only. The borrowed plug-in state lives in `AppModel.crossPlay.borrowedFrom` and survives reconnects.
     struct RejoinTicket: Equatable {
         var address: CrossPlayAddress
         var password: String
         var displayName: String
-        /// The lobby / server display name.
         var lobbyName: String
     }
-    /// Where the auto-reconnect is. `.idle` = connected, never connected, or finished.
     enum ReconnectState: Equatable {
         case idle
         case reconnecting(attempt: Int, of: Int)
     }
-    /// A connection that could not be restored after the retries ran out. Drives the "Reconnect" button.
     struct LostConnection: Equatable {
         var message: String
         var ticket: RejoinTicket
@@ -137,13 +90,10 @@ final class MultiplayerSession: ObservableObject {
     private var reconnectStartedAt = Date()
     private var reconnectAttemptsStarted = 0
     private var lastReconnectFailure: ENetFailure?
-    /// Seconds to wait before each attempt: immediately, then 2 s, 5 s, 10 s, 15 s.
     private static let reconnectDelays: [TimeInterval] = [0, 2, 5, 10, 15]
-    /// Stop starting new attempts after this long.
     private static let reconnectBudget: TimeInterval = 60
-    /// ENet's idle timeout (`ENetTransport.Wire.idleTimeout`, internal there): a gap this long drops us server-side.
+    /// Mirrors `ENetTransport.Wire.idleTimeout`.
     private static let serverIdleTimeout: TimeInterval = 20
-    /// Latest pilot facts, so a rejoin announces where the pilot is now, not where they were at the first join.
     private var localSystemID = -1
     private var localName = ""
     private var backgroundedAt: Date?
@@ -152,58 +102,35 @@ final class MultiplayerSession: ObservableObject {
     #endif
 
     private var enetClient: ENetTransport?
-    /// Peers we already reported as sending invalid data this session (one report each).
     private var reportedInvalidPeers = Set<String>()
-    /// Whether the local player is docked at a spaceport (mirrored into the sync driver).
     private var localLanded = false
     private var enetHost: ENetHostTransport?
     private var enetAnnouncer: LANBeaconService?
     private var pendingActivation: (name: String, systemID: Int, shipTypeID: Int?)?
 
     #if canImport(GameKit)
-    /// The live Game Center match when this session is online, nil when it's local.
-    /// Lets a host invite an approved player straight into the running session
-    /// (`GameCenterManager.invite(playerID:into:)`).
     var gameCenterMatch: GKMatch? { (transport as? GameKitTransport)?.gkMatch }
     #endif
 
 
-    /// The shared (Apple + Godot) Layer-2 role/sync logic from `NovaSwiftSync`:
-    /// authority selection, mirrors, handoff, snapshots/inputs. Lives as long as
-    /// the session.
     private var driver: SystemSyncDriver?
-    /// The local player's current hull type, announced so co-located peers can
-    /// build a correctly-sprited mirror of this ship.
     private var localShipTypeID: Int = -1
 
 
-    /// The app supplies the local pilot's current NCB vector; the authority diffs it
-    /// each frame to find bits its storyline just set and shares them with
-    /// co-located participants. Set by `AppModel`.
     var playerBitsProvider: (() -> Set<Int>)?
-    /// The app supplies the local enabled-plug-in manifest so the session can
-    /// advertise it and verify a joiner runs the same content. Set by `AppModel`.
     var pluginManifestProvider: (() -> PluginManifest)?
-    /// The manifest captured at session start, diffed against a peer's on join.
     private var localManifest: PluginManifest = .empty
-    /// The app unions bits earned in a partner's shared storyline into the local
-    /// pilot (non-destructive). Set by `AppModel`.
     var onRemoteBitsEarned: ((Set<Int>) -> Void)?
-    /// The authority's last-seen bit vector, to compute the "newly set" delta.
-    /// Seeded from the pilot at session start so pre-existing bits never propagate
-    /// (no passive inheritance).
+    /// Seeded at session start so pre-existing bits never propagate.
     private var lastKnownBits: Set<Int> = []
     private var bitsInitialized = false
 
     #if canImport(MultipeerConnectivity)
     private var lobbyBrowser: MultipeerLobbyBrowser?
     #endif
-    /// The host's id when we joined someone else's lobby (nil when we host).
     private var joinedHostID: String?
 
 
-    /// **Host** a named local lobby others can discover + join. Tears down any
-    /// existing session/browse. No-op without MultipeerConnectivity.
     func hostLocalLobby(lobbyName: String, displayName: String, systemID: Int,
                         shipTypeID: Int? = nil, rules: SessionRules = .fullStakes) {
         stop()
@@ -222,7 +149,6 @@ final class MultiplayerSession: ObservableObject {
         #endif
     }
 
-    /// **Join** a discovered local lobby. No-op without MultipeerConnectivity.
     func joinLocalLobby(_ lobby: LobbyDescriptor, displayName: String, systemID: Int,
                         shipTypeID: Int? = nil) {
         stop()
@@ -232,19 +158,16 @@ final class MultiplayerSession: ObservableObject {
         lobbyName = lobby.name
         isHost = false
         joinedHostID = lobby.id
-        // Joiners adopt the host's rules on receipt (`onRulesChanged`); seed safe.
+        // Joiners adopt the host's rules on receipt; seed safe.
         activate(transport: mp, displayName: displayName, systemID: systemID,
                  shipTypeID: shipTypeID, rules: .safe, broadcastRules: false)
         mp.start()
         #endif
     }
 
-    /// Start listing local lobbies to join. Updates `localLobbies`.
     func startBrowsingLocalLobbies() {
         #if canImport(MultipeerConnectivity)
         stopBrowsingLocalLobbies()
-        // Publish our own plug-in signature so the list can flag which lobbies are
-        // compatible before you connect.
         localPluginSignature = (pluginManifestProvider?() ?? .empty).signature
         let browser = MultipeerLobbyBrowser(playerID: localPlayerID)
         browser.onLobbiesChanged = { [weak self] lobbies in self?.localLobbies = lobbies }
@@ -253,7 +176,6 @@ final class MultiplayerSession: ObservableObject {
         #endif
     }
 
-    /// Stop listing local lobbies.
     func stopBrowsingLocalLobbies() {
         #if canImport(MultipeerConnectivity)
         lobbyBrowser?.stop()
@@ -263,18 +185,7 @@ final class MultiplayerSession: ObservableObject {
     }
 
     #if canImport(GameKit)
-    /// Start an **internet** session over Game Center, wrapping an already-created
-    /// `GKMatch`. Same session/sync machinery; only the transport differs.
-    ///
-    /// Layer-2 sim authority stays per-system and id-based (`currentAuthorityID`),
-    /// independent of this. What "host" decides here is lobby ownership: who owns
-    /// the rules, who moderates, and which side of the plug-in gate you take. A
-    /// `GKMatch` doesn't distinguish a host, so `OnlineRole` establishes one — see
-    /// its docs for why the rule must be one both peers compute identically.
-    ///
-    /// Exactly one peer must end up host: two hosts broadcast conflicting rules and
-    /// mutually kick each other over plug-ins, while zero hosts means nobody
-    /// broadcasts at all and everyone silently stays on seeded `.safe` rules.
+    /// "Host" means lobby owner (rules, moderation, plug-in gate), not sim authority. Exactly one peer must be host.
     func startGameCenter(match: GKMatch, displayName: String, systemID: Int,
                          shipTypeID: Int? = nil, role: OnlineRole = .autoMatch,
                          lobbyName: String = "", rules: SessionRules = .fullStakes) {
@@ -296,28 +207,20 @@ final class MultiplayerSession: ObservableObject {
         self.lobbyName = lobbyName.isEmpty ? "Online Lobby" : lobbyName
         isHost = iAmHost
         joinedHostID = iAmHost ? nil : resolvedHostID
-        // Guests adopt the host's rules on receipt (`onRulesChanged`); seed safe so
-        // a guest never briefly plays under full-stakes rules the host didn't set.
         activate(transport: gk, displayName: displayName, systemID: systemID,
                  shipTypeID: shipTypeID, rules: iAmHost ? rules : .safe,
                  broadcastRules: iAmHost)
     }
     #endif
 
-    /// Shared session bring-up: wrap a transport in a `NetSession`, adopt the
-    /// transport's peer id as our player id, wire callbacks + the sync coordinator,
-    /// announce presence and (optionally, host-only) rules.
     private func activate(transport: Transport, displayName: String, systemID: Int,
                           shipTypeID: Int?, rules: SessionRules, broadcastRules: Bool = true) {
         if let shipTypeID { localShipTypeID = shipTypeID }
         localSystemID = systemID
         localName = displayName
         let session = NetSession(transport: transport, rules: rules)
-        // The host owns the rules: it must (re)send them to every peer that connects
-        // later, or a joiner keeps its seed `.safe` rules (no real PvP damage) even
-        // when it becomes a system's sync authority. Guests never push rules.
+        // The host must resend rules to every later peer, or they keep `.safe`.
         session.providesRules = broadcastRules
-        // Plug-in compatibility: announce our set so host/joiner can verify a match.
         localManifest = pluginManifestProvider?() ?? .empty
         session.localPluginManifest = localManifest
         localPlayerID = session.localPlayerID     // the transport owns the peer id
@@ -331,15 +234,13 @@ final class MultiplayerSession: ObservableObject {
         drv.isLocalPlayerLanded = localLanded
         driver = drv
         reportedInvalidPeers.removeAll()
-        // A peer that keeps sending invalid data is reported to the relay server (which can remove it). `sendReport` is
-        // thread-safe; it only queues. Only the ENet client has a server to tell.
+        // `sendReport` is thread-safe. ENet only.
         if let enet = transport as? ENetTransport {
             session.onMisbehavior = { peer, why, strikes in
                 if strikes == 5, let id = Int(peer) { enet.sendReport(target: id, reason: "invalid", detail: why) }
             }
             drv.onInvalidMessage = { [weak self] peer, why in
-                // Once per peer per session: a malformed-snapshot stream must not become a report flood
-                // (the server counts distinct reporters, but our own repeats are pure noise).
+                // Once per peer: the server counts distinct reporters.
                 guard let self, let id = Int(peer), self.reportedInvalidPeers.insert(peer).inserted else { return }
                 enet.sendReport(target: id, reason: "invalid", detail: why)
             }
@@ -352,7 +253,6 @@ final class MultiplayerSession: ObservableObject {
         syncPresence()
     }
 
-    /// Leave the session and clear all mirrored state.
     func stop() {
         let wasLive = isActive
         reconnectTask?.cancel(); reconnectTask = nil
@@ -390,8 +290,7 @@ final class MultiplayerSession: ObservableObject {
     }
 
 
-    /// **Join** a Godot player, a dedicated server or another Apple device by `host:port` over ENet. Asynchronous:
-    /// watch `connectingTo` / `isActive` / `enetFailure`. Event callbacks run on the main queue.
+    /// Async; callbacks run on main.
     func joinENet(address: CrossPlayAddress, password: String, displayName: String, systemID: Int,
                   shipTypeID: Int?, label: String) {
         stop()
@@ -425,7 +324,6 @@ final class MultiplayerSession: ObservableObject {
 
     private func handleENet(_ event: ENetTransport.Event, from t: ENetTransport) {
         guard t === enetClient else { return }
-        // A reconnect attempt is in flight (reconnectState != .idle and we have not re-activated yet).
         let attempting = reconnectState != .idle && pendingActivation != nil
         switch event {
         case .connected(let serverName, _, _, _, _):
@@ -433,9 +331,6 @@ final class MultiplayerSession: ObservableObject {
             pendingActivation = nil
             connectingTo = nil
             if !serverName.isEmpty { lobbyName = serverName; rejoinTicket?.lobbyName = serverName }
-            // Joiners adopt the host's rules over the wire (NetSession); seed safe.
-            // On a reconnect this builds a fresh NetSession + sync driver (clean mirrors, new peer id) and
-            // re-announces presence; the plug-in set was never changed, so nothing is reloaded.
             activate(transport: t, displayName: p.name, systemID: p.systemID, shipTypeID: p.shipTypeID,
                      rules: .safe, broadcastRules: false)
             if reconnectState != .idle {
@@ -446,7 +341,7 @@ final class MultiplayerSession: ObservableObject {
         case .rejected(let code, let message):
             let manifest = t.rejectServerManifest
             let failure = ENetFailure(code: code, message: message, serverManifestJSON: manifest)
-            // "full" can just be our dead slot still being held by the server; everything else is final.
+            // "full" may be our own dead slot still held by the server.
             if attempting, code == "full" || code == "refused" { reconnectAttemptFailed(failure); return }
             if attempting { reconnectGiveUp(failure); return }
             endENetClient()
@@ -478,16 +373,13 @@ final class MultiplayerSession: ObservableObject {
     }
 
 
-    /// The transport died under a live ENet client session (idle timeout / lost socket / app was suspended).
-    /// Kicks, bans, refusals and Leave never get here. Keeps the flight scene, the pilot, the plug-in set and the
-    /// sync driver; just drops everyone else, then retries with backoff.
+    /// Keeps scene, pilot, plug-ins and sync driver; kicks, bans and Leave never get here.
     private func beginReconnect(message: String, code: String, from t: ENetTransport) {
         guard isActive, !isHost, reconnectState == .idle, rejoinTicket != nil, net != nil else {
             endENetClient()
             enetFailure = ENetFailure(code: code, message: message, serverManifestJSON: nil)
             return
         }
-        // Retire the dead client (sends a polite ENet disconnect if it is somehow still open).
         let peers = t.inner.connectedPeers
         t.onEvent = nil
         t.stopPumping()
@@ -495,11 +387,10 @@ final class MultiplayerSession: ObservableObject {
         enetClient = nil
         pendingActivation = nil
         connectingTo = nil
-        // Everyone else is gone from our point of view: the session's presence empties, so the driver's authority
-        // becomes nil and it clears mirrors on the next pre-step (forceResync is belt and braces).
+        // Empty presence clears the driver's authority and mirrors.
         for p in peers { net?.transport(t, peerDidDisconnect: p) }
         driver?.forceResync()
-        // An in-flight trade cannot survive: the partner's id and our id both change.
+        // Trades can't survive: both ids change.
         tradeCoord.reset()
         refreshTrade()
         tradeNotice = "Trade cancelled: connection lost."
@@ -537,7 +428,7 @@ final class MultiplayerSession: ObservableObject {
         reconnectAttemptsStarted += 1
         reconnectState = .reconnecting(attempt: reconnectAttemptsStarted, of: Self.reconnectDelays.count)
         let manifest = pluginManifestProvider?() ?? .empty
-        // A fresh transport picks a fresh random peer id: the server may still hold our old slot until it times out.
+        // A fresh transport gets a new peer id; the old slot may linger until timeout.
         let t = ENetTransport(config: .init(host: ticket.address.host, port: ticket.address.port, displayName: ticket.displayName,
                                             password: ticket.password, gameVersion: CrossPlayProtocol.appVersion,
                                             manifestJSON: ENetTransport.manifestJSON(manifest)))
@@ -567,15 +458,12 @@ final class MultiplayerSession: ObservableObject {
         connectingTo = nil
     }
 
-    /// One attempt failed in a retryable way: wait for the next slot in the schedule.
     private func reconnectAttemptFailed(_ failure: ENetFailure) {
         lastReconnectFailure = failure
         discardAttemptClient()
         scheduleReconnectAttempt()
     }
 
-    /// Out of retries (or a final refusal): the normal full teardown, which restores borrowed plug-ins, then the
-    /// usual failure message plus a manual Reconnect offer (not for bans, wrong passwords, mismatches).
     private func reconnectGiveUp(_ failure: ENetFailure) {
         let ticket = rejoinTicket
         let retryableLater = !["banned", "password", "proto", "version", "plugins", "bad_request"].contains(failure.code)
@@ -586,7 +474,6 @@ final class MultiplayerSession: ObservableObject {
         if retryableLater, let ticket { lostConnection = LostConnection(message: enetFailure?.message ?? failure.message, ticket: ticket) }
     }
 
-    /// The Cancel button on the reconnecting banner: full teardown, usual message.
     func cancelReconnect() {
         guard reconnectState != .idle else { return }
         let ticket = rejoinTicket
@@ -595,12 +482,10 @@ final class MultiplayerSession: ObservableObject {
         if let ticket { lostConnection = LostConnection(message: "Disconnected from the server.", ticket: ticket) }
     }
 
-    /// Hides the "connection lost" banner without reconnecting.
     func dismissLostConnection() { lostConnection = nil }
 
 
-    /// Call when the app goes to the background. On iOS this asks for a short background task so a quick app
-    /// switch keeps the main-queue ENet pump (and so the connection) alive for the ~25 s the system grants.
+    /// On iOS a background task keeps the ENet pump alive for ~25 s.
     func appDidEnterBackground() {
         guard isActive, enetClient != nil, reconnectState == .idle else { return }
         backgroundedAt = Date()
@@ -612,13 +497,10 @@ final class MultiplayerSession: ObservableObject {
         #endif
     }
 
-    /// Call when the app is active again. If we were away long enough to be dropped (or the transport already
-    /// closed) start reconnecting now instead of waiting for the next idle-timeout event.
     func appDidBecomeActive() {
         let away = backgroundedAt.map { Date().timeIntervalSince($0) } ?? 0
         backgroundedAt = nil
         #if os(iOS)
-        // A live background task means the pump kept running the whole time: the connection is as good as ever.
         let keptAlive = backgroundTask != .invalid
         endBackgroundTask()
         #else
@@ -641,15 +523,13 @@ final class MultiplayerSession: ObservableObject {
         #endif
     }
 
-    /// Tear down a client that failed or closed (keeps `enetFailure`).
+    /// Keeps `enetFailure`.
     private func endENetClient() {
         let failure = enetFailure
         stop()
         enetFailure = failure
     }
 
-    /// **Host** a game other devices join by `ip:port` over ENet: Godot players, dedicated-server style, other
-    /// Apple devices. Throws when the port can't be bound. `announcer` broadcasts it on the LAN.
     func hostENet(lobbyName: String, displayName: String, systemID: Int, shipTypeID: Int?, rules: SessionRules,
                   port: Int, password: String, maxPlayers: Int, announcer: LANBeaconService?,
                   requirements: PluginRequirements) throws {
@@ -698,7 +578,6 @@ final class MultiplayerSession: ObservableObject {
     }
 
 
-    /// Players in the session, sorted (host first, then by name) — the lobby roster.
     var players: [PlayerPresence] {
         presence.values.sorted {
             if $0.playerID == hostPlayerID { return true }
@@ -707,10 +586,8 @@ final class MultiplayerSession: ObservableObject {
         }
     }
 
-    /// The host's player id: us when hosting, otherwise the lobby we joined.
     var hostPlayerID: String? { isHost ? localPlayerID : joinedHostID }
 
-    /// Remove a player from the lobby (host only).
     func kick(_ playerID: String) {
         guard isHost else { return }
         net?.kick(playerID)
@@ -718,7 +595,6 @@ final class MultiplayerSession: ObservableObject {
         syncPresence()
     }
 
-    /// Ban a player from the lobby for the rest of the session (host only).
     func ban(_ playerID: String) {
         guard isHost else { return }
         net?.ban(playerID)
@@ -726,7 +602,6 @@ final class MultiplayerSession: ObservableObject {
         syncPresence()
     }
 
-    /// Host-only: push updated session rules to everyone mid-lobby.
     func updateRules(_ newRules: SessionRules) {
         guard isHost else { return }
         rules = newRules
@@ -735,12 +610,9 @@ final class MultiplayerSession: ObservableObject {
     }
 
 
-    // The state machine is `NovaSwiftNet.TradeCoordinator` (shared with the Godot bridge, so Apple <-> Godot trades
-    // speak the same signals and apply the same rules); this class only mirrors it into `trade` / `incomingTradeInvite`.
+    // `TradeCoordinator` is shared with Godot; this only mirrors it.
 
-    /// The pilot's holdings, for validating offers and swaps. Set by `AppModel`.
     var tradeHoldings: (() -> (credits: Int, cargo: [Int: Int], outfits: [Int: Int]))?
-    /// A refusal / failure reason to show ("You don't have that much cargo.").
     @Published var tradeNotice: String?
     private let tradeCoord = TradeCoordinator()
     private var tradeMyName = "Captain"
@@ -778,12 +650,10 @@ final class MultiplayerSession: ObservableObject {
         incomingTradeInvite = tradeCoord.incoming.map { TradeInvite(id: $0.id, name: $0.name) }
     }
 
-    /// Whether we can start a trade with `playerID` right now.
     func canTrade(with playerID: String) -> Bool {
         playerID != localPlayerID && tradeCoord.canTrade(with: playerID)
     }
 
-    /// Invite another player to trade. Opens our (waiting) trade window.
     func inviteTrade(with playerID: String, myName: String) {
         guard canTrade(with: playerID) else { return }
         tradeMyName = myName
@@ -793,26 +663,21 @@ final class MultiplayerSession: ObservableObject {
     func acceptTradeInvite() { tradeCoord.respond(accept: true) }
     func declineTradeInvite() { tradeCoord.respond(accept: false) }
 
-    /// Replace our current offer (called live as the player edits it). Any change resets both acceptances.
+    /// Any change resets both acceptances.
     func updateMyOffer(_ offer: TradeOffer) { tradeNotice = tradeCoord.setOffer(offer) }
 
-    /// Toggle our acceptance; when both sides accept, the trade commits.
     func setTradeAccepted(_ accepted: Bool) { tradeNotice = tradeCoord.setAccepted(accepted) }
 
     func cancelTrade() { tradeCoord.cancel() }
 
     private func handleTrade(_ signal: TradeSignal, from peer: String) { tradeCoord.handle(signal, from: peer) }
 
-    /// Drop a live trade / invite if the other party has left the session.
     private func pruneTradeIfPartnerGone() {
         if let t = tradeCoord.live, presence[t.partnerID] == nil { tradeCoord.peerLeft(t.partnerID) }
         if let inv = tradeCoord.incoming, presence[inv.id] == nil { tradeCoord.peerLeft(inv.id) }
     }
 
 
-    /// Push the local player's location — call on spawn and every system jump.
-    /// Safe to call when no session is active. `shipTypeID` (the player's current
-    /// hull) rides along so co-located peers can sprite this ship's mirror.
     func updatePresence(systemID: Int, name: String, shipTypeID: Int? = nil) {
         if let shipTypeID { localShipTypeID = shipTypeID }
         localSystemID = systemID
@@ -825,10 +690,8 @@ final class MultiplayerSession: ObservableObject {
 
     func sendChat(_ text: String) {
         net?.sendChat(text)
-        // `onChat` fires for locally-sent too, refreshing `chatLog`.
     }
 
-    /// Other players currently in a given system — for galaxy-map markers.
     func players(inSystem systemID: Int) -> [PlayerPresence] {
         net?.players(inSystem: systemID, excluding: localPlayerID) ?? []
     }
@@ -836,13 +699,13 @@ final class MultiplayerSession: ObservableObject {
     var localDisplayName: String { net?.localDisplayName ?? "" }
 
 
-    /// Hide a player's chat for the rest of this session (local only; nobody is told).
+    /// Local only.
     func blockPlayer(_ id: String) {
         net?.block(id)
         chatLog = chatLog.filter { $0.playerID != id }
     }
 
-    /// Tell the relay server about a player (chat abuse). Needs a dedicated/ENet server; no-op for Game Center.
+    /// No-op for Game Center.
     func reportPlayer(_ id: String, reason: String = "abuse") {
         guard let enet = enetClient, let n = Int(id) else { return }
         enet.sendReport(target: n, reason: reason)
@@ -858,30 +721,20 @@ final class MultiplayerSession: ObservableObject {
         }
         session.onPresenceChanged = { [weak self] _ in self?.syncPresence() }
         session.onRulesChanged = { [weak self] rules in self?.rules = rules }
-        // Layer 2: authority collects clients' inputs; client buffers the newest
-        // snapshot for the next frame.
         session.onInput = { [weak self] frame, peer in self?.driver?.receiveInput(frame, from: peer) }
         session.onSnapshot = { [weak self] snapshot, peer in self?.driver?.receiveSnapshot(snapshot, from: peer) }
-        // Co-op story: a partner's shared storyline earned bits — union them locally.
         session.onNCB = { [weak self] bits, _ in self?.onRemoteBitsEarned?(Set(bits)) }
-        // The host kicked us: leave the session and let the UI explain.
         session.onKicked = { [weak self] in
             self?.stop()
             self?.wasKicked = true
         }
-        // Trade handshakes from a partner.
         session.onTrade = { [weak self] signal, peer in self?.handleTrade(signal, from: peer) }
-        // Plug-in compatibility: verify a peer's enabled-plug-in set on connect.
         session.onPluginManifest = { [weak self] manifest, peer in
             self?.handlePeerPluginManifest(manifest, from: peer)
         }
     }
 
-    /// Enforce plug-in compatibility when a peer announces its set. As the **host**
-    /// we drop a joiner whose plug-ins don't match (integrity — a mismatch would
-    /// desync the shared world); as a **guest** we block ourselves against the host
-    /// and surface exactly what to install/disable. Our own client always self-gates,
-    /// so the host's kick is only a backstop for a modified client.
+    /// Both sides gate; the host's kick backstops a modified client.
     private func handlePeerPluginManifest(_ manifest: PluginManifest, from peer: String) {
         if isHost {
             if !manifest.isCompatible(with: localManifest) {
@@ -905,36 +758,25 @@ final class MultiplayerSession: ObservableObject {
     }
 
 
-    /// Whether Layer-2 sync is engaged right now (≥2 players co-located).
     var isSyncingSystem: Bool { isActive && driver?.currentAuthorityID != nil }
 
-    /// Called when the local player lands / launches. A landed player is not simulated, so the sync driver
-    /// must not treat their stale world as live.
+    /// A landed player isn't simulated.
     func setLocalLanded(_ landed: Bool) {
         localLanded = landed
         driver?.isLocalPlayerLanded = landed
     }
 
-    /// Called by the game scene each sim tick **before** `world.step`. A no-op in
-    /// single-player or when the local player is alone in the system.
     func syncPreStep(world: World) {
         guard isActive, let driver, net != nil else { return }
         driver.syncPreStep(world: world)    // while reconnecting this runs solo: presence is empty, mirrors get cleared
     }
 
-    /// Called by the game scene each sim tick **after** `world.step`. The authority
-    /// broadcasts a fresh snapshot; a client sends its input. No-op when alone.
     func syncPostStep(world: World) {
         guard isActive, reconnectState == .idle, let driver, net != nil else { return }
         driver.syncPostStep(world: world)
     }
 
-    /// Authority: share control bits its storyline set since last frame with the
-    /// co-located participants (the shared world's story is the authority's, so its
-    /// newly-set bits are what everyone earned together). Additions only — the merge
-    /// on the receiving side is strictly non-destructive. The first call after a
-    /// session starts just seeds the baseline, so a player's *pre-existing* bits
-    /// never leak to a partner.
+    /// Additions only. The first call just seeds the baseline, so existing bits don't leak.
     private func propagateEarnedBits(net: NetSession, to peers: [String]) {
         guard let bits = playerBitsProvider?() else { return }
         if !bitsInitialized { lastKnownBits = bits; bitsInitialized = true; return }

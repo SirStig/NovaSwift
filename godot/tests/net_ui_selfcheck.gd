@@ -1,8 +1,5 @@
-# Headless check of the multiplayer layer: address parsing, LAN beacon encode/decode, saved-servers Prefs
-# round trip, server-option parsing, the Multiplayer hub building, and a real ENet handshake + relay between a
-# server and two clients on localhost against a stand-in bridge (so it needs no new dylib). A second block talks
-# to the real NovaWorld only if its bridge has the net_* API (SKIP otherwise).
-#   NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/net_ui_selfcheck.gd
+# Uses a stand-in bridge; the real-NovaWorld block SKIPs without net_*.
+# Run: NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/net_ui_selfcheck.gd
 extends SceneTree
 
 const Proto = preload("res://net/NetProto.gd")
@@ -19,7 +16,6 @@ const PORT := 53791
 var _fails := 0
 
 
-## A bridge stand-in with the net_* surface; records what the transport feeds it.
 class FakeNova extends RefCounted:
 	var begun: Array = []
 	var joined: Array = []
@@ -108,7 +104,6 @@ func _test_beacon() -> void:
 	var pk: PackedByteArray = Proto.pack_data(-1, PackedByteArray([1, 2, 3]))
 	var u: Dictionary = Proto.unpack_data(pk)
 	_ok(int(u["id"]) == -1 and (u["data"] as PackedByteArray) == PackedByteArray([1, 2, 3]), "frame: data packet round trip (id -1)")
-	# A real loopback exchange through LanDiscovery's query path.
 	var srv: RefCounted = Lan.new()
 	var cli: RefCounted = Lan.new()
 	var ok: bool = srv.start_announcing(func() -> Dictionary: return {"name": "Loop", "players": 1, "max": 4, "port": 53792, "dedicated": true}, 53792)
@@ -194,8 +189,6 @@ func _test_plugin_gate() -> void:
 	_ok((w["plugins"] as Array).size() == 2 and str(w["plugins"][0]["hash"]).length() <= 16, "plugins: the wire form carries short hashes")
 	var beacon: Dictionary = Proto.decode_beacon(Proto.encode_beacon({"name": "s", "port": 1, "plugin_wire": w, "dtls": true, "fp": "f", "cert": "C"}, true))
 	_ok(int((beacon["plugins"] as Array).size()) == 2 and bool(beacon["dtls"]) and str(beacon["cert"]) == "C" and str(beacon["sig"]) == "s" and int(beacon["proto"]) == Proto.PROTO, "beacon: status reply carries plug-ins, key and protocol")
-	# A real RSA-2048 certificate and the longest server name fit the certificate reply, and the reply never exceeds the
-	# request.
 	var real: Dictionary = (load("res://net/NetCrypto.gd") as GDScript).server_credentials("user://net_ui_cert.key", "user://net_ui_cert.crt")
 	var long_info: Dictionary = {"name": "N".repeat(Proto.MAX_SERVER_NAME), "port": 53735, "dtls": true, "fp": real["fp"], "cert": real["pem"]}
 	var cert_reply: PackedByteArray = Proto.encode_cert_reply(long_info, Proto.QUERY_CERT_SIZE)
@@ -273,7 +266,6 @@ func _test_enet() -> void:
 	var err: int = srv.host(sn, {"port": PORT, "max_players": 3, "name": "Test", "display_name": "Host", "password": "pw", "has_local_player": true})
 	_ok(err == OK and sn.begun.size() == 1 and sn.begun[0][0] == 1 and sn.begun[0][2] == true, "enet: server up, bridge net_begin(1, ..., host)")
 	var all: Array = [srv, c1, c2]
-	# wrong password
 	c1.join(c1n, "127.0.0.1", PORT, "Alice", "nope", {"skip_probe": true})
 	var rej: bool = await _wait_for(func() -> bool: return evs.any(func(e: Dictionary) -> bool: return e["type"] == "rejected" and e["code"] == "password"), all, 3.0)
 	_ok(rej, "enet: wrong password is rejected with a reason")
@@ -299,7 +291,6 @@ func _test_enet() -> void:
 		_ok(sn.joined.size() == 2 and c1n.joined.any(func(j: Array) -> bool: return j[0] == 1), "enet: server bridge sees both guests; guests learn the host (peer 1)")
 		await _wait_for(func() -> bool: return c1n.joined.size() >= 2 and c2n.joined.size() >= 2, all, 2.0)
 		_ok(c1n.joined.any(func(j: Array) -> bool: return j[0] == c2.local_id), "enet: clients learn of each other through the server")
-		# data relay: c1 broadcasts reliably, c2 -> c1 directly, server -> all unreliable
 		c1n.out.append({"to": -1, "reliable": true, "data": PackedByteArray([7, 7])})
 		c2n.out.append({"to": c1.local_id, "reliable": false, "data": PackedByteArray([9])})
 		sn.out.append({"to": -1, "reliable": false, "data": PackedByteArray([5])})
@@ -310,7 +301,7 @@ func _test_enet() -> void:
 		_ok(c1n.received.any(func(r: Array) -> bool: return r[0] == 1 and r[1] == PackedByteArray([5])), "relay: server broadcast reaches clients as peer 1")
 		await _wait_for(func() -> bool: return c1.rtt_ms >= 0, all, 4.0)
 		_ok(c1.rtt_ms >= 0, "enet: client measures a ping")
-		# a fourth connection is refused as full (max 3 incl. host = 2 guests)
+		# max 3 incl. host = 2 guests.
 		var c3: RefCounted = Transport.new()
 		var evs3: Array = []
 		c3.connect("event", func(e: Dictionary) -> void: evs3.append(e))
@@ -328,7 +319,6 @@ func _test_enet() -> void:
 		_ok(kicked and c1n.ended, "enet: kick delivers the reason and ends the client session")
 	srv.close("")
 	_ok(sn.ended, "enet: server close ends the bridge session")
-	# refused port: nothing listening -> timeout / disconnect event, not a hang
 	var lone: RefCounted = Transport.new()
 	var evs4: Array = []
 	lone.connect("event", func(e: Dictionary) -> void: evs4.append(e))

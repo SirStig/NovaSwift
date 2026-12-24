@@ -1,13 +1,7 @@
-# Decoded-sprite cache shared by the flight drawers (godot/flight/).
-#
-# Keyed by Vector2i(kind, id) -- the bridge's SpriteKind enum (NovaWorld.swift) -- each entry is
-# { tex, fw, fh, cols, frames, rate } or null for "this resource has no graphic" (asked for once,
-# not every frame). `cicn` art (reticle, nav cursor, smoke) is cached the same way under
-# kind CICN. Textures are built once from the bridge's RGBA bytes; nothing here touches pixels
-# per frame.
+# Sprite cache keyed by Vector2i(kind, id); null = no graphic. `cicn` art is under kind CICN.
 extends RefCounted
 
-# Sprite kinds -- MUST match the bridge's SpriteKind enum.
+# MUST match the bridge's SpriteKind.
 const SHIP := 0
 const ENGINE_GLOW := 1
 const SHIELD := 2
@@ -24,7 +18,6 @@ const CICN := 100        # not a bridge kind: bridge cicn_info / cicn_rgba
 
 var nova
 var _cache := {}
-## Keys (Vector2i(kind, id)) whose lookup found no graphic -- read by tests/plugins_load_selfcheck.gd.
 var misses: Dictionary = {}
 var _gen := 0                       # world-rebuild counter: entries are evicted after MAX_IDLE_GENERATIONS unused rebuilds
 var _mlist: Array = []              # the queued manifest, in the bridge's decode order (Vector2i(kind, id))
@@ -36,17 +29,13 @@ func setup(world: Object) -> void:
 	nova = world
 
 
-## Drop everything (a different data set / plug-in set was loaded). A world rebuild does NOT call this:
-## sprite art is keyed by resource id, so it stays valid across launches and jumps and rebuilding it is the
-## launch / arrival hitch (a decode + RGBA copy + texture upload per sprite, on the main thread).
 func clear() -> void:
 	_cache.clear()
 	_mlist.clear()
 	_mpos = 0
 
 
-## A world was rebuilt: age the cache and evict what the last few systems did not use (bounds VRAM on a long
-## session). Manifest entries are re-stamped by queue_manifest, so the live system's art is always kept.
+## Evicts art the last few systems didn't use (bounds VRAM).
 func new_generation() -> void:
 	_gen += 1
 	var drop: Array = []
@@ -61,8 +50,7 @@ func new_generation() -> void:
 		misses.erase(key)
 
 
-## Queue the sprites a system needs (the bridge's flat [kind, id, kind, id ...] manifest) so they are built
-## before the first frame that draws them.
+## Flat [kind, id, ...].
 func queue_manifest(manifest: PackedInt32Array) -> void:
 	_mlist.clear()
 	_mpos = 0
@@ -77,9 +65,7 @@ func queue_manifest(manifest: PackedInt32Array) -> void:
 		i += 2
 
 
-## Build queued sprites, but only the first `limit` manifest entries (the bridge's background decode has
-## finished those, so the bridge call is a cache hit), until `budget_ms` of wall time is spent
-## (<= 0: no limit). Returns how many entries remain.
+## Only the first `limit` entries (already decoded by the bridge). budget_ms <= 0 = no limit. Returns entries left.
 func pump(budget_ms: float, limit: int) -> int:
 	var t0 := Time.get_ticks_usec()
 	var end: int = mini(limit, _mlist.size())
@@ -143,7 +129,7 @@ func _build(kind: int, id: int):
 				var rows: int = maxi(1, (hframes + hcols - 1) / hcols)
 				var tw: int = himg.get_width() / hcols
 				var th: int = himg.get_height() / rows
-				# HD detail is a resolution cap (Apple's hdDetail): shrink a sheet shipped above it.
+				# HD detail is a resolution cap (Apple's hdDetail).
 				var cap: int = meta[2] if meta.size() > 2 and meta[2] > 0 else 4
 				if tw > fw * cap or th > fh * cap:
 					var k: float = minf(float(fw * cap) / float(tw), float(fh * cap) / float(th))
@@ -165,8 +151,7 @@ func _build(kind: int, id: int):
 
 
 static func src(e: Dictionary, frame: int) -> Rect2:
-	# `tw`/`th` are the atlas cell. `fw`/`fh` stay the classic size, which is
-	# what draw() uses, so an HD sheet occupies the same rectangle.
+	# `tw`/`th` = atlas cell; `fw`/`fh` stay classic size so HD draws in the same rect.
 	var fw: int = int(e["tw"]) if e.has("tw") else int(e["fw"])
 	var fh: int = int(e["th"]) if e.has("th") else int(e["fh"])
 	var cols: int = e["cols"]
@@ -174,19 +159,16 @@ static func src(e: Dictionary, frame: int) -> Rect2:
 	return Rect2((f % cols) * fw, (f / cols) * fh, fw, fh)
 
 
-## The original's Sprite_SetCurrentFrame wrap: negative -> 0, then modulo the sheet's count.
+## Original Sprite_SetCurrentFrame: negative -> 0, then modulo.
 static func wrap(index: int, count: int) -> int:
 	return 0 if count <= 0 else maxi(0, index) % count
 
 
-## Draw frame `frame` of `e` centred at `pos` (in the canvas item's current transform).
 static func draw(ci: CanvasItem, e: Dictionary, pos: Vector2, frame: int, tint: Color = Color.WHITE) -> void:
 	var size := Vector2(e["fw"], e["fh"])
 	ci.draw_texture_rect_region(e["tex"], Rect2(pos - size * 0.5, size), src(e, frame), tint)
 
 
-## Same, spun about its centre by `angle` (radians, clockwise on screen). `base` is the layer's
-## world transform, restored afterwards.
 static func draw_rotated(ci: CanvasItem, base: Transform2D, e: Dictionary, pos: Vector2, frame: int,
 		angle: float, tint: Color = Color.WHITE) -> void:
 	var size := Vector2(e["fw"], e["fh"])

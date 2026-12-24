@@ -3,8 +3,6 @@ import SwiftUI
 import NovaSwiftKit
 import NovaSwiftEngine
 
-/// wëap overview: shot art, plain-language stats, DPS, carriers, and a firing-range
-/// preview (lightweight canvas) plus a real "Test on range" run.
 struct WeaponOverviewView: View {
     @ObservedObject var model: EditorModel
     let env: EditorEnv
@@ -17,9 +15,7 @@ struct WeaponOverviewView: View {
     @State private var rangeShip = 128
     @State private var shipChoices: [PluginDocument.BrowserEntry] = []
     @State private var geometry: RangeGeometry?
-    /// First result has landed (until then: skeleton, not "couldn't compute").
     @State private var loaded = false
-    /// A newer result is being computed; the old numbers stay on screen.
     @State private var refreshing = false
     @StateObject private var loader = ShipLayersLoader()
 
@@ -48,8 +44,6 @@ struct WeaponOverviewView: View {
         }
         .overlay(alignment: .top) { EditorRefreshStrip(active: refreshing) }
         .task(id: TaskKey(key: key, revision: model.dataRevision, ship: rangeShip)) {
-            // Everything heavy (stats, shot sprite decode, exit points) runs off-main; after
-            // inline edits wait ~200 ms so typing coalesces, keeping the old numbers meanwhile.
             if loaded {
                 refreshing = true
                 try? await Task.sleep(for: .milliseconds(200))
@@ -207,7 +201,6 @@ struct WeaponOverviewView: View {
     }
 
     private var carriers: some View {
-        // Reference graph is built in the background once per document; a lookup afterwards.
         let refs = model.referencesReady ? model.document.references.usedBy(key) : []
         var seen = Set<ResourceKey>()
         let uniq = refs.map(\.source).filter { [NovaType.outfit, NovaType.ship, NovaType.weapon, NovaType.pers].contains($0.type) && seen.insert($0).inserted }
@@ -250,8 +243,6 @@ struct WeaponOverviewView: View {
     }
 }
 
-/// A schematic of the weapon being fired from a ship's real exit point at a dummy.
-/// Per-(weapon, firing ship) numbers the schematic needs, computed off-main with the stats.
 private struct RangeGeometry {
     var muzzle: Vec2
     var speed: Double
@@ -277,7 +268,6 @@ private struct RangeCanvas: View {
                 let t = tl.date.timeIntervalSinceReferenceDate
                 let origin = CGPoint(x: size.width / 2, y: size.height - 36)
                 let pxPerWorld = max(0.05, (size.height - 80) / (range * 1.15))
-                // range ring + target dummy at 85 % of range
                 let targetY = origin.y - range * 0.85 * pxPerWorld
                 var ring = Path(); ring.move(to: CGPoint(x: 0, y: origin.y - range * pxPerWorld))
                 ring.addLine(to: CGPoint(x: size.width, y: origin.y - range * pxPerWorld))

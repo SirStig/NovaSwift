@@ -1,12 +1,4 @@
-# NOVA Swift — Tools tab (port of DevToolsPane.swift).
-#
-# Collapsible cards (the folded set is remembered in settings): SELECTED (the live target ship /
-# selected stellar with Disable · Capture · Destroy / Conquer, and ship / planet cycling),
-# PERFORMANCE (fps, frame, worst, cpu, render, mem, ships, shots, nodes as tiles with sparklines,
-# the per-phase frame breakdown and the last spike's culprit), CHEATS, WORLD, HD / 3D, STRESS
-# TEST and EDITORS (jump to the State / Checks / Report tabs). Every control submits a console
-# command, so flipping a switch shows up in the log exactly like typing it (one execution path,
-# as on Apple).
+# Tools tab (DevToolsPane.swift). Every control submits a console command.
 extends ScrollContainer
 
 const DevUI = preload("res://debug/DevUI.gd")
@@ -77,7 +69,7 @@ func _collapsed_list() -> PackedStringArray:
 	return str(Prefs.get_value("developer", "collapsed_sections")).split("|", false)
 
 
-## A collapsible card. `id` is the persisted key (Apple's section title); `title` what is shown.
+## `id` is the persisted key (Apple's section title).
 func _section(id: String, title: String, glyph: String, accent := DevUI.GREEN) -> VBoxContainer:
 	var body := DevUI.section_card(_col, title, glyph, accent)
 	var head: HBoxContainer = body.get_meta("head")
@@ -227,7 +219,6 @@ func _refresh_metrics() -> void:
 		_sparks["fps"].push(fps)
 		_sparks["frame"].push(float(s.get("frameMsAvg", 0)))
 		_sparks["cpu"].push(float(s.get("cpuMs", 0)))
-	# Per-phase breakdown, longest first, plus the synthetic render/other bar.
 	DevUI.clear_children(_phase_box)
 	var rows: Array = (s.get("phases", []) as Array).duplicate()
 	rows.append({"name": "render/other", "avgMs": float(s.get("renderMs", 0)), "worstMs": float(s.get("renderMs", 0))})

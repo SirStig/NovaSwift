@@ -1,18 +1,4 @@
-// NovaDebug — the Godot-visible façade over the Apple app's Debug suite (app/NovaSwift/Debug/).
-//
-// A second @Godot class beside NovaWorld (registered in NovaSwiftGodot.swift) so the whole dev
-// console / diagnostics / NCB browser / bug report surface lives in this one file instead of
-// growing NovaWorld. It holds a reference to the NovaWorld it drives (`attach`) and reaches the
-// engine through NovaWorld's `dbg*` accessors (the `// MARK: Debug suite` extension at the end of
-// NovaWorld.swift).
-//
-// The pure logic is shared, Foundation-only code in the root package (Sources/NovaSwiftStory/
-// Debug*.swift, NCBIndex.swift, BugReportText.swift; Sources/NovaSwiftKit/FrameProfiler.swift,
-// DebugEntityRef.swift, DebugLogSink.swift) — the Apple app calls the same types. What is
-// bridge-side is the world-touching command closures (the Apple ones live inline in
-// `GameContainerView.registerConsoleCommands` / `GameScene` "Debug suite" MARKs and touch
-// SpriteKit scene state, so they cannot be shared as-is), the log capture sources and the
-// marshalling. Lists cross as JSON strings, like the rest of the bridge.
+// Godot facade over the Apple Debug suite. Pure logic is shared in the root package; world-touching commands are reimplemented here. JSON across the bridge.
 
 import Foundation
 import SwiftGodot
@@ -33,18 +19,15 @@ class NovaDebug: RefCounted {
     private let profiler = FrameProfiler()
     private var commandsRegistered = false
 
-    // Cheats / overlays (the Apple DebugController fields).
     private var godMode = false
     private var infiniteFuel = false
     private var aiOverlay = false
     private var uiGrid = false
     private var perfTestActive = false
     private var perfTestCount = 60
-    /// Which kind the last `select`/`cycle` chose, so `selection()` is stable when both a ship
-    /// and a stellar are targeted.
+    /// Keeps `selection()` stable when both a ship and stellar are targeted.
     private var preferStellar = false
 
-    // Frame metrics reported by the frontend (it owns the clock and Godot's Performance monitors).
     private var fps = 0.0, frameMsAvg = 0.0, frameMsMax = 0.0, cpuMs = 0.0, renderMs = 0.0
     private var memoryMB = 0.0, nodeCount = 0
     private var lastSpikeMs = 0.0
@@ -54,7 +37,7 @@ class NovaDebug: RefCounted {
     private var logStarted = false
     private var osLogPoller: Foundation.Thread?
 
-    // NCB index (built off the main thread, once per data set).
+    // Built off the main thread, once per data set.
     private let ncbLock = NSLock()
     private var ncbIndex = NCBIndex.empty
     private var ncbBuilding = false
@@ -62,7 +45,7 @@ class NovaDebug: RefCounted {
     private var ncbReadyFlag = false
 
 
-    /// Point the suite at the live `NovaWorld`. Idempotent; registers the commands once.
+    /// Idempotent.
     @Callable(autoSnakeCase: true) func attach(world: NovaWorld) {
         host = world
         if !commandsRegistered {
@@ -73,31 +56,27 @@ class NovaDebug: RefCounted {
     }
 
 
-    /// Run one line. Returns JSON `[{kind: echo|output|error, text}]` (also appended to the log).
+    /// JSON [{kind: echo|output|error, text}].
     @Callable(autoSnakeCase: true) func consoleRun(line: String) -> String {
         let out = console.run(line)
         for o in out { log.append(o) }
         return Self.json(out.map { ["kind": $0.kind.rawValue, "text": $0.text] })
     }
 
-    /// `[{name, summary, usage}]`, sorted by name.
     @Callable(autoSnakeCase: true) func consoleCommands() -> String {
         Self.json(console.commands.values.sorted { $0.name < $1.name }
             .map { ["name": $0.name, "summary": $0.summary, "usage": $0.usage] })
     }
 
-    /// Tab completion of the first word; "" when there is nothing to complete.
     @Callable(autoSnakeCase: true) func consoleComplete(draft: String) -> String {
         console.complete(draft) ?? ""
     }
 
-    /// Usage line + summary of the command being typed, "" when none.
     @Callable(autoSnakeCase: true) func consoleHint(draft: String) -> String {
         guard let name = DebugConsole.tokenize(draft).first, let c = console.commands[name.lowercased()] else { return "" }
         return "\(c.usage)  ·  \(c.summary)"
     }
 
-    /// Commands whose names start with the typed first word: `[{name, summary}]`.
     @Callable(autoSnakeCase: true) func consoleMatches(draft: String) -> String {
         Self.json(console.matches(for: draft).prefix(12).map { ["name": $0.name, "summary": $0.summary] })
     }
@@ -105,8 +84,7 @@ class NovaDebug: RefCounted {
     @Callable(autoSnakeCase: true) func consoleHistory() -> String { Self.json(console.history) }
 
 
-    /// Start capturing the engine's `Logging` output (stderr shim off-Apple, OSLogStore on Apple).
-    /// Idempotent. Godot's own log is fed in by the GDScript `Logger` via `log_append`.
+    /// Idempotent. Godot's log comes in through `log_append`.
     @Callable(autoSnakeCase: true) func logStart() {
         guard !logStarted else { return }
         logStarted = true
@@ -119,7 +97,6 @@ class NovaDebug: RefCounted {
         #endif
     }
 
-    /// Append a line from another source (Godot's own log / GDScript).
     @Callable(autoSnakeCase: true) func logAppend(level: String, category: String, text: String) {
         log.appendLog(level: DebugLogLevel(name: level), category: category, text: text)
     }
@@ -130,9 +107,7 @@ class NovaDebug: RefCounted {
 
     @Callable(autoSnakeCase: true) func logLastId() -> Int { log.lastID }
 
-    /// Entries newer than `sinceId` passing the filter. `filterJson`:
-    /// `{mutedLevels: [0-4], mutedCategories: [...], search: ""}` (level 0 debug … 4 fault).
-    /// Returns `{lastId, total, categories, entries: [{id, t, kind, level, cat, text, refs}]}`.
+    /// filterJson {mutedLevels, mutedCategories, search}; levels 0 debug to 4 fault. Returns {lastId, total, categories, entries}.
     @Callable(autoSnakeCase: true) func logQuery(sinceId: Int, filterJson: String, limit: Int) -> String {
         let entries = log.entries(sinceID: sinceId, filter: Self.parseFilter(filterJson), limit: max(1, limit))
         let f = DateFormatter(); f.dateFormat = "HH:mm:ss.SSS"
@@ -159,7 +134,6 @@ class NovaDebug: RefCounted {
         return Self.json(["lastId": log.lastID, "total": log.count, "categories": log.categories(), "entries": rows] as [String: Any])
     }
 
-    /// The log as plain text (for Copy), same filter as `logQuery`.
     @Callable(autoSnakeCase: true) func logText(filterJson: String, limit: Int) -> String {
         let f = DateFormatter(); f.dateFormat = "HH:mm:ss.SSS"
         return log.entries(filter: Self.parseFilter(filterJson), limit: max(1, limit))
@@ -176,9 +150,7 @@ class NovaDebug: RefCounted {
     }
 
     #if canImport(OSLog)
-    /// Apple: the engine's loggers are real `os.Logger`s and never reach `DebugLogSink`, so tail
-    /// this process's own entries from OSLogStore on a utility thread (the store is slow to
-    /// build and to query — never on the main thread; same constraint as the Apple console).
+    /// Apple's `os.Logger` never reaches `DebugLogSink`, so tail OSLogStore off the main thread (slow).
     private func startOSLogPoller() {
         let buffer = log
         let thread = Foundation.Thread {
@@ -219,12 +191,11 @@ class NovaDebug: RefCounted {
     #endif
 
 
-    /// The diagnostics battery over the loaded data, the live pilot and the live ship.
     @Callable(autoSnakeCase: true) func diagnosticsRun() -> String {
         Self.sectionsJSON(runDiagnostics())
     }
 
-    /// The engine behavioural tests (throwaway `World`s; the live session is untouched).
+    /// Runs on throwaway `World`s.
     @Callable(autoSnakeCase: true) func testsRun() -> String {
         Self.sectionsJSON(DebugLiveTests.run())
     }
@@ -248,7 +219,6 @@ class NovaDebug: RefCounted {
     }
 
 
-    /// Start building the bit cross-reference off the main thread (once per loaded data set).
     @Callable(autoSnakeCase: true) func ncbBuild() {
         guard let game = host?.dbgGame else { return }
         let key = Self.stamp(game)
@@ -269,7 +239,6 @@ class NovaDebug: RefCounted {
         return ncbReadyFlag
     }
 
-    /// Cheap identity for a loaded data set (NovaGame is a value type).
     private static func stamp(_ game: NovaGame) -> String {
         "\(game.ships().count)/\(game.outfits().count)/\(game.missions().count)/\(game.systems().count)"
     }
@@ -279,9 +248,7 @@ class NovaDebug: RefCounted {
         return ncbIndex
     }
 
-    /// Bits for the browser: `filter` is "all" (every referenced or held bit), "held" or
-    /// "orphans" (held but referenced nowhere); `query` matches the number or a resource name.
-    /// Returns `{total, held, shown, bits: [{bit, set, writers, tests}]}` capped at `limit`.
+    /// filter "all" | "held" | "orphans" (held, referenced nowhere). Returns {total, held, shown, bits}.
     @Callable(autoSnakeCase: true) func ncbBits(filter: String, query: String, limit: Int) -> String {
         let index = currentIndex()
         let held = host?.dbgPilot.setBits ?? []
@@ -304,8 +271,7 @@ class NovaDebug: RefCounted {
                           "ready": ncbReady(), "bits": rows] as [String: Any])
     }
 
-    /// SET BY / CLEARED BY / TOGGLED BY / TESTED BY for one bit:
-    /// `{bit, set, refs: [{role: set|clear|toggle|test, negated, kind, id, name, field, text}]}`.
+    /// {bit, set, refs: [{role: set|clear|toggle|test, negated, kind, id, name, field, text}]}.
     @Callable(autoSnakeCase: true) func ncbExplain(bit: Int) -> String {
         let index = currentIndex()
         let refs: [[String: Any]] = index.references(for: bit).map { r in
@@ -323,7 +289,6 @@ class NovaDebug: RefCounted {
     }
 
 
-    /// `[{id, name, stats, owned?}]` ships matching `query` (name substring or exact id).
     @Callable(autoSnakeCase: true) func shipsJson(query: String, limit: Int) -> String {
         guard let game = host?.dbgGame else { return "[]" }
         let q = query.trimmingCharacters(in: .whitespaces)
@@ -360,7 +325,7 @@ class NovaDebug: RefCounted {
             .filter { q.isEmpty || $0.name.localizedCaseInsensitiveContains(q) || "\($0.id)" == q }
             .prefix(max(1, limit))
         return Self.json(rows.map { g -> [String: Any] in
-            // The worst record the player holds in any of this government's systems (EC-02).
+            // EC-02.
             let record = map.ids.filter { map.govt(of: $0) == g.id }.map { pilot.reputation(atSystem: $0) }.min() ?? 0
             return ["id": g.id, "name": g.name.isEmpty ? "Govt #\(g.id)" : g.name, "record": record,
                     "stats": "record \(record) · \(g.allies.count) allies · \(g.enemies.count) enemies",
@@ -376,7 +341,6 @@ class NovaDebug: RefCounted {
     }
 
 
-    /// Everything the Game State pane shows, as JSON: pilot, live ship, fleet, cheats, outfits.
     @Callable(autoSnakeCase: true) func stateJson() -> String {
         guard let host else { return "{}" }
         let pilot = host.dbgPilot
@@ -420,7 +384,7 @@ class NovaDebug: RefCounted {
         return Self.json(out)
     }
 
-    /// The live selection (target ship or selected stellar): `{type, id, name}` or "{}".
+    /// {type, id, name} or "{}".
     @Callable(autoSnakeCase: true) func selectionJson() -> String {
         guard let ref = selection() else { return "{}" }
         switch ref {
@@ -443,8 +407,7 @@ class NovaDebug: RefCounted {
     }
 
 
-    /// Call once per frame: holds the continuous cheats (god mode, infinite fuel — the Apple
-    /// scene's `applyDebugCheats`) and wires the engine's phase profiler while the suite is open.
+    /// Call every frame: holds god mode and infinite fuel.
     @Callable(autoSnakeCase: true) func frameTick(profiling: Bool) {
         guard let w = host?.dbgWorld else { return }
         let player = w.player
@@ -467,7 +430,6 @@ class NovaDebug: RefCounted {
         }
     }
 
-    /// Frontend-measured metrics (it owns the frame clock): called a few times a second.
     @Callable(autoSnakeCase: true) func metricsReport(fps: Double, frameMsAvg: Double, frameMsMax: Double,
                                                       cpuMs: Double, renderMs: Double, memoryMb: Double,
                                                       nodes: Int) {
@@ -475,13 +437,11 @@ class NovaDebug: RefCounted {
         self.cpuMs = cpuMs; self.renderMs = renderMs; self.memoryMB = memoryMb; self.nodeCount = nodes
     }
 
-    /// Fold one frontend-measured phase (ms) into the frame profiler.
     @Callable(autoSnakeCase: true) func profileRecord(name: String, ms: Double) {
         profiler.record(name, seconds: ms / 1000)
     }
 
-    /// Close a profiled frame; remembers the frame as the last spike when it crossed
-    /// `spikeThresholdMs`. Returns the spike's ms (0 when ordinary).
+    /// Returns the spike's ms, 0 when ordinary.
     @Callable(autoSnakeCase: true) func profileEndFrame(spikeThresholdMs: Double) -> Double {
         if let spike = profiler.endFrame(spikeThresholdMs: spikeThresholdMs) {
             lastSpikeMs = spike.frameMs
@@ -491,9 +451,7 @@ class NovaDebug: RefCounted {
         return 0
     }
 
-    /// The window's per-phase breakdown (worst first) plus counts, as the Performance section
-    /// reads it: `{fps, frameMsAvg, frameMsMax, cpuMs, renderMs, memoryMb, ships, shots, roids,
-    /// nodes, spikeMs, spike: [...], phases: [{name, avgMs, worstMs}]}`. Resets the window.
+    /// Resets the window.
     @Callable(autoSnakeCase: true) func profileSnapshot() -> String {
         let phases = profiler.snapshot()
         let w = host?.dbgWorld
@@ -510,8 +468,7 @@ class NovaDebug: RefCounted {
     }
 
 
-    /// One row per live NPC for the AI overlay: world position, an abbreviated state, colour
-    /// class, and the points its combat-target / leader lines run to (engine coordinates).
+    /// Engine coordinates.
     @Callable(autoSnakeCase: true) func aiOverlayRows() -> String {
         guard aiOverlay, let w = host?.dbgWorld else { return "[]" }
         var rows: [[String: Any]] = []
@@ -550,7 +507,6 @@ class NovaDebug: RefCounted {
         }
     }
 
-    /// red = combat, amber = flee/depart, cyan = travel, green = escort/assist, grey = idle.
     private static func aiColorClass(_ s: AIState) -> String {
         switch s {
         case .attacking: return "red"
@@ -562,10 +518,7 @@ class NovaDebug: RefCounted {
     }
 
 
-    /// Assemble the bug-report bundle's text files (the Apple `BugReport.make`, minus the zip
-    /// and the share sheet — the frontend zips with `ZIPPacker` and reveals the file).
-    /// Returns `{stamp, summary, files: {name: text}}`. `buildInfo` is the app/engine version
-    /// line, `osInfo` the OS/GPU line, `pluginsInfo` the enabled plug-ins (names only).
+    /// Returns {stamp, summary, files: {name: text}}; the frontend zips it. `pluginsInfo` is names only.
     @Callable(autoSnakeCase: true) func bugReportFiles(note: String, buildInfo: String, osInfo: String,
                                                        pluginsInfo: String) -> String {
         let game = host?.dbgGame
@@ -793,7 +746,6 @@ class NovaDebug: RefCounted {
         reg("bit", "Set/clear/toggle a control bit, or explain one.", "bit <set|clear|toggle|info> <n>") { [unowned self] a in
             guard let h = host else { throw fail("No game loaded.") }
             if a.first?.lowercased() == "info", !ncbReady() {
-                // `bit info` needs the cross-reference; build it now if the browser never did.
                 if let game = h.dbgGame {
                     let built = NCBIndex.build(from: game)
                     ncbLock.lock(); ncbIndex = built; ncbBuiltFor = Self.stamp(game); ncbReadyFlag = true; ncbLock.unlock()
@@ -906,7 +858,6 @@ class NovaDebug: RefCounted {
             }
         }
 
-        // Entity-action commands take a ship entityID or `selected` (the live selection).
         func shipID(_ a: [String]) throws -> Int {
             if let raw = a.first, raw.lowercased() != "selected", let id = Int(raw) { return id }
             if case let .ship(id, _)? = selection() { return id }
@@ -940,7 +891,6 @@ class NovaDebug: RefCounted {
             let id = try shipID(a)
             let s = try liveNPC(id)
             let (h, w) = try requireWorld()
-            // Apple: scene.recruitCapturedEscort + registerEscort(.captured) + tagEscort.
             w.recruitEscort(s)
             let name = s.name.isEmpty ? (h.dbgGame?.ship(s.shipTypeID)?.name ?? "Escort") : s.name
             let rec = h.dbgPilot.registerEscort(shipType: s.shipTypeID, name: name, origin: .captured)
@@ -990,7 +940,6 @@ class NovaDebug: RefCounted {
         guard let host, let w = host.dbgWorld, let galaxy = host.dbgGalaxy else { throw fail("No live scene.") }
         w.spawner = nil
         w.removeAllNPCs()
-        // Two mutually-hostile governments (a real enemy pair from the diplomacy table if any).
         var pair = (independentGovt, independentGovt)
         if let dip = w.diplomacy {
             let ids = Array(dip.govts.keys)
@@ -1034,7 +983,6 @@ class NovaDebug: RefCounted {
     private static func tagShip(_ id: Int, _ name: String) -> String { "«ship:\(id):\(name)»" }
     private static func tagSpob(_ id: Int, _ name: String) -> String { "«spob:\(id):\(name)»" }
 
-    /// A notice-level line from the suite itself, tagged so the console filters can find it.
     private func note(_ text: String) { log.appendLog(level: .notice, category: "Debug", text: text) }
 
     static func json(_ object: Any) -> String {
@@ -1044,9 +992,7 @@ class NovaDebug: RefCounted {
         return text
     }
 
-    //
-    // NovaSwiftHD is not linked here. The catalog is SpriteOwnerIndex (names, no decode).
-    // A preview is one classic rlëD frame as RGBA8.
+    // NovaSwiftHD is not linked here; previews are classic rlëD frames.
 
     private var ownerIndex: SpriteOwnerIndex?
     private var ownerGen: NovaGame?
@@ -1060,7 +1006,7 @@ class NovaDebug: RefCounted {
         return ownerIndex
     }
 
-    /// `{hd:false, note, entries:[{id,title,category,ships,spin}]}`. `hd` stays false: no HD pack.
+    /// `hd` stays false: no HD pack.
     @Callable(autoSnakeCase: true) func hdCatalog() -> String {
         guard let index = owners() else {
             return Self.json(["hd": false, "note": "No game data is loaded.", "entries": []] as [String: Any])
@@ -1074,13 +1020,12 @@ class NovaDebug: RefCounted {
                           "entries": rows] as [String: Any])
     }
 
-    /// `[frameWidth, frameHeight, frameCount]` for rlëD `spriteID`, or empty.
     @Callable(autoSnakeCase: true) func hdPreviewInfo(spriteID: Int) -> PackedInt32Array {
         guard let sheet = classicSheet(spriteID) else { return PackedInt32Array() }
         return PackedInt32Array([Int32(sheet.frameWidth), Int32(sheet.frameHeight), Int32(sheet.frameCount)])
     }
 
-    /// One frame of rlëD `spriteID` as RGBA8 (`width * height * 4`). Empty when it will not decode.
+    /// RGBA8; empty if undecodable.
     @Callable(autoSnakeCase: true) func hdPreview(spriteID: Int, frame: Int) -> PackedByteArray {
         guard let sheet = classicSheet(spriteID), let one = sheet.singleFrame(max(0, frame)) else { return PackedByteArray() }
         return PackedByteArray(one.rgba)

@@ -5,24 +5,16 @@ import CoreGraphics
 import ImageIO
 
 public extension SpriteSheet {
-    /// The full grid as a CGImage (top-left origin, straight alpha).
     func makeCGImage() -> CGImage? {
         makeCGImage(width: surfaceWidth, height: surfaceHeight, pixels: rgba)
     }
 
-    /// A single frame cropped from the grid.
     func frameCGImage(_ index: Int) -> CGImage? {
         guard index >= 0, index < frameCount, let full = makeCGImage() else { return nil }
         return Self.crop(full, frame: index, frameWidth: frameWidth, frameHeight: frameHeight)
     }
 
-    /// Several frames cropped from the grid, building the backing grid `CGImage`
-    /// **once** and cropping each frame out of it. Callers that want more than one
-    /// frame (rotation sheets — up to 36 headings — button normal/pressed pairs)
-    /// must use this instead of calling `frameCGImage(_:)` in a loop: that rebuilt
-    /// the entire surface `CGImage` *and copied the whole RGBA buffer* on every
-    /// frame, turning an N-frame sheet into O(N) full-surface allocations. Skips
-    /// out-of-range indices; result order follows `indices`.
+    /// Use instead of looping `frameCGImage`, which rebuilds the whole surface image per frame.
     func frameCGImages<S: Sequence>(_ indices: S) -> [(index: Int, image: CGImage)]
         where S.Element == Int {
         guard let full = makeCGImage() else { return [] }
@@ -41,13 +33,11 @@ public extension SpriteSheet {
         return full.cropping(to: CGRect(x: x, y: y, width: frameWidth, height: frameHeight))
     }
 
-    /// Encode the full grid as PNG bytes.
     func pngData() -> Data? {
         guard let image = makeCGImage() else { return nil }
         return Self.encodePNG(image)
     }
 
-    /// Write the full grid to a PNG file.
     @discardableResult
     func writePNG(to url: URL) -> Bool {
         guard let data = pngData() else { return false }

@@ -2,24 +2,16 @@ import Foundation
 import NovaSwiftKit
 import NovaSwiftEngine
 
-/// A `pêrs`'s LinkMission offered in flight, on a hail (or, with Flags 0x0200,
-/// on boarding) — the accept/decline panel Apple's `GameContainerView` raises.
-/// The offer flow itself is `StoryEngine.present/accept/decline`; this holds the
-/// person-specific aftermath of an acceptance so every frontend does the same.
+/// Holds the per-person aftermath of accepting, shared by all frontends.
 public enum FlightPersOffer {
 
-    /// Raise the offer for `missionID`. True when a window is up; false when
-    /// the mission isn't there or a can't-refuse offer with no text activated
-    /// silently (the caller then adopts `engine.player`).
+    /// False also when a textless can't-refuse offer activated silently; adopt `engine.player`.
     public static func present(missionID: Int, engine: StoryEngine, game: NovaGame) -> Bool {
         guard let mission = game.mission(missionID) else { return false }
         return engine.present(mission)
     }
 
-    /// After `offer` was accepted by `personID`: the person's flags apply —
-    /// 0x0100 never spawns again, 0x0800 leaves the system, 0x0040 swaps the
-    /// ship for the mission's one special ship (AI-39, its hull becoming the
-    /// slot's locked hull under `mïsn` Flags 0x0800).
+    /// 0x0100 never spawns again, 0x0800 leaves, 0x0040 swaps in the mission's special ship.
     public static func afterAccept(personID: Int, offer: MissionOffer, engine: StoryEngine,
                                    state: inout PlayerState, world: World?, game: NovaGame) {
         guard let pers = game.pers(personID) else { return }

@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Saira+Semi+Condensed:wght@500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Saira+Semi+Condensed:wght@500;600;700&display=swap" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=22" />
+  <link rel="stylesheet" href="styles.css?v=23" />
 </head>
 <body data-page="multiplayer">
   <div class="space-bg" aria-hidden="true"></div>
@@ -53,9 +53,8 @@
   <main id="main">
     <header class="page-hero" style="--hero-img:url(assets/screenshots/thumb/multiplayer-browse.webp)">
       <div class="wrap">
-        <span class="eyebrow">Multiplayer <span class="badge warn">Beta</span></span>
-        <h1>Fly the same stars as your friends.</h1>
-        <p class="lead">Everyone keeps their own galaxy, pilot and story. Jump into the same system as a friend and you're playing together: escort them, fight beside them, or settle a score.</p>
+        <h1>Multiplayer <span class="badge warn">Beta</span></h1>
+        <p class="lead">Keep your own galaxy and pilot. Meet in a system and play together.</p>
         <div class="cta">
           <a class="btn btn-primary" href="guide-multiplayer.html">Join &amp; host guide</a>
           <a class="btn btn-ghost" href="servers.html">Browse servers</a>
@@ -67,25 +66,23 @@
     <section class="section">
       <div class="wrap">
         <div class="head">
-          <span class="eyebrow">How it works</span>
-          <h2>An overlay on your own game.</h2>
-          <p>Multiplayer never replaces your save. You play your own galaxy exactly as in single player, and the people you're connected to appear on your map.</p>
+          <h2>How it works</h2>
         </div>
         <div class="cards">
           <div class="card">
             <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.500 3 14.500 0 18M12 3c-3 3.500-3 14.500 0 18"/></svg></div>
-            <h3>Apart: your own game</h3>
-            <p>In different systems you each play on your own. Only a tiny "who's where" message travels, so friends show up on the galaxy map.</p>
+            <h3>Apart</h3>
+            <p>Play your own game. Friends show on your galaxy map.</p>
           </div>
           <div class="card">
             <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/></svg></div>
-            <h3>Together: one shared system</h3>
-            <p>In the same system, everything syncs: ships, shots, AI, events. One of you runs that system and the others follow; if they leave, someone else takes over seamlessly.</p>
+            <h3>Together</h3>
+            <p>In one system, ships, shots and events sync.</p>
           </div>
           <div class="card">
             <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v18M5 8l7-5 7 5M5 16l7 5 7-5"/></svg></div>
             <h3>Your story stays yours</h3>
-            <p>Shipyards, outfitters, rank and pay use your own save. Story progress you earn together is added to yours, never taken away.</p>
+            <p>Your save keeps your ship, rank and progress.</p>
           </div>
         </div>
       </div>
@@ -94,9 +91,8 @@
     <section class="section alt">
       <div class="wrap split">
         <div class="split-copy">
-          <span class="eyebrow">House rules</span>
-          <h2>The host sets the stakes.</h2>
-          <p><b>Safe</b> is sparring: PvP damage and death aren't real, so nobody loses a ship to a friend. <b>Full stakes</b> makes everything count. Or pick custom rules one by one.</p>
+          <h2>The host sets the stakes</h2>
+          <p><b>Safe:</b> PvP losses aren't real. <b>Full stakes:</b> they are. Or set rules one by one.</p>
           <ul class="rules" aria-label="Rules the host can set">
             <li>PvP on or off</li>
             <li>Real damage</li>
@@ -115,81 +111,40 @@
     <section class="section">
       <div class="wrap">
         <div class="head">
-          <span class="eyebrow">Ways to connect</span>
-          <h2>Pick how you play.</h2>
+          <h2>Ways to connect</h2>
         </div>
         <div class="table-wrap">
           <table class="data">
             <thead><tr><th>Connection</th><th>Apple app</th><th>Linux · Steam Deck · Windows</th><th>Notes</th></tr></thead>
             <tbody>
-              <tr><td><b>Internet with friends</b></td><td><span class="badge ok">Game Center</span></td><td><span class="badge ok">Direct address</span></td><td>Game Center needs no setup. On desktop, the host forwards one UDP port, or everyone uses Tailscale.</td></tr>
-              <tr><td><b>Same network</b></td><td><span class="badge ok">Local Wi-Fi</span></td><td><span class="badge ok">LAN browser</span></td><td>Games on your network appear on their own.</td></tr>
-              <tr><td><b>Public lobbies</b></td><td><span class="badge ok">Lobby list</span></td><td><span class="badge ok">Server browser</span></td><td>Apple lists open Game Center lobbies through iCloud. Desktop lists community servers.</td></tr>
-              <tr><td><b>Dedicated servers</b></td><td><span class="badge ok">Yes</span></td><td><span class="badge ok">Yes</span></td><td>Always-on servers run by players, with a web admin panel and no game data needed. <a href="dedicated-server.html">Run your own</a>.</td></tr>
-              <tr><td><b>Cross-play</b></td><td colspan="2"><span class="badge ok">Yes</span></td><td>Apple and desktop players on the same servers. See below.</td></tr>
+              <tr><td><b>Internet with friends</b></td><td><span class="badge ok">Game Center</span></td><td><span class="badge ok">Direct address</span></td><td>Desktop hosts forward a UDP port or use Tailscale.</td></tr>
+              <tr><td><b>Same network</b></td><td><span class="badge ok">Local Wi-Fi</span></td><td><span class="badge ok">LAN browser</span></td><td>Games appear on their own.</td></tr>
+              <tr><td><b>Public lobbies</b></td><td><span class="badge ok">Lobby list</span></td><td><span class="badge ok">Server browser</span></td><td>Apple: knock to join.</td></tr>
+              <tr><td><b>Dedicated servers</b></td><td><span class="badge ok">Yes</span></td><td><span class="badge ok">Yes</span></td><td><a href="dedicated-server.html">Run your own</a>.</td></tr>
+              <tr><td><b>Cross-play</b></td><td colspan="2"><span class="badge ok">Yes</span></td><td>See below.</td></tr>
             </tbody>
           </table>
         </div>
       </div>
     </section>
 
-    <section class="section alt">
-      <div class="wrap">
-        <div class="two-col">
-          <div>
-            <span class="eyebrow">Apple</span>
-            <h3>Game Center, Wi-Fi and the lobby list</h3>
-            <p>On Mac, iPhone, iPad and Apple TV, invite friends through Game Center or play over local Wi-Fi with nothing to set up. Hosts can choose to list their lobby publicly; other players see it in the lobby list and knock to join, and the host lets them in.</p>
-            <p>Apple runs the matchmaking and relays, so there's no server for anyone to pay for.</p>
-          </div>
-          <div>
-            <span class="eyebrow">Desktop</span>
-            <h3>Browse, Quick Connect, Host</h3>
-            <p>The multiplayer screen on Linux, Steam Deck and Windows puts your saved servers at the top of the browser, above games on your network and public servers, each with live ping and player counts. Quick Connect joins any address and can save it. Host opens your own game to friends.</p>
-            <p>It all works with a mouse, a keyboard or a gamepad.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" id="plugins">
-      <div class="wrap split">
-        <div class="split-copy">
-          <span class="eyebrow">Plug-ins online</span>
-          <h2>Bring your mods.</h2>
-          <p>Servers can run plug-ins, even total conversions. When you join, the game compares <b>gameplay</b> plug-ins (ships, weapons, missions, systems) and tells you exactly what to install, update or turn off. Art, sound and interface plug-ins are yours to keep or skip; they don't affect anyone else.</p>
-          <p>If the server uses plug-ins from the community catalog, you can install them and join in one step, and your own plug-in setup comes back when you leave.</p>
-        </div>
-        <div class="callout tip">
-          <p><b>Version-friendly.</b> Joining checks the network protocol version, not the exact app version, so small updates don't lock you out of your friends' games.</p>
-        </div>
-      </div>
-    </section>
-
-    <section class="section alt" id="crossplay">
+    <section class="section alt" id="plugins">
       <div class="wrap">
         <div class="head">
-          <span class="eyebrow">Cross-play</span>
-          <h2>Apple and desktop, together.</h2>
-          <p>Desktop builds use a different network transport than Game Center, so the Apple app has the same connection layer as the desktop builds alongside it. It can browse the public server list, join dedicated servers and desktop hosts by address, and host games that desktop players join. One limit: the Apple app can't join servers that turn on encryption (DTLS).</p>
-        </div>
-        <div class="cards">
-          <div class="card"><span class="badge ok">Done</span><h3 style="margin-top:10px">Shared protocol</h3><p>The connection layer is implemented in the shared Swift code and tested against real desktop servers and a Godot client in loopback tests.</p></div>
-          <div class="card"><span class="badge ok">Done</span><h3 style="margin-top:10px">Apple server browser</h3><p>Public, LAN and saved servers and Quick Connect in the Apple app, next to Game Center.</p></div>
-          <div class="card"><span class="badge ok">Done</span><h3 style="margin-top:10px">Apple hosting</h3><p>A Mac or iPad can host a game desktop players join, by direct IP. The Apple app also reconnects on its own after a dropped connection.</p></div>
+          <h2>Plug-ins online</h2>
+          <p>Gameplay plug-ins must match the host's. Art and sound plug-ins don't. Catalog plug-ins can install as you join on Linux and Steam Deck.</p>
         </div>
       </div>
     </section>
 
-    <section class="section">
+    <section class="section" id="crossplay">
       <div class="wrap">
-        <div class="cards">
-          <a class="card" href="guide-multiplayer.html"><h3>Join &amp; host guide</h3><p>Step by step for every platform, plus fixes for connection errors.</p><span class="more">Read the guide</span></a>
-          <a class="card" href="servers.html"><h3>Server list</h3><p>Public community servers with their address, region and rules.</p><span class="more">Browse servers</span></a>
-          <a class="card" href="dedicated-server.html"><h3>Dedicated server</h3><p>Run a server at home or on a VPS, and get it listed.</p><span class="more">Host a server</span></a>
+        <div class="head">
+          <h2>Cross-play</h2>
+          <p>The Apple app joins dedicated servers and desktop hosts, and hosts games desktop players join. It can't join encrypted (DTLS) servers.</p>
         </div>
-        <div class="callout warn" style="margin-top:var(--s4)">
-          <p><b>Beta.</b> Multiplayer is new and hasn't had much play on real networks yet. If something desyncs or won't connect, <a href="https://github.com/SirStig/NovaSwift/issues" target="_blank" rel="noopener">tell us</a> with the diagnostics bundle from Report a Bug in Settings.</p>
+        <div class="callout warn">
+          <p><b>Beta.</b> Problems? <a href="https://github.com/SirStig/NovaSwift/issues" target="_blank" rel="noopener">Tell us</a> and attach the Report a Bug bundle from Settings.</p>
         </div>
       </div>
     </section>
@@ -233,7 +188,7 @@
           <a href="https://github.com/SirStig/NovaSwift" target="_blank" rel="noopener">GitHub</a>
           <a href="https://github.com/SirStig/NovaSwift/issues" target="_blank" rel="noopener">Report a bug</a>
           <a href="https://github.com/SirStig/NovaSwift/releases" target="_blank" rel="noopener">Releases</a>
-          <a href="https://github.com/SirStig/NovaSwift/blob/main/docs/CHARTER.md" target="_blank" rel="noopener">Charter</a>
+          <a href="https://github.com/SirStig/NovaSwift/blob/main/docs/development/CONTRIBUTING.md" target="_blank" rel="noopener">Contributing</a>
         </div>
       </div>
       <p class="legal">

@@ -62,7 +62,7 @@
         if (d) { e.preventDefault(); select(tabs[(i + d + tabs.length) % tabs.length], true); }
       });
     });
-    // Preselect from the URL hash or the visitor's OS (data-os-tabs).
+    // Preselect from the URL hash or the visitor's OS.
     var want = location.hash && box.querySelector('[role="tab"][data-key="' + location.hash.slice(1) + '"]');
     if (!want && box.hasAttribute("data-os-tabs")) want = box.querySelector('[role="tab"][data-key="' + detectOS() + '"]');
     select(want || tabs[0]);

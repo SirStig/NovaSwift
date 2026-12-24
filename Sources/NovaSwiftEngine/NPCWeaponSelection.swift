@@ -1,18 +1,12 @@
 import Foundation
 import NovaSwiftKit
 
-// AI-02: an NPC fires one AI-selected weapon bank, not every mount it carries.
-// The original keeps a single `active_weapon_bank_slot` per ship, armed by the
-// selectors below, and `Weapon_FireShipWeapons` 0x00414550 serves only that
-// bank; turreted banks are aimed and fired through their own selector
-// (`Weapon_FireTurretAtTarget` 0x0040ce00), again one bank at a time.
+// AI-02: an NPC fires one selected bank (0x00414550); turrets have their own selector (0x0040ce00).
 extension World {
 
-    /// The mounts an NPC may fire this trigger: its selected forward bank and
-    /// its selected turret bank (either may be absent).
     func npcSelectedMounts(for ship: Ship, target: Ship?) -> Set<Int> {
         guard let target else {
-            // No target: only the general fallback (0x0040d910) arms anything.
+            // 0x0040d910
             return Set([npcGeneralBank(for: ship)].compactMap { $0 })
         }
         var picked: Set<Int> = []
@@ -24,8 +18,7 @@ extension World {
         return picked
     }
 
-    /// `Weapon_SelectGeneralWeaponBank` 0x0040d910: the last ready bank that
-    /// isn't a beam, a turreted beam, or mode ≥ 8.
+    /// 0x0040d910: last ready bank that isn't a beam, turreted beam or mode >= 8.
     func npcGeneralBank(for ship: Ship) -> Int? {
         ship.weapons.indices.last { i in
             let s = ship.weapons[i].spec
@@ -34,12 +27,7 @@ extension World {
         }
     }
 
-    /// `Weapon_SelectUnguidedWeaponBank` 0x0040d7e0: among ready unguided,
-    /// beam and rocket banks (a front-quadrant gun too while the ship has no
-    /// target) that aren't planet-type weapons, the one with the most mass
-    /// (armor) damage, at least 1; the first bank wins a tie. No range test.
-    /// (The original also drops a beam carrying wëap Flags 0x0001 on a hull
-    /// with a matching flag; the port doesn't model that pairing.)
+    /// 0x0040d7e0: most armor damage (>= 1) among ready unguided/beam/rocket non-planet-type banks. No range test. The port skips the wëap Flags 0x0001 hull pairing.
     func npcUnguidedBank(for ship: Ship, target: Ship?) -> Int? {
         var best: (index: Int, value: Double)?
         for (i, mount) in ship.weapons.enumerated() {
@@ -56,19 +44,12 @@ extension World {
         return best?.index
     }
 
-    /// `Weapon_SelectGuidedWeaponBankForPrimaryTarget` 0x0040d220: nothing
-    /// while the shots already inbound on the target would take its shields
-    /// and armor (#6); else the first homing bank that can track the target
-    /// (`Weapon_WeaponCanTrackTarget` 0x00463dc0: a target turning more than
-    /// 3° a tick needs a missile that turns faster than 2° a tick and lacks
-    /// `wëap` Flags 0x0008), can fire, and has it within `dist² × 0.95 ≤
-    /// range²`. Armed only if that bank is ready.
+    /// 0x0040d220: nothing if inbound shots already suffice (#6); else first homing bank that can track (0x00463dc0) and fire, `dist² × 0.95 <= range²`.
     func npcGuidedBank(for ship: Ship, target: Ship) -> Int? {
         if inboundThreatExceedsDefenses(target) { return nil }
         let d = target.position - ship.position
         let distSq = d.x * d.x + d.y * d.y
-        // The target's effective turn rate (`Ship_ComputeShipMaxTurnRateDeg`,
-        // outfits included), truncated to whole degrees a tick (B-8).
+        // Truncated to whole degrees per tick (B-8).
         let targetTurn = Int(target.stats.turnRate * 180 / .pi / OriginalClock.ticksPerSecond)
         for (i, mount) in ship.weapons.enumerated() where mount.spec.guidance == .guided {
             let spec = mount.spec
@@ -81,13 +62,7 @@ extension World {
         return nil
     }
 
-    /// `Weapon_SelectDirectFireWeaponBankForPrimaryTarget` 0x0040d470: among
-    /// ready, in-range unguided, beam and rocket banks (homing ones too when
-    /// `allowGuided`), the one with the most energy (shield) damage while the
-    /// target's shields are up, else the most mass (armor) damage; the first
-    /// bank wins a tie. A rocket with a blast radius qualifies only from
-    /// outside 2.5 × that radius on both axes. With nothing armed and no
-    /// non-guided bank aboard, it tries once more allowing homing banks.
+    /// 0x0040d470: most shield damage while shields are up, else armor. Blast rockets need 2.5 × radius; retries with homing if no non-guided bank.
     func npcDirectFireBank(for ship: Ship, target: Ship, allowGuided: Bool) -> Int? {
         var hasNonGuided = false
         var bestMass: (index: Int, value: Double)?
@@ -116,9 +91,7 @@ extension World {
         return nil
     }
 
-    /// The turret selector (`Weapon_FireTurretAtTarget` 0x0040ce00): the ready,
-    /// in-range turreted or quadrant bank with the most energy damage while
-    /// the target has shields, else the most mass damage.
+    /// 0x0040ce00: in-range turret/quadrant bank, most shield damage while shields up, else armor.
     func npcTurretBank(for ship: Ship, target: Ship) -> Int? {
         let dx = abs(target.position.x - ship.position.x), dy = abs(target.position.y - ship.position.y)
         var best: (index: Int, value: Double)?
@@ -136,8 +109,7 @@ extension World {
         return best?.index
     }
 
-    /// `Weapon_ShipWithinWeaponRangeOfTarget`: the whole-pixel distance within
-    /// `BeamLength + 32` for a beam, else `range + 32` (floored).
+    /// Range + 32 px (`BeamLength` for beams).
     static func npcWithinRange(_ spec: WeaponSpec, dx: Double, dy: Double) -> Bool {
         let fx = dx.rounded(.down), fy = dy.rounded(.down)
         let reach = spec.guidance == .beam || spec.guidance == .beamTurret

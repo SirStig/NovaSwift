@@ -1,15 +1,9 @@
-// Plain-Swift helpers for the bridge's pilot-file and async-load sections (`// MARK: Pilot files`
-// and `// MARK: Async data load` in NovaWorld.swift). Same split as Story.swift: `@Godot`
-// registers only what is declared in the class body, so the callables live in NovaWorld and
-// this is the data and the pure logic they share.
 
 import Foundation
 import NovaSwiftEngine
 import NovaSwiftKit
 import NovaSwiftStory
 
-/// Progress and result of `NovaWorld.loadGameAsync`. The worker thread writes, the main
-/// thread (GDScript polling `loadStatus`) reads and adopts the result.
 final class AsyncLoadState: @unchecked Sendable {
     private let lock = NSLock()
     private var _running = false
@@ -21,7 +15,6 @@ final class AsyncLoadState: @unchecked Sendable {
 
     var running: Bool { lock.lock(); defer { lock.unlock() }; return _running }
 
-    /// False when a load is already in flight.
     func begin() -> Bool {
         lock.lock(); defer { lock.unlock() }
         if _running { return false }
@@ -40,7 +33,6 @@ final class AsyncLoadState: @unchecked Sendable {
         lock.unlock()
     }
 
-    /// Takes the finished result exactly once.
     func take() -> (NovaGame, Galaxy)? {
         lock.lock(); defer { lock.unlock() }
         let r = _result
@@ -61,7 +53,6 @@ enum PilotFiles {
         return d
     }()
 
-    /// A native `.evpilot` (JSON `PilotSave`) at any path, or nil.
     static func decodeNative(_ url: URL) -> PilotSave? {
         guard let data = try? Data(contentsOf: url) else { return nil }
         return try? decoder.decode(PilotSave.self, from: data)

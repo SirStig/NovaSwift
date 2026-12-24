@@ -2,14 +2,7 @@ import XCTest
 @testable import NovaSwiftEngine
 @testable import NovaSwiftKit
 
-/// Play-test bug (1.0.0 build 462): "The Chainstorm turret doesn't interact
-/// with missiles. The rounds fire but no missiles are destroyed."
-///
-/// Contact only asked whether the missile's one end-of-step point lay within
-/// 6 px of the round's path. The original (callback 0x00438630, paired in
-/// `Frame_TickSystems`) overlaps the two sprites' bounding rectangles once per
-/// raw call, after everything has moved, and aims a mode-9 round straight at a
-/// missile mark (0x0043a310: no lead).
+/// 0x00438630: sprite rects overlap once per raw call after movement; mode 9 aims with no lead (0x0043a310).
 final class PointDefenseInterceptTests: XCTestCase {
 
     private func makeShip(_ name: String, at pos: Vec2) -> Ship {
@@ -28,7 +21,6 @@ final class PointDefenseInterceptTests: XCTestCase {
                    blastRadius: 0, ammoPerShot: 0, durability: durability)
     }
 
-    /// A mode-9 point-defense turret firing real rounds, like the Chainstorm.
     private func pdTurret() -> WeaponSpec {
         WeaponSpec(id: 141, name: "PD Turret", shieldDamage: 5, armorDamage: 5,
                    reloadSeconds: 0.1, projectileSpeed: 1500, range: 800,
@@ -44,8 +36,6 @@ final class PointDefenseInterceptTests: XCTestCase {
                    blastRadius: 0, ammoPerShot: 0)
     }
 
-    /// A shot registered with `world` through its own spawner, then placed:
-    /// it started this step at `from` and ended it at `to`.
     @discardableResult
     private func place(_ spec: WeaponSpec, in world: World, from: Vec2, to: Vec2) -> Projectile {
         let p = world.spawnProjectile(spec: spec, muzzle: to, aim: 0, ownerID: -2, ownerGovt: 0,
@@ -77,8 +67,6 @@ final class PointDefenseInterceptTests: XCTestCase {
     }
 
     func testSecondRawCallOfAStepIsTestedAtItsOwnPositions() {
-        // Overlapping only half way through the step: a step holding two raw
-        // calls tests there, a step holding one doesn't.
         let mk = { (calls: Int) -> Bool in
             let world = World(player: self.makeShip("P", at: Vec2(5000, 5000)))
             let missile = self.place(self.missileSpec(), in: world, from: Vec2(0, 140), to: Vec2(0, 100))
@@ -102,7 +90,7 @@ final class PointDefenseInterceptTests: XCTestCase {
     }
 
     func testDurableMissileLosesTheBiteThenDies() {
-        // WP-14: a missile with Durability D takes ceil(D / bite) + 1 contacts.
+        // WP-14: ceil(D / bite) + 1 contacts.
         let world = World(player: makeShip("P", at: Vec2(5000, 5000)))
         let missile = place(missileSpec(durability: 10), in: world, from: Vec2(0, 100), to: Vec2(0, 100))
         XCTAssertEqual(missile.pdDurability, 10)

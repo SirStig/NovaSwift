@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stop and remove the NovaSwift Dedicated Server service. Your settings and plug-ins in data/ are kept.
+# Settings and plug-ins in data/ are kept.
 set -e
 DIR="$(cd "$(dirname "$0")" && pwd)"
 [ "$(id -u)" -eq 0 ] || { echo "run as root: sudo $0"; exit 1; }

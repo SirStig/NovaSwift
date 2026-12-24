@@ -43,7 +43,7 @@
     var ck = "nova:" + key, hit = null;
     try { hit = JSON.parse(sessionStorage.getItem(ck) || "null"); } catch (e) {}
     if (hit && Date.now() - hit.t < 2 * 60000) {
-      // A remembered miss (e.g. no status.json yet) isn't refetched on every page.
+      // A remembered miss isn't refetched on every page.
       return (memo[key] = hit.miss ? Promise.reject(new Error(key + " missing")) : Promise.resolve(hit.v));
     }
     memo[key] = fetch(SRC[key]).then(function (r) {
@@ -195,73 +195,155 @@
   }
   document.querySelectorAll("[data-servers]").forEach(serverBrowser);
 
+  var FILTERS = [["all", "All"], ["tc", "Total conversions"], ["story", "Story"], ["ships", "Ships"],
+                 ["gameplay", "Gameplay"], ["graphics", "Graphics"], ["patch", "Patches"]];
+
+  function detailURL(p) { return "plugin.html?id=" + encodeURIComponent(p.id); }
+  function hasTag(p, tag) {
+    return (p.tags || []).some(function (t) { return String(t).toLowerCase() === tag; });
+  }
+  function kindClass(p) { return p.isTotalConversion ? "tc" : hasTag(p, "patch") ? "patch" : "mod"; }
+  function byPopularity(a, b) {
+    return ((b.featured ? 1 : 0) - (a.featured ? 1 : 0)) || ((b.popularity || 0) - (a.popularity || 0));
+  }
+  function img(url, cls) {
+    var u = safeURL(url);
+    return u ? '<img class="' + cls + '" src="' + u + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" />' : "";
+  }
+  function initial(p) { return esc(String(p.name || "?").replace(/^the\s+/i, "").charAt(0).toUpperCase()); }
+
+  /* The initial sits underneath, so a missing or broken image still leaves a tile. */
+  function art(p) {
+    var shot = (p.screenshotURLs || [])[0];
+    return '<div class="art ' + kindClass(p) + '"><span>' + initial(p) + "</span>" +
+      (shot ? img(shot, "shot-img") : img(p.iconURL, "icon-img")) +
+      (p.isTotalConversion ? '<em>Total conversion</em>' : "") + "</div>";
+  }
+
   function pluginCard(p) {
-    var ico = safeURL(p.iconURL);
-    var pic = ico ? '<img src="' + ico + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" />' : "";
-    var initial = esc((p.name || "?").replace(/^the\s+/i, "").charAt(0).toUpperCase());
-    var tags = (p.featured ? ['<span class="tc">Featured</span>'] : [])
-      .concat(p.isTotalConversion ? ['<span class="tc">Total conversion</span>'] : [])
-      .concat((p.tags || []).slice(0, 4).map(function (t) { return "<span>" + esc(t) + "</span>"; })).join("");
-    var home = safeURL(p.homepageURL);
-    return '<article class="plugin"><header><div class="pic">' + (pic || initial) + "</div><div>" +
-      "<h3>" + esc(p.name) + "</h3>" +
-      '<div class="by">by ' + esc(p.author || "unknown") + (p.version ? " · v" + esc(p.version) : "") + "</div></div></header>" +
-      "<p>" + esc(p.summary || "") + "</p>" +
-      '<div class="tags">' + tags + "</div>" +
-      "<footer><span>" + esc(mb(p.sizeBytes)) + "</span>" +
-      (home ? '<a href="' + home + '" target="_blank" rel="noopener nofollow">Homepage</a>' : "") + "</footer></article>";
+    return '<a class="plugin" href="' + detailURL(p) + '">' + art(p) +
+      '<div class="body"><h3>' + esc(p.name) + "</h3>" +
+      '<div class="by">' + esc(p.author || "Unknown") + "</div>" +
+      "<p>" + esc(p.summary || "") + "</p></div></a>";
   }
 
   function catalogBrowser(box) {
     var grid = box.querySelector(".plugin-grid");
+    var featured = box.querySelector("[data-featured]");
     var q = box.querySelector('input[type="search"]');
     var sort = box.querySelector("select[name=sort]");
     var chips = box.querySelector(".chips");
     var count = box.querySelector("[data-count-shown]");
     var all = [], filter = "all";
 
+    function matches(p, f) {
+      if (f === "all") return true;
+      return f === "tc" ? !!p.isTotalConversion : hasTag(p, f);
+    }
+
     function draw() {
-      var term = (q && q.value || "").toLowerCase();
+      var term = (q.value || "").trim().toLowerCase();
+      var how = sort.value;
       var shown = all.filter(function (p) {
-        if (filter === "tc" && !p.isTotalConversion) return false;
-        if (filter !== "all" && filter !== "tc" && (p.tags || []).indexOf(filter) < 0) return false;
-        if (!term) return true;
-        return (p.name + " " + p.author + " " + p.summary + " " + (p.tags || []).join(" ")).toLowerCase().indexOf(term) >= 0;
+        return matches(p, filter) &&
+          (!term || (p.name + " " + p.author + " " + p.summary + " " + (p.tags || []).join(" ")).toLowerCase().indexOf(term) >= 0);
       });
-      var how = sort ? sort.value : "popular";
       shown.sort(function (a, b) {
         if (how === "name") return String(a.name).localeCompare(b.name);
-        if (how === "new") return String(b.addedDate || "").localeCompare(a.addedDate || "");
-        var pin = (b.featured ? 1 : 0) - (a.featured ? 1 : 0);
-        return pin || ((b.popularity || 0) - (a.popularity || 0));
+        if (how === "new") return String(b.updatedDate || b.addedDate || "").localeCompare(a.updatedDate || a.addedDate || "");
+        return byPopularity(a, b);
       });
+      featured.hidden = !(filter === "all" && !term && how === "popular");
       grid.innerHTML = shown.length ? shown.map(pluginCard).join("") : '<div class="empty"><p>No plug-ins match.</p></div>';
-      if (count) count.textContent = shown.length + " of " + all.length;
+      count.textContent = shown.length;
     }
 
     getJSON("catalog").then(function (c) {
       all = (c && c.plugins) || [];
-      if (chips) {
-        var tally = {};
-        all.forEach(function (p) { (p.tags || []).forEach(function (t) { tally[t] = (tally[t] || 0) + 1; }); });
-        var top = Object.keys(tally).sort(function (a, b) { return tally[b] - tally[a]; }).slice(0, 9);
-        chips.innerHTML = '<button type="button" data-f="all" aria-pressed="true">All</button>' +
-          '<button type="button" data-f="tc" aria-pressed="false">Total conversions</button>' +
-          top.map(function (t) { return '<button type="button" data-f="' + esc(t) + '" aria-pressed="false">' + esc(t) + "</button>"; }).join("");
-        chips.addEventListener("click", function (e) {
-          var b = e.target.closest("button"); if (!b) return;
-          filter = b.getAttribute("data-f");
-          chips.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
-          draw();
-        });
-      }
+      var sorted = all.slice().sort(byPopularity);
+      var picks = sorted.filter(function (p) { return p.featured; })
+        .concat(sorted.filter(function (p) { return !p.featured && p.isTotalConversion; })).slice(0, 4);
+      featured.querySelector(".plugin-row").innerHTML = picks.map(pluginCard).join("");
+      chips.innerHTML = FILTERS.filter(function (f) { return all.some(function (p) { return matches(p, f[0]); }); })
+        .map(function (f) {
+          return '<button type="button" data-f="' + f[0] + '" aria-pressed="' + (f[0] === "all") + '">' + f[1] + "</button>";
+        }).join("");
+      chips.addEventListener("click", function (e) {
+        var b = e.target.closest("button"); if (!b) return;
+        filter = b.getAttribute("data-f");
+        chips.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+        draw();
+      });
+      [q, sort].forEach(function (el) { el.addEventListener("input", draw); });
       draw();
     }).catch(function () {
       grid.innerHTML = '<div class="empty"><p>Couldn\'t load the catalog. <a href="https://github.com/SirStig/NovaSwift-Plugins" target="_blank" rel="noopener">Browse it on GitHub</a>.</p></div>';
     });
-    [q, sort].forEach(function (el) { if (el) el.addEventListener("input", draw); });
   }
   document.querySelectorAll("[data-catalog]").forEach(catalogBrowser);
+
+  /* Catalog descriptions are Markdown; only paragraphs, bold, code and links are rendered. */
+  function prose(text) {
+    return esc(text).split(/\n\s*\n/).map(function (para) {
+      return "<p>" + para
+        .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+        .replace(/`([^`]+)`/g, "<code>$1</code>")
+        .replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener nofollow">$1</a>')
+        .replace(/\n/g, "<br />") + "</p>";
+    }).join("");
+  }
+
+  function outLink(url, label, cls) {
+    var u = safeURL(url);
+    return u ? '<a class="btn ' + cls + '" href="' + u + '" target="_blank" rel="noopener nofollow">' + label + "</a>" : "";
+  }
+
+  function pluginDetail(box) {
+    var body = box.querySelector("[data-plugin-body]");
+    var id = new URLSearchParams(location.search).get("id");
+    function fail(msg) {
+      body.innerHTML = '<div class="empty"><p>' + msg + ' <a href="plugins.html">All plug-ins</a></p></div>';
+    }
+    getJSON("catalog").then(function (c) {
+      var all = (c && c.plugins) || [];
+      var p = all.filter(function (x) { return x.id === id; })[0];
+      if (!p) return fail("That plug-in isn't in the catalog.");
+      document.title = p.name + " · NOVA Swift";
+      var shots = (p.screenshotURLs || []).map(safeURL).filter(Boolean);
+      var needs = (p.dependencies || []).map(function (d) {
+        var dep = all.filter(function (x) { return x.id === d; })[0];
+        return dep ? '<a href="' + detailURL(dep) + '">' + esc(dep.name) + "</a>" : esc(d);
+      }).join(", ");
+      var facts = [["Version", esc(p.version)], ["Size", esc(mb(p.sizeBytes))],
+                   ["Updated", esc(date(p.updatedDate || p.addedDate))], ["Needs", needs],
+                   ["Tags", esc((p.tags || []).join(", "))]]
+        .filter(function (f) { return f[1]; })
+        .map(function (f) { return "<dt>" + f[0] + "</dt><dd>" + f[1] + "</dd>"; }).join("");
+
+      body.innerHTML =
+        '<header class="plugin-title"><div class="pic ' + kindClass(p) + '"><span>' + initial(p) + "</span>" + img(p.iconURL, "icon-img") + "</div>" +
+        "<div><h1>" + esc(p.name) + '</h1><div class="by">by ' + esc(p.author || "unknown") +
+        (p.isTotalConversion ? ' · <span class="badge warn">Total conversion</span>' : "") + "</div></div>" +
+        '<div class="cta">' + outLink((p.downloadURLs || [])[0], "Download", "btn-primary") +
+        outLink(p.homepageURL, "Website", "btn-ghost") + "</div></header>" +
+        (shots.length ? '<div class="plugin-shots"><img class="main" src="' + shots[0] + '" alt="Screenshot of ' + esc(p.name) + '" referrerpolicy="no-referrer" />' +
+          (shots.length > 1 ? '<div class="thumbs">' + shots.map(function (u, i) {
+            return '<button type="button" aria-label="Screenshot ' + (i + 1) + '" aria-pressed="' + (i === 0) + '"><img src="' + u + '" alt="" referrerpolicy="no-referrer" /></button>';
+          }).join("") + "</div>" : "") + "</div>" : "") +
+        '<div class="plugin-info"><div>' + prose(p.description || p.summary || "") +
+        "<p><b>Install:</b> in the game, open Plug-ins, search for <b>" + esc(p.name) + "</b> and press Get.</p></div>" +
+        "<aside><dl>" + facts + "</dl>" + (p.license ? "<small>" + esc(p.license) + "</small>" : "") + "</aside></div>";
+
+      var main = body.querySelector(".plugin-shots .main");
+      body.querySelectorAll(".thumbs button").forEach(function (b, i, buttons) {
+        b.addEventListener("click", function () {
+          main.src = b.querySelector("img").src;
+          buttons.forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+        });
+      });
+    }).catch(function () { fail("Couldn't load the catalog."); });
+  }
+  document.querySelectorAll("[data-plugin]").forEach(pluginDetail);
 
   var counters = document.querySelectorAll("[data-count]");
   if (counters.length) {

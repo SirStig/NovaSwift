@@ -2,7 +2,6 @@
 import SwiftUI
 import NovaSwiftKit
 
-/// One row of the bit index table.
 struct StoryBitRow: Identifiable, Sendable {
     var id: Int { bit }
     let bit: Int
@@ -12,10 +11,6 @@ struct StoryBitRow: Identifiable, Sendable {
     let touched: Bool
 }
 
-/// Everything the Story & Bits tool derives from the effective collection:
-/// the control-bit index, the mission flow graph (with layout) and the bit
-/// table rows. Computed once per document revision, off the main actor and
-/// debounced, so typing in an inspector never blocks on 1500 missions.
 @MainActor
 final class StoryAnalysisModel: ObservableObject {
     @Published private(set) var index = ControlBitIndex(ResourceCollection())
@@ -23,15 +18,10 @@ final class StoryAnalysisModel: ObservableObject {
     @Published private(set) var rows: [StoryBitRow] = []
     @Published private(set) var notes = BitNotes()
     @Published private(set) var isComputing = false
-    /// False until the first off-main analysis has landed (drives skeleton / loading overlay).
     @Published private(set) var hasResult = false
-    /// Increments each time a fresh result lands (graph view re-fits on the first one).
     @Published private(set) var generation = 0
-    /// Storyline names present, sorted.
     @Published private(set) var storylines: [String] = []
 
-    /// Shared across tool switches so re-opening Story shows the last result
-    /// instantly (it is revalidated against the document + revision).
     static let shared = StoryAnalysisModel()
 
     private var task: Task<Void, Never>?
@@ -42,7 +32,6 @@ final class StoryAnalysisModel: ObservableObject {
     func refresh(_ model: EditorModel, immediate: Bool = false) {
         let id = ObjectIdentifier(model.document)
         if id != docID {
-            // Different document: discard the old result and show the loading state.
             task?.cancel()
             docID = id
             computedRevision = -1
@@ -88,7 +77,6 @@ final class StoryAnalysisModel: ObservableObject {
 
     func note(_ bit: Int) -> BitNotes.Note { notes[bit] }
 
-    /// Name/note edits are one coalesced undo step per bit.
     func setNote(_ bit: Int, _ note: BitNotes.Note, model: EditorModel) {
         notes[bit] = note
         model.writeData(notes.encoded(), for: ResourceKey(BitNotes.type, BitNotes.resourceID),
@@ -96,7 +84,6 @@ final class StoryAnalysisModel: ObservableObject {
     }
 }
 
-/// Which side-panel the right region shows.
 enum StoryInspect: Hashable {
     case none
     case bit(Int)
@@ -118,7 +105,6 @@ enum NodeFilter: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// Selection, filters and viewport shared by the three regions.
 @MainActor
 final class StoryUIState: ObservableObject {
     enum Left: String, CaseIterable, Identifiable { case bits = "Bits", missions = "Missions"; var id: String { rawValue } }
@@ -138,7 +124,6 @@ final class StoryUIState: ObservableObject {
     @Published var onlyComponent = false       // restrict to the selection's connected component
     @Published var showIsolated = false
     @Published var viewport = MapViewport()
-    /// Node to centre next draw.
     @Published var focusKey: ResourceKey?
     @Published var fitTick = 0
 

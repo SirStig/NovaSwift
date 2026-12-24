@@ -11,7 +11,7 @@ import NovaSwiftNet
 /// matches over the internet. `GKMatchmaker.queryActivity` returns a bare count,
 /// and `startBrowsingForNearbyPlayers` is local Wi-Fi only. So the lobby list has
 /// to live somewhere else. CloudKit's public database is that somewhere: Apple
-/// hosts it, which keeps the project's "we host no servers" rule (docs/MULTIPLAYER.md)
+/// hosts it, which keeps the project's "we host no servers" rule (docs/development/MULTIPLAYER.md)
 /// intact.
 ///
 /// **The division of labour:** CloudKit only ever carries *discovery* — an advert
@@ -29,23 +29,18 @@ import NovaSwiftNet
 /// **Setup this depends on (can't be done from code):** the CloudKit container
 /// `iCloud.com.houseofkac.novaswift` needs the `Lobby` and `JoinRequest` record
 /// types with queryable/sortable indexes, and the schema promoted to Production
-/// before a release build can see it. See `docs/MULTIPLAYER.md`.
+/// before a release build can see it. See `docs/development/MULTIPLAYER.md`.
 @MainActor
 final class OnlineLobbyDirectory: ObservableObject {
-    /// Open lobbies, freshest first, already filtered for staleness.
     @Published private(set) var lobbies: [OnlineLobby] = []
-    /// Knocks at our door — populated only while we're hosting a published lobby.
     @Published private(set) var joinRequests: [OnlineJoinRequest] = []
-    /// Where our own outgoing knock stands, for the browser UI.
     @Published var outgoingRequest: OutgoingRequestState = .none
-    /// Directory-level trouble (no iCloud account, schema missing, offline). Never
-    /// fatal — invites and quick match don't route through here.
+    /// Never fatal: invites and quick match don't go through the directory.
     @Published var status: DirectoryStatus = .idle
 
     enum DirectoryStatus: Equatable {
         case idle
         case loading
-        /// The directory is unusable; the message explains why, in player terms.
         case unavailable(String)
         case ready
     }
@@ -53,24 +48,16 @@ final class OnlineLobbyDirectory: ObservableObject {
     enum OutgoingRequestState: Equatable {
         case none
         case sending
-        /// Waiting on the host to accept; the invite arrives through GameKit.
         case waiting(lobbyID: String)
-        /// Gave up waiting, or couldn't ask at all.
         case failed(String)
     }
 
-    /// A lobby record goes stale if its host stops heartbeating — the host crashed,
-    /// quit, or lost signal. Two missed beats and we stop listing it, so the browser
-    /// never offers a lobby that can't answer.
+    /// Two missed heartbeats and the lobby is delisted.
     private static let heartbeatInterval: TimeInterval = 30
     private static let staleAfter: TimeInterval = 75
-    /// How long an unanswered knock stays visible to a host. Long enough to be
-    /// noticed between jumps, short enough that abandoned ones disappear.
     private static let requestExpiry: TimeInterval = 180
 
-    /// Pulls the hosted lobby's live roster count and whether it still admits
-    /// people, for each heartbeat. Pulled rather than captured at publish time —
-    /// a captured count would advertise "1 player" forever no matter who joined.
+    /// Pulled each heartbeat so the player count doesn't stay at its publish-time value.
     var liveStateProvider: (() -> (playerCount: Int, isOpen: Bool))?
 
     private let database = CKContainer(identifier: "iCloud.com.houseofkac.novaswift").publicCloudDatabase
@@ -78,39 +65,16 @@ final class OnlineLobbyDirectory: ObservableObject {
     private var browseTask: Task<Void, Never>?
     private var requestPollTask: Task<Void, Never>?
     private var requestTimeoutTask: Task<Void, Never>?
-    /// The lobby we currently host, so we can heartbeat and later withdraw it.
     private var publishedLobbyID: CKRecord.ID?
-    /// Our own `gamePlayerID` while hosting — the record name is a random UUID, so
-    /// this is what identifies our advert as ours.
     private var publishedHostID: String?
-    /// Knocks we've already answered, and *when the answered one was made*. Needed
-    /// because we can't delete a record we didn't create, so an answered request
-    /// keeps coming back from the query.
-    ///
-    /// Keyed by time, not just id: the record name is deterministic per (lobby,
-    /// player), so a player who is declined and knocks again reuses it. Remembering
-    /// the id alone would filter the new knock too and blacklist them from the
-    /// lobby forever — someone declined for a plug-in mismatch could never come
-    /// back after fixing it.
+    /// We can't delete records we didn't create. Keyed by time too: the record name repeats, and id alone would blacklist a declined player.
     private var dismissedRequests: [String: Date] = [:]
 
 
-    /// Advertise a lobby we're hosting and start watching for join requests.
-    ///
-    /// Called when the player opens the lobby, **before** any `GKMatch` exists —
-    /// `makeMatchRequest` sets `minPlayers = 2`, so a host flying alone has no match
-    /// at all. Waiting for one would mean a lobby could only be advertised after
-    /// someone had already joined it by other means, which is exactly backwards:
-    /// nobody could ever find it in order to join.
-    ///
-    /// Best-effort: a directory failure leaves the lobby perfectly playable by
-    /// invite, so it reports status rather than throwing.
+    /// Publish before any `GKMatch` exists (`minPlayers = 2`, so a lone host has none). Best-effort.
     func publish(_ lobby: OnlineLobby) async {
         await withdraw()        // never leave a previous advert of ours orphaned
-        // A random record name, *not* the host's `gamePlayerID`. Record names are
-        // public and a record can only be written by its creator, so a name derived
-        // from a player's id is squattable: anyone could create it first and lock
-        // that player out of ever publishing. The id lives in a field instead.
+        // Random, not the player id: public record names are squattable and only the creator can write one.
         let recordID = CKRecord.ID(recordName: UUID().uuidString)
         let record = CKRecord(recordType: "Lobby", recordID: recordID)
         lobby.apply(to: record)
@@ -129,7 +93,6 @@ final class OnlineLobbyDirectory: ObservableObject {
         }
     }
 
-    /// Keep our advert fresh and its player count honest.
     func updatePublished(playerCount: Int, isOpen: Bool) async {
         guard let recordID = publishedLobbyID else { return }
         do {
@@ -140,13 +103,9 @@ final class OnlineLobbyDirectory: ObservableObject {
             _ = try await database.modifyRecords(saving: [record], deleting: [],
                                                  savePolicy: .allKeys).saveResults
         } catch {
-            // A failed beat is not worth bothering the player about — the record
-            // simply goes stale and drops off other people's lists.
         }
     }
 
-    /// Withdraw our advert and stop all hosting traffic. Called when the session
-    /// ends; also on a clean quit.
     func withdraw() async {
         heartbeatTask?.cancel(); heartbeatTask = nil
         requestPollTask?.cancel(); requestPollTask = nil
@@ -171,12 +130,7 @@ final class OnlineLobbyDirectory: ObservableObject {
     }
 
 
-    /// Start listing open lobbies. Polls, because CloudKit push subscriptions would
-    /// need APNs plumbing for something a lobby list refreshes fine without.
-    ///
-    /// Incompatible lobbies are listed, not filtered: "these people are playing
-    /// with plug-ins you don't have" is useful, and the row says so. The full
-    /// manifest handshake on connect stays the authoritative check.
+    /// Polls to avoid APNs plumbing. Incompatible lobbies are listed, not filtered.
     func startBrowsing() {
         browseTask?.cancel()
         status = .loading
@@ -201,7 +155,6 @@ final class OnlineLobbyDirectory: ObservableObject {
         do {
             let (results, _) = try await database.records(matching: query, resultsLimit: 50)
             let found = results.compactMap { try? $0.1.get() }.compactMap(OnlineLobby.init(record:))
-            // Never list our own advert back to us.
             lobbies = found.filter { $0.hostPlayerID != publishedHostID }
             status = .ready
         } catch {
@@ -210,9 +163,7 @@ final class OnlineLobbyDirectory: ObservableObject {
     }
 
 
-    /// Knock on a lobby's door. This does **not** join anything — it asks. If the
-    /// host accepts, their Game Center invite arrives through
-    /// `GameCenterManager`'s listener and starts the session from there.
+    /// Only asks; an accepting host sends a Game Center invite.
     func requestJoin(lobby: OnlineLobby, playerID: String, playerName: String,
                      pluginSignature: String) async {
         outgoingRequest = .sending
@@ -233,11 +184,7 @@ final class OnlineLobbyDirectory: ObservableObject {
         }
     }
 
-    /// Stop waiting eventually. A host's decline is deliberately local (they can't
-    /// write to our records, we can't write to theirs), so there is no rejection
-    /// signal to wait for — without this the row reads "Waiting for the host to let
-    /// you in" forever whether they declined, quit, or never looked. Timing out and
-    /// saying so is the honest version, even though it can't tell those apart.
+    /// There's no rejection signal (neither side can write the other's records), so time out.
     private func startRequestTimeout(lobbyID: String, playerID: String) {
         requestTimeoutTask?.cancel()
         requestTimeoutTask = Task { [weak self] in
@@ -249,21 +196,16 @@ final class OnlineLobbyDirectory: ObservableObject {
         }
     }
 
-    /// Record name for a knock — deterministic per (lobby, player), so a player
-    /// can only ever have one pending knock per lobby and spamming Join can't
-    /// flood a host.
+    /// Deterministic per (lobby, player), so spamming Join can't flood a host.
     private static func requestRecordName(lobbyID: String, playerID: String) -> String {
         "\(lobbyID)-\(playerID)"
     }
 
-    /// Delete our own knock. We're its creator, which is the one direction
-    /// CloudKit's public database allows.
     private func deleteMyRequest(lobbyID: String, playerID: String) async {
         let id = CKRecord.ID(recordName: Self.requestRecordName(lobbyID: lobbyID, playerID: playerID))
         _ = try? await database.modifyRecords(saving: [], deleting: [id])
     }
 
-    /// Give up on a pending knock.
     func cancelJoinRequest(lobbyID: String, playerID: String) async {
         requestTimeoutTask?.cancel(); requestTimeoutTask = nil
         outgoingRequest = .none
@@ -281,9 +223,7 @@ final class OnlineLobbyDirectory: ObservableObject {
     }
 
     private func refreshJoinRequests(lobbyID: String) async {
-        // Only knocks we haven't answered, and only recent ones: a guest who quit
-        // without cleaning up leaves a record we're not allowed to delete, so it has
-        // to age out rather than sit in the host's face forever.
+        // We can't delete guests' records, so stale knocks have to age out.
         let cutoff = Date().addingTimeInterval(-Self.requestExpiry)
         let predicate = NSPredicate(format: "lobbyID == %@ AND createdAt > %@",
                                     lobbyID, cutoff as NSDate)
@@ -293,28 +233,18 @@ final class OnlineLobbyDirectory: ObservableObject {
         else { return }
         joinRequests = results.compactMap { try? $0.1.get() }
             .compactMap(OnlineJoinRequest.init(record:))
-            // Hide only the exact knock we answered; a fresh one from the same
-            // player (newer `createdAt`, same record name) comes through.
             .filter { request in
                 guard let answeredAt = dismissedRequests[request.id] else { return true }
                 return request.createdAt > answeredAt
             }
     }
 
-    /// Answer a knock (accepted or declined) so it stops showing.
-    ///
-    /// Local-only on purpose. CloudKit's public database gives `_world` read but
-    /// reserves write to a record's `_creator`, so a host *cannot* delete a guest's
-    /// `JoinRequest` — trying would just fail. So we drop it from our own view and
-    /// remember it, the guest deletes its own record once it's in (or cancels), and
-    /// anything orphaned by a guest that quit ages out of `refreshJoinRequests`.
+    /// Local only: CloudKit lets just a record's creator write it, so the host can't delete a `JoinRequest`.
     func resolveJoinRequest(_ request: OnlineJoinRequest) async {
         dismissedRequests[request.id] = request.createdAt
         joinRequests.removeAll { $0.id == request.id }
     }
 
-    /// Delete our own pending knock — we're in, or we gave up. We're the creator,
-    /// so this is the one direction CloudKit does allow.
     func clearMyJoinRequest(playerID: String) async {
         guard case .waiting(let lobbyID) = outgoingRequest else {
             outgoingRequest = .none
@@ -323,9 +253,6 @@ final class OnlineLobbyDirectory: ObservableObject {
         await cancelJoinRequest(lobbyID: lobbyID, playerID: playerID)
     }
 
-    /// Turn a CloudKit failure into something a player can act on. The default
-    /// `localizedDescription` for a missing schema or a signed-out account is
-    /// inscrutable, and this is exactly where the old code left people stuck.
     private static func explain(_ error: Error) -> String {
         guard let ck = error as? CKError else { return error.localizedDescription }
         switch ck.code {
@@ -346,20 +273,16 @@ final class OnlineLobbyDirectory: ObservableObject {
 }
 
 
-/// One advertised lobby. Deliberately thin: enough to decide "do I want in", and
-/// nothing that isn't already visible to anyone you'd play with.
 struct OnlineLobby: Identifiable, Equatable {
     var id: String { hostPlayerID }
-    /// Game Center `gamePlayerID` of the host — the record name, and who an
-    /// accepted joiner gets invited by.
+    /// Game Center `gamePlayerID`; who sends the accepted invite.
     var hostPlayerID: String
     var name: String
     var hostName: String
     var playerCount: Int
     var maxPlayers: Int
     var pluginCount: Int
-    /// `PluginManifest.signature`, so the browser can flag an incompatible lobby
-    /// before knocking. The full manifest handshake on connect stays authoritative.
+    /// `PluginManifest.signature`. Advisory; the handshake on connect is authoritative.
     var pluginSignature: String
     var allowPvP: Bool
     var isOpen: Bool
@@ -411,10 +334,8 @@ struct OnlineLobby: Identifiable, Equatable {
     }
 }
 
-/// A knock at a host's door. The host approves it into a Game Center invite.
 struct OnlineJoinRequest: Identifiable, Equatable {
-    /// Record name, `"<lobbyID>-<playerID>"` — one pending knock per player per
-    /// lobby, so spamming Join can't flood a host.
+    /// `"<lobbyID>-<playerID>"`.
     var id: String
     var lobbyID: String
     var playerID: String

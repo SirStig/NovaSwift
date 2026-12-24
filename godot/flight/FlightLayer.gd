@@ -1,10 +1,4 @@
-# One canvas layer of the flight view: a Node2D that runs a draw callable in its own _draw, with a
-# blend mode of its own. A CanvasItem has ONE blend mode, so the renderer stacks several of these in
-# the Apple scene's order (hulls normal, glows additive, fog fill, booms additive, ...).
-#   "mix"  normal alpha blending
-#   "add"  additive (CanvasItemMaterial BLEND_MODE_ADD): glows, booms, beams, ember particles
-#   "fill" the silhouette shader: every sprite draws as a flat colour at modulate.a * texture alpha,
-#          which is exactly Apple's colorBlendFactor mix toward a colour (murk fog, ionize, gate wash)
+# A CanvasItem has one blend mode, so the renderer stacks these. "fill" draws flat colour x texture alpha (Apple's colorBlendFactor).
 extends Node2D
 
 const FILL_SHADER := """

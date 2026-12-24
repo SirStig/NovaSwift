@@ -4,12 +4,8 @@ import NovaSwiftKit
 import SpriteKit
 import SceneKit
 
-/// How a model is fitted for live drawing so it matches its baked frames
-/// (see `ModelBaker.calibrateLive`).
 public struct LiveHullCalibration: Sendable, Hashable {
-    /// The stage camera's fitted scale: the model covers the classic footprint.
     public var orthographicScale: Double
-    /// The bake's light multiplier: the model is as bright as the classic art.
     public var lightScale: Double
     public init(orthographicScale: Double, lightScale: Double) {
         self.orthographicScale = orthographicScale; self.lightScale = lightScale
@@ -17,7 +13,7 @@ public struct LiveHullCalibration: Sendable, Hashable {
 }
 
 /// A hull drawn live in 3D: its model turns with the ship's real heading and
-/// banks with its turns. The "Full live 3D" presentation (docs/HD_PIPELINE.md).
+/// banks with its turns. The "Full live 3D" presentation (docs/development/HD_PACKS.md).
 ///
 /// Set up exactly as its baked frames are: the same stage (camera, pitch,
 /// lights, orientation), fit and light level, and the same effect pass, so
@@ -31,14 +27,12 @@ public struct LiveHullCalibration: Sendable, Hashable {
 /// camera or lights (pitch, key light, exposure), which a shared rig can't.
 public final class LiveHull {
     public let stage: ModelStage
-    /// The hull's frame size in points (the classic sprite's size).
+    /// Points.
     public let size: CGSize
     public let calibration: LiveHullCalibration
-    /// Drawn in a `LiveHullLayer` rather than in `node`.
     public let isShared: Bool
     private var bank: Double = 0
 
-    /// The standalone presentation (not used for a shared hull).
     public private(set) lazy var node: SK3DNode = {
         let n = SK3DNode(viewportSize: size)
         n.scnScene = stage.scene
@@ -48,24 +42,13 @@ public final class LiveHull {
         return n
     }()
 
-    /// The layer a shared hull is in, and its holder there (set by the layer).
     public internal(set) weak var layer: LiveHullLayer?
     let holder = SCNNode()
-    /// Placed in its layer this frame (see `LiveHullLayer.endFrame`).
     var placed = false
 
-    /// Leave the layer a shared hull is in.
     public func detach() { layer?.remove(self) }
 
-    /// - Parameters:
-    ///   - template: the loaded (and possibly simplified) model, not placed in
-    ///     a stage. Cloned; each hull gets its own geometry objects (sharing
-    ///     the vertex data) so its effect pass can't touch other hulls.
-    ///   - overlayLayers: effect layers the hull has a classic overlay for.
-    ///   - size: the hull's frame size in points, the classic sprite's size.
-    ///   - simpleLighting: cheaper shading for low-end devices (diffuse only,
-    ///     no reflections).
-    ///   - shareable: draw it in a `LiveHullLayer` when its stage allows.
+    /// `template` is cloned with own geometry so effect passes can't touch other hulls.
     public init(template: SCNNode, descriptor: GraphicsEnhancement, calibration: LiveHullCalibration,
                 overlayLayers: Set<GraphicsEnhancement.EffectLayer>, size: CGSize, simpleLighting: Bool,
                 shareable: Bool = true) {
@@ -77,8 +60,7 @@ public final class LiveHull {
         stage.orthographicScale = calibration.orthographicScale
         stage.setPass(.hull(baked: stage.layersPresent.subtracting(overlayLayers)))
         var shared = shareable && LiveHullLayer.canShare(descriptor.bake)
-        // A material with a fragment shader of its own can't take the shared
-        // light parameter; such a hull keeps its own stage.
+        // A custom fragment shader can't take the shared light parameter.
         stage.roll.enumerateHierarchy { n, _ in
             if n.geometry?.materials.contains(where: { $0.shaderModifiers?[.fragment] != nil }) == true { shared = false }
         }
@@ -95,12 +77,7 @@ public final class LiveHull {
                 }
             }
         }
-        // SK3DNode shows SceneKit's output as if it were already sRGB, but
-        // SceneKit writes linear values, so unencoded the hull draws darker than
-        // its baked sprite (a grey of v comes out as v^2.2). Encoding every
-        // fragment here puts the live hull on the same footing as the bake.
-        // Shared: the light level is applied here too (lit materials only, as
-        // scaling the rig would), with emission divided back out.
+        // SK3DNode treats SceneKit's linear output as sRGB, so encode per fragment or live hulls draw dark. Shared hulls apply the light level here too.
         let k = calibration.lightScale
         stage.roll.enumerateHierarchy { n, _ in
             guard let g = n.geometry else { return }
@@ -123,8 +100,6 @@ public final class LiveHull {
         }
     }
 
-    /// The material's fragment shader with the sRGB encode appended (keeping
-    /// any modifier it already has, such as an atmosphere's glow).
     private static func srgbEncoded(_ modifiers: [SCNShaderModifierEntryPoint: String]?) -> [SCNShaderModifierEntryPoint: String] {
         var out = modifiers ?? [:]
         let encode = "_output.color.rgb = pow(_output.color.rgb, float3(1.0 / 2.2));"
@@ -133,7 +108,6 @@ public final class LiveHull {
         return out
     }
 
-    /// A shared hull's light level and sRGB encode.
     private static let sharedFragment = """
     #pragma arguments
     float novaLight;
@@ -141,37 +115,23 @@ public final class LiveHull {
     _output.color.rgb = pow(max(_output.color.rgb * novaLight, float3(0.0)), float3(1.0 / 2.2));
     """
 
-    /// Turn the model to `heading` (radians, the baked frames' convention:
-    /// frame k of N sits at k·2π/N) and ease its bank toward `bank` in −1…1
-    /// (+1 = fully banked into a left turn) over about a tenth of a second.
+    /// Radians, frame k of N = k·2π/N; bank +1 = full left.
     public func update(heading: Double, bank target: Double, dt: Double) {
         bank += (target - bank) * min(1, max(0, dt) * 12)
         stage.pose(heading: heading, bank: bank)
     }
 }
 
-/// Many live hulls in one SceneKit scene, drawn by one `SK3DNode`.
-///
-/// Each stage's camera is orthographic and its lights are directional (plus
-/// ambient and a reflection map), all fixed to the screen — so one camera
-/// and one rig light every hull exactly as its own stage would, wherever it
-/// sits. A hull is placed at its ship's offset from the layer's centre and
-/// scaled so its model covers the same points its own viewport gave it; its
-/// light level rides on its materials (`LiveHull.sharedFragment`). Hulls are
-/// spaced in depth so overlapping ships stack instead of interpenetrating.
-///
-/// The scene is in points: one world unit is one point of the viewport.
+/// One camera and rig serve every hull since all are screen-fixed. Depth slots stop ships interpenetrating. World units are viewport points.
 public final class LiveHullLayer {
     public let node: SK3DNode
     private let stage: ModelStage
     private var hulls: [ObjectIdentifier: LiveHull] = [:]
 
-    /// Room in depth for each hull (points); hulls are at most a few hundred across.
+    /// Points.
     static let depthSpacing: Double = 600
     public static let maxDepthSlots = 64
 
-    /// Whether a hull with these bake settings lights and frames like the
-    /// shared rig: the default camera pitch, key light and exposure.
     public static func canShare(_ s: GraphicsEnhancement.BakeSettings?) -> Bool {
         guard let s else { return true }
         return (s.pitch == nil || s.pitch == 38) && s.light == nil && s.exposure == nil && s.atmosphere == nil
@@ -194,12 +154,9 @@ public final class LiveHullLayer {
     public var isEmpty: Bool { hulls.isEmpty }
     public var count: Int { hulls.count }
 
-    /// Far enough back that the nearest hull is in front of the camera.
     static let cameraDistance = depthSpacing * Double(maxDepthSlots + 2)
 
-    /// The camera's elevation, degrees: the stage's own (38, as the classic
-    /// frames were shot) unless a lower camera view asks for a flatter look.
-    /// The lights stay where the stage put them.
+    /// Degrees; 38 as the classic frames.
     public var viewPitch: Double {
         didSet { if viewPitch != oldValue { aimCamera() } }
     }
@@ -230,23 +187,20 @@ public final class LiveHullLayer {
         hulls = [:]
     }
 
-    /// Start a frame: hulls not `place`d before `endFrame` leave the layer
-    /// (their ship left the screen, or the scene, without saying so).
+    /// Hulls not `place`d before `endFrame` are removed.
     public func beginFrame() { for h in hulls.values { h.placed = false } }
 
     public func endFrame() {
         for h in hulls.values where !h.placed { remove(h) }
     }
 
-    /// The area drawn, in points (the visible part of the scene).
     public func setViewport(_ size: CGSize) {
         let s = CGSize(width: max(2, size.width.rounded(.up)), height: max(2, size.height.rounded(.up)))
         if node.viewportSize != s { node.viewportSize = s }
         stage.orthographicScale = Double(s.height) / 2
     }
 
-    /// Put `hull` at `offset` points from the layer's centre, `opacity` in
-    /// 0…1, in depth slot `depth` (higher draws in front).
+    /// `offset` in points; higher `depth` draws in front.
     public func place(_ hull: LiveHull, at offset: CGPoint, opacity: CGFloat, depth: Int) {
         let cam = stage.camera
         let toward = -cam.simdWorldFront   // toward the camera
@@ -255,14 +209,14 @@ public final class LiveHullLayer {
             + toward * Float(slot * Self.depthSpacing)
         hull.placed = true
         hull.holder.simdPosition = p
-        // Own stage: frame height h points shows 2·o world units → h/(2o) points per unit.
+        // Frame height h points shows 2·o world units.
         let k = Float(Double(hull.size.height) / (2 * hull.calibration.orthographicScale))
         hull.holder.simdScale = SIMD3(repeating: k)
         hull.holder.opacity = opacity
         hull.holder.isHidden = opacity <= 0.001
     }
 
-    /// Offscreen render (tools and tests): the layer's scene as `node` would draw it.
+    /// For tools and tests.
     public var scene: SCNScene { stage.scene }
     public var camera: SCNNode { stage.camera }
 }

@@ -1,21 +1,14 @@
 import SwiftUI
 import NovaSwiftKit
 
-/// The original's generic `dësc` reader (see `DescDialogLayout`): text-only
-/// on PICT 8524/8525/8526 sized to the text, or the `dësc` picture beside the
-/// text on backdrop PICT 8527. Item rects come from DITL 3003/3004, so a TC's
-/// own layout takes effect. White text on black, one OK button (item 1).
-///
-/// With modern dialog chrome (or before any data import) it falls back to the
-/// port's `NovaDialog`.
+/// Original `dësc` reader: PICT 8524-8526, or 8527 with a picture; DITL 3003/3004; OK is item 1.
 struct DescTextDialog: View {
     @EnvironmentObject private var model: AppModel
     let title: String
     let text: String
-    /// The `dësc` graphic (PICT id); < 128 or nil = text only.
+    /// < 128 or nil = text only.
     var graphicID: Int? = nil
-    /// The `dësc` this text came from. Its movie (if any) plays with the text as the original does
-    /// (`Ui_RunTravelSelectionDialog` 0x004982a0): before it, or after OK when the Flags say so.
+    /// Movie plays before the text, or after OK per Flags (0x004982a0).
     var descID: Int? = nil
     let onClose: () -> Void
 
@@ -114,7 +107,6 @@ struct DescTextDialog: View {
         }
     }
 
-    /// Item 3: white wrapped text on black, scrolling when it overflows.
     private func textItem(_ r: CGRect, height: CGFloat) -> some View {
         ScrollView(.vertical, showsIndicators: false) {
             Text(text)

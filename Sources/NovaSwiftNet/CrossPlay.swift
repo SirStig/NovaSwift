@@ -2,39 +2,31 @@ import Foundation
 
 /// Constants and pure helpers shared by the Apple app and the Godot build for **cross-play** (Apple <-> Linux /
 /// Windows / Steam Deck / dedicated servers over ENet). Everything here mirrors `godot/net/NetProto.gd`; see
-/// docs/MULTIPLAYER.md, "Cross-play with the Apple app".
+/// docs/development/MULTIPLAYER.md, "Cross-play with the Apple app".
 ///
 /// No sockets live here (those are in `NovaSwiftENet`), so this file is safe on every platform.
 public enum CrossPlayProtocol {
-    /// The network PROTOCOL version both frontends speak: HELLO `proto`, and the gate. Bumped ONLY on a
-    /// wire-incompatible change (handshake, framing, NetSession message formats). Two builds with different app
-    /// versions but the same protocol connect (the UI shows a small "different version" note). The Godot bridge
-    /// reports this same constant; keep `godot/net/NetProto.gd` `PROTO` equal to it.
+    /// Bump only on a wire-incompatible change; keep equal to `PROTO` in `godot/net/NetProto.gd`.
     public static let version = 1
-    /// The app's release string (`godot/project.godot` `config/version`). Informational: sent in HELLO and
-    /// beacons so the UI can say "different version", never gates a join. A unit test keeps it equal to the Godot
-    /// project's so a release bumps both.
+    /// Informational only, never gates a join. A unit test keeps it equal to `godot/project.godot` `config/version`.
     public static let appVersion = "1.0.0-beta.4"
-    /// Alias of `version` (older name).
     public static let wireProtocol = version
     public static let defaultPort = 53735
-    /// UDP port LAN beacons go to / are heard on (and the query port of a default-port server).
+    /// UDP: LAN beacons, and the query port of a default-port server.
     public static let lanPort = 53736
     public static let beaconMagic = "NSB1"
     public static let queryMagic = "NSQ1"
     public static let maxNameLength = 24
-    /// Server names can be longer than pilot names (the public directory allows 40). `NetProto.MAX_SERVER_NAME`.
     public static let maxServerNameLength = 40
     public static let directoryURL = URL(string: "https://raw.githubusercontent.com/SirStig/NovaSwift-Plugins/main/servers/servers.json")!
     public static let directoryHelpURL = URL(string: "https://github.com/SirStig/NovaSwift-Plugins/blob/main/servers/README.md")!
 
-    /// Where to send an `NSQ1` status query: 53736 for the default game port, otherwise game port + 1.
+    /// 53736 for the default game port, else game port + 1.
     public static func queryPort(forGamePort port: Int) -> Int {
         port == defaultPort ? lanPort : port + 1
     }
 
-    /// Trim, strip control / zero-width / bidi characters, collapse whitespace, cap the length. Never empty
-    /// (`NetProto.clean_name`).
+    /// Never empty (`NetProto.clean_name`).
     public static func cleanName(_ raw: String, fallback: String = "Pilot", maxLength: Int = maxNameLength) -> String {
         var out = collapseSpaces(stripInvisible(raw)).trimmingCharacters(in: .whitespacesAndNewlines)
         if out.count > maxLength {
@@ -43,16 +35,12 @@ public enum CrossPlayProtocol {
         return out.isEmpty ? fallback : out
     }
 
-    /// A player-chosen display name: `cleanName` plus no square brackets (BBCode) and no names that look like the
-    /// server or staff (`isReservedName`), which fall back to `fallback`.
     public static func cleanPlayerName(_ raw: String, fallback: String = "Pilot") -> String {
         let noBrackets = String(String.UnicodeScalarView(raw.unicodeScalars.filter { $0 != "[" && $0 != "]" }))
         let n = cleanName(noBrackets, fallback: fallback)
         return isReservedName(n) ? fallback : n
     }
 
-    /// Chat text from the wire: no control / invisible characters (newlines become spaces), collapsed, trimmed, at most
-    /// `maxChatLength` characters. Empty string when nothing is left.
     public static func cleanChat(_ raw: String) -> String {
         let spaced = String(String.UnicodeScalarView(raw.unicodeScalars.map { ($0 == "\n" || $0 == "\r" || $0 == "\t") ? " " : $0 }))
         let t = collapseSpaces(stripInvisible(spaced)).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -61,15 +49,13 @@ public enum CrossPlayProtocol {
 
     public static let maxChatLength = 200
 
-    /// Names players may not take: the server's own voices and staff titles, including look-alikes ("S3rver",
-    /// "Adm1n", "A d m i n", "[Server]").
     public static let reservedNames: Set<String> = [
         "server", "admin", "administrator", "moderator", "mod", "host", "system", "console", "novaswift",
         "staff", "gm", "operator", "sysop", "owner",
     ]
 
     public static func isReservedName(_ name: String) -> Bool {
-        // Two readings of the ambiguous characters: 1 / ! / | as "l" (S3rver, Adm1n -> "admln") and as "i" ("admin").
+        // Read 1 ! | both as "l" and as "i".
         for ambiguous in ["l", "i"] {
             var norm = ""
             for u in name.lowercased().unicodeScalars {
@@ -91,7 +77,6 @@ public enum CrossPlayProtocol {
         return false
     }
 
-    /// Scalars that are invisible, reorder text, or are controls: removed from every string that comes off the wire.
     public static func isInvisibleScalar(_ u: Unicode.Scalar) -> Bool {
         let v = u.value
         if v < 32 || v == 127 || (0x80...0x9F).contains(v) { return true }
@@ -116,7 +101,6 @@ public enum CrossPlayProtocol {
         return out
     }
 
-    /// `SessionRules` in the Godot bridge's lenient snake_case JSON (WELCOME `rules`, `net_begin` rules).
     public static func rulesJSON(_ r: SessionRules) -> String {
         let obj: [String: Any] = [
             "pvp_damage_real": r.pvpDamageReal, "death_real": r.deathReal, "friendly_fire": r.friendlyFire,
@@ -127,8 +111,7 @@ public enum CrossPlayProtocol {
         return String(decoding: d, as: UTF8.self)
     }
 
-    /// The label a beacon / directory row shows for a rules set: "safe", "full" or "custom"
-    /// (`NetProto.preset_of`; game speed is ignored).
+    /// "safe", "full" or "custom"; game speed ignored (`NetProto.preset_of`).
     public static func presetName(_ r: SessionRules) -> String {
         func same(_ p: SessionRules) -> Bool {
             r.pvpDamageReal == p.pvpDamageReal && r.deathReal == p.deathReal && r.friendlyFire == p.friendlyFire
@@ -141,7 +124,6 @@ public enum CrossPlayProtocol {
 }
 
 
-/// "host", "host:port", "1.2.3.4:5", "[::1]:5" (`NetProto.parse_address`).
 public struct CrossPlayAddress: Equatable, Hashable, Codable, Sendable {
     public var host: String
     public var port: Int
@@ -189,7 +171,6 @@ public struct CrossPlayAddress: Equatable, Hashable, Codable, Sendable {
         return n
     }
 
-    /// "host" for the default port, "host:port" otherwise; IPv6 literals bracketed.
     public var formatted: String {
         let h = host.filter { $0 == ":" }.count >= 2 ? "[\(host)]" : host
         return port == CrossPlayProtocol.defaultPort ? h : "\(h):\(port)"
@@ -197,19 +178,12 @@ public struct CrossPlayAddress: Equatable, Hashable, Codable, Sendable {
 }
 
 
-/// The gameplay content a server requires, as advertised in beacons / `NSQ1` replies / directory entries: the
-/// enabled gameplay plug-ins (id, name, content hash), the total conversion among them and its add-ons.
-/// Cosmetic plug-ins (art / sound / UI text only, see `PluginGameplay`) are never listed. Hashes come from
-/// `PluginGameplay`, the one implementation both the Apple app and the Godot bridge use. On the wire a hash may be
-/// truncated to its first 16 hex characters (`hashesMatch`).
+/// Gameplay plug-ins a server requires; cosmetic ones are never listed. Wire hashes may be truncated to 16 hex chars.
 public struct PluginRequirements: Equatable, Codable, Sendable {
     public static let wireHashLength = 16
-    /// Most plug-ins / add-ons read from one beacon, directory entry or manifest.
     public static let maxEntries = 64
     public var plugins: [PluginRequirement]
-    /// Id of the enabled total conversion, if any.
     public var totalConversion: String?
-    /// Ids of the add-ons switched on for that conversion, in load order.
     public var addOns: [String]
 
     public init(plugins: [PluginRequirement] = [], totalConversion: String? = nil, addOns: [String] = []) {
@@ -221,14 +195,12 @@ public struct PluginRequirements: Equatable, Codable, Sendable {
     public var isEmpty: Bool { plugins.isEmpty && totalConversion == nil }
     public var manifest: PluginManifest { PluginManifest(plugins) }
 
-    /// Hashes match when equal, or when either is unknown, or when the shorter (wire) form is a prefix.
     public static func hashesMatch(_ a: String, _ b: String) -> Bool {
         if a.isEmpty || b.isEmpty { return true }
         let n = min(a.count, b.count, wireHashLength)
         return a.prefix(n) == b.prefix(n)
     }
 
-    /// Beacon fields (`sig`, `pcount`, `tc` always; `plugins`, `addons` only when `full`: the unicast reply).
     func fields(full: Bool) -> [String: Any] {
         var d: [String: Any] = ["sig": manifest.signature, "pcount": plugins.count, "tc": totalConversion ?? ""]
         if full {
@@ -238,8 +210,6 @@ public struct PluginRequirements: Equatable, Codable, Sendable {
         return d
     }
 
-    /// Lenient parse of the fields above (also accepts `contentHash`, as directory entries and handshake
-    /// manifests spell it). nil when there is nothing.
     static func parse(_ o: [String: Any]) -> PluginRequirements? {
         func cap(_ v: Any?, _ n: Int) -> String { CrossPlayProtocol.cleanName((v as? String) ?? "", fallback: "", maxLength: n) }
         let tc = cap(o["tc"], 64).isEmpty ? nil : cap(o["tc"], 64)
@@ -253,17 +223,12 @@ public struct PluginRequirements: Equatable, Codable, Sendable {
     }
 }
 
-/// How the local install compares with a server's required content. Cosmetic plug-ins never appear.
 public struct PluginCompatibility: Equatable, Sendable {
-    /// Server requires these; we lack them (install + enable).
     public var missing: [PluginRequirement]
-    /// We have these enabled (gameplay) and the server doesn't (disable for the session).
+    /// Enabled here but not on the server (disable for the session).
     public var extra: [PluginRequirement]
-    /// Both have the id, different gameplay content (needs the server's version).
     public var wrongVersion: [PluginRequirement]
-    /// The server runs this total conversion and we don't run it.
     public var wrongTotalConversion: String?
-    /// We run a total conversion the server doesn't.
     public var extraTotalConversion: String?
 
     public var isCompatible: Bool {
@@ -286,21 +251,18 @@ public struct PluginCompatibility: Equatable, Sendable {
                                    wrongTotalConversion: wrongTC, extraTotalConversion: extraTC)
     }
 
-    /// Per required plug-in: ✓ when the local install has it enabled at the same gameplay hash.
     public static func checklist(local: PluginRequirements, server: PluginRequirements) -> [(requirement: PluginRequirement, ok: Bool)] {
         let mine = Dictionary(local.plugins.map { ($0.id, $0.contentHash) }, uniquingKeysWith: { a, _ in a })
         return server.plugins.map { r in (r, mine[r.id].map { PluginRequirements.hashesMatch($0, r.contentHash) } ?? false) }
     }
 
-    /// Cheap answer from a LAN beacon that carries only the signature: nil = unknown.
     public static func signatureHint(local: PluginRequirements, serverSignature: String) -> Bool? {
         serverSignature.isEmpty ? nil : serverSignature == local.manifest.signature
     }
 }
 
 
-/// The `NSB1` beacon: broadcast on the LAN by every hosting game and returned as the reply to an `NSQ1` query.
-/// `NetProto.encode_beacon` / `decode_beacon`.
+/// `NSB1` beacon: LAN broadcast and `NSQ1` reply (`NetProto.encode_beacon`).
 public struct ServerBeacon: Equatable, Sendable {
     public var name: String
     public var players: Int
@@ -310,14 +272,11 @@ public struct ServerBeacon: Equatable, Sendable {
     public var port: Int
     public var rules: String
     public var dedicated: Bool
-    /// Required content (nil = the server did not say; an old build or a stock game).
     public var requirements: PluginRequirements?
-    /// `sig` / `pcount`: the gameplay-plug-in signature and count a LAN broadcast carries without the list.
     public var pluginSignature: String
     public var pluginCount: Int?
-    /// The sender's network protocol version (`CrossPlayProtocol.version`); nil from builds that don't say.
     public var proto: Int?
-    /// The server uses DTLS (a newer Godot build); this Apple client can't speak it yet.
+    /// DTLS server; this Apple client can't speak it yet.
     public var encrypted: Bool
 
     public init(name: String, players: Int, max: Int, ver: String = CrossPlayProtocol.appVersion, pw: Bool = false,
@@ -331,12 +290,11 @@ public struct ServerBeacon: Equatable, Sendable {
         self.requirements = requirements; self.encrypted = encrypted
     }
 
-    /// Speaks our network protocol (an unknown protocol is allowed: the handshake decides).
+    /// Unknown protocol is allowed; the handshake decides.
     public var isCompatible: Bool { (proto ?? CrossPlayProtocol.version) == CrossPlayProtocol.version }
-    /// Same protocol but another app release: playable, worth a small note.
     public var isDifferentAppVersion: Bool { !ver.isEmpty && ver != CrossPlayProtocol.appVersion }
 
-    /// `full: false` is the LAN broadcast form (signature + count only); the unicast `NSQ1` reply is `full`.
+    /// `full: false` is the LAN broadcast (no plug-in list).
     public func encode(full: Bool = true, truncated: Bool = false) -> Data {
         var d: [String: Any] = [
             "name": CrossPlayProtocol.cleanName(name, fallback: "NovaSwift", maxLength: CrossPlayProtocol.maxServerNameLength), "players": players, "max": max, "ver": ver,
@@ -349,7 +307,6 @@ public struct ServerBeacon: Equatable, Sendable {
         return out
     }
 
-    /// nil when the packet is not a beacon / is malformed.
     public static func decode(_ packet: Data) -> ServerBeacon? {
         guard packet.count >= 6, packet.count <= 6144 else { return nil }
         let bytes = [UInt8](packet)
@@ -371,9 +328,7 @@ public struct ServerBeacon: Equatable, Sendable {
         return b
     }
 
-    /// The status query this build sends: `NSQ1` + version byte 2 + 3 random bytes, zero-padded to
-    /// `QueryGuard.requestSize` (1200) bytes. The padding is the anti-amplification rule: a server never answers with more
-    /// bytes than it received, so a spoofed query can't be turned into a bigger reflected reply.
+    /// `NSQ1` + version 2 + 3 random bytes, padded to 1200. Servers never reply with more bytes than received (anti-amplification).
     public static var queryPacket: Data {
         var d = Data(CrossPlayProtocol.queryMagic.utf8)
         d.append(QueryGuard.queryVersion)
@@ -381,12 +336,11 @@ public struct ServerBeacon: Equatable, Sendable {
         d.append(Data(count: QueryGuard.requestSize - d.count))
         return d
     }
-    /// The pre-hardening 4-byte query. Still answered (compact reply, tightly rate limited) for old clients.
+    /// Old 4-byte query, still answered but tightly rate limited.
     public static var legacyQueryPacket: Data { Data(CrossPlayProtocol.queryMagic.utf8) }
     public static func isQuery(_ packet: Data) -> Bool { QueryGuard.classify(packet) != .invalid }
 
-    /// `encode`, but never longer than `maxBytes`: the full reply when it fits, else the compact form (no plug-in list)
-    /// with `"truncated":true` so the reader knows the list was left out.
+    /// Falls back to the compact form with "truncated":true if the full reply exceeds `maxBytes`.
     public func encode(maxBytes: Int) -> Data {
         let full = encode(full: true)
         if full.count <= maxBytes { return full }
@@ -396,7 +350,7 @@ public struct ServerBeacon: Equatable, Sendable {
 }
 
 
-/// One entry of the community server list (`servers/servers.schema.json` in SirStig/NovaSwift-Plugins).
+/// `servers/servers.schema.json` in SirStig/NovaSwift-Plugins.
 public struct DirectoryServer: Identifiable, Equatable, Sendable {
     public var id: String
     public var name: String
@@ -408,7 +362,6 @@ public struct DirectoryServer: Identifiable, Equatable, Sendable {
     public var contact: String
     public var rules: String
     public var plugins: [PluginRequirement]
-    /// Optional extras (not in schema v1 yet): total conversion id and add-ons.
     public var totalConversion: String?
     public var addOns: [String] = []
     public var maxPlayers: Int
@@ -417,7 +370,6 @@ public struct DirectoryServer: Identifiable, Equatable, Sendable {
     public var requirements: PluginRequirements { PluginRequirements(plugins: plugins, totalConversion: totalConversion, addOns: addOns) }
 
     public var address: CrossPlayAddress { CrossPlayAddress(host: host, port: port) }
-    /// Stable key for a host:port pair (case-insensitive host).
     public var key: String { "\(host.lowercased()):\(port)" }
 }
 
@@ -443,8 +395,7 @@ public enum ServerDirectory {
 
     public enum ParseError: Error, Equatable { case notAServerList, tooLarge }
 
-    /// Parse servers.json. Entries failing basic checks are skipped (as Godot's `ServerDirectory.parse`); a wrong
-    /// top-level shape fails the whole file.
+    /// Bad entries are skipped (as Godot does); a wrong top-level shape fails the file.
     public static func parse(_ data: Data) -> Result<[DirectoryServer], ParseError> {
         guard data.count <= maxBytes else { return .failure(.tooLarge) }
         guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
@@ -480,7 +431,6 @@ public enum ServerDirectory {
     }
 }
 
-/// A directory / saved / LAN server joined with its live `NSQ1` answer: what the browser actually shows.
 public struct ServerRow: Identifiable, Equatable, Sendable {
     public enum State: Int, Sendable { case online = 0, checking = 1, offline = 2 }
     public var id: String
@@ -497,20 +447,16 @@ public struct ServerRow: Identifiable, Equatable, Sendable {
     public var dedicated: Bool
     public var rules: String
     public var plugins: [PluginRequirement]
-    /// What the server requires: the live answer when it gave one, else the directory entry's list.
     public var requirements: PluginRequirements?
     public var encrypted = false
     public var pluginSignature = ""
     public var pluginCount: Int?
-    /// Playable together: online, same network protocol, not DTLS-only.
     public var differentAppVersion = false
 
-    /// Online AND on the same game version as this build.
     public var isCompatible: Bool { state == .online && protocolOK && !encrypted }
     public var protocolOK = true
     public var isFull: Bool { state == .online && maxPlayers > 0 && players >= maxPlayers }
 
-    /// `ServerDirectory.row_for`: directory entry + the live beacon (nil = no answer).
     public init(entry: DirectoryServer, live: ServerBeacon?, rtt: Int?, checking: Bool) {
         id = entry.key; name = entry.name; address = entry.address; region = entry.region
         description = entry.description; plugins = entry.plugins
@@ -529,7 +475,6 @@ public struct ServerRow: Identifiable, Equatable, Sendable {
         }
     }
 
-    /// A saved / recent / typed server (no directory metadata).
     public init(address: CrossPlayAddress, name: String, live: ServerBeacon?, rtt: Int?, checking: Bool) {
         id = "\(address.host.lowercased()):\(address.port)"; self.name = name; self.address = address
         region = ""; description = ""; plugins = []
@@ -546,7 +491,7 @@ public struct ServerRow: Identifiable, Equatable, Sendable {
         }
     }
 
-    /// Online servers first by ping, then still-checking, then offline; ties by name (`ServerDirectory.sort_rows`).
+    /// Online by ping, then checking, then offline; ties by name (`ServerDirectory.sort_rows`).
     public static func sorted(_ rows: [ServerRow]) -> [ServerRow] {
         rows.sorted {
             if $0.state != $1.state { return $0.state.rawValue < $1.state.rawValue }
@@ -559,7 +504,6 @@ public struct ServerRow: Identifiable, Equatable, Sendable {
 public struct ServerFilter: Equatable, Sendable {
     public var compatibleOnly = false
     public var hasPlayers = false
-    /// nil = any region.
     public var region: String?
     public init(compatibleOnly: Bool = false, hasPlayers: Bool = false, region: String? = nil) {
         self.compatibleOnly = compatibleOnly; self.hasPlayers = hasPlayers; self.region = region
@@ -580,7 +524,7 @@ public struct SavedServer: Codable, Equatable, Identifiable, Sendable {
     public var name: String
     public var host: String
     public var port: Int
-    /// Stored as typed, in the app's UserDefaults (Godot keeps it in settings.cfg too). Empty = none.
+    /// Stored in UserDefaults as typed; empty = none.
     public var password: String
     public var id: String { "\(host.lowercased()):\(port)" }
     public var address: CrossPlayAddress { CrossPlayAddress(host: host, port: port) }
@@ -589,7 +533,7 @@ public struct SavedServer: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-/// Favourites (max 64) and recent addresses (max 8, newest first), mirroring `NetPrefs.gd`.
+/// Max 64 favourites, 8 recents (newest first), mirroring `NetPrefs.gd`.
 public final class SavedServersStore {
     public static let maxSaved = 64
     public static let maxRecent = 8

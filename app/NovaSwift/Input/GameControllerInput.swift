@@ -8,18 +8,12 @@ import AppKit
 #endif
 
 extension GCController {
-    /// The pad to read: `current`, else any connected extended gamepad.
-    /// tvOS nils out `current` while the app is backgrounded and doesn't
-    /// restore it on return until the pad is touched (and no DidConnect fires
-    /// for a pad that never disconnected), so `current` alone left the
-    /// "Connect a Game Controller" gate stuck up after every resume.
+    /// tvOS nils `current` in the background and doesn't restore it, so fall back to any connected pad.
     static var active: GCController? {
         if let c = current, c.extendedGamepad != nil { return c }
         return controllers().first { $0.extendedGamepad != nil } ?? current
     }
 
-    /// Every notification after which `active` may have changed: connect /
-    /// disconnect, current-pad switches, and the app returning to foreground.
     static var activeChangeNotifications: [Notification.Name] {
         var names: [Notification.Name] = [.GCControllerDidConnect, .GCControllerDidDisconnect,
                                           .GCControllerDidBecomeCurrent, .GCControllerDidStopBeingCurrent]
@@ -32,81 +26,42 @@ extension GCController {
     }
 }
 
-/// Reads a connected MFi / Xbox / PlayStation controller and feeds the shared
-/// `InputController`. Twin-stick style: left stick = turn + thrust (fixed),
-/// right stick = absolute aim (fixed). Every button is rebindable through
-/// `PadBindings`: continuous actions (fire, throttle, afterburner) drive the
-/// per-frame `ControlIntent`; discrete actions (land, jump, map, targeting…)
-/// fire once per press through `onDiscrete`, exactly like the keyboard paths
-/// (`FlightKeyboardMonitor` / `KeyboardControls`). Polled each frame from the
-/// scene.
 final class GameControllerInput {
     private weak var input: InputController?
     private(set) var isConnected = false
-    /// The connected controller's marketing name, for the Controls UI.
     private(set) var controllerName: String?
-    /// Analog dead zone (the player's "Stick dead zone" setting) — how far a
-    /// stick must move off centre before it registers. Pushed from the scene.
     var deadzone: Float = 0.15
-    /// Left-stick thrust / reverse cone: 55° either side of straight up/down
-    /// (tan 55°). Same cone as the Godot frontend (`Controls.THRUST_CONE_DEG`).
+    /// Same as Godot's `Controls.THRUST_CONE_DEG` (55°).
     static let thrustConeSlope: Float = 1.428
 
-    /// Live controller map. Read each poll so a rebind in Settings applies
-    /// immediately; set by `GameHost` and refreshed by the container.
     var bindings = PadBindings.load()
-    /// Fires a discrete (fire-once) action — open menu, land, jump, target, …
-    /// Dispatched async onto the main queue for the same "publishing changes
-    /// from within view updates" reason the keyboard paths defer.
     var onDiscrete: (GameAction) -> Void = { _ in }
-    /// True only while the flight scene should own the controller (no menu,
-    /// map, dialog or panel open, and not landed). While inactive the pad
-    /// produces an empty intent — the UI cursor owns the sticks and buttons —
-    /// so nothing held can stick on across an overlay opening.
     var isActive: () -> Bool = { true }
 
-    /// Buttons currently down, for edge-triggering discrete actions.
     private var held: Set<PadButton> = []
-    /// Buttons that were already down when flight took the pad back (Ⓐ that
-    /// just pressed a dialog's OK, Ⓑ that just backed out of a menu). They
-    /// count for nothing until released — otherwise closing a dialog with Ⓐ
-    /// would fire the guns the instant flight resumes.
+    /// So the Ⓐ that closed a dialog doesn't fire the guns.
     private var blocked: Set<PadButton> = []
     private var wasActive = true
 
 
-    /// Live wheel set (a button that is a wheel's trigger is tap/hold dual-use).
-    /// Set by `GameHost` / the container like `bindings`.
     var wheels = ActionWheels.load()
-    /// Hold longer than this (or push the right stick) and the wheel opens;
-    /// release sooner and it was a tap.
     static let wheelHoldDelay: TimeInterval = 0.22
 
     private struct WheelHold {
         let wheel: ActionWheel
         let button: PadButton
         let start: TimeInterval
-        /// The right stick was already pushed (aiming) when the trigger went
-        /// down; only a push that starts after the press can open the wheel
-        /// early, so tapping LB/RB mid-aim stays a tap.
+        /// Only a push starting after the press opens the wheel early.
         var stickWasAiming: Bool
         var open = false
-        /// Ⓑ was pressed while open: release does nothing.
         var cancelled = false
         var selected: Int?
     }
     private var wheelHold: WheelHold?
-    /// Self-destruct picked from a wheel. The original holds the key for five
-    /// seconds and releasing aborts; a wheel can't be held that long, so the
-    /// command latches (`c.selfDestruct` every poll) until ANY pad button is
-    /// pressed, which aborts it.
+    /// A wheel can't be held 5 s, so self-destruct latches until any button.
     private var selfDestructLatched = false
-    /// Last state pushed to `ActionWheelState`, so main is only hit on change.
     private var publishedWheel: (id: String?, highlighted: Int?) = (nil, nil)
-    /// When the scene last polled. "Pause while an action wheel is open"
-    /// freezes the SKScene, which stops `update` and with it `poll()` — so
-    /// while a wheel is open this timer keeps polling whenever the scene
-    /// hasn't, or the wheel could never see its trigger released.
+    /// Pausing freezes `update`, so a timer keeps polling or the release is never seen.
     private var lastPoll: TimeInterval = 0
     private var wheelPump: Timer?
 
@@ -124,8 +79,6 @@ final class GameControllerInput {
         let current = GCController.active
         isConnected = current?.extendedGamepad != nil
         controllerName = isConnected ? current?.vendorName : nil
-        // A newly paired pad re-runs the "flight took the pad" setup on the
-        // next active poll (adaptive triggers, held-button guard).
         wasActive = false
         if !isConnected {
             input?.controller = ControlIntent()
@@ -134,10 +87,7 @@ final class GameControllerInput {
         }
     }
 
-    /// Poll the current controller state into a fresh controller intent, and
-    /// edge-fire any newly pressed discrete bindings.
-    /// The flight camera's rotation (`GameScene.viewRotation`): a stick
-    /// direction on screen is this far from the same direction in the world.
+    /// `headingOffset`: camera rotation between screen and world.
     var headingOffset: Double = 0
 
     func poll() {
@@ -145,8 +95,7 @@ final class GameControllerInput {
         guard let pad = GCController.active?.extendedGamepad else { return }
         var c = ControlIntent()
 
-        // A menu/dialog owns the pad: the sticks drive the UI cursor, not the
-        // ship. An empty intent also releases anything that was held.
+        // An empty intent also releases held input.
         guard isActive() else {
             if wasActive { setAdaptiveTriggers(flying: false) }
             wasActive = false
@@ -156,30 +105,22 @@ final class GameControllerInput {
             return
         }
 
-        // Left stick (fixed): horizontal = turn, up = thrust, down = reverse.
         let lx = pad.leftThumbstick.xAxis.value
         let ly = pad.leftThumbstick.yAxis.value
         let dz = max(0.05, deadzone)
         if lx < -dz { c.turnLeft = true }
         if lx > dz { c.turnRight = true }
-        // Thrust / reverse only within the thrust cone of straight up / down, so
-        // a hard sideways turn that drifts toward the top of the stick's gate
-        // doesn't also fire the engines.
         let inCone = abs(lx) <= abs(ly) * Self.thrustConeSlope
         if ly > dz, inCone { c.thrust = true }
         if ly < -dz, inCone { c.reverse = true }
 
-        // Right stick (fixed): absolute aim (magnitude past deadzone).
         let rx = pad.rightThumbstick.xAxis.value
         let ry = pad.rightThumbstick.yAxis.value
         if hypot(rx, ry) > max(0.5, dz) {
-            // Screen up is +y on the stick; heading 0 = up, clockwise. Less
-            // the camera's turn, so the stick aims where it points on screen.
+            // Heading 0 = up, clockwise.
             c.desiredHeading = Double(atan2(rx, ry)) - headingOffset
         }
 
-        // Bindable buttons: continuous actions drive the intent while held;
-        // discrete actions fire once on the press edge (release just clears).
         let active = isActive()
         if active, !wasActive {
             blocked = Set(PadButton.allCases.filter { $0.isPressed(on: pad) })
@@ -187,8 +128,7 @@ final class GameControllerInput {
         }
         wasActive = active
 
-        // Ⓑ while a wheel is open cancels it. Handled before the button loop
-        // and blocked, so that press never also fires the secondary weapon.
+        // Blocked so that press doesn't also fire the secondary.
         if var h = wheelHold, h.open, !h.cancelled,
            PadButton.buttonB.isPressed(on: pad), !held.contains(.buttonB) {
             h.cancelled = true
@@ -203,10 +143,8 @@ final class GameControllerInput {
             let wasHeld = held.contains(button)
             if pressed { held.insert(button) } else { held.remove(button) }
             if !pressed { blocked.remove(button) }
-            // Any fresh press aborts a latched wheel self-destruct.
             if pressed, !wasHeld, selfDestructLatched { selfDestructLatched = false }
 
-            // Wheel triggers: tap fires the normal binding, hold opens the wheel.
             if active, !blocked.contains(button),
                let wheel = wheels.wheel(for: button),
                ActionWheels.canTrigger(button, bindings: bindings) {
@@ -228,7 +166,6 @@ final class GameControllerInput {
                         wheelHold = nil
                         let onDiscrete = onDiscrete
                         if !h.open {
-                            // A tap: the button's own action, on release.
                             if let action = bindings.action(for: button), !action.continuous {
                                 DispatchQueue.main.async { onDiscrete(action) }
                             }
@@ -241,8 +178,6 @@ final class GameControllerInput {
                 }
                 continue
             }
-            // While a menu/dialog owns the pad (the UI cursor is driving it),
-            // no button flies the ship; held ones release cleanly.
             guard active, !blocked.contains(button),
                   let action = bindings.action(for: button) else { continue }
 
@@ -263,7 +198,6 @@ final class GameControllerInput {
             }
         }
 
-        // An open wheel owns the right stick (it picks a slot, it doesn't aim).
         if wheelHold?.open == true { c.desiredHeading = nil }
         if selfDestructLatched { c.selfDestruct = true }
         publishWheel()
@@ -271,8 +205,6 @@ final class GameControllerInput {
         input?.controller = c
     }
 
-    /// Close any wheel without executing it (menu took the pad, pad lost).
-    /// Also drops a latched self-destruct.
     private func closeWheel() {
         wheelHold = nil
         selfDestructLatched = false
@@ -306,10 +238,6 @@ final class GameControllerInput {
         }
     }
 
-    /// DualSense adaptive triggers: a light, even resistance on both triggers
-    /// while flying (they're the throttle by default — the pull reads as an
-    /// engine to push against), released to a free pull whenever a menu owns
-    /// the pad so clicking through UI feels normal. No-op on other pads.
     private func setAdaptiveTriggers(flying: Bool) {
         guard let dualSense = GCController.active?.extendedGamepad as? GCDualSenseGamepad else { return }
         for trigger in [dualSense.leftTrigger, dualSense.rightTrigger] {

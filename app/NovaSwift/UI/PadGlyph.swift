@@ -1,9 +1,6 @@
 import SwiftUI
 import GameController
 
-/// App-wide observable for the connected game controller, so any view can
-/// react to connect/disconnect and render the *connected pad's* vendor-correct
-/// button names and SF Symbol glyphs (Ⓐ on Xbox, ✕ on DualSense, etc.).
 @MainActor
 final class PadState: ObservableObject {
     static let shared = PadState()
@@ -29,9 +26,6 @@ final class PadState: ObservableObject {
         vendorName = active?.vendorName
     }
 
-    /// "Ⓐ"-style hint text for an action on the current pad — the connected
-    /// controller's own control name, or nil when no pad/binding exists.
-    /// Use in interpolated instruction strings ("Press \(label) to land").
     func hintLabel(for action: GameAction, bindings: PadBindings) -> String? {
         guard let pad else { return nil }
         guard let button = bindings.button(for: action) else { return nil }
@@ -39,10 +33,6 @@ final class PadState: ObservableObject {
     }
 }
 
-/// The connected controller's icon for a bound action: its real SF Symbol
-/// (per-vendor — "a.circle" on Xbox, "xmark.circle" on DualSense) with the
-/// button's name as fallback, or nothing at all with no pad connected. Drop
-/// it inline next to any prompt: `Label { Text("Land") } icon: { PadGlyph(.land) }`.
 struct PadGlyph: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject private var padState = PadState.shared

@@ -2,11 +2,6 @@
 import SwiftUI
 import NovaSwiftKit
 
-/// The editor's landing screen for an opened plug-in: a header summary and every resource the
-/// plug-in adds or overrides, grouped by category, with plain-language summaries of what changed,
-/// HD / 3D replacements resolved to the game objects they upgrade, and conflicts with other
-/// enabled plug-ins. All derived data is computed off the main actor (ChangesModel,
-/// EditorHDIndex); until it lands the view shows skeletons, afterwards a refresh strip.
 struct ChangesView: View {
     @ObservedObject var model: EditorModel
     @StateObject private var changes = ChangesModel()
@@ -22,7 +17,6 @@ struct ChangesView: View {
     @State private var hideUnchanged = false
     @State private var collapsed: Set<String> = []
     @State private var collapseSeeded = false
-    /// Filtered copy of the snapshot's sections (equal to it when no filter is active).
     @State private var shown: [ChangeSection] = []
     @State private var shownRevision = -1
 
@@ -38,13 +32,11 @@ struct ChangesView: View {
     private struct DetailKey: Hashable { let category: ChangeCategory; let rev: Int; let open: Bool }
 
     private static let conflictsID = "conflicts"
-    /// Sections longer than this start collapsed.
     private static let autoCollapseAbove = 80
 
     var body: some View {
         VStack(spacing: 0) {
-            // Opaque and above the list, so the pinned section headers of the
-            // lazy list can never draw over the title / search row.
+            // Opaque and above the list so pinned section headers never draw over the header.
             header
                 .fixedSize(horizontal: false, vertical: true)
                 .background(Color(white: 0.11))
@@ -61,7 +53,6 @@ struct ChangesView: View {
             await changes.refresh(model)
         }
         .task(id: RefreshKey(rev: model.dataRevision, ready: model.dataReady, conflicts: 0)) {
-            // Let the change list land first; the owner walk is the slower of the two.
             try? await Task.sleep(for: .milliseconds(60))
             if Task.isCancelled { return }
             await hd.refresh(model)
@@ -298,7 +289,6 @@ struct ChangesView: View {
         shown = out; shownRevision = snap.revision
     }
 
-    /// First time a snapshot lands: long sections start collapsed (graphics overrides can be 4k rows).
     private func seedCollapse() {
         guard !collapseSeeded, let snap = changes.snapshot else { return }
         collapseSeeded = true
@@ -323,7 +313,6 @@ private struct KindBadge: View {
     }
 }
 
-/// One new / overridden resource.
 struct ChangeRowView: View {
     let model: EditorModel
     let row: ChangeRow
@@ -384,7 +373,6 @@ struct ChangeRowView: View {
     }
 }
 
-/// One conflicting key.
 private struct ConflictRowView: View {
     let model: EditorModel
     let row: ConflictRow
@@ -407,7 +395,6 @@ private struct ConflictRowView: View {
     }
 }
 
-/// One HD / 3D attachment, resolved to the game objects it upgrades.
 struct HDRowView: View {
     let model: EditorModel
     let info: HDAttachmentInfo

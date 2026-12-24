@@ -1,6 +1,4 @@
-# Headless self-check for sound: snd decoding through the bridge, the shared
-# event -> cue mapping, and the GDScript voice pool. Run:
-#   NOVA_DATA_DIR=data/base godot --headless --path godot -s res://tests/audio_selfcheck.gd
+# Run: NOVA_DATA_DIR=data/base godot --headless --path godot -s res://tests/audio_selfcheck.gd
 extends SceneTree
 
 const GameAudio = preload("res://audio/GameAudio.gd")
@@ -21,7 +19,6 @@ func _run() -> void:
 	ok = _check("load_game", nova.load_game(data)) and ok
 	ok = _check("make_world", nova.make_world(-1)) and ok
 
-	# --- decoding
 	var ids: PackedInt32Array = nova.sound_ids()
 	print("snd ids: ", ids.size())
 	ok = _check("data has sounds", ids.size() > 50) and ok
@@ -34,7 +31,6 @@ func _run() -> void:
 			and info[0] >= 5000 and info[0] <= 48000 and info[1] == 1 and info[2] == 16) and ok
 	ok = _check("missing snd is empty", nova.sound_info(99999).size() == 0 and nova.sound_pcm(99999).size() == 0) and ok
 
-	# --- voice pool + beeps (no combat needed)
 	var audio = GameAudio.new()
 	root.add_child(audio)
 	audio.setup(nova)
@@ -47,7 +43,6 @@ func _run() -> void:
 	ok = _check("stream cached", audio.stream_for(150) == audio.stream_for(150) and audio.stream_for(150) != null) and ok
 	ok = _check("nothing changed -> no rows", nova.drain_sound_cues().size() == 0) and ok
 
-	# --- combat scenario: fire guns at a hostile, expect weapon/explosion cues
 	var seen := {}
 	var total := 0
 	nova.set_intent(false, false, true, false, false, true, false)

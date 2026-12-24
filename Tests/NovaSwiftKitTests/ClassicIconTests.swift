@@ -8,7 +8,6 @@ final class ClassicIconTests: XCTestCase {
     }
 
     func testICNHashUsesMask() throws {
-        // Image: top-left pixel set. Mask: only the first row set.
         var d = Data(count: 256)
         d[0] = 0x80
         for i in 0..<4 { d[128 + i] = 0xFF }

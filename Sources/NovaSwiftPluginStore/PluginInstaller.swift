@@ -24,8 +24,6 @@ public enum PluginInstallError: Error, LocalizedError {
     }
 }
 
-/// What the installer remembers about a plug-in it put on disk, so the app can
-/// tell which version is installed and offer updates.
 public struct InstalledPluginInfo: Codable, Equatable, Sendable {
     public var id: String
     public var version: String
@@ -37,26 +35,16 @@ public struct InstalledPluginInfo: Codable, Equatable, Sendable {
     }
 }
 
-/// One file inside an installed plug-in folder.
 public struct InstalledFile: Equatable, Sendable, Identifiable {
     public var id: String { path }
     public let path: String   // relative to the plug-in folder
     public let size: Int64
 }
 
-/// Extracts a downloaded plug-in archive into the plug-ins directory and
-/// removes installed (non-prebundled) plug-ins.
-///
-/// Always extracts into `destRoot/<id>/`, regardless of the zip's own
-/// internal folder structure — this is what guarantees the resulting
-/// `PluginBundle.id` (folder name, per `GameLibrary.discoverPlugins`) equals
-/// the catalog id, so installed-state lookups are a plain dictionary match.
+/// Always extracts into `destRoot/<id>/` so `PluginBundle.id` equals the catalog id.
 public enum PluginInstaller {
     static let metadataName = ".novaswift-plugin.json"
 
-    /// Installs a downloaded file. A zip is unpacked; a loose `.rez`/`.ndat`
-    /// is copied in under its own name. `originalName` is only used to find
-    /// the extension of a loose file.
     @discardableResult
     public static func install(archiveAt zipURL: URL, id: String, into destRoot: URL,
                                originalName: String? = nil,
@@ -76,7 +64,6 @@ public enum PluginInstaller {
             } else if let nm = originalName ?? Optional(zipURL.lastPathComponent),
                       !GameLibrary.resourceExtensions.contains((nm as NSString).pathExtension.lowercased()),
                       let head = try? Data(contentsOf: zipURL), MacArchive.recognizes(head, name: nm) {
-                // Classic Mac archive (.sit/.hqx/.sea/.bin): resource forks become .ndat files.
                 do { try MacArchive.extractArchive(at: zipURL, name: nm, to: destDir) }
                 catch let e as MacArchiveError {
                     try? fm.removeItem(at: destDir)
@@ -96,7 +83,6 @@ public enum PluginInstaller {
             try? fm.removeItem(at: destDir)
             throw PluginInstallError.unsupportedArchive
         }
-        // The archive's own wrapper folder may hold macOS junk; drop it.
         try? fm.removeItem(at: destDir.appendingPathComponent("__MACOSX"))
         try? fm.removeItem(at: zipURL)
         if let version {
@@ -105,12 +91,10 @@ public enum PluginInstaller {
         return destDir
     }
 
-    /// Limits for one plug-in archive (generous for real total conversions, small enough to stop a zip bomb).
     public static let maxZipEntries = 10_000
     public static let maxZipUncompressed: UInt64 = 3 * 1024 * 1024 * 1024
 
-    /// Refuse an archive that tries to leave its folder (`../x`, absolute paths, symlinks), holds too many files, or
-    /// would unpack to an absurd size. Run before extraction; the extractor also checks containment.
+    /// Rejects path escapes, symlinks and oversized archives. Run before extraction.
     public static func validateZip(at url: URL) throws {
         #if os(Windows)
         try validateZipWindows(at: url)
@@ -155,7 +139,6 @@ public enum PluginInstaller {
         return try? dec.decode(InstalledPluginInfo.self, from: data)
     }
 
-    /// Every file under an installed plug-in's folder, for the "view files" list.
     public static func files(id: String, in destRoot: URL) -> [InstalledFile] {
         let dir = destRoot.appendingPathComponent(id, isDirectory: true).resolvingSymlinksInPath()
         guard let e = FileManager.default.enumerator(
@@ -171,9 +154,6 @@ public enum PluginInstaller {
         return out.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
     }
 
-    /// Removes an installed (downloaded) plug-in. Refuses prebundled entries —
-    /// those only ever live under the app bundle's `Plugins/` dir, never under
-    /// `destRoot`, so this also acts as a sanity check on the caller.
     public static func delete(id: String, from destRoot: URL, prebundled: Bool) throws {
         guard !prebundled else { throw PluginInstallError.prebundledCannotBeDeleted }
         guard isSafeID(id) else { throw PluginInstallError.unsafeID(id) }
@@ -183,10 +163,7 @@ public enum PluginInstaller {
         }
     }
 
-    /// Whether `id` is safe to use as one folder name directly under the
-    /// install root. Catalog ids come from a remote JSON file and become the
-    /// folder that `install` empties and `delete` removes, so an id holding a
-    /// path separator or `..` could reach outside the plug-ins folder.
+    /// Ids come from remote JSON and become folders that get emptied or deleted, so no separators or `..`.
     public static func isSafeID(_ id: String) -> Bool {
         guard !id.isEmpty, id.count <= 128, id != ".", id != ".." else { return false }
         #if os(Windows)
@@ -197,7 +174,6 @@ public enum PluginInstaller {
         return !id.unicodeScalars.contains { $0 == "/" || $0 == "\\" || ($0 == ":" && colonIsUnsafe) || $0.value < 0x20 || $0.value == 0x7F }
     }
 
-    /// Whether catalog entry `id` already has an installed folder under `destRoot`.
     public static func isInstalled(id: String, in destRoot: URL) -> Bool {
         guard isSafeID(id) else { return false }
         var isDir: ObjCBool = false

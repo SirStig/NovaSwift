@@ -7,14 +7,11 @@ struct EditorTypeStat: Identifiable, Hashable, Sendable {
     let total: Int
     let new: Int
     let overridden: Int
-    /// Display name + 4-char code, precomputed and lowercased for the sidebar filter.
     let name: String
     let searchText: String
     var id: NovaSwiftKit.FourCharCode { type }
 }
 
-/// One browsable resource with its filter keys precomputed, so typing in a search
-/// field only runs `contains` over ready-made lowercase strings.
 struct BrowseRow: Identifiable, Hashable, Sendable {
     let entry: PluginDocument.BrowserEntry
     let lowerName: String
@@ -26,23 +23,17 @@ struct BrowseRow: Identifiable, Hashable, Sendable {
     }
 }
 
-/// Every resource of one type at one data revision (sorted by id, with provenance).
 struct BrowseList: Sendable {
     let revision: Int
     let rows: [BrowseRow]
     var entries: [PluginDocument.BrowserEntry] { rows.map(\.entry) }
 }
 
-/// Per-(type, data revision) memo of `PluginDocument.browse` and of the sidebar counts.
-/// Everything is built off the main actor from value snapshots, coalesced (one build per
-/// type per revision), and the last result stays available while a newer one is being
-/// built, so lists never blank out after an edit. Typing in an inspector field never
-/// re-sorts every list on the main thread.
+/// Built off-main from value snapshots, one per type per revision; the last result stays visible meanwhile.
 @MainActor
 final class EditorBrowseCache: ObservableObject {
-    /// Sidebar rows. `nil` until the first computation finishes (sidebar shows skeletons).
+    /// nil until first computed.
     @Published private(set) var stats: [EditorTypeStat]?
-    /// True while a newer stats result is being computed (stale `stats` stay visible).
     @Published private(set) var statsBusy = false
 
     private var lists: [NovaSwiftKit.FourCharCode: BrowseList] = [:]
@@ -50,8 +41,6 @@ final class EditorBrowseCache: ObservableObject {
     private var statsRevision = -1
     private var statsTask: Task<Void, Never>?
 
-    /// Forget everything (a different document was opened): lists and counts rebuild from
-    /// skeletons rather than briefly showing the previous document's data.
     func reset() {
         statsTask?.cancel()
         for (_, f) in inflight { f.task.cancel() }
@@ -63,11 +52,8 @@ final class EditorBrowseCache: ObservableObject {
     }
 
 
-    /// The most recent list for `type`, possibly from an older revision (nil if never built).
     func cachedList(_ type: NovaSwiftKit.FourCharCode) -> BrowseList? { lists[type] }
 
-    /// The list for `type` at the model's current data revision, built off-main (and shared
-    /// by concurrent callers).
     func list(_ type: NovaSwiftKit.FourCharCode, _ model: EditorModel) async -> BrowseList {
         let rev = model.dataRevision
         if let c = lists[type], c.revision == rev { return c }
@@ -86,8 +72,6 @@ final class EditorBrowseCache: ObservableObject {
     }
 
 
-    /// Recompute the sidebar counts for the current data revision. Coalesced and debounced
-    /// (the first computation runs immediately); stale counts stay on screen meanwhile.
     func refreshStats(_ model: EditorModel) {
         guard model.dataReady else { return }
         let rev = model.dataRevision
@@ -126,7 +110,6 @@ final class EditorBrowseCache: ObservableObject {
             out.append(EditorTypeStat(type: t, total: total, new: n, overridden: o, name: name,
                                       searchText: (name + " " + t.stringValue).lowercased()))
         }
-        // Schema'd form types first (schema order), then the rest by code.
         let order = Dictionary(uniqueKeysWithValues: known.enumerated().map { ($1, $0) })
         out.sort { (order[$0.type] ?? 10_000, $0.type.rawValue) < (order[$1.type] ?? 10_000, $1.type.rawValue) }
         return out
@@ -137,7 +120,6 @@ final class EditorBrowseCache: ObservableObject {
         model.effective.resource(type, id)?.name ?? ""
     }
 
-    /// "#128 Shuttle" (or "#128 (missing)").
     func label(_ type: NovaSwiftKit.FourCharCode, _ id: Int, _ model: EditorModel) -> String {
         guard let r = model.effective.resource(type, id) else { return "#\(id) (missing)" }
         return r.name.isEmpty ? "#\(id)" : "#\(id) \(r.name)"

@@ -1,21 +1,5 @@
-# Plug-ins screen. Rules live in NovaPlugins (Plugins.swift): discovery, load order, the merge,
-# the catalog, download, checksum and unpack. This scene draws that and forwards input.
-#
-# Reach it with `Plugins.new()` + `add_child` + `setup(nova)`. It emits `closed` when done.
-#
-# Behaviour copied from Apple:
-#   * Without the "Manual plug-in order" enhancement every installed plug-in loads automatically
-#     (the original rule); only a total conversion can be switched. Load order is the original's
-#     alphabetical order. With it on, each plug-in has an enable switch and Up / Down (or drag).
-#   * Changes take effect by reloading the game data (a loading overlay shows while it runs).
-#     Apple reloads after every change; here changes are batched and applied when you press
-#     Apply, leave the screen, or an install finishes.
-#   * Only the player's own user plug-in folder is deletable; the game's own "Nova Plug-ins"
-#     folder is read-only here.
-#   * Downloads are HTTPS only, checksum-verified by NovaSwiftPluginStore, and never mirrored.
-#
-# Gamepad / keyboard: pure Godot focus navigation (d-pad / arrows move, A / Enter activate,
-# LB / RB switch tab, B / Esc back out of a detail page first, then close).
+# Plug-ins screen; rules live in NovaPlugins. Emits `closed`.
+# Without manual order everything loads alphabetically and only a TC can be switched. Changes are batched until Apply or leaving. Only the user folder is deletable.
 extends CanvasLayer
 
 const ShellUI = preload("res://screens/ShellUI.gd")
@@ -118,7 +102,6 @@ func setup(nova: Object, start_tab := "Browse") -> void:
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.theme = T.theme()
 	add_child(_root)
-	# LinearGradient(white 0.06 -> 0.11, top to bottom)
 	var g := Gradient.new()
 	g.set_color(0, T.PLUGINS_BG_TOP)
 	g.set_color(1, T.PLUGINS_BG_BOTTOM)
@@ -140,7 +123,6 @@ func setup(nova: Object, start_tab := "Browse") -> void:
 	box.add_theme_constant_override("separation", 0)
 	_root.add_child(box)
 
-	# Top bar: [Back] [icon] Title ........ [refreshing] Import  refresh  Apply  Done
 	var top := MarginContainer.new()
 	for s in ["left", "right"]:
 		top.add_theme_constant_override("margin_" + s, 20)
@@ -170,7 +152,6 @@ func setup(nova: Object, start_tab := "Browse") -> void:
 	done.custom_minimum_size.x = 76
 	first_control = null
 
-	# Tab row: icon segmented picker (left) + the search field (right, Browse only)
 	var tb := MarginContainer.new()
 	for s in ["left", "right"]:
 		tb.add_theme_constant_override("margin_" + s, 20)
@@ -198,7 +179,6 @@ func setup(nova: Object, start_tab := "Browse") -> void:
 	_search_timer.timeout.connect(func(): _render(false))
 	add_child(_search_timer)
 
-	# Filter chips (Browse only), pinned under the tabs
 	var fb := MarginContainer.new()
 	for s in ["left", "right"]:
 		fb.add_theme_constant_override("margin_" + s, 20)
@@ -230,7 +210,6 @@ func setup(nova: Object, start_tab := "Browse") -> void:
 	_pad.add_child(_content)
 	_scroll.resized.connect(_on_scroll_resized)
 
-	# Status strip (transient results: imported, loaded N resources...)
 	var sw := MarginContainer.new()
 	sw.add_theme_constant_override("margin_left", 20)
 	sw.add_theme_constant_override("margin_right", 20)
@@ -259,7 +238,6 @@ func _set_status(text: String) -> void:
 	_status_wrap.visible = text != ""
 
 
-## A label in the Plug-ins hub's system font.
 func _t(parent: Control, text: String, size := 14, weight := "regular", color: Color = T.WHITE, wrap := false) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -295,7 +273,6 @@ func _vbox(parent: Control, sep := 6) -> VBoxContainer:
 	return v
 
 
-## An SVG glyph as a crisp TextureRect (rasterised at the display scale, drawn at `px`).
 func _svg(parent: Control, glyph: String, px := 16, color: Color = T.WHITE) -> TextureRect:
 	var tr := TextureRect.new()
 	tr.texture = SVG.texture(glyph, int(ceil(px * _scale)), color)
@@ -309,7 +286,6 @@ func _svg(parent: Control, glyph: String, px := 16, color: Color = T.WHITE) -> T
 	return tr
 
 
-## Put a hi-DPI SVG glyph on a button's icon slot (drawn at `px`).
 func _hi_icon(b: Button, glyph: String, px := 16, color: Color = T.WHITE) -> void:
 	b.icon = SVG.texture(glyph, int(ceil(px * _scale)), color)
 	b.expand_icon = false
@@ -355,7 +331,6 @@ func _badge(parent: Control, text: String, color: Color = T.SECONDARY, icon := "
 	parent.add_child(p)
 
 
-## A rounded tinted square with an SVG glyph (title bar, section headers, fact tiles).
 func _icon_tile(parent: Control, size: int, tint: Color, glyph: String, bg_alpha := 0.2) -> Control:
 	var p := PanelContainer.new()
 	p.custom_minimum_size = Vector2(size, size)
@@ -371,7 +346,6 @@ func _icon_tile(parent: Control, size: int, tint: Color, glyph: String, bg_alpha
 	return p
 
 
-## Compact filter chip: capsule with a glyph; accent fill + dark text when selected.
 func _chip(parent: Control, text: String, glyph: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
@@ -402,7 +376,6 @@ func _chip(parent: Control, text: String, glyph: String, cb: Callable) -> Button
 	return b
 
 
-## The Browse / Installed / Load order picker: a dark pill holding icon + label segments.
 func _segmented() -> Control:
 	var wrap := PanelContainer.new()
 	wrap.add_theme_stylebox_override("panel", T.box(Color(1, 1, 1, 0.07), 13, Color(1, 1, 1, 0.07), 1, Vector2(3, 3)))
@@ -455,7 +428,6 @@ func _style_search(focused: bool) -> void:
 	p.add_theme_stylebox_override("panel", T.box(Color(1, 1, 1, 0.09 if focused else 0.07), 12, border, 2 if focused else 1, Vector2(12, 7)))
 
 
-## A big titled section header with a tinted glyph, an optional caption and an optional right slot.
 func _section_header(text: String, glyph: String, caption := "", tint: Color = T.AMBER) -> HBoxContainer:
 	var h := _hbox(_content, 10)
 	h.custom_minimum_size.y = 30
@@ -468,8 +440,7 @@ func _section_header(text: String, glyph: String, caption := "", tint: Color = T
 	return h
 
 
-## Procedural banner art for a plug-in: a nebula glow, a ringed planet and a star field in the
-## kind's tint. Deterministic per (tint, variant); drawn as one SVG and cached.
+## Deterministic per (tint, variant); cached.
 static func _art_svg(tint: Color, variant: int, w: int, h: int) -> String:
 	var hex: String = "#" + tint.to_html(false)
 	var dark: String = "#" + tint.darkened(0.78).to_html(false)
@@ -503,7 +474,6 @@ func _art_texture(e: Dictionary, w: int, h: int) -> Texture2D:
 	return SVG.render(_art_svg(tint, variant, w, h), Vector2i(w, h), Vector2i(w, h), key)
 
 
-## Empty-state illustration: orbits, a few stars and a glowing tile with a glyph.
 static func _empty_svg(glyph_body: String, tint: Color) -> String:
 	var hex: String = "#" + tint.to_html(false)
 	var dark: String = "#" + tint.darkened(0.5).to_html(false)
@@ -529,8 +499,6 @@ func _empty_texture(glyph: String, tint: Color) -> Texture2D:
 	return SVG.render(_empty_svg(body, tint), Vector2i(720, 380), Vector2i(360, 190), k)
 
 
-## Load-order diagram: three stacked layers (game data, plug-in, plug-in) and an arrow that points
-## at the layer that wins.
 static func _layers_svg() -> String:
 	var s := "<svg xmlns='http://www.w3.org/2000/svg' width='200' height='150' viewBox='0 0 200 150'>"
 	var cols: Array = ["#8e8e93", "#4cc9e0", "#ffb347"]
@@ -670,8 +638,7 @@ func _pending_banner() -> void:
 	_btn(h, "Apply now", func(): await _apply(); _render(), 0, "primary", "checkmark.circle.fill")
 
 
-## A tinted notice card: glyph, bold title, secondary body. Returns the card; its `row` meta is the
-## HBox so callers can append a button on the right.
+## The card's `row` meta takes an extra button.
 func _banner(tint: Color, glyph: String, title: String, body: String, parent: Control = null) -> PanelContainer:
 	var c := PanelContainer.new()
 	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -689,7 +656,6 @@ func _banner(tint: Color, glyph: String, title: String, body: String, parent: Co
 	return c
 
 
-## PluginIconTile: the catalog icon over a tinted gradient tile carrying the plug-in kind's glyph.
 func _icon(parent: Control, url: String, size := 44, tint: Color = T.SECONDARY, symbol := "puzzlepiece.extension") -> Control:
 	var tile := PanelContainer.new()
 	tile.custom_minimum_size = Vector2(size, size)
@@ -903,7 +869,6 @@ func _installed_row(p: Dictionary, entry) -> void:
 	s.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	s.tooltip_text = folder
 	s.mouse_filter = Control.MOUSE_FILTER_PASS
-	# right: actions then the enable switch
 	var acts := _hbox(h, 4)
 	acts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if entry != null and entry.status == "update" and entry.downloadable:
@@ -945,9 +910,7 @@ func _reveal(folder: String) -> void:
 	OS.shell_show_in_file_manager(folder)
 
 
-## "Add-ons for <total conversion>": the selected conversion's own plug-in list (shared `TCAddOns`).
-## The original runs a conversion with only its own Plug-Ins folder; this is "copy a plug-in into that
-## folder" without copying: listed plug-ins load after the conversion's own, in this order (later wins).
+## Add-ons for the selected total conversion (`TCAddOns`): they load after its own plug-ins, later wins.
 func _render_tc_addons() -> void:
 	if not _pl.has_method("tc_addons"):
 		return
@@ -1064,7 +1027,7 @@ func _tc_toggle_candidates() -> void:
 	_render()
 
 
-## A plug-in that looks made for the base game needs a second press ("warn, allow override").
+## Base-game plug-ins need a second press.
 func _tc_try_add(tc: String, id: String, unlikely: bool) -> void:
 	if unlikely:
 		_tc_add_confirm = id
@@ -1094,7 +1057,7 @@ func _tc_enable(tc: String, id: String, on: bool) -> void:
 	_render()
 
 
-## Under a total conversion the original ignores global plug-ins (add them to the conversion's list above).
+## Under a TC the original ignores global plug-ins.
 func _auto_label(p: Dictionary) -> String:
 	if not p.total_conversion and _pl.has_method("tc_addons"):
 		var raw: Variant = JSON.parse_string(_pl.tc_addons())
@@ -1235,7 +1198,6 @@ func _name_label(parent: Control, text: String, size: int) -> Label:
 	return l
 
 
-## A catalog card: screenshot (or a title band) on top, then the name, what it does, and Get.
 func _card(parent: Control, e: Dictionary) -> void:
 	var b := NC.card_button(parent, T.CARD_BG, T.CARD_BORDER, 16, 0)
 	b.custom_minimum_size = Vector2(0, 248)
@@ -1267,7 +1229,6 @@ func _card(parent: Control, e: Dictionary) -> void:
 	_action_button(foot, e, true)
 
 
-## Wide picture at the top of a card or detail page. Falls back to a tinted title band.
 func _shot_banner(parent: Control, e: Dictionary, height: int) -> void:
 	var frame := PanelContainer.new()
 	frame.custom_minimum_size = Vector2(0, height)
@@ -1324,7 +1285,6 @@ func _shot_row(shots: Array) -> void:
 		_try_icon(url)
 
 
-## A featured total conversion: wide card over procedural SVG artwork.
 func _feature_card(parent: Control, e: Dictionary) -> void:
 	var tint: Color = _entry_tint(e)
 	var b := NC.card_button(parent, Color(0.05, 0.05, 0.08, 0.9), Color(tint.r, tint.g, tint.b, 0.4), 18, 18)
@@ -1392,7 +1352,6 @@ func _feature_card(parent: Control, e: Dictionary) -> void:
 	_action_button(foot, e, true)
 
 
-## A capsule-shaped state label button (Get / Update / Installed / Failed).
 func _pill(parent: Control, text: String, glyph: String, color: Color, cb: Callable, enabled := true) -> Button:
 	var b := Button.new()
 	b.text = text
@@ -1420,8 +1379,7 @@ func _pill(parent: Control, text: String, glyph: String, color: Color, cb: Calla
 	return b
 
 
-## Install / Update / Installed / progress for one catalog entry. `compact` = the card's state
-## label look (Apple PluginStateLabel); otherwise full buttons with a progress bar + Cancel.
+## `compact` = the card's state label.
 func _action_button(parent: Control, e: Dictionary, compact := false) -> void:
 	var t: Dictionary = e.transfer
 	var id: String = str(e.id)
@@ -1487,9 +1445,7 @@ func _action_button(parent: Control, e: Dictionary, compact := false) -> void:
 
 
 func _start_install(id: String) -> void:
-	# Paint "Downloading…" on the button that was just pressed, then start the
-	# fetch on the next frame. Rebuilding the whole list inside the click is
-	# what made Get feel stuck.
+	# Paint "Downloading…" first and fetch next frame; rebuilding inside the click felt stuck.
 	for b in _content.find_children("*", "Button", true, false):
 		if b.has_meta("fkey") and str(b.get_meta("fkey")) == "act:" + id:
 			b.text = "Downloading…"
@@ -1565,7 +1521,6 @@ func _render_detail() -> void:
 			inst = p
 			break
 
-	# Hero: procedural SVG banner, big icon tile, title, author, badges
 	var hero := PanelContainer.new()
 	hero.custom_minimum_size = Vector2(0, 210)
 	hero.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1619,7 +1574,6 @@ func _render_detail() -> void:
 	elif e.status != "available":
 		_badge(badges, "Installed", T.GREEN, "checkmark.circle.fill")
 
-	# Action bar: primary state control, delete / files, website
 	var abar := NC.card(_content, 16, 14, true)
 	var actions := _hbox(abar, 12)
 	_action_button(actions, e)
@@ -1636,8 +1590,7 @@ func _render_detail() -> void:
 			_svg(oh, "pl.wifi.slash", 14, T.SECONDARY)
 			_t(oh, "You're offline. Connect to download.", 13, "regular", T.SECONDARY)
 	NC.hspacer(actions)
-	# The homepage comes from the remote catalog: only ever hand the OS a web link (a file: or custom-scheme URL would
-	# open or run something local).
+	# The homepage comes from the remote catalog: only open http(s) links.
 	var homepage := str(e.homepage)
 	if homepage.begins_with("https://") or homepage.begins_with("http://"):
 		var hp := _btn(actions, "Website", func(): OS.shell_open(homepage), 0, "bordered", "pl.compass")
@@ -1645,7 +1598,6 @@ func _render_detail() -> void:
 		hp.tooltip_text = str(e.homepage)
 	if tr.has("error") and not bool(tr.get("working", true)):
 		_banner(T.ORANGE, "exclamationmark.triangle.fill", "The download failed", str(tr.error))
-	# Enable switch for an installed plug-in (Apple enableControl)
 	if not inst.is_empty():
 		var ec := NC.card(_content, 14, 12, true)
 		var eh := _hbox(ec, 12)
@@ -1730,7 +1682,6 @@ func _render_order() -> void:
 	var list := _installed()
 	_section_header("Load order", "list.bullet", "%d plug-in%s" % [list.size(), "" if list.size() == 1 else "s"])
 
-	# Explanation card: layer diagram + the rule + the manual-order switch
 	var ex := NC.card(_content, 16, 16, true)
 	var eh := _hbox(ex, 20)
 	var dia := TextureRect.new()
@@ -1769,7 +1720,7 @@ func _render_order() -> void:
 		_btn(eb, "Import files...", _open_import, 0, "bordered", "square.and.arrow.down")
 		return
 
-	# The stack: base game first (pinned), then the plug-ins
+	# Base game first (pinned).
 	var base := NC.card(_content, 12, 10, true)
 	var bh := _hbox(base, 12)
 	var bn := PanelContainer.new()
@@ -1880,9 +1831,7 @@ func _import(path: String) -> void:
 	_render()
 
 
-## Re-run the data load with the current plug-in set, behind a loading overlay (Apple shows its
-## loading view while GameDataController.reload runs). The merge is synchronous, so give the
-## overlay two frames to draw first.
+## The merge is synchronous: give the overlay two frames to draw first.
 func _apply(message := "Loading plug-ins...") -> bool:
 	if _busy_apply:
 		return false
@@ -1891,7 +1840,6 @@ func _apply(message := "Loading plug-ins...") -> bool:
 	var ok := false
 	var shell := _find_shell()
 	if shell != null and base != "":
-		# Worker-thread load with the Shell's loading screen (real progress).
 		ok = await shell.load_data_async(base, message)
 	else:
 		_show_overlay(message)
@@ -1905,7 +1853,6 @@ func _apply(message := "Loading plug-ins...") -> bool:
 	return ok
 
 
-## The Shell (has `load_data_async`) among this node's ancestors, if any.
 func _find_shell() -> Node:
 	var n := get_parent()
 	while n != null:
@@ -2021,8 +1968,7 @@ func _keep_scroll(pos: int) -> void:
 		_scroll.scroll_vertical = pos
 
 
-## Only an install / update that just finished triggers the automatic reload (toggles and
-## moves wait for Apply / Done).
+## Only a finished install/update reloads automatically; toggles wait for Apply / Done.
 var _was_working := false
 func _installed_changed_by_store(cat: Dictionary) -> bool:
 	var was := _was_working
@@ -2030,8 +1976,7 @@ func _installed_changed_by_store(cat: Dictionary) -> bool:
 	return was and not cat.busy
 
 
-## Put focus back on the control that had it before a re-render: matched by its `fkey` meta
-## (cards, state buttons), else by button text.
+## Matched by `fkey` meta, else button text.
 func _restore_focus(text: String) -> void:
 	if text == "":
 		return

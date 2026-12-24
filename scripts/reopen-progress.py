@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Recolour the function grid so it agrees with FIDELITY_PLAN.md.
+"""Recolour the function grid so it agrees with ENGINE_RULES.md.
 
 The grid (site/assets/progress.json, docs/branding/progress-blocks.svg) is drawn
 by evnova-re/tools/scripts/progress_blocks.py from the decompile's function map
@@ -10,7 +10,7 @@ already in progress.json, so it needs nothing outside this repository.
 Rule (reproducible from the two inputs):
   A function whose status is "done" or "mapped" (the evnova-re generator paints a function
   cited only by open items as "mapped") and which is cited by at least one plan
-  item, where EVERY citing item is not marked **DONE** in FIDELITY_PLAN.md
+  item, where EVERY citing item is not marked **DONE** in ENGINE_RULES.md
   (that is, **OPEN**, or with no marker), becomes "partly"
   (amber, "Differs: fix in progress").
   Functions cited by at least one DONE item, functions with no citing item
@@ -22,7 +22,7 @@ gameplay totals, per-group counts and percentages, and the plan-item tally
   site/assets/progress.json
   docs/branding/progress-blocks.svg
   docs/branding/fidelity-summary.svg and its copy site/assets/fidelity-summary.svg
-and refreshes the ?v= cache tags on the image links in README.md, docs/STATUS.md and site/index.html.
+and refreshes the ?v= cache tags on the image links in README.md and site/index.html.
 
 Running it twice changes nothing. Re-running progress_blocks.py would overwrite
 the result (it has no amber rule for open items and would paint those squares
@@ -35,7 +35,7 @@ import argparse, hashlib, json, os, re, sys
 from xml.sax.saxutils import escape
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PLAN = os.path.join(ROOT, "docs", "reverse-engineering", "FIDELITY_PLAN.md")
+PLAN = os.path.join(ROOT, "docs", "reverse-engineering", "ENGINE_RULES.md")
 JSON = os.path.join(ROOT, "site", "assets", "progress.json")
 BRAND = os.path.join(ROOT, "docs", "branding")
 ITEM = re.compile(r"^#### ([A-Z]{2}-\d+)\b(.*)$")
@@ -87,7 +87,7 @@ def recolour(data, items):
     return changed
 
 
-# ---- drawing (same layout as progress_blocks.py) -------------------------------
+# Same layout as progress_blocks.py.
 
 def grid_svg(path, data):
     label = {s["key"]: s["label"] for s in data["statuses"]}
@@ -196,7 +196,7 @@ def summary_svg(path, data, matched, port, n_open, n_amber):
 def bust_cache():
     """Tag each image link with a hash of its SVG so GitHub's proxy and browsers refetch it."""
     names = ("progress-blocks.svg", "fidelity-summary.svg", "feature-blocks.svg", "features-summary.svg")
-    docs = ("README.md", os.path.join("docs", "STATUS.md"), os.path.join("site", "index.html"))
+    docs = ("README.md", os.path.join("site", "index.html"))
     for name in names:
         tag = hashlib.sha1(open(os.path.join(BRAND, name), "rb").read()).hexdigest()[:8]
         for doc in docs:

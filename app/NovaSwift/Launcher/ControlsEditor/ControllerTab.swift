@@ -1,17 +1,13 @@
 import SwiftUI
 import GameController
 
-/// The Controller tab: a drawn pad (style picker, live press highlight,
-/// callouts) next to the shared action list.
 struct ControllerTab: View {
     @Binding var prefs: ControlsEditorPrefs
     let bindings: PadBindings
     let pad: GCExtendedGamepad?
-    /// The action armed for capture (pad press or a click on the art binds it).
     let capturing: GameAction?
     @Binding var selectedButton: PadButton?
     @Binding var hoveredAction: GameAction?
-    /// Buttons physically held right now (lights the art even when not capturing).
     let pressed: Set<PadButton>
     let onButtonTap: (PadButton) -> Void
     let onActionTap: (GameAction) -> Void
@@ -23,7 +19,6 @@ struct ControllerTab: View {
     private var detected: PadStyle? { pad == nil ? nil : PadStyle.detect(GCController.active) }
     private var style: PadStyle { prefs.padStyle ?? detected ?? .xbox }
 
-    /// Flown with the left stick; never rebindable (thrust/reverse may also take a button).
     static let stickActions: Set<GameAction> = [.turnLeft, .turnRight, .accelerate, .decelerate]
 
     var body: some View {

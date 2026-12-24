@@ -5,12 +5,11 @@ import Foundation
 /// so the same parser handles both.
 ///
 /// Layout reference: Inside Macintosh / "More Macintosh Toolbox" (resource manager).
-/// See docs/DATA_FORMAT.md §2.1.
+/// See docs/reverse-engineering/DATA_FORMAT.md §2.1.
 public enum ClassicResourceFork {
     public static func parse(_ data: Data) throws -> ResourceCollection {
         let reader = BinaryReader(data, bigEndian: true)
 
-        // Header (16 bytes)
         let dataOffset = Int(try reader.readU32())
         let mapOffset = Int(try reader.readU32())
         let dataLength = Int(try reader.readU32())
@@ -24,13 +23,12 @@ public enum ClassicResourceFork {
                 "bad header: dataOffset=\(dataOffset) mapOffset=\(mapOffset) dataLength=\(dataLength) mapLength=\(mapLength) fileSize=\(data.count)")
         }
 
-        // Resource map: skip the 16-byte header copy + 4 (next-map handle) +
-        // 2 (file ref) + 2 (fork attributes) = 24 bytes, then the two list offsets.
+        // Skip the 24-byte map header before the list offsets.
         try reader.seek(mapOffset + 24)
         let typeListOffset = Int(try reader.readU16()) + mapOffset
         let nameListOffset = Int(try reader.readU16()) + mapOffset
 
-        // Type list. Counts are stored as (count - 1), so a stored 0xFFFF means 0.
+        // Counts are stored as count - 1; 0xFFFF means 0.
         try reader.seek(typeListOffset)
         let numTypes = Int((try reader.readU16()) &+ 1)
 
@@ -44,7 +42,7 @@ public enum ClassicResourceFork {
             for _ in 0..<numResources {
                 let id = Int(try reader.readI16())
                 let nameOffset = try reader.readU16()
-                // 1 attribute byte + 3-byte data offset, packed into a u32.
+                // 1 attribute byte + 3-byte data offset.
                 let attrsAndOffset = try reader.readU32()
                 let attributes = Int(attrsAndOffset >> 24)
                 let resDataOffset = Int(attrsAndOffset & 0x00FF_FFFF) + dataOffset

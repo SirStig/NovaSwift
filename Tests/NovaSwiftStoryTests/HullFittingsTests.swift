@@ -4,24 +4,10 @@ import NovaSwiftKit
 import NovaSwiftEngine
 @testable import NovaSwiftStory
 
-/// What a hull hands its new owner belongs to the *player*, not to the hull.
-///
-/// The Bible says so of both halves: `DefaultItems` are "up to eight default
-/// items with which to equip this ship when the player buys or captures one",
-/// and the `WeapType`/`WeapCount`/`AmmoLoad` block is introduced as "which stock
-/// weapons to put on your ship when you first buy it". So `PlayerState.outfits`
-/// records both, `PilotEconomy.loadout` re-adds neither, and everything a hull
-/// arrived with is visible, mass-counted, mount-counted and sellable.
-///
-/// The weapon half is the one that matters in practice: the stock Shuttle has
-/// **no** `DefaultItems` at all — its Light Blaster is purely a `WeapType` — so
-/// an implementation covering only `DefaultItems` left the single most-reported
-/// case ("I can't see or sell the blaster my ship came with") still broken.
+/// `DefaultItems` and `WeapType` stock weapons both belong to the player (Bible). The stock Shuttle has only `WeapType`.
 final class HullFittingsTests: XCTestCase {
 
-    /// A Shuttle-shaped hull: 10t hold, 20t free mass, two gun mounts, no
-    /// `DefaultItems`, and one stock Light Blaster — exactly the real #128's
-    /// shape. Plus a second hull that comes with a launcher and ammo.
+    /// Same shape as the real #128.
     private func makeGameData() -> NovaGame {
         makeGame([
             shipResource(id: 128, cargo: 10, freeMass: 20,
@@ -55,9 +41,6 @@ final class HullFittingsTests: XCTestCase {
 
     // MARK: A new pilot owns their hull's stock weapon
 
-    /// The report this exists for, twice over: a brand-new pilot in the standard
-    /// Shuttle could not see, count or sell its Light Blaster. Fixing only
-    /// `DefaultItems` did nothing here, because the Shuttle has none.
     func testNewPilotOwnsTheStartingHullsStockWeapon() {
         let game = makeGameData()
         let pilot = PilotFactory.make(name: "P", isMale: true,
@@ -89,13 +72,10 @@ final class HullFittingsTests: XCTestCase {
                                       scenario: charFor(ship: 128, cash: 1000),
                                       game: game, seed: 1)
         let lo = PilotEconomy.loadout(pilot, galaxy: galaxy)
-        // The bug this guards: `outfits` installs weapon 300 and the aggregator
-        // used to add the hull's own copy on top, so a stock Shuttle flew two
-        // blasters and burned none of its mass budget doing it.
+        // Guards against a doubled stock blaster.
         XCTAssertEqual(lo?.weapons.first(where: { $0.id == 300 })?.count, 1)
         XCTAssertEqual(lo?.weapons.count, 1)
-        // EC-08: the loader adds the stock blaster's 3t to the class FreeMass,
-        // so the owned blaster leaves the stock hull at exactly its FreeMass.
+        // EC-08.
         XCTAssertEqual(PilotEconomy.freeMass(pilot, galaxy: galaxy), 20,
                        "a stock hull shows exactly its resource FreeMass")
         XCTAssertEqual(lo?.massCapacity, 23)
@@ -103,17 +83,13 @@ final class HullFittingsTests: XCTestCase {
                        "…and consumes one of the hull's two gun mounts")
     }
 
-    /// An NPC flying the same hull must still be armed: the Bible's "AI ships
-    /// ignore DefaultItems" applies to *items*, never to the stock weapons that
-    /// are the only thing arming them.
+    /// NPCs ignore DefaultItems but keep stock weapons.
     func testNPCsStillGetTheirHullWeapons() {
         let galaxy = Galaxy(game: makeGameData())
         let npc = galaxy.loadout(shipID: 128, includeDefaultItems: false)
         XCTAssertEqual(npc?.weapons.first(where: { $0.id == 300 })?.count, 1)
     }
 
-    /// A hull whose stock weapon no outfit installs (a plug-in's unique gun)
-    /// keeps it inherent rather than silently losing it.
     func testUnsellableHullWeaponStaysWithTheHull() {
         let game = makeGame([
             shipResource(id: 128, cargo: 10, freeMass: 20,
@@ -134,9 +110,6 @@ final class HullFittingsTests: XCTestCase {
 
     func testMigrationArmsAnOlderPilotAndIsIdempotent() {
         let game = makeGameData()
-        // A save from before `outfits` recorded hull fittings — including one
-        // written by the build that migrated only `DefaultItems`, which is why
-        // this uses a fresh marker rather than reusing the old one.
         var pilot = PlayerState(pilotName: "Old", shipType: 128)
         XCTAssertNil(pilot.hullFittingsGranted)
 
@@ -151,8 +124,6 @@ final class HullFittingsTests: XCTestCase {
 
     func testMigrationDoesNotDuplicateAPurchasedHullsFittings() {
         let game = makeGameData()
-        // A pre-migration pilot already carrying hull 129's fittings: topping up
-        // must add nothing.
         var pilot = PlayerState(pilotName: "Old", shipType: 129)
         pilot.outfits = [201: 1, 202: 12, 210: 1]
 
@@ -164,9 +135,7 @@ final class HullFittingsTests: XCTestCase {
 
     // MARK: Mission hull swaps
 
-    /// `C` (0x00449370) changes only the class: the player's own weapons and
-    /// items carry over, and the new hull's stock armament and `DefaultItems`
-    /// do not — only the E/H arm adds the class's stock banks (MS-18).
+    /// 0x00449370 (MS-18).
     func testMissionKeepOutfitsSwapChangesOnlyTheClass() {
         let game = makeGameData()
         var pilot = PlayerState(shipType: 128)
@@ -178,9 +147,6 @@ final class HullFittingsTests: XCTestCase {
         XCTAssertEqual(engine.player.outfits, [200: 1], "C keeps what the player brought and adds nothing")
     }
 
-    /// E/H clamp every owned count to its limit after adding the fittings:
-    /// here the new hull's launcher is the only one, so missiles beyond its
-    /// MaxAmmo go.
     func testDefaultOutfitSwapClampsOwnedCounts() {
         var resources = [
             shipResource(id: 128, cargo: 10, freeMass: 20, maxGuns: 2),
@@ -223,7 +189,6 @@ final class HullFittingsTests: XCTestCase {
         engine.apply(set: "H129")
         XCTAssertEqual(engine.player.outfits[203], 1, "the bay itself is installed")
         XCTAssertNil(engine.player.outfits[204], "original: the class-slot write leaves the bay with no fighters")
-        // A shipyard purchase / capture special-cases mode-99 bays and keeps them.
         PilotEconomy.grantHullFittings(&pilot, ship: game.ship(129)!, game: game)
         XCTAssertEqual(pilot.outfits[204], 4)
     }

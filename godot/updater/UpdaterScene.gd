@@ -1,10 +1,4 @@
-# NOVA Swift updater -- the small progress window shown in updater mode (see UpdaterMode.gd).
-#
-# Deliberately plain Controls, no theme / kit / data / bridge dependency. Steps:
-#   1. wait for the game process (--pid) to exit (up to --wait seconds)
-#   2. recover any half-finished earlier swap, then UpdateInstall.apply() on a worker thread
-#   3. write user://update/state.json for the next game start ("installed" or "failed")
-#   4. start the launcher (the new version, or the restored old one after a failure) and quit
+# Updater-mode window, no game dependencies: wait for --pid, apply, write state.json, relaunch.
 extends Control
 
 const UpdateConfig = preload("res://updater/UpdateConfig.gd")
@@ -146,7 +140,6 @@ func _finish_swap() -> void:
 	_relaunch_at = 0.6
 
 
-## A failure: record it for the next start, restore the old version (already rolled back), start it.
 func _fail(message: String, relaunch: bool) -> void:
 	_failed_message = message
 	var text: String = message
@@ -158,7 +151,7 @@ func _fail(message: String, relaunch: bool) -> void:
 		_phase = "relaunch"
 		_relaunch_at = 2.5
 	else:
-		# The game never closed: it is still running, so do not start a second one.
+		# The game is still running: don't start a second one.
 		_phase = "done"
 		_detail.text = message + "\nNothing was changed."
 		_button.visible = true

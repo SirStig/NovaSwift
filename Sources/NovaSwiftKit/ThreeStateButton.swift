@@ -1,29 +1,13 @@
 import Foundation
 
-/// Geometry of the original's three-state button (`NovaUi_InitThreeStateButtonArt`
-/// 0x004a2f50 + `NovaUi_DrawThreeStateButton` 0x004a3340), kept free of any UI
-/// framework so the rules can be pinned by tests.
-///
-/// - Art: PICT 7500+3s (left cap), 7501+3s (middle), 7502+3s (right cap) for
-///   state s = 0 normal, 1 pressed, 2 grey; masks are PICT 7600+3s… A missing
-///   art PICT leaves a 12×24 slot that was painted black, so it draws as an
-///   opaque black block; a missing mask PICT leaves its slot painted black,
-///   which is a fully opaque mask.
-/// - Draw: each cap keeps its own PICT width and is stretched to the button
-///   height; the left cap sits at x 0 and the right cap ends at the button's
-///   right edge. Both caps are drawn through their masks. The middle slice is
-///   copied **without a mask** into the span between the caps with a plain
-///   (scaling) CopyBits — it is stretched, not tiled.
-/// - Visibility: `param4` 0 draws normal/pressed, −1 grey, −3 a caller PICT;
-///   any other value draws only the restored background (the button is hidden).
+/// Original three-state button (0x004a2f50, 0x004a3340). PICT 7500+3s left, 7501+3s middle, 7502+3s right (s: 0 normal, 1 pressed, 2 grey), masks 7600+.
+/// Caps keep their width; the middle is stretched, unmasked. param4: 0 normal/pressed, -1 grey, -3 caller PICT, else hidden.
 public enum ThreeStateButton {
-    /// Slot size the original reserves when a button PICT is missing.
     public static let missingSlotWidth = 12
     public static let missingSlotHeight = 24
 
     public enum State: Int { case normal = 0, pressed = 1, grey = 2 }
 
-    /// `param4` handling: what the original draws for a given state argument.
     public enum Visibility: Equatable { case art, customPict, hidden }
     public static func visibility(param4: Int) -> Visibility {
         switch param4 {
@@ -36,7 +20,6 @@ public enum ThreeStateButton {
     public static func artID(state: State, slice: Int) -> Int { 7500 + 3 * state.rawValue + slice }
     public static func maskID(state: State, slice: Int) -> Int { 7600 + 3 * state.rawValue + slice }
 
-    /// Horizontal layout of the three slices inside a button `width` wide.
     public struct Layout: Equatable {
         public var leftCapWidth: Int
         public var rightCapX: Int                    // x of the right cap
@@ -53,8 +36,7 @@ public enum ThreeStateButton {
                       middleX: lw, middleWidth: max(0, rx - lw))
     }
 
-    /// A pen stroke in button-local QuickDraw coordinates (y down), drawn with
-    /// a 2×2 pen.
+    /// Button-local QuickDraw coords (y down), 2×2 pen.
     public struct Segment: Equatable {
         public var fromX: Int, fromY: Int, toX: Int, toY: Int
         public init(_ fx: Int, _ fy: Int, _ tx: Int, _ ty: Int) {
@@ -62,10 +44,7 @@ public enum ThreeStateButton {
         }
     }
 
-    /// The vector glyph the original draws instead of text when a button's
-    /// label is exactly one of `^ & + -` (up arrow, down arrow, plus, minus).
-    /// Sizes follow the button height: h/10 for the arrows, h/8 for plus, h/9
-    /// for minus; the centre is `(left+right)/2, (top+bottom)/2`.
+    /// Vector glyph for labels `^ & + -` (up, down, plus, minus). Sizes: h/10 arrows, h/8 plus, h/9 minus.
     public static func glyph(_ label: String, width: Int, height: Int) -> [Segment]? {
         guard label.count == 1, let c = label.first else { return nil }
         let cx = width / 2, cy = height / 2
@@ -87,16 +66,12 @@ public enum ThreeStateButton {
         }
     }
 
-    /// Text label placement: left x = centre − width/2, baseline = vertical
-    /// centre + 5.
+    /// Baseline = vertical centre + 5.
     public static func labelOrigin(buttonWidth: Int, buttonHeight: Int, textWidth: Int) -> (x: Int, baseline: Int) {
         (buttonWidth / 2 - textWidth / 2, buttonHeight / 2 + 5)
     }
 
-    /// Whether a pixel of a mask PICT lets the art through. Mask PICTs are
-    /// drawn into a 1-bit canvas and used as a QuickDraw mask: black (dark)
-    /// pixels are copied, white ones are not. The stock 7600 is a black pill on
-    /// white.
+    /// QuickDraw mask: dark pixels are copied, white are not.
     public static func maskOpaque(r: UInt8, g: UInt8, b: UInt8) -> Bool {
         (Int(r) + Int(g) + Int(b)) / 3 < 128
     }

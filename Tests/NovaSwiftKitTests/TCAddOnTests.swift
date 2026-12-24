@@ -2,7 +2,6 @@ import XCTest
 import Foundation
 @testable import NovaSwiftKit
 
-/// Per-total-conversion add-on lists (`TCAddOns`): load order, persistence shape, hints. Synthetic data only.
 final class TCAddOnTests: XCTestCase {
     private var root: URL!
     override func setUpWithError() throws {
@@ -19,7 +18,6 @@ final class TCAddOnTests: XCTestCase {
         return url
     }
 
-    /// Base Nova.rez + Nova Files, a TC with its own Plug-Ins, two global plug-ins.
     private func fixture() throws -> (base: [URL], plugins: [PluginBundle]) {
         let novaRez = try put("STR#", [(130, "stock")], at: "base/Nova.rez")
         let stock = try put("shïp", [(128, "Stock")], at: "base/Nova Files/a.ndat")
@@ -61,10 +59,8 @@ final class TCAddOnTests: XCTestCase {
         XCTAssertEqual(m.resource(NovaType.ship, 130)?.name, "FL130")
         XCTAssertNotNil(m.resource(FourCharCode("STR#")!, 130), "Nova.rez still shared")
 
-        // Reorder: Facelift first, then Cold Fusion wins 129 over the TC plug-in either way; 128 stays Facelift B.
         XCTAssertTrue(TCAddOns.move(&lists, tc: tc, id: "EVO Facelift", by: -1))
         XCTAssertEqual(lists[tc]?.map(\.id), ["EVO Facelift", "Cold Fusion.ndat"])
-        // Disable Facelift: it drops out, the TC's own plug-in wins 128 again.
         XCTAssertTrue(TCAddOns.setEnabled(&lists, tc: tc, id: "EVO Facelift", enabled: false))
         p = enableTC(plugins, lists: lists)
         m = try GameLibrary.merge(baseFiles: base, plugins: p)
@@ -80,7 +76,6 @@ final class TCAddOnTests: XCTestCase {
         let (base, plugins) = try fixture()
         var lists: TCAddOns.Lists = [:]
         TCAddOns.add(&lists, tc: "EV Override for Nova", id: "EVO Facelift")
-        // No TC selected: lists are ignored, global plug-ins load as the original does.
         let p = PluginSet.arrange(discovered: plugins, persisted: [], manual: false, tcAddOns: lists)
         let m = try GameLibrary.merge(baseFiles: base, plugins: p)
         XCTAssertEqual(m.resource(NovaType.ship, 128)?.name, "FaceliftB")
@@ -112,7 +107,6 @@ final class TCAddOnTests: XCTestCase {
         XCTAssertEqual(TCAddOns.compatibility(of: fl, with: tc).key, "recommended")
         let cold = try XCTUnwrap(plugins.first { $0.id == "Cold Fusion.ndat" })
         XCTAssertEqual(TCAddOns.compatibility(of: cold, with: tc), .neutral)
-        // A plug-in that names another conversion is flagged unlikely.
         try put("shïp", [(1, "x")], at: "tcs2/Polycon EV/Nova Files/p.ndat")
         try put("shïp", [(2, "x")], at: "tcs2/Polycon Booster/pb.ndat")
         let more = GameLibrary.discoverPlugins(in: root.appendingPathComponent("tcs2"))
@@ -142,13 +136,11 @@ final class TCAddOnTests: XCTestCase {
         try Data("x".utf8).write(to: root.appendingPathComponent("tcs/Stray.mov"))
         let base = root.appendingPathComponent("base")
         var lists: TCAddOns.Lists = [:]
-        // No conversion: plug-in folders of the enabled plug-ins, then the base data.
         var p = PluginSet.arrange(discovered: plugins, persisted: [], manual: false)
         var m = TCAddOns.mediaDirectories(plugins: p, baseDir: base)
         XCTAssertNotNil(TCAddOns.findMedia(named: "facelift.MOV", in: m), "case-insensitive, enabled plug-in folder")
         XCTAssertTrue(TCAddOns.fontFiles(in: m).isEmpty)
 
-        // Conversion without add-ons: its own folders only; the global plug-in's movie is not visible.
         PluginSet.setEnabled(&p, id: "EV Override for Nova", enabled: true, manual: false)
         p = PluginSet.arrange(discovered: p, persisted: PluginSet.persistedState(of: p), manual: false, tcAddOns: lists)
         m = TCAddOns.mediaDirectories(plugins: p, baseDir: base)
@@ -158,7 +150,6 @@ final class TCAddOnTests: XCTestCase {
         XCTAssertEqual(m.plugIns.first?.lastPathComponent, "Plug-Ins", "Nova Plug-ins before Nova Files")
         XCTAssertTrue(m.plugIns.allSatisfy { !$0.path.contains("EVO Facelift") })
 
-        // With the add-on: its folder is searched first.
         TCAddOns.add(&lists, tc: "EV Override for Nova", id: "EVO Facelift")
         p = PluginSet.arrange(discovered: p, persisted: PluginSet.persistedState(of: p), manual: false, tcAddOns: lists)
         m = TCAddOns.mediaDirectories(plugins: p, baseDir: base)

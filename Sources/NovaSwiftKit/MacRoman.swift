@@ -1,10 +1,5 @@
-/// Pure-Swift Mac OS Roman codec.
-///
-/// Foundation's `.macOSRoman` is not reliable off Darwin (swift-corelibs-foundation
-/// depends on the platform's iconv), and every EV Nova type code (`shïp`, `spöb`, …)
-/// has a non-ASCII byte, so the whole data layer decodes through this instead.
+/// Own codec: Foundation's `.macOSRoman` is unreliable off Darwin, and type codes have non-ASCII bytes.
 public enum MacRoman {
-    /// Unicode scalars for bytes 0x80...0xFF (matches Foundation's `.macOSRoman` on macOS).
     private static let high: [UInt16] = [
         0x00C4, 0x00C5, 0x00C7, 0x00C9, 0x00D1, 0x00D6, 0x00DC, 0x00E1,
         0x00E0, 0x00E2, 0x00E4, 0x00E3, 0x00E5, 0x00E7, 0x00E9, 0x00E8,
@@ -39,7 +34,6 @@ public enum MacRoman {
         return String(scalars)
     }
 
-    /// nil if any character has no Mac Roman byte.
     public static func encode(_ string: String) -> [UInt8]? {
         var out: [UInt8] = []
         out.reserveCapacity(string.utf8.count)
@@ -53,7 +47,6 @@ public enum MacRoman {
 }
 
 extension String {
-    /// Decodes Mac OS Roman bytes; never fails.
     public init<S: Sequence>(macRoman bytes: S) where S.Element == UInt8 {
         self = MacRoman.decode(bytes)
     }

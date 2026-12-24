@@ -1,9 +1,7 @@
 import XCTest
 @testable import NovaSwiftKit
 
-/// Locks in the newly-decoded sÿst sensor/visual fields (Interference@108,
-/// BkgndColor@142, Murk@146), whose offsets were confirmed empirically against
-/// the shipped data.
+/// Interference@108, BkgndColor@142, Murk@146.
 final class SystemFieldTests: XCTestCase {
     private func put16(_ b: inout [UInt8], _ off: Int, _ v: Int) {
         let u = UInt16(bitPattern: Int16(truncatingIfNeeded: v))
@@ -22,13 +20,7 @@ final class SystemFieldTests: XCTestCase {
                        "zeroed BkgndColor is the Bible's \"pure black\"")
     }
 
-    /// Hyperspace links are bidirectional (Bible: "the player can make hyperspace
-    /// jumps **back and forth** between them"), so the data declares each pair
-    /// from whichever end it likes. This is the exact shape that stranded testers:
-    /// HJG-1034 (#145) lists only the first Tuatha variant (#185), while the
-    /// bit-gated replacements #762-#764 list #145 and are listed by nobody. Read
-    /// one-way, New Ireland vanished from the map the moment the storyline swapped
-    /// the variant in.
+    /// Links are declared from one end only; bit-gated variants (#762-#764) are listed by nobody, so close both ways.
     func testSystemNeighborsClosesOneWayLinksBothWays() {
         func syst(_ id: Int, name: String, links: [Int]) -> Resource {
             var b = [UInt8](repeating: 0, count: 428)
@@ -62,7 +54,7 @@ final class SystemFieldTests: XCTestCase {
 
     func testBackgroundColorDecode() {
         var b = [UInt8](repeating: 0, count: 428)
-        // BkgndColor @142: 0x00RRGGBB — the murky Auroran red 0x0019090F.
+        // 0x00RRGGBB.
         b[142] = 0x00; b[143] = 0x19; b[144] = 0x09; b[145] = 0x0F
         let s = SystRes(Resource(type: NovaType.syst, id: 128, name: "Neb", data: Data(b)))
         XCTAssertEqual(s.backgroundColor, NovaColor(r: 0x19, g: 0x09, b: 0x0F))

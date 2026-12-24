@@ -1,6 +1,4 @@
-# Headless check of galaxy-map mouse panning: a left drag pans (Apple DragGesture), a left
-# click without a drag still plots, right drag and two-finger trackpad scroll pan. Run:
-#   NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/map_drag_selfcheck.gd
+# Run: NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/map_drag_selfcheck.gd
 extends SceneTree
 
 const GalaxyMap = preload("res://screens/GalaxyMap.gd")
@@ -51,7 +49,6 @@ func _run() -> void:
 	gm.open()
 	await process_frame
 	await process_frame
-	# Screen point at the middle of the starmap canvas.
 	var mid: Vector2 = gm._canvas.get_global_rect().get_center()
 
 	var c0: Vector2 = gm._center
@@ -84,7 +81,6 @@ func _run() -> void:
 	gm._input(mag)
 	_check("pinch zooms", not is_equal_approx(gm._zoom, z0) or is_equal_approx(z0, gm._zmax()))
 
-	# A click with no drag on the current system still goes through the plot path.
 	var cur_screen: Vector2 = gm._to_screen(gm._info[gm._current]["pos"])
 	var plotted := []
 	var orig_left_press: Vector2

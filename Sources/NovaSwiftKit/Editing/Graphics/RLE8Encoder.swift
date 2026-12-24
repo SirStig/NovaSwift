@@ -1,13 +1,6 @@
 import Foundation
 
-/// Encoder for `rlë8` (see `RLE8` for the format notes): quantises RGBA to the nearest
-/// palette entry and writes the shared token stream. The decoder's output re-encodes to the
-/// same indices when the palette is the one used to decode (exact colours map to themselves,
-/// except that duplicate palette colours collapse to the first matching index).
-///
-/// Per scanline: a line-start token whose count is the byte length of the row body (as in the
-/// original streams), then transparent runs, 4-byte-padded literal runs and 4-byte-pattern
-/// repeat runs; trailing transparency is omitted. Each frame ends with an end-of-frame token.
+/// Duplicate palette colours collapse to the first index. Line-start count is the row body's byte length.
 public enum RLE8Encoder {
 
     public static func encode(_ sheet: SpriteSheet, paletteID: Int = 0, palette: [UInt8]? = nil,
@@ -38,7 +31,6 @@ public enum RLE8Encoder {
             throw GraphicsEncodeError.bufferSize(expected: surfaceWidth * surfaceHeight * 4, actual: rgba.count)
         }
 
-        // Nearest palette index, memoised on the 24-bit colour.
         var cache: [UInt32: UInt8] = [:]
         func nearest(_ r: UInt8, _ g: UInt8, _ b: UInt8) -> UInt8 {
             let key = UInt32(r) << 16 | UInt32(g) << 8 | UInt32(b)

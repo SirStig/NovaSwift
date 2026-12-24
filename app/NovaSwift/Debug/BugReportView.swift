@@ -1,24 +1,8 @@
 import SwiftUI
 
-/// "Report a Bug": describe what happened, then hand a diagnostic bundle to the
-/// share sheet (TestFlight feedback, mail, Discord, wherever).
-///
-/// The point of this screen is that a bug report should carry the *state*, not
-/// just a screenshot and a sentence. `BugReport.make` assembles the pilot save,
-/// the recent log (including every control-bit write and what set it) and the
-/// self-test results; all this view does is collect the one thing the app can't
-/// know — what the player expected to happen — and get the file off the device.
-///
-/// The finished summary is shown before sharing on purpose: the reporter can see
-/// exactly what they're about to send, rather than being asked to trust it.
-///
-/// This is the standalone sheet (Settings ▸ Support). The same content lives in
-/// the developer console's **Report** tab — both are `BugReportPanel`.
 struct BugReportView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var pilot: PilotStore
-    /// Live-session context for the self-test (nil outside flight, which is fine
-    /// — the data-set and pilot checks still run).
     var debug: DebugController?
     @Environment(\.dismiss) private var dismiss
 
@@ -40,16 +24,8 @@ struct BugReportView: View {
     }
 }
 
-/// Near-black panel colour shared by the standalone bug-report sheet.
 let devPanelBackground = Color(red: 0.045, green: 0.05, blue: 0.06)
 
-/// The bug-report form + results, usable both as the Settings sheet's content
-/// and as the console's Report tab. Two columns when `wide`:
-///  * left — "Describe it" (framed editor, character count, Create Report) and
-///    "What gets included" (icon list + privacy note);
-///  * right — the freshly built "Report ready" card (file, path, content pills,
-///    Show in folder / Share / Copy path, the summary text) above "Previous
-///    reports" (cards with date + size, reveal/copy, two-press delete).
 struct BugReportPanel: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var pilot: PilotStore
@@ -61,7 +37,6 @@ struct BugReportPanel: View {
     @State private var building = false
     @State private var failure: String?
     @State private var previous: [URL] = []
-    /// The report whose delete button has been pressed once.
     @State private var confirmDelete: URL?
 
     private static let included: [(symbol: String, title: String, detail: String)] = [
@@ -252,8 +227,6 @@ struct BugReportPanel: View {
         }
     }
 
-    /// "Show in folder" on the Mac, a share sheet on iOS, nothing on tvOS
-    /// (which has neither — the path is shown instead).
     @ViewBuilder private func revealChip(_ url: URL, title: String) -> some View {
         #if os(macOS)
         DevChip(title: title, symbol: "folder") {
@@ -373,9 +346,6 @@ struct BugReportPanel: View {
     }
 }
 
-/// The console's **Report** tab: `BugReportPanel` on the console's own dark
-/// surface, wired to the live `DebugController` so the bundled self-test can
-/// also check the flight session.
 struct DevReportPane: View {
     @EnvironmentObject private var model: AppModel
     let debug: DebugController

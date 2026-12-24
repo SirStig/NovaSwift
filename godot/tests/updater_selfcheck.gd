@@ -1,8 +1,4 @@
-# Headless check of the auto-updater's logic (godot/updater/): semver, release selection, URL allow-list,
-# manifest parsing + validation, RSA signature verification (test keypair made here), sha256 / size checks,
-# archive extraction (zip + tar.gz, zip-slip), the file swap with rollback and crash recovery in a scratch
-# folder, and updater-mode argument parsing. No network, no GDExtension, no data folder needed.
-#   godot --headless --path godot -s res://tests/updater_selfcheck.gd
+# No network, GDExtension or data. Run: godot --headless --path godot -s res://tests/updater_selfcheck.gd
 extends SceneTree
 
 const Semver = preload("res://updater/Semver.gd")
@@ -124,8 +120,7 @@ func _channels() -> void:
 	_ok(by_tag["v1.3.0"] == "experimental", "GitHub pre-release flag marks experimental")
 	_ok(by_tag["v1.4.0-experimental.1"] == "experimental" and by_tag["v1.5.0-rc.1"] == "experimental", "semver suffix marks experimental")
 	_ok(by_tag["v1.2.0"] == "stable", "plain release is stable")
-	# Experimental off: GitHub-flagged pre-releases are skipped; suffix-only ones stay candidates and their signed
-	# manifest channel decides (so a stable-signed full release tagged v0.7.0-beta.2 reaches everyone).
+	# Experimental off: GitHub pre-releases are skipped; suffix-only ones are decided by their signed channel.
 	var off: Array = UpdateChecker.candidates(list, "1.0.0", false)
 	var off_tags: Array = off.map(func(r): return str(r["tag"]))
 	_ok(off.size() == 3 and not off_tags.has("v1.3.0"), "experimental off: flagged pre-release skipped, suffix-only kept for the signed check")
@@ -133,7 +128,6 @@ func _channels() -> void:
 	_ok(all_c.size() == 4 and str(all_c[0]["version"]) == "1.5.0-rc.1" and str(all_c[3]["version"]) == "1.2.0", "experimental on: all candidates, newest first")
 	_ok(str(UpdateChecker.newest_stable(list)["version"]) == "1.2.0", "newest_stable ignores experimental releases")
 	_ok(UpdateChecker.newest_stable([flagged, suffixed]).is_empty(), "no stable release -> {}")
-	# the signed channel is optional but, when present, must be known
 	var good: Dictionary = UpdateManifest.parse('{"schema":1,"version":"1.3.0","channel":"experimental","platforms":{}}'.to_utf8_buffer())
 	_ok(bool(good["ok"]) and UpdateManifest.channel_of(good["manifest"], "stable") == "experimental", "signed channel read (wins over the GitHub flag)")
 	var none: Dictionary = UpdateManifest.parse('{"schema":1,"version":"1.3.0","platforms":{}}'.to_utf8_buffer())
@@ -281,7 +275,6 @@ func _swap() -> void:
 	UpdateInstall.discard_backup(install)
 	_ok(not DirAccess.dir_exists_absolute(install.path_join(".update_bak")), "backup discarded after a good start")
 
-	# failure half-way: everything is restored, nothing new is left behind
 	var f: Array = _make_install("swap_fail")
 	var fr: Dictionary = UpdateInstall.apply(f[0], f[1], {"fail_after": 2})
 	_ok(not bool(fr["ok"]) and bool(fr["rolled_back"]), "injected failure reports a rollback")
@@ -291,7 +284,6 @@ func _swap() -> void:
 	_ok(_read(f[0].path_join("data/keep.txt")) == "user data", "rollback left user data alone")
 	_ok(not DirAccess.dir_exists_absolute(f[0].path_join(".update_bak")), "backup folder removed after rollback")
 
-	# crash recovery: a journal still saying "swapping" is rolled back by recover()
 	var c: Array = _make_install("swap_crash")
 	var cinstall: String = c[0]
 	var backup: String = UpdateInstall.backup_dir(cinstall)
@@ -304,7 +296,6 @@ func _swap() -> void:
 	_ok(UpdateInstall.recover(cinstall), "recover() rolls the crashed swap back")
 	_ok(_read(cinstall.path_join("NovaSwift.pck")) == "old pck" and not FileAccess.file_exists(cinstall.path_join("libnew.so")), "crash recovery restored the install")
 
-	# state note for the next game start
 	UpdateInstall.write_state({"status": "installed", "to": "1.2.0"})
 	_ok(str(UpdateInstall.read_state().get("status", "")) == "installed", "state round-trips")
 	UpdateInstall.clear_state()

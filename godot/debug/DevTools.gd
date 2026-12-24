@@ -1,5 +1,5 @@
 # NOVA Swift — the Debug Suite host (port of app/NovaSwift/Debug/: DevConsoleView, DevToolsPane,
-# DebugController, DebugMetricsChip, FrameProfiler/PerfMonitor feeds). See docs/GODOT_LAYER.md
+# DebugController, DebugMetricsChip, FrameProfiler/PerfMonitor feeds). See godot/README.md
 # "Debug suite".
 #
 # One CanvasLayer owned by Main.gd (and queried by Settings / the pause menu through the
@@ -31,7 +31,6 @@ const HDViewer = preload("res://debug/HDViewer.gd")
 signal opened
 signal closed
 
-# [id, label, SF-symbol-style glyph (NovaSVG)] -- the glyphs are Apple's DevConsoleTab.systemImage.
 const TABS := [
 	["console", "Console", "terminal.fill"], ["tools", "Tools", "slider.horizontal.3"],
 	["state", "State", "person.text.rectangle"], ["bits", "Bits", "switch.2"],
@@ -39,21 +38,17 @@ const TABS := [
 	["govts", "Govts", "flag.fill"], ["checks", "Checks", "checklist"],
 	["report", "Report", "ladybug.fill"],
 ]
-## Panes that live in the right-hand inspector rail on a wide panel (Apple's inspectorCases);
-## state / checks / report take the full width; the console is the left half.
 const RAIL_TABS := ["tools", "bits", "ships", "outfits", "govts"]
 const FULL_TABS := ["state", "checks", "report"]
 const WIDE_BREAKPOINT := 900.0
 const WINDOW := 0.5                 # metrics window, seconds
 const SPIKE_MS := 33.0              # a frame over this reads as a hitch
 
-## Set by Main: true only during live in-flight gameplay (the corner chip shows only then).
 var flight_live := Callable()
 var dbg: Object                     # NovaDebug (bridge), null when the extension is older
 var nova: Object                    # NovaWorld
 var is_open := false
 var current := "console"
-## Latest profile_snapshot() as a Dictionary (fps, frame ms, phases, spike...).
 var snapshot := {}
 
 var _to_screen := Callable()
@@ -96,7 +91,7 @@ func setup(nova_obj: Object, to_screen_cb := Callable()) -> void:
 	layer = 100
 	add_to_group("nova_devtools")
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	# Godot's own log -> queue -> Swift ring buffer (OS.add_logger exists since Godot 4.5).
+	# OS.add_logger needs Godot 4.5.
 	_logger = DevLogger.new()
 	OS.add_logger(_logger)
 	if ClassDB.class_exists("NovaDebug"):
@@ -117,19 +112,16 @@ func _exit_tree() -> void:
 		_logger = null
 
 
-## Apple GameSettings.debugModeEnabled (Settings > Developer > Debug mode).
 func debug_enabled() -> bool:
 	return bool(Prefs.get_value("developer", "debug_mode"))
 
 
-## True while flight input must not be read: the suite is open (or closed this very frame, so
-## the key that closed it is not also read as a flight command).
+## Also true the frame it closes, so the closing key isn't read as a flight command.
 func captures_input() -> bool:
 	var viewer := _hd != null and is_instance_valid(_hd)
 	return is_open or viewer or _ctx != null or Engine.get_process_frames() <= _released_frame
 
 
-## Run a console line; returns [{kind, text}] (the pane shows them via the shared log).
 func run(line: String) -> Array:
 	if dbg == null:
 		return []
@@ -139,7 +131,6 @@ func run(line: String) -> Array:
 	return out if out is Array else []
 
 
-## Right-click / long-press menu (Apple DevContextMenu). `pick` is nova.dbg_pick JSON.
 func show_context(pick: Dictionary, at: Vector2) -> void:
 	dismiss_context()
 	if not debug_enabled() or dbg == null:
@@ -335,8 +326,6 @@ func _process(delta: float) -> void:
 			dbg.log_append(row[0], "Godot", row[1])
 	if dbg == null or not debug_enabled():
 		return
-	# Cheats/profiler wiring + frame profiler phases (Godot's own monitors; the engine's sim
-	# sub-phases arrive through World.profiler inside the bridge).
 	dbg.frame_tick(true)
 	dbg.profile_record("godot process", Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
 	dbg.profile_record("godot physics", Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
@@ -384,7 +373,6 @@ func _refresh_chip() -> void:
 		_metrics_dot.add_theme_stylebox_override("panel", st)
 
 
-## The measurement grid is a persisted setting on Apple (uiDebugOverlay); mirror console changes.
 func _sync_prefs() -> void:
 	var st = JSON.parse_string(dbg.state_json())
 	if not (st is Dictionary) or not st.has("cheats"):
@@ -396,7 +384,6 @@ func _sync_prefs() -> void:
 		Prefs.save()
 
 
-## Flags (god, fuel, ai, uidebug, perf) as of the last metrics window.
 func flags() -> Dictionary:
 	return _last_flags
 
@@ -433,7 +420,6 @@ func _build_panel() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.theme = DevUI.theme()
 	add_child(_root)
-	# Backdrop scrim: dims the game and swallows clicks outside the panel (a click closes it).
 	_scrim = ColorRect.new()
 	_scrim.color = Color(0, 0, 0, 0.52)
 	_scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -459,7 +445,6 @@ func _build_panel() -> void:
 	_root.add_child(_panel)
 	var v := DevUI.vbox(_panel, 0)
 
-	# Header: icon tile + title, live metrics capsule, the tab strip, close.
 	var head_bg := PanelContainer.new()
 	var hs := DevUI.panel_style(Color(DevUI.GREEN.r, DevUI.GREEN.g, DevUI.GREEN.b, 0.05), Color(0, 0, 0, 0), 0)
 	hs.content_margin_left = 14
@@ -501,7 +486,6 @@ func _build_panel() -> void:
 	close_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	DevUI.rule(v, Color(DevUI.GREEN.r, DevUI.GREEN.g, DevUI.GREEN.b, 0.22))
 
-	# Body: [console | inspector rail], with a full-width layer for State / Checks / Report.
 	_body = Control.new()
 	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -539,7 +523,6 @@ func _build_panel() -> void:
 
 func _fit_panel() -> void:
 	var vp := get_viewport().get_visible_rect().size
-	# A centred drop-down: wide but never edge to edge, ~80% tall, never under 380 px.
 	var w := clampf(vp.x - 40.0, 320.0, 1560.0)
 	var h := clampf(vp.y * 0.82, 380.0, 880.0)
 	h = minf(h, maxf(300.0, vp.y - 24.0))
@@ -549,7 +532,6 @@ func _fit_panel() -> void:
 	_wide = w >= WIDE_BREAKPOINT
 	_title.visible = w >= 760.0
 	_metrics_label.get_parent().get_parent().visible = w >= 900.0
-	# Tab labels: selected always shows its name; others collapse to icons when tight.
 	var roomy := w >= 1400.0
 	for t in TABS:
 		var b: Button = _tab_buttons[t[0]]
@@ -592,7 +574,6 @@ func pane(tab: String) -> Control:
 		"report": p = ReportPane.new()
 		_: return null
 	p.set_anchors_preset(Control.PRESET_FULL_RECT)
-	# Inset so content never touches the panel edge / rail divider.
 	if tab == "console":
 		_left.add_child(p)
 	elif tab in RAIL_TABS:
@@ -607,8 +588,6 @@ func pane(tab: String) -> Control:
 	return p
 
 
-## Which inspector pane the rail is showing: the current tab when it is a rail tab, else the
-## last one used (Apple falls back to Tools).
 func _rail_now() -> String:
 	return current if current in RAIL_TABS else _rail_tab
 
@@ -639,7 +618,6 @@ func _show_tab(tab: String) -> void:
 	current = tab
 	if tab in RAIL_TABS:
 		_rail_tab = tab
-	# The pane(s) this layout needs: the tab itself, plus console + rail when wide.
 	var p := pane(tab)
 	if _wide and tab != "console" and not (tab in FULL_TABS):
 		pane("console")

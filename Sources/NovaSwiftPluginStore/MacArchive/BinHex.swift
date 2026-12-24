@@ -1,7 +1,6 @@
 import Foundation
 import NovaSwiftKit
 
-/// BinHex 4.0 (.hqx) codec, written from the public format description.
 enum BinHex {
     private static let alphabet = Array("!\"#$%&'()*+,-012345689@ABCDEFGHIJKLMNPQRSTUVXYZ[`abcdefhijklmpqr".utf8)
     private static let lookup: [Int8] = {
@@ -20,13 +19,12 @@ enum BinHex {
         return nil
     }
 
-    /// Offset of the opening ':' of the encoded body, or nil if this isn't BinHex.
+    /// Offset of the opening ':'; nil if not BinHex.
     static func bodyStart(_ b: [UInt8]) -> Int? {
         let banner = Array("must be converted with BinHex".utf8)
         var i = 0
         if let at = find(banner, in: b.prefix(8192)) { i = at }
         else {
-            // Bare body: ':' after optional whitespace at the very start.
             while i < min(b.count, 64), [0x20, 0x0A, 0x0D, 0x09].contains(b[i]) { i += 1 }
             return (i < b.count && b[i] == UInt8(ascii: ":")) ? i : nil
         }
@@ -37,7 +35,6 @@ enum BinHex {
         return nil
     }
 
-    /// `budget`: the most the decoded file may take (see `MacBytes.maxUnpackedBytes`).
     static func decode(_ b: [UInt8], budget: Int = MacBytes.maxUnpackedBytes) throws -> MacFile {
         guard let start = bodyStart(b) else { throw MacArchiveError.unrecognized }
         var raw: [UInt8] = []
@@ -71,7 +68,6 @@ enum BinHex {
         return MacFile(name: name, fileType: type, creator: creator, data: data, rsrc: rsrc)
     }
 
-    /// Encoder, used by tests.
     static func encode(_ f: MacFile, name: String) -> [UInt8] {
         var body: [UInt8] = []
         let nm = MacRoman.encode(name) ?? Array(name.utf8)

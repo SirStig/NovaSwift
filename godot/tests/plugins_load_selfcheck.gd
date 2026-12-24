@@ -1,21 +1,5 @@
-# Headless "does this plug-in fully load and play" check, one plug-in (or plug-in combination) per run.
-# Driven by scripts/plugins-check.sh, which stages the plug-in in a scratch folder and sets:
-#   NOVA_PLUGINS_DIR     scratch folder holding ONLY the plug-in(s) under test (found like the user plug-in folder)
-#   NOVA_PLUGIN_HOME     scratch data root (state file + Plug-ins folder);  NOVA_PLUGIN_STATE, NOVA_PILOTS_DIR likewise
-#   NOVA_DATA_DIR        the base game data
-#   NOVA_PLUGCHECK_NAME  label for the report
-#   NOVA_PLUGCHECK_ENABLE  comma list of bundle ids to switch on under manual order (optional sub-items, TCs);
-#                        empty = the original rule (everything loads) + any total conversion enabled
-#   NOVA_PLUGCHECK_TCADDONS  "<tc id>=<plug-in id>[,<id>...]": put those installed plug-ins on the total conversion's own
-#                        add-on list (the Plugins screen's "Add plug-in to <TC>") instead of staging files in its Plug-Ins
-#   NOVA_PLUGCHECK_MEDIA JSON from `novaswift-extract desc-movies ...`: every dësc movie / font and whether the shared
-#                        Swift resolution finds it; Godot must resolve the same files and be able to play them
-#   NOVA_PLUGCHECK_REF   JSON from `novaswift-extract merged-counts ...` (the shared Swift code Apple uses): the
-#                        per-type counts Godot must reproduce exactly
-#   NOVA_PLUGCHECK_ALL   "1" = run the pilot flow for every chär start scenario (default: the first, quick-start
-#                        smoke for the rest)
-#   NOVA_PLUGCHECK_NOFLOW "1" = only the load / parity / asset checks
-# Prints per-step "ok / FAIL / warn" lines, then `PLUGCHECK <name>: PASS|FAIL` and a `RESULT|...` summary row.
+# One plug-in (or combination) per run, via scripts/plugins-check.sh, which sets NOVA_PLUGINS_DIR, NOVA_PLUGIN_HOME / _STATE, NOVA_PILOTS_DIR, NOVA_DATA_DIR.
+# NOVA_PLUGCHECK_: NAME, ENABLE, TCADDONS "<tc>=<id>,...", MEDIA (desc-movies JSON), REF (merged-counts JSON), ALL=1, NOFLOW=1.
 extends SceneTree
 
 const Prefs = preload("res://Prefs.gd")
@@ -120,8 +104,7 @@ func _run() -> void:
 	quit(0 if ok else 1)
 
 
-## NOVA_PLUGCHECK_IMPORT=<zip | .rez | folder>: install through the bridge's import (the Plugins screen's
-## "Import..."), which unpacks into the user Plug-ins folder, then rescan like the screen does.
+## NOVA_PLUGCHECK_IMPORT=<zip | .rez | folder> installs via the bridge import.
 func _import_requested() -> void:
 	var src: String = OS.get_environment("NOVA_PLUGCHECK_IMPORT")
 	if src == "":
@@ -146,7 +129,6 @@ func _enable_requested() -> void:
 			break
 
 
-## NOVA_PLUGCHECK_TCADDONS: the per-conversion add-on list, driven through the same bridge calls as the screen.
 func _tc_addons_requested() -> void:
 	var spec: String = OS.get_environment("NOVA_PLUGCHECK_TCADDONS")
 	if spec == "":
@@ -164,7 +146,7 @@ func _tc_addons_requested() -> void:
 		for e in (info as Dictionary).get("list", []):
 			listed.append(str(e.id))
 	_check("the add-on list shows them in order", listed == Array(want), "%s vs %s" % [listed, want])
-	# Suggestions: a plug-in named for the conversion (EVO ... for EV Override) is "recommended".
+	# A plug-in named for the conversion (EVO for EV Override) is "recommended".
 	for id in want:
 		var row: Dictionary = {}
 		for e in (info as Dictionary).get("list", []):
@@ -172,9 +154,8 @@ func _tc_addons_requested() -> void:
 				row = e
 		if str(id).begins_with("EVO") and tc.contains("Override"):
 			_check("'%s' is marked made-for-this under %s" % [id, tc], str(row.get("compat", "")) == "recommended", str(row))
-	# Global plug-ins that are NOT on the list stay out (original rule).
 	_check("a list change marks the data for reload", pl.needs_reload())
-	# Persistence: the state file carries the lists under tcAddOns (the Apple UserDefaults JSON is the same shape).
+	# tcAddOns, same shape as Apple's UserDefaults JSON.
 	var sf: String = OS.get_environment("NOVA_PLUGIN_STATE")
 	if sf != "" and FileAccess.file_exists(sf):
 		var st: Variant = _j(FileAccess.get_file_as_string(sf))
@@ -209,8 +190,7 @@ func _parity(enabled_ids: Array) -> void:
 	summary["types"] = (ref.types as Dictionary).size()
 
 
-## Resource ids of `type` the plug-ins supply. Under a total conversion the TC's own Nova Files are the
-## base layer (source ""), so everything counts.
+## Under a TC its Nova Files are the base layer (source ""), so everything counts.
 func _contributed(type: String, lo: int, hi: int) -> Array:
 	var out: Array = []
 	var tc: bool = _tc_active()
@@ -272,7 +252,6 @@ func _asset_sweep() -> void:
 				failures.append(id)
 		if not failures.is_empty():
 			bad[t] = failures
-	# shän layers: engine / shield / lights / weapon / alt overlays of every hull the plug-ins define
 	var layer_counts: Dictionary = {"shield": 0, "engine": 0, "lights": 0, "weapon": 0, "alt": 0}
 	var shan_ids: Array = _contributed("shän", 128, 2048)
 	for id in shan_ids:
@@ -293,8 +272,7 @@ func _asset_sweep() -> void:
 	counts["rlëD"] = rle_contrib
 	print("   plug-in contributed assets: ", counts)
 	summary["contrib"] = n_total
-	# base-game parity: how many of the same kind fail to decode with NO plug-in is measured by the script's
-	# BASE run; here any failing plug-in resource is a real problem unless it is also undecodable in the original.
+	# A failing plug-in resource is a real problem unless the original can't decode it either.
 	for t in bad:
 		var ids: Array = bad[t]
 		_check("every contributed %s decodes" % t, false, "%d undecodable, e.g. %s" % [ids.size(), ids.slice(0, 12)])
@@ -309,7 +287,6 @@ func _media_search(list: Array) -> void:
 	var music_name: String = str(nova.title_music_name())
 	var found: String = TitleMusic.locate_in(roots, music_name)
 	print("   title music '", music_name, "' ->", found if found != "" else " (none)")
-	# Wherever the plug-in ships a file of that name the search must pick the highest-priority copy.
 	for r in roots:
 		var direct: String = ""
 		for ext in ["", ".mov", ".mp3"]:
@@ -319,7 +296,6 @@ func _media_search(list: Array) -> void:
 		if direct != "":
 			_check("title music resolves to the first search root that has it", found == direct, "%s vs %s" % [found, direct])
 			break
-	# every .mov that a dësc names must be locatable
 	var missing: Array = []
 	var named: int = 0
 	for id in range(128, 32768):
@@ -342,9 +318,7 @@ func _media_search(list: Array) -> void:
 			_warn("dësc movies not shipped with this install", str(missing.slice(0, 8)))
 
 
-## NOVA_PLUGCHECK_MEDIA (novaswift-extract desc-movies): Godot resolves the same movie files as the shared Swift code
-## (so the Apple app finds them too), each found clip is playable (converts through ffmpeg: .mov, .mp4, .gif), the
-## plug-in's / conversion's font files are the same, and the data's font name resolves to the shipped font.
+## Godot must resolve the same movies and fonts as the shared Swift code, and each clip must convert.
 func _media_parity(roots: PackedStringArray) -> void:
 	var path: String = OS.get_environment("NOVA_PLUGCHECK_MEDIA")
 	var imported_zip: bool = OS.get_environment("NOVA_PLUGCHECK_IMPORT").ends_with(".zip")
@@ -379,7 +353,6 @@ func _media_parity(roots: PackedStringArray) -> void:
 				if info.is_empty():
 					unplayable.append(name)
 				else:
-					# DescMovie.lookup is what every text dialog calls.
 					var clip: Dictionary = DescMovie.lookup(int(m.id))
 					if clip.is_empty():
 						unplayable.append("%s (lookup)" % name)
@@ -387,15 +360,13 @@ func _media_parity(roots: PackedStringArray) -> void:
 	if not movies.is_empty():
 		_check("Godot resolves the same %d dësc movie files as the shared Swift code (%d found)" % [movies.size(), found_n], bad.is_empty(), str(bad.slice(0, 6)))
 		if Movies.available():
-			# A clip ffmpeg cannot turn into video (e.g. The Frozen Heart's 3.6 KB KT.mov, apparently no video track) is
-			# skipped by DescMovie like the pref being off: a data quirk, reported, not a failure.
+			# Some clips can't become video (The Frozen Heart's KT.mov has no video track): a data quirk, not a failure.
 			if unplayable.is_empty():
 				_check("every found movie converts and is ready to play (%d distinct clips, mov/mp4/gif)" % sample_played.size(), true)
 			else:
 				_warn("clips ffmpeg cannot convert (skipped at play time)", str(unplayable))
 		else:
 			_warn("ffmpeg not installed: dësc movies are skipped (as with QuickTime Movies off)")
-	# Fonts the conversion ships next to its data.
 	var swift_fonts: Array = (ref as Dictionary).get("fontFiles", [])
 	var godot_fonts: Array = _j(pl.font_files())
 	var sf: Array = swift_fonts.map(func(p): return str(p).get_file())
@@ -415,8 +386,7 @@ func _media_parity(roots: PackedStringArray) -> void:
 				font != null and font != ClassicTheme.ARIMO and font != ClassicTheme.RUBIK)
 
 
-## An imported zip: every movie the loaded data names for its plug-in is found, i.e. the import extracted the
-## media that only ever lived inside the archive (ARPIA2's gasminer.mov / credits.mov).
+## The import must extract media that only lived in the archive (ARPIA2).
 func _imported_media_check() -> void:
 	var missing: Array = []
 	var named: int = 0
@@ -449,7 +419,6 @@ func _flow() -> void:
 		var sc: Dictionary = scen[i]
 		if i == 0 or all:
 			continue
-		# quick smoke for the other starts: the pilot builds, the world builds, the first frames run
 		var pid: String = nova.pilot_create(pilots, int(sc.id), "Smoke %d" % i, true, "", "")
 		if pid == "" or not nova.make_world(-1):
 			smoke_failed.append(str(sc.name))
@@ -496,7 +465,6 @@ func _scenario_flow(pilots: String, sc: Dictionary) -> void:
 		_check("take off", nova.launch())
 	await _frames(1)
 
-	# land for real: the launch put us beside the stellar
 	var landed: bool = nova.attempt_land()
 	if not landed:
 		landed = await _land_somewhere()
@@ -506,7 +474,6 @@ func _scenario_flow(pilots: String, sc: Dictionary) -> void:
 		_check("launch from the spaceport", nova.launch())
 	await _frames(1)
 
-	# flight: thrust, turn, fire, a few seconds, then draw
 	for i in 90:
 		nova.set_intent(i % 40 < 15, false, true, false, false, i < 30 and i % 10 == 0, false)
 		_step()
@@ -597,7 +564,7 @@ func _services(pilots: String) -> void:
 	var info: Dictionary = _j(nova.spaceport_info())
 	print("   landed at ", info.name, ": trade=", info.trade, " outfitter=", info.outfitter, " shipyard=", info.shipyard, " bar=", info.get("bar", false))
 	_check("landing description present", str(info.description) != "" or str(info.name) != "")
-	# The starting stellar rarely has every service: hop through docked stellars until each one has been opened.
+	# The start stellar rarely has every service, so hop until each is opened.
 	var seen: Dictionary = {}
 	var order: Array = range(128, 1700)
 	var landed_spob: int = int(nova.landed_spob_id())
@@ -649,7 +616,6 @@ func _services(pilots: String) -> void:
 			_warn("no stellar in this data offers the %s service" % s)
 	_check("at least the outfitter, shipyard and trade center opened somewhere",
 		seen.has("trade") and seen.has("outfitter") and seen.has("shipyard"), str(seen.keys()))
-	# the stellar picture each service shows
 	var pics: int = 0
 	var info2: Dictionary = _j(nova.spaceport_info())
 	var lp: int = nova.spaceport_picture_id(1, int(info2.get("id", -1)))
@@ -660,7 +626,6 @@ func _services(pilots: String) -> void:
 	sp.close()
 	sp.queue_free()
 	await _frames(1)
-	# leave whichever stellar the hop ended on by relaunching in the caller; re-seat into the starting system state
 	nova.debug_dock_at(landed_spob)
 
 
@@ -712,8 +677,6 @@ func _map_and_jump() -> void:
 		"now in %d, wanted %d" % [nova.nav_current_system(), dest])
 
 
-## A mission whose offer dësc names a movie: StoryScreens finds it in the plug-in folders, converts it (ffmpeg)
-## and reports it ready -- the chain the offer dialog uses.
 func _offer_movie_chain() -> void:
 	var ss = StoryScreens.new()
 	root.add_child(ss)

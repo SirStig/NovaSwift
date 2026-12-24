@@ -2,20 +2,12 @@
 import SwiftUI
 import UIKit
 
-/// The Touch tab: a live preview of the on-screen flight cockpit at the device's
-/// aspect, over a dimmed starfield, plus an inspector. Drag a control to move it
-/// (8pt grid, snapping to the safe-area edges; stored edge-anchored so it
-/// survives rotation); select one to resize it, re-bind its action, hide or
-/// remove it. Edits save immediately (like pad bindings) — Cancel/Done only
-/// close the screen. The preview draws with the very same `TouchMetrics`,
-/// `TouchControlVisual` and `TouchControl` geometry the game overlay uses.
+/// Uses the same geometry as the game overlay. Edits save immediately.
 struct TouchTab: View {
     @EnvironmentObject private var model: AppModel
 
     @State private var selectedID: String?
-    /// The dragged control's box when the drag began (safe-area space).
     @State private var dragOrigin: CGRect?
-    /// A press only selects; it becomes a move once the finger travels a little.
     @State private var dragging = false
     @State private var adding = false
     @State private var newAction: GameAction = .hailTarget
@@ -25,14 +17,12 @@ struct TouchTab: View {
     private static let space = "touchCanvas"
 
 
-    /// The device in landscape (flight is landscape), in points.
     private var device: CGSize {
         let b = UIScreen.main.bounds.size
         return CGSize(width: max(b.width, b.height), height: min(b.width, b.height))
     }
 
-    /// Landscape safe-area insets, approximated: notch phones inset the sides
-    /// and the home indicator; iPads have effectively none.
+    /// Approximated.
     private var insets: (h: CGFloat, bottom: CGFloat) {
         UIDevice.current.userInterfaceIdiom == .phone ? (47, 21) : (0, 0)
     }
@@ -83,7 +73,6 @@ struct TouchTab: View {
             Color(white: 0.03)
             starfield
             Color.black.opacity(0.35)
-            // Tapping the empty sky deselects.
             Color.clear.contentShape(Rectangle())
                 .onTapGesture { selectedID = nil }
                 .cursorClickable { selectedID = nil }
@@ -186,7 +175,6 @@ struct TouchTab: View {
 
     private func endMove(_ id: String) {
         if dragging, let i = layout.index(of: id) {
-            // Hug whichever corner the control ended up nearest.
             let r = layout.controls[i].frame(in: area, unit: u)
             model.touchLayout.controls[i].place(r, in: area, unit: u, reanchor: true)
         }
@@ -194,8 +182,6 @@ struct TouchTab: View {
         dragging = false
     }
 
-    /// Snap a box to the 8pt grid (measured from the edges it is anchored to),
-    /// pull it onto a nearby safe-area edge, and keep it on screen.
     private func snapped(_ r: CGRect, anchor: TouchCorner) -> CGRect {
         let g = Self.grid, e = Self.edgeSnap
         var x = r.minX, y = r.minY
@@ -222,8 +208,6 @@ struct TouchTab: View {
                width: r.width, height: r.height)
     }
 
-    /// Nudge the selected control by whole grid steps — the controller-friendly
-    /// alternative to dragging.
     private func nudge(_ dx: CGFloat, _ dy: CGFloat) {
         guard let id = selectedID, let i = layout.index(of: id) else { return }
         let r = clamped(layout.controls[i].frame(in: area, unit: u).offsetBy(dx: dx, dy: dy))

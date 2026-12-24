@@ -1,8 +1,6 @@
 import SwiftUI
 import GameController
 
-/// A path authored in millimetres, scaled to points and shifted so `origin`
-/// (the art's top-left, in mm) lands at the view's top-left.
 private struct ArtPath: Shape {
     let source: Path
     let scale: CGFloat
@@ -13,8 +11,7 @@ private struct ArtPath: Shape {
     }
 }
 
-/// Type erasure that keeps `strokeBorder` (an inset stroke, so highlights never
-/// spill past the control's own outline).
+/// Keeps `strokeBorder` through type erasure.
 private struct AnyInsettableShape: InsettableShape {
     private let build: @Sendable (CGRect, CGFloat) -> Path
     private var inset: CGFloat = 0
@@ -23,7 +20,6 @@ private struct AnyInsettableShape: InsettableShape {
     func inset(by amount: CGFloat) -> AnyInsettableShape { var s = self; s.inset += amount; return s }
 }
 
-/// The d-pad plate: one cross (two overlapping bars), not four squares.
 private struct CrossShape: Shape {
     func path(in rect: CGRect) -> Path {
         let t = rect.width * 0.34, r = t * 0.3
@@ -36,7 +32,6 @@ private struct CrossShape: Shape {
     }
 }
 
-/// A control's own outline (also its hit shape). `mm` = points per millimetre.
 private func rimShape(_ c: PadControl, mm: CGFloat) -> AnyInsettableShape {
     switch c.kind {
     case .round, .stick: return AnyInsettableShape(Circle())
@@ -50,7 +45,6 @@ private func rimShape(_ c: PadControl, mm: CGFloat) -> AnyInsettableShape {
     }
 }
 
-/// One margin label in the callout columns.
 private struct Callout: Identifiable {
     let id: String
     let button: PadButton?          // nil = a greyed, unpressable note
@@ -63,20 +57,17 @@ private struct Callout: Identifiable {
 }
 
 
-/// Twice the signed area of triangle abc: >0 when c is left of a→b.
+/// >0 when c is left of a→b.
 private func orient(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint) -> CGFloat {
     (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
 }
 
-/// True when segments p1–p2 and p3–p4 properly cross (touching at a shared
-/// endpoint or running collinear doesn't count).
 private func segmentsCross(_ p1: CGPoint, _ p2: CGPoint, _ p3: CGPoint, _ p4: CGPoint) -> Bool {
     let d1 = orient(p3, p4, p1), d2 = orient(p3, p4, p2)
     let d3 = orient(p1, p2, p3), d4 = orient(p1, p2, p4)
     return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))
 }
 
-/// Do two elbow leaders (each label → gutter → anchor) cross?
 private func leadersCross(_ a: [CGPoint], _ b: [CGPoint]) -> Bool {
     for i in 0..<(a.count - 1) {
         for j in 0..<(b.count - 1) where segmentsCross(a[i], a[i + 1], b[j], b[j + 1]) { return true }
@@ -84,8 +75,7 @@ private func leadersCross(_ a: [CGPoint], _ b: [CGPoint]) -> Bool {
     return false
 }
 
-/// Shrink a shell toward a point just above its centre. A normal inset pinches
-/// the grip valley; this scale stays one simple polygon. Distances are millimetres.
+/// A normal inset pinches the grip valley, so scale instead.
 private func insetPath(_ source: Path, dist: CGFloat) -> Path {
     let bb = source.boundingRect
     let c = CGPoint(x: bb.midX, y: bb.midY - bb.height * 0.05)
@@ -97,14 +87,9 @@ private func insetPath(_ source: Path, dist: CGFloat) -> Path {
     return source.applying(transform)
 }
 
-/// The drawn controller with Steam-style callouts: the silhouette near the top
-/// of the canvas, every control a cursor-pressable hit target, and an elbow
-/// leader from each control to a label in the left/right margin.
 struct ControllerCanvas: View {
     let style: PadStyle
     let bindings: PadBindings
-    /// The connected pad when it is of this style's family — its own control
-    /// names then label the callouts.
     let livePad: GCExtendedGamepad?
     let pressed: Set<PadButton>
     let selectedButton: PadButton?
@@ -119,7 +104,6 @@ struct ControllerCanvas: View {
             let b = art.bounds
             let labelW = min(190, max(96, geo.size.width * 0.17))
             let gutter: CGFloat = 40
-            // Fit the pad (triggers included) between the label columns; top-aligned.
             let s = max(1, min((geo.size.width - 2 * (labelW + gutter)) / b.width, (geo.size.height - 8) / b.height))
             let ox = (geo.size.width - b.width * s) / 2 - b.minX * s
             let oy = 4 - b.minY * s
@@ -141,7 +125,7 @@ struct ControllerCanvas: View {
         let inside = art.decor.filter { !$0.spills }
         let outside = art.decor.filter(\.spills)
         return ZStack(alignment: .topLeading) {
-            // Triggers and bumpers sit behind the shell, so the body covers their lower half.
+            // Behind the shell.
             ForEach(art.controls.filter(\.isTrigger)) { c in
                 controlView(c, bounds: b, s: s)
             }
@@ -172,7 +156,7 @@ struct ControllerCanvas: View {
             ForEach(outside) { decorView($0, bounds: b, s: s) }
                 .allowsHitTesting(false)
             ForEach(art.controls.filter { !$0.isShoulder }) { c in controlView(c, bounds: b, s: s) }
-            // Shoulder names paint after the shell, so the body doesn't slice them.
+            // After the shell so it doesn't slice the names.
             ForEach(art.controls.filter(\.isShoulder)) { c in
                 Text(c.glyph)
                     .font(.system(size: (c.isTrigger ? 3.4 : 3.2) * s, weight: .bold, design: .rounded))
@@ -227,8 +211,6 @@ struct ControllerCanvas: View {
     }
 
 
-    /// Where a leader meets a control (mm): the edge facing its label column —
-    /// never the centre, which carries the glyph.
     private func anchor(of c: PadControl) -> CGPoint {
         let dir: CGFloat = c.side == .left ? -1 : 1
         let w = c.size.width, h = c.size.height
@@ -239,7 +221,6 @@ struct ControllerCanvas: View {
             let dx = dir * w * 0.46
             return CGPoint(x: c.center.x + dx, y: c.center.y + dx * CGFloat(sin(c.rotation * .pi / 180)))
         case .trigger:
-            // The part that shows above the bumper.
             return CGPoint(x: c.center.x + dir * w * 0.44, y: c.center.y - h * 0.38)
         case .dpadArm(let d):
             switch d {
@@ -247,7 +228,6 @@ struct ControllerCanvas: View {
             case .down: return CGPoint(x: c.center.x, y: c.center.y + h / 2)
             case .left, .right:
                 let outward = (d == .left) == (c.side == .left)
-                // The arm facing the label is reached at its end; the other one over its top edge.
                 return outward ? CGPoint(x: c.center.x + (d == .left ? -w / 2 : w / 2), y: c.center.y)
                                : CGPoint(x: c.center.x, y: c.center.y - h / 2)
             }
@@ -275,8 +255,6 @@ struct ControllerCanvas: View {
         let body = art.body.boundingRect
         let rowH: CGFloat = 40, gap: CGFloat = 5
         func scr(_ p: CGPoint) -> CGPoint { CGPoint(x: origin.x + p.x * s, y: origin.y + p.y * s) }
-        // Leaders run horizontally from the label to a gutter just outside the
-        // body, then straight to the anchor.
         let gutterL = origin.x + body.minX * s - 12, gutterR = origin.x + body.maxX * s + 12
         let labelEdgeL = gutterL - 24, labelEdgeR = gutterR + 24
         let top = rowH / 2 + 4
@@ -294,7 +272,6 @@ struct ControllerCanvas: View {
             func line(_ item: Callout, _ y: CGFloat) -> [CGPoint] {
                 [CGPoint(x: isLeft ? labelEdgeL : labelEdgeR, y: y), CGPoint(x: isLeft ? gutterL : gutterR, y: y), scr(item.anchor)]
             }
-            // order[slot] = index into `sorted`; swap slots until no two leaders cross.
             var order = Array(0..<n)
             for _ in 0..<200 {
                 var pair: (Int, Int)?
@@ -369,9 +346,7 @@ struct ControllerCanvas: View {
 
 private struct PadControlView: View {
     let control: PadControl
-    /// Points per millimetre.
     let mm: CGFloat
-    /// Category of the bound action; tints the control itself.
     let categoryTint: Color?
     let pressed: Bool
     let selected: Bool
@@ -384,11 +359,9 @@ private struct PadControlView: View {
         let rim = rimShape(control, mm: mm)
         ZStack {
             face
-            // Bound = the control itself takes its category's colour.
             if let categoryTint { rim.fill(categoryTint.opacity(0.42)) }
             if pressed { rim.fill(.white.opacity(0.5)) }
             if selected || hot || pulsing {
-                // Inset stroke: never outside the control's own outline.
                 rim.strokeBorder(selected ? novaAmber : (categoryTint ?? novaAmber), lineWidth: 2)
                     .opacity(pulsing && !selected ? (pulse ? 1 : 0.25) : 1)
             }
@@ -421,7 +394,6 @@ private struct PadControlView: View {
             ZStack {
                 Circle().fill(control.fill.map { AnyShapeStyle(LinearGradient(colors: [$0, $0.opacity(0.7)], startPoint: .top, endPoint: .bottom)) }
                               ?? AnyShapeStyle(plastic))
-                // Dome: a soft highlight up-left.
                 Circle().fill(RadialGradient(colors: [.white.opacity(0.38), .clear], center: UnitPoint(x: 0.35, y: 0.28),
                                              startRadius: 0, endRadius: w * 0.55))
                 Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.45), .black.opacity(0.45)],
@@ -435,7 +407,6 @@ private struct PadControlView: View {
             }
         case .stick:
             ZStack {
-                // Concave cap: darker in the middle, lit rim, highlight at the top-left lip.
                 Circle().fill(RadialGradient(colors: [Color(white: 0.12), Color(white: 0.34)], center: .center,
                                              startRadius: 0, endRadius: w * 0.5))
                 Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.5), .black.opacity(0.6)],
@@ -468,7 +439,6 @@ private struct PadControlView: View {
                 shape.strokeBorder(Color.white.opacity(0.22), lineWidth: line)
             }
         case .dpadArm(let dir):
-            // The cross is one decor plate; the arm only carries its arrow.
             Image(systemName: dpadSymbol(dir)).font(.system(size: min(w, h) * 0.38, weight: .bold))
                 .foregroundStyle(.white.opacity(0.55))
         }

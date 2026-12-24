@@ -3,15 +3,8 @@ import UniformTypeIdentifiers
 import NovaSwiftKit
 import NovaSwiftStory
 
-/// The saved-pilot roster, presented as an authentic EV Nova dialog (the real
-/// game used the OS file dialog to open a `.plt`, so a multi-save browser is a
-/// port addition — drawn in the game's idiom via `NovaDialog`). Each row is a
-/// **pilot identity** (`PilotRoster.PilotGroup`), which may have up to 3
-/// independent save slots — tapping a row opens `PilotGroupDetailView` to
-/// choose a slot (or Continue) rather than jumping straight into the game.
 struct PilotListView: View {
     @EnvironmentObject private var model: AppModel
-    /// Closes this dialog (injected by the full-screen overlay presenter).
     var onClose: () -> Void = {}
     @State private var showNewPilot = false
     @State private var openGroupID: UUID?
@@ -65,8 +58,6 @@ struct PilotListView: View {
         }
     }
 
-    /// Captures the group now: the alert clears `pendingDeleteGroup` (via its
-    /// binding) before a button's action runs.
     private var deleteButtons: [NovaAlertButton] {
         let group = pendingDeleteGroup
         return [
@@ -148,8 +139,7 @@ struct PilotListView: View {
             } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
             Button(role: .destructive) { pendingDeleteGroup = group } label: { Label("Delete", systemImage: "trash") }
         }
-        // The context menu isn't reachable with a controller, so the same two
-        // actions also sit on the row as icon buttons.
+        // Captured now: the alert clears `pendingDeleteGroup` before the button action runs.
         return HStack(spacing: 6) {
             open
             CursorButton {
@@ -179,7 +169,7 @@ struct PilotListView: View {
         .padding(.vertical, 24)
     }
 
-    /// Shared by the pilot list and the group/backups detail screens.
+    /// The context menu is unreachable by controller, so duplicate these as icon buttons.
     static func relative(_ date: Date) -> String {
         let f = RelativeDateTimeFormatter(); f.unitsStyle = .abbreviated
         return f.localizedString(for: date, relativeTo: Date())

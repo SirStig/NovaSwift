@@ -2,31 +2,20 @@ import Foundation
 import NovaSwiftKit
 import NovaSwiftEngine
 
-/// Boarding a disabled hulk and the Plunder window (`PlunderView`, DLOG/DITL
-/// #1011), as rules a frontend drives — extracted from the Apple app's
-/// `GameContainerView` / `GameScene` so the Godot frontend plunders with the same
-/// odds, messages and self-destruct risk (`NovaUi_RunBoardingPlunderWindow`
-/// 0x00482940, `Player_HandleBoardTargetCommand` 0x0045a3d0).
-///
-/// The loot itself (credits, the cargo/fuel/ammo rolls, capture odds) is the
-/// engine's `World` boarding code; this class sequences it: which hulk is
-/// boardable, the panic roll before each press, what each button credits to the
-/// pilot, and what text it shows.
+/// Boarding and Plunder window (DITL #1011; 0x00482940, 0x0045a3d0). The loot rolls are in `World`; this sequences them.
 public final class FlightPlunder {
 
-    /// How close (world units) the player must be to a disabled hulk to board it.
     public static let boardingRange: Double = 280
 
-    /// The window's readout and which buttons are live.
     public struct View: Sendable, Equatable {
         public var shipID: Int
         public var name: String
-        /// (commodity name, tons) rows; empty once looted.
+        /// Empty once looted.
         public var cargo: [(name: String, tons: Int)]
         public var credits: Int
         public var ammo: Int
         public var energy: Int
-        /// Percent odds, nil = this hull can't be captured.
+        /// Percent, nil = can't be captured.
         public var captureChance: Int?
         public var cargoTons: Int { cargo.reduce(0) { $0 + $1.tons } }
 
@@ -39,35 +28,26 @@ public final class FlightPlunder {
 
     public enum Action: Int, Sendable { case energy = 0, cargo, credits, ammo, capture }
 
-    /// What a Board press came to.
     public enum Boarding: Equatable, Sendable {
-        /// Nothing in reach: snd 153.
         case nothing
-        /// A former escort/fighter was taken back aboard (no plunder window): the
-        /// line to show (STR# 2002 #127–#129), snd 154.
+        /// STR# 2002 #127-#129, snd 154.
         case recovered(String?)
         case missionShip
-        /// The plunder window is open (`view`); the boarding crime is recorded
-        /// and a përs's outfit loot handed over.
         case window
     }
 
-    /// The captured-ship question (DLOG 1018) and what's needed to answer it.
+    /// DLOG 1018.
     public struct CaptureChoice: Sendable, Equatable {
         public var shipID: Int
         public var shipTypeID: Int
         public var name: String
     }
 
-    /// One press's outcome.
     public struct Result: Sendable {
-        /// Lines for the status line.
         public var messages: [String] = []
-        /// The window closed (hulk self-destructed, or the capture left it).
         public var closed = false
-        /// A greyed button was pressed: snd 153.
+        /// snd 153.
         public var refused = false
-        /// A successful capture waiting for "use as escort / take command".
         public var choice: CaptureChoice?
     }
 
@@ -79,8 +59,7 @@ public final class FlightPlunder {
     public var isOpen: Bool { shipID != nil }
 
 
-    /// The Board command: the targeted hulk if disabled and in range, else the
-    /// nearest disabled one in range (`GameScene.attemptBoard`).
+    /// Targeted disabled hulk in range, else the nearest.
     public func board(world: World, game: NovaGame, pilot: inout PlayerState) -> Boarding {
         shipID = nil
         guard world.player.isAlive else { return .nothing }
@@ -104,8 +83,7 @@ public final class FlightPlunder {
         }
         guard let manifest = world.board(shipID: hulk.entityID) else { return .nothing }
         let strs = game.stringList(2002)
-        // AI-38 / AI-41: a former escort is repaired back into the wing, and a
-        // fighter the player's bays carry goes into a bay — no plunder window.
+        // A former escort or bay fighter is recovered, with no plunder window.
         if let recovery = world.recoverOnBoarding(shipID: hulk.entityID) {
             switch recovery {
             case let .escortRepaired(cargo):
@@ -121,21 +99,17 @@ public final class FlightPlunder {
         return .window
     }
 
-    /// A përs's ItemClass outfit loot is handed over on boarding.
     private func grantLoot(manifest: World.BoardingManifest, world: World, game: NovaGame, pilot: inout PlayerState) {
         let loot = world.takePlunderOutfits(from: manifest.shipID)
         guard !loot.isEmpty else { return }
         for oid in loot { pilot.grantOutfit(oid) }
-        // "You retrieved a <outfit> from this ship." (#106 / #108, 0x00482940):
-        // the original hands over one outfit type per boarding, so the first
-        // type in the loot names the line.
+        // Original hands over one outfit type per boarding (0x00482940), so the first type names the line.
         guard let first = loot.first, let outfit = game.outfit(first) else { return }
         let count = loot.filter { $0 == first }.count
         pendingMessages.append(OriginalText(game: game).retrievedOutfit(
             count: count, singular: outfit.lowercaseDisplayName, plural: outfit.lowercasePluralDisplayName))
     }
 
-    /// Lines raised by boarding itself (loot), drained by the frontend.
     public private(set) var pendingMessages: [String] = []
     public func drainMessages() -> [String] {
         defer { pendingMessages.removeAll() }
@@ -154,7 +128,6 @@ public final class FlightPlunder {
                     captureChance: m.captureChance)
     }
 
-    /// Whether `action`'s button is live for `view` (the original greys the rest).
     public static func enabled(_ action: Action, _ v: View) -> Bool {
         switch action {
         case .energy: return v.energy > 0
@@ -171,8 +144,7 @@ public final class FlightPlunder {
     }
 
 
-    /// A loot button. After a loot action the hulk may blow itself up first
-    /// (`rand(100) ≤ panic`, STR# 2002 #113), ending the boarding.
+    /// The hulk may self-destruct first (`rand(100) ≤ panic`, STR# 2002 #113).
     public func press(_ action: Action, world: World, game: NovaGame, galaxy: Galaxy,
                       pilot: inout PlayerState) -> Result {
         var r = Result()
@@ -195,7 +167,7 @@ public final class FlightPlunder {
             pilot.credits += credits
             r.messages.append(text.plunderedCredits)   // #116 #33 #108
         case .cargo:
-            // The hold the fleet shares: the live ship's, folded into the pilot first.
+            // Fleet shares the live ship's hold.
             pilot.cargo = world.player.cargo
             let room = PilotEconomy.cargoFree(pilot, galaxy: galaxy)
             let taken = world.takePlunderCargo(from: id, room: room)
@@ -208,15 +180,14 @@ public final class FlightPlunder {
                 r.messages.append(text.plunderCargoNoRoom)
             }
         case .energy:
-            // 0x00482940, slot 6: #6 when nothing fits, #5 when the tank is
-            // still short afterwards, #4 when it is full.
+            // #6 nothing fits, #5 tank still short, #4 full.
             let took = world.takePlunderFuel(from: id)
             guard took >= 1 else { r.messages.append(text.plunderedEnergy(tookAny: false, tankFull: false)); return r }
             panic?.looted(.fuel)
             pilot.fuel = world.player.fuel
             r.messages.append(text.plunderedEnergy(tookAny: true, tankFull: world.player.fuel >= world.player.maxFuel))
         case .ammo:
-            // Asked before the take: a bank emptied by it no longer qualifies.
+            // Ask before taking: an emptied bank no longer qualifies.
             let ammoOutfit = world.ammoPlunderOutfit(of: id)
             let rounds = world.takePlunderAmmo(from: id, freeMass: PilotEconomy.freeMass(pilot, galaxy: galaxy))
             guard rounds > 0, let ammoOutfit else { r.messages.append(text.misc(117)); return r }
@@ -229,7 +200,7 @@ public final class FlightPlunder {
         return r
     }
 
-    /// Abort: leaving clears the panic; the hulk stays adrift, disabled (EC-18).
+    /// Clears the panic; the hulk stays disabled.
     public func abort(world: World?) {
         if let id = shipID { world?.finishBoardingWithoutCapture(shipID: id) }
         shipID = nil
@@ -246,8 +217,7 @@ public final class FlightPlunder {
         return r
     }
 
-    /// Capture, in the original's order: `Rand(100)` against the odds, a
-    /// one-in-ten scuttle, the room for another escort, then the player's crew.
+    /// Original order: `Rand(100)` vs odds, 1-in-10 scuttle, escort room, crew.
     private func capture(_ id: Int, world: World, game: NovaGame, pilot: inout PlayerState) -> Result {
         var r = Result()
         let strs = game.stringList(2002)
@@ -269,10 +239,10 @@ public final class FlightPlunder {
             panic = nil
             shipID = nil
             r.closed = true
-            // A captured përs is consumed (0x00423fa0) — it never spawns again.
+            // A captured përs never spawns again (0x00423fa0).
             if let pid = capturedPers { pilot.recordPersDefeated(pid) }
             let choice = CaptureChoice(shipID: id, shipTypeID: type, name: name)
-            // A captain with no crew of his own isn't asked: the prize escorts.
+            // With no crew the player isn't asked; the prize escorts.
             if world.player.crew < 1 {
                 r.messages.append(contentsOf: Self.useAsEscort(choice, world: world, game: game, pilot: &pilot))
             } else {
@@ -283,8 +253,6 @@ public final class FlightPlunder {
     }
 
 
-    /// "Use as escort": the captured hull joins the wing (free — no daily fee)
-    /// and is registered in the persistent roster.
     public static func useAsEscort(_ cap: CaptureChoice, world: World, game: NovaGame,
                                    pilot: inout PlayerState) -> [String] {
         world.recruitCapturedEscort(shipID: cap.shipID)
@@ -295,11 +263,7 @@ public final class FlightPlunder {
         return [OriginalText(game: game).capturedAsEscortLine]   // #123
     }
 
-    /// "Use As My Ship" (`Player_ReplaceShipWithCapturedHull` 0x00423fa0):
-    /// the captured hull becomes the flagship and the old one joins the wing
-    /// (STR# 2002 #304). The captured ship is deactivated by the caller's
-    /// world rebuild. `name` is the new ship's name (default: the class and
-    /// three digits 1–9, 0x00482940).
+    /// 0x00423fa0, STR# 2002 #304. The caller's world rebuild deactivates the captured ship. Default name: class + three digits 1-9.
     public static func takeCommand(_ cap: CaptureChoice, name: String?, world: World, game: NovaGame,
                                    pilot: inout PlayerState) -> [String] {
         let prizeCargo = world.ship(id: cap.shipID)?.cargo
@@ -311,8 +275,7 @@ public final class FlightPlunder {
         return [line]
     }
 
-    /// Bible `shïp.OnCapture`: the control-bit expression run when the player
-    /// captures a hull of this type, whichever outcome is chosen.
+    /// `shïp.OnCapture`, run whichever outcome is chosen.
     public static func applyOnCapture(shipType: Int, game: NovaGame, pilot: inout PlayerState) {
         guard let onCapture = game.ship(shipType)?.onCapture,
               !onCapture.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }

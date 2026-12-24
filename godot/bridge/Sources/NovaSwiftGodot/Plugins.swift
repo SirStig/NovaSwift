@@ -1,51 +1,30 @@
-// NovaPlugins — the Godot-visible façade over plug-in loading and the plug-in store.
-//
-// Mirrors the Apple app's `GameDataController` plug-in half (discovery, enable / order,
-// persisted state, merge into the game data) and `PluginsModel` (online catalog, install,
-// update, delete). All the rules are shared code:
-//   * discovery / original-vs-manual load order / merge  -> NovaSwiftKit `GameLibrary`, `PluginSet`
-//   * catalog, download + verify + unpack                -> NovaSwiftPluginStore
-// This file only decides *where to look* (game folder, user plug-in folder), persists the state
-// as JSON (the Apple app uses UserDefaults) and marshals to Godot. Lists cross as JSON strings
-// like the rest of the bridge. Downloads run on Swift tasks (URLSession; FoundationNetworking
-// off-Apple) and the GDScript screen polls `transfers()` / `catalog_state()`.
-//
-// `PluginRuntime.shared` is also what `NovaWorld.loadGame` consults, so every caller of
-// `load_game` (Prefs.find_data, the data-setup screen, the self-checks) gets plug-ins merged
-// with no GDScript change; `NovaPlugins.reload()` re-runs that load after a change.
+// Facade over plug-in loading and store; rules shared (`GameLibrary`, `PluginSet`, `NovaSwiftPluginStore`), state saved as JSON.
+// `NovaWorld.loadGame` also consults `PluginRuntime.shared`.
 
 import Foundation
 import SwiftGodot
 import NovaSwiftKit
 import NovaSwiftPluginStore
 
-/// Plain-Swift plug-in state shared between `NovaWorld.loadGame` and `NovaPlugins`.
 final class PluginRuntime: @unchecked Sendable {
     static let shared = PluginRuntime()
 
     private let lock = NSLock()
-    // Persisted (JSON): the manual-order enhancement flag, and per plug-in enabled + order.
     private var manual = false
     private var stateLoaded = false
     private var stateFileOverride: URL?
     private(set) var plugins: [PluginBundle] = []
-    /// Whether `plugins` was arranged under manual order (Apple `pluginsAreManual`): only then
-    /// does the in-memory enabled set carry over a rescan.
     private var pluginsAreManual = false
-    /// Per-total-conversion add-on lists (`TCAddOns`), persisted under `tcAddOns` in the state file.
     private var tcLists: TCAddOns.Lists = [:]
-    /// `"<tc>|<plugin>"` -> record-overlap verdict (filled by `tcAnalyze`, in the background).
+    /// Key "<tc>|<plugin>", filled in the background.
     private var tcOverlap: [String: TCAddOns.Compatibility] = [:]
     private var tcAnalysing = false
-    /// The world that last loaded game data (set by `NovaWorld.loadGame`), so a `NovaPlugins` handle that
-    /// was never `attach`ed (screens create their own) still answers `desc_movie` / `referenced_font_names`.
     weak var world: NovaWorld?
     private(set) var failures: [PluginLoadFailure] = []
     private(set) var baseDir: URL?
     private var extraDirs: [URL] = []
     private(set) var searchedDirs: [URL] = []
     private var installDirOverride: URL?
-    /// Set whenever installed content or the enabled set changed since the last data load.
     private(set) var needsReload = false
 
     private var entries: [PluginCatalogEntry] = []
@@ -66,11 +45,9 @@ final class PluginRuntime: @unchecked Sendable {
     private static let maxImageWorkers = 4
     #endif
     private var imageCache: RemoteImageCache?
-    /// Disk scan of installed plug-in folders. Reused by every catalog paint; cleared when an install finishes.
     private var installedCache: [String: String]?
 
 
-    /// `…/NovaSwift` — the per-user data root (state file, catalog cache, Plug-ins folder).
     var root: URL {
         let env = ProcessInfo.processInfo.environment
         if let h = env["NOVA_PLUGIN_HOME"], !h.isEmpty { return URL(fileURLWithPath: h, isDirectory: true).standardizedFileURL }
@@ -86,11 +63,9 @@ final class PluginRuntime: @unchecked Sendable {
         #endif
     }
 
-    /// Where downloaded / imported plug-ins live (the Apple `importedPluginsDir`).
     var installDir: URL {
         lock.lock(); defer { lock.unlock() }
-        // Standardised: ZIPFoundation rejects entries whose path does not start with the destination's
-        // normalised path, so a `//` or `..` in a user-typed folder would fail every zip install.
+        // ZIPFoundation rejects entries under an unnormalised destination (`//`, `..`), failing every zip install.
         return (installDirOverride ?? root.appendingPathComponent("Plug-ins", isDirectory: true)).standardizedFileURL
     }
 
@@ -102,10 +77,7 @@ final class PluginRuntime: @unchecked Sendable {
 
     private static let gameFolderNames: Set<String> = ["nova plug-ins", "nova plugins", "nova plug-in"]
 
-    /// Every folder plug-ins are read from, in order (later wins on conflicts only through the
-    /// load order, not the folder): `NOVA_PLUGINS_DIR` (dev), the "Nova Plug-ins" folder next
-    /// to / inside the chosen data folder (the original install layout), the user plug-in
-    /// folder, and any folder added with `addDir`.
+    /// `NOVA_PLUGINS_DIR`, "Nova Plug-ins" by the data folder, user folder, `addDir` folders.
     func pluginDirs(for base: URL) -> [URL] {
         var dirs: [URL] = []
         let env = ProcessInfo.processInfo.environment
@@ -146,8 +118,7 @@ final class PluginRuntime: @unchecked Sendable {
     }
 
     private func saveState(keepPlugins: Bool = false) {
-        // Switching the manual flag must not freeze the original rule's "everything loads"
-        // into the per-plug-in state (Apple only saves the list on a toggle / move).
+        // Switching the flag must not freeze "everything loads" into per-plug-in state.
         let list = keepPlugins ? loadState() : PluginSet.persistedState(of: plugins)
         let s = StateFile(manual: manual, plugins: list, tcAddOns: tcLists.isEmpty ? nil : tcLists)
         try? FileManager.default.createDirectory(at: stateFile.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -155,8 +126,6 @@ final class PluginRuntime: @unchecked Sendable {
     }
 
 
-    /// Re-discovers plug-ins for `base` and applies the persisted enabled flags and order
-    /// (Apple `prepareReload`). Returns the plug-ins to merge and whether order is manual.
     func rescan(base: URL) -> (plugins: [PluginBundle], manual: Bool, dirs: [URL]) {
         let dirs = pluginDirs(for: base)
         var discovered: [PluginBundle] = []
@@ -172,8 +141,6 @@ final class PluginRuntime: @unchecked Sendable {
         return (plugins, manual, dirs)
     }
 
-    /// Discover base files under `baseDir` (minus any that are really plug-in folders inside it),
-    /// rescan plug-ins and merge. Nil when there is no readable base data.
     func loadMerged(baseDir: URL) -> ResourceCollection? {
         let r = rescan(base: baseDir)
         let pluginPaths = r.dirs.map { $0.standardizedFileURL.resolvingSymlinksInPath().path + "/" }
@@ -181,7 +148,7 @@ final class PluginRuntime: @unchecked Sendable {
             let p = f.standardizedFileURL.resolvingSymlinksInPath().path
             return !pluginPaths.contains { p.hasPrefix($0) }
         }
-        // `merge` never throws on an empty file list, so reject an empty base explicitly.
+        // `merge` never throws on an empty list, so reject an empty base here.
         guard !base.isEmpty else { return nil }
         let sink = PluginLoadFailureSink()
         guard let merged = try? GameLibrary.merge(baseFiles: base, plugins: r.plugins,
@@ -190,8 +157,7 @@ final class PluginRuntime: @unchecked Sendable {
         return merged
     }
 
-    /// The HD/3D catalog for a merged data set: in-file `NSgx` plus `.nsx` packs
-    /// beside the enabled plug-ins. Same layering as the Apple app.
+    /// In-file `NSgx` plus `.nsx` packs beside enabled plug-ins.
     func graphicsCatalog(resources: ResourceCollection, base: URL) -> GraphicsEnhancementCatalog {
         lock.lock()
         let plugs = plugins
@@ -202,9 +168,7 @@ final class PluginRuntime: @unchecked Sendable {
                                            graphicsPacks: packs, flatPluginOrder: flat)
     }
 
-    /// The editor's read-only base: the loaded game's files plus every enabled plug-in except
-    /// `id` (the one being edited, so its own records are not both the base and the layer).
-    /// An empty collection when no base folder has been scanned yet.
+    /// Excludes `id` so its records aren't both base and layer. Empty before a base scan.
     func editorBase(excluding id: String?) -> ResourceCollection {
         guard let base = baseDir else { return ResourceCollection() }
         let r = rescan(base: base)
@@ -263,10 +227,7 @@ final class PluginRuntime: @unchecked Sendable {
     func tcSetEnabled(tc: String, id: String, enabled: Bool) -> Bool { tcMutate { TCAddOns.setEnabled(&$0, tc: tc, id: id, enabled: enabled) } }
     func tcMove(tc: String, id: String, by o: Int) -> Bool { tcMutate { TCAddOns.move(&$0, tc: tc, id: id, by: o) } }
 
-    /// `{tc,name,own:[file],list:[row],candidates:[row]}` for the selected conversion, else `{}`.
-    /// Row: `{id,name,enabled,kind,compat,reason,installed}`. `list` is the TC's add-on list in load
-    /// order (an id no longer installed shows `installed:false`); `candidates` are installed
-    /// non-conversion plug-ins not in it, suggested ones first.
+    /// {tc,name,own,list,candidates}; row {id,name,enabled,kind,compat,reason,installed}. `list` in load order; suggested candidates first.
     func tcInfo() -> [String: Any] {
         lock.lock(); defer { lock.unlock() }
         guard let tc = TCAddOns.selectedTC(plugins) else { return [:] }
@@ -296,8 +257,6 @@ final class PluginRuntime: @unchecked Sendable {
                 "candidates": cands, "analysing": tcAnalysing]
     }
 
-    /// Background record-overlap analysis of every installed plug-in against the selected conversion's
-    /// own data; results appear in `tcInfo` (`compat`/`reason`) when done.
     func tcAnalyze() {
         lock.lock()
         guard !tcAnalysing, let tc = TCAddOns.selectedTC(plugins), let base = baseDir else { lock.unlock(); return }
@@ -327,8 +286,6 @@ final class PluginRuntime: @unchecked Sendable {
         return first.standardizedFileURL.resolvingSymlinksInPath().path.hasPrefix(root)
     }
 
-    /// Removes a plug-in the store / importer put in the user folder (never the game's own
-    /// "Nova Plug-ins" folder — those are the player's files).
     func delete(_ id: String) -> Bool {
         lock.lock(); let b = plugins.first { $0.id == id }; lock.unlock()
         guard let b, isUnderInstallDir(b) else { return false }
@@ -376,7 +333,6 @@ final class PluginRuntime: @unchecked Sendable {
                               bundled: fallback)
     }
 
-    /// The bundled catalog copy shipped with the Godot project (read from `path`).
     func setFallbackCatalog(path: String) -> Bool {
         guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
               let doc = try? PluginCatalogProvider.decode(data) else { return false }
@@ -384,7 +340,6 @@ final class PluginRuntime: @unchecked Sendable {
         return true
     }
 
-    /// Whatever can be shown without the network: the saved catalog, else the bundled copy.
     func catalogOffline() {
         let r = provider.offline()
         lock.lock(); entries = r.document.plugins; catalogSource = r.source.rawValue; lock.unlock()
@@ -398,7 +353,6 @@ final class PluginRuntime: @unchecked Sendable {
     }
 
     func catalogRefresh() {
-        // NOVA_PLUGIN_OFFLINE=1: never touch the network (CI, self-checks, air-gapped Decks).
         if ProcessInfo.processInfo.environment["NOVA_PLUGIN_OFFLINE"] == "1" {
             lock.lock(); catalogError = "Offline mode (NOVA_PLUGIN_OFFLINE)"; lock.unlock()
             return
@@ -407,7 +361,6 @@ final class PluginRuntime: @unchecked Sendable {
         if refreshing { lock.unlock(); return }
         refreshing = true
         let p = provider
-        // Assigned under the lock (the task body takes it too), like `tasks[id]` below.
         defer { lock.unlock() }
         catalogTask = Task.detached { [self] in
             let r = await p.load()
@@ -473,12 +426,12 @@ final class PluginRuntime: @unchecked Sendable {
                 "needsReload": needsReload, "busy": !tasks.isEmpty]
     }
 
-    /// Installs or updates `id`, fetching missing dependencies first (Apple `PluginsModel.install`).
+    /// Fetches missing dependencies first.
     func install(_ id: String) -> Bool {
         lock.lock()
         guard tasks[id] == nil, let entry = entries.first(where: { $0.id == id }),
               !entry.downloadURLs.isEmpty, catalogError == nil else { lock.unlock(); return false }
-        // The catalog rule (memory: plugin catalog): direct HTTPS only, no exceptions.
+        // Catalog rule: direct HTTPS only.
         guard entry.downloadURLs.allSatisfy({ $0.scheme?.lowercased() == "https" }) else {
             transfers[id] = (nil, "This plug-in's download link is not HTTPS, so it was not fetched.")
             lock.unlock(); return false
@@ -488,10 +441,7 @@ final class PluginRuntime: @unchecked Sendable {
         lock.unlock()
         let root = installDir
         let installed = installedVersions()
-        // `tasks` is read/cleared under the lock from the task itself and from catalogJSON on the
-        // main thread, so the write must be locked too: an unlocked dictionary write racing the
-        // task's own `tasks[id] = nil` is a heap-corrupting data race (and, if the task won,
-        // left a stale entry that kept the store "busy" forever).
+        // Lock the write: an unlocked dictionary write racing the task's `tasks[id] = nil` corrupts the heap and can leave the store busy forever.
         lock.lock(); defer { lock.unlock() }
         tasks[id] = Task.detached { [self] in
             do {
@@ -520,8 +470,6 @@ final class PluginRuntime: @unchecked Sendable {
     }
     func dismissFailure(_ id: String) { lock.lock(); transfers[id] = nil; lock.unlock() }
 
-    /// Test / offline seam: install `entry` from a local archive through the same installer
-    /// (no network). Copies first — the installer deletes the file it unpacks.
     func installLocal(id: String, archive: URL, version: String?) throws {
         let fm = FileManager.default
         let tmp = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + "-" + archive.lastPathComponent)
@@ -531,14 +479,7 @@ final class PluginRuntime: @unchecked Sendable {
         markDirty()
     }
 
-    /// Catalog artwork bytes once downloaded (empty while pending); queues the fetch on first ask.
-    ///
-    /// Fetched ONE AT A TIME through one shared cache. Opening the Browse tab used to fire a
-    /// detached URLSession request per icon (~22, many github.com → release-asset redirects) on
-    /// top of the catalog refresh; corelibs FoundationNetworking (libcurl multi handle) on Linux
-    /// is not robust to that burst and could take the whole game down right after the screen
-    /// filled in. A few workers share the queue (two on Linux): with full screenshots on every
-    /// card, a single worker took minutes to fill the grid.
+    /// Fetched by a few shared workers (two on Linux): a burst of requests can crash libcurl-based FoundationNetworking.
     func image(_ url: URL) -> Data {
         lock.lock()
         if let d = images[url] { lock.unlock(); return d }
@@ -558,8 +499,7 @@ final class PluginRuntime: @unchecked Sendable {
                 guard !imageQueue.isEmpty else { imageWorkers -= 1; lock.unlock(); return }
                 let next = imageQueue.removeFirst()
                 lock.unlock()
-                // A failed fetch leaves the URL in imageTasks, so it is not retried this session
-                // (same as before) and the placeholder glyph stays.
+                // A failed URL stays in imageTasks, so it isn't retried this session.
                 if let d = try? await cache.data(for: next) {
                     lock.lock(); images[next] = d; lock.unlock()
                 }
@@ -575,12 +515,10 @@ class NovaPlugins: RefCounted {
     private weak var attached: NovaWorld?
     private var host: NovaWorld? { attached ?? PluginRuntime.shared.world }
 
-    /// Point at the live `NovaWorld` (needed by `reload`). Idempotent.
     @Callable(autoSnakeCase: true) func attach(world: NovaWorld) { attached = world; PluginRuntime.shared.world = world }
 
 
-    /// `[{id,name,kind,kindLabel,enabled,total_conversion,optional,files,index,folder,source,
-    ///    deletable,loadsAutomatically,canToggle}]` in load order.
+    /// [{id,name,kind,kindLabel,enabled,total_conversion,optional,files,index,folder,source,deletable,loadsAutomatically,canToggle}] in load order.
     @Callable(autoSnakeCase: true) func list() -> String {
         let rt = PluginRuntime.shared
         let manual = rt.isManual
@@ -597,7 +535,6 @@ class NovaPlugins: RefCounted {
         return Self.json(rows)
     }
 
-    /// `{manual, dirs, installDir, base, failures:[{plugin,file,message}], needsReload}`.
     @Callable(autoSnakeCase: true) func state() -> String {
         let rt = PluginRuntime.shared
         return Self.json([
@@ -607,15 +544,13 @@ class NovaPlugins: RefCounted {
         ] as [String: Any])
     }
 
-    /// Re-scan the plug-in folders without touching the loaded data (to refresh `list`).
     @Callable(autoSnakeCase: true) func rescan() {
         let rt = PluginRuntime.shared
         guard let base = rt.baseDir else { return }
         _ = rt.rescan(base: base)
     }
 
-    /// The manual plug-in order enhancement (Apple `manualPluginOrder`): off = the original
-    /// rule, every plug-in loads alphabetically; on = choose which load and in what order.
+    /// Off = original: everything loads alphabetically.
     @Callable(autoSnakeCase: true) func setManualOrder(on: Bool) {
         PluginRuntime.shared.setManual(on)
         rescan()
@@ -630,27 +565,21 @@ class NovaPlugins: RefCounted {
     }
     @Callable(autoSnakeCase: true) func needsReload() -> Bool { PluginRuntime.shared.needsReload }
 
-    /// Re-run the game-data load with the current plug-in set (rebuilds the galaxy / data the
-    /// way the Apple `GameDataController.reload` does). Returns false if no data folder is known.
-    /// Heavy: show a loading indicator first. Safe only while no world is being played (the
-    /// main menu), since the data objects are replaced.
+    /// Heavy; safe only at the main menu since data objects are replaced. False without a data folder.
     @Callable(autoSnakeCase: true) func reload() -> Bool {
         guard let host, let base = PluginRuntime.shared.baseDir else { return false }
         return host.loadGame(baseDir: base.path)
     }
 
-    /// Resource count of the currently loaded merged data (for display / checks).
     @Callable(autoSnakeCase: true) func loadedResourceCount() -> Int {
         host?.dbgGame?.resources.totalCount ?? 0
     }
 
-    /// Count of one resource type (4-char code, e.g. "shïp") in the merged data.
     @Callable(autoSnakeCase: true) func loadedTypeCount(type: String) -> Int {
         FourCharCode(type).flatMap { host?.dbgGame?.resources.resources(of: $0).count } ?? 0
     }
 
-    /// `{pluginId: {type: count}}` of merged resources by the layer that supplied them
-    /// (`""` = base game). Shows what a plug-in actually contributes after overrides.
+    /// {pluginId: {type: count}}, "" = base.
     @Callable(autoSnakeCase: true) func contributionSummary() -> String {
         guard let res = host?.dbgGame?.resources else { return "{}" }
         var out: [String: [String: Int]] = [:]
@@ -660,43 +589,33 @@ class NovaPlugins: RefCounted {
         return Self.json(out)
     }
 
-    /// Which layer supplied a merged resource: "" = base game, else the plug-in id; "?" = absent.
+    /// "" = base, "?" = absent.
     @Callable(autoSnakeCase: true) func resourceSource(type: String, id: Int) -> String {
         guard let t = FourCharCode(type), let r = host?.dbgGame?.resources.resource(t, id) else { return "?" }
         return r.pluginID
     }
 
 
-    /// Folders to search for loose media (title music, `dësc` movies) in priority order, as JSON
-    /// `[path]`: the selected total conversion's own `Plug-Ins` + `Nova Files` (global plug-ins do
-    /// not apply under a TC, as in `GameLibrary.resolveLayers`), else the enabled plug-ins' folders
-    /// (later load order first), then the base data folder. Original rule (`FUN_004ab5d0`,
-    /// `Ui_PlayMovieFileModal`): "Nova Plug-ins" before "Nova Files".
+    /// TC: only its own `Plug-Ins` + `Nova Files`; else enabled plug-ins (later first) then base. "Nova Plug-ins" before "Nova Files" (`FUN_004ab5d0`).
     @Callable(autoSnakeCase: true) func mediaDirs() -> String {
         let rt = PluginRuntime.shared
         return Self.json(TCAddOns.mediaDirectories(plugins: rt.plugins, baseDir: rt.baseDir).all.map(\.path))
     }
 
-    /// Font files (`.ttf` / `.otf`) the selected total conversion (and its add-ons) ships next to its
-    /// data, as JSON `[path]`; the frontend registers them (the data's `ïntf` names "Sillycon Plain").
     @Callable(autoSnakeCase: true) func fontFiles() -> String {
         let rt = PluginRuntime.shared
         return Self.json(TCAddOns.fontFiles(in: TCAddOns.mediaDirectories(plugins: rt.plugins, baseDir: rt.baseDir)).map(\.path))
     }
 
-    /// The font family names the loaded data asks for (`ïntf` status fonts), JSON `[name]`.
     @Callable(autoSnakeCase: true) func referencedFontNames() -> String {
         Self.json(host?.dbgGame?.referencedFontNames ?? [])
     }
 
-    /// The first file called `name` in the media folders ("" = none), flat in priority order then nested.
     @Callable(autoSnakeCase: true) func findMedia(name: String) -> String {
         let rt = PluginRuntime.shared
         return TCAddOns.findMedia(named: name, in: TCAddOns.mediaDirectories(plugins: rt.plugins, baseDir: rt.baseDir))?.path ?? ""
     }
 
-    /// The movie file a `dësc` record names ("" = none), plus whether it plays after the text:
-    /// `{movie, after}`. The Apple app plays it with the mission offer (`MissionBoardView`).
     @Callable(autoSnakeCase: true) func descMovie(id: Int) -> String {
         guard let d = host?.dbgGame?.desc(id), let m = d.movieFilename?.trimmingCharacters(in: .whitespaces), !m.isEmpty else {
             return Self.json(["movie": "", "after": false, "double": false, "fill": false] as [String: Any])
@@ -705,8 +624,7 @@ class NovaPlugins: RefCounted {
                           "fill": d.movieFillsScreen] as [String: Any])
     }
 
-    /// The hypergate / wormhole entry movie for the travel selection `system` (hypergate: destination sÿst id; wormhole: its spöb id) (shared `GateTravelMovie`;
-    /// `Stellar_EnterHypergate` 0x00456480): same JSON as `descMovie`, `movie` empty when there is none.
+    /// 0x00456480: hypergate passes destination sÿst id, wormhole its spöb id; same JSON as `descMovie`.
     @Callable(autoSnakeCase: true) func gateMovie(system: Int) -> String {
         guard let d = host?.dbgGame?.gateTravelMovieDesc(selection: system), let m = d.movieFilename?.trimmingCharacters(in: .whitespaces), !m.isEmpty else {
             return Self.json(["movie": "", "after": false, "double": false, "fill": false] as [String: Any])
@@ -716,7 +634,6 @@ class NovaPlugins: RefCounted {
     }
 
 
-    /// `{tc,name,own,list,candidates,analysing}` for the selected total conversion (`{}` when none).
     @Callable(autoSnakeCase: true) func tcAddons() -> String { Self.json(PluginRuntime.shared.tcInfo()) }
     @Callable(autoSnakeCase: true) func tcAddonAdd(tc: String, id: String) -> Bool { PluginRuntime.shared.tcAdd(tc: tc, id: id) }
     @Callable(autoSnakeCase: true) func tcAddonRemove(tc: String, id: String) -> Bool { PluginRuntime.shared.tcRemove(tc: tc, id: id) }
@@ -726,23 +643,19 @@ class NovaPlugins: RefCounted {
     @Callable(autoSnakeCase: true) func tcAddonMove(tc: String, id: String, offset: Int) -> Bool {
         PluginRuntime.shared.tcMove(tc: tc, id: id, by: offset)
     }
-    /// Start the background record-overlap compatibility check; poll `tc_addons().analysing`.
     @Callable(autoSnakeCase: true) func tcAddonsAnalyze() { PluginRuntime.shared.tcAnalyze() }
 
 
     @Callable(autoSnakeCase: true) func addDir(path: String) { PluginRuntime.shared.addDir(URL(fileURLWithPath: path, isDirectory: true)) }
     @Callable(autoSnakeCase: true) func clearDirs() { PluginRuntime.shared.clearDirs() }
-    /// Override where enabled/order state is stored (default `<data root>/plugins-state.json`).
     @Callable(autoSnakeCase: true) func setStateFile(path: String) {
         PluginRuntime.shared.setStateFile(path.isEmpty ? nil : URL(fileURLWithPath: path))
     }
-    /// Override the user plug-in (install) folder (default `<data root>/Plug-ins`).
     @Callable(autoSnakeCase: true) func setInstallDir(path: String) {
         PluginRuntime.shared.setInstallDir(path.isEmpty ? nil : URL(fileURLWithPath: path, isDirectory: true))
     }
     @Callable(autoSnakeCase: true) func installDir() -> String { PluginRuntime.shared.installDir.path }
 
-    /// `{ok,id,error}` — import a .zip / .rez / .ndat / folder the player already has.
     @Callable(autoSnakeCase: true) func importFrom(path: String) -> String {
         do {
             let id = try PluginRuntime.shared.importPlugin(from: URL(fileURLWithPath: path))
@@ -755,21 +668,16 @@ class NovaPlugins: RefCounted {
     @Callable(autoSnakeCase: true) func delete(id: String) -> Bool { PluginRuntime.shared.delete(id) }
 
 
-    /// The catalog copy shipped with the Godot project, used when offline and uncached.
     @Callable(autoSnakeCase: true) func setBundledCatalog(path: String) -> Bool {
         PluginRuntime.shared.setFallbackCatalog(path: path)
     }
-    /// Show what is available without the network (saved or bundled catalog).
     @Callable(autoSnakeCase: true) func catalogOffline() { PluginRuntime.shared.catalogOffline() }
-    /// Fetch the online catalog in the background (HTTPS); poll `catalog_state`.
     @Callable(autoSnakeCase: true) func catalogRefresh() { PluginRuntime.shared.catalogRefresh() }
-    /// Load a catalog from a local JSON file (fixtures; never touches the network).
     @Callable(autoSnakeCase: true) func catalogLoadFile(path: String) -> Bool { PluginRuntime.shared.catalogLoadFile(path: path) }
     @Callable(autoSnakeCase: true) func catalogState() -> String { Self.json(PluginRuntime.shared.catalogJSON()) }
     @Callable(autoSnakeCase: true) func install(id: String) -> Bool { PluginRuntime.shared.install(id) }
     @Callable(autoSnakeCase: true) func cancelInstall(id: String) { PluginRuntime.shared.cancel(id) }
     @Callable(autoSnakeCase: true) func dismissFailure(id: String) { PluginRuntime.shared.dismissFailure(id) }
-    /// Install from a local archive via the real installer (no network): `{ok,error}`.
     @Callable(autoSnakeCase: true) func installLocal(id: String, archivePath: String, version: String) -> String {
         do {
             try PluginRuntime.shared.installLocal(id: id, archive: URL(fileURLWithPath: archivePath),
@@ -779,7 +687,6 @@ class NovaPlugins: RefCounted {
             return Self.json(["ok": false, "error": error.localizedDescription] as [String: Any])
         }
     }
-    /// Catalog artwork (PNG / JPEG bytes) for an https URL; empty until downloaded.
     @Callable(autoSnakeCase: true) func image(url: String) -> PackedByteArray {
         guard let u = URL(string: url) else { return PackedByteArray() }
         return PackedByteArray([UInt8](PluginRuntime.shared.image(u)))

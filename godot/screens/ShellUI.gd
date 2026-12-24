@@ -1,9 +1,3 @@
-# NOVA Swift — shared look for the app-shell screens (main menu, settings, pause
-# menu, data setup): one Theme with a clearly visible focus ring on every
-# control, plus a few builders. Gamepad and keyboard navigate by Godot focus
-# alone, so the focus style is what tells the player where they are.
-#
-# Loaded with preload() (no class_name), like Controls.gd.
 extends RefCounted
 
 const Theme_ := preload("res://ui/classic/ClassicTheme.gd")
@@ -20,7 +14,7 @@ static var _ring: StyleBoxFlat
 static var _t: Theme
 
 
-## The focus ring is part of keyboard / pad navigation only (no outline for the mouse).
+## Only for keyboard / pad, not the mouse.
 static func _apply_nav(on: bool) -> void:
 	if _t == null:
 		return
@@ -54,7 +48,6 @@ static func theme() -> Theme:
 		t.set_stylebox("hover", cls, _box(Color(0.19, 0.21, 0.28), BORDER, 1))
 		t.set_stylebox("pressed", cls, _box(Color(0.26, 0.22, 0.14), ACCENT, 2))
 		t.set_stylebox("disabled", cls, _box(Color(0.1, 0.1, 0.13), Color(0.2, 0.2, 0.25), 1))
-		# The focus ring replaces the default outline: thick, bright, filled.
 		t.set_stylebox("focus", cls, no_ring)
 		t.set_color("font_color", cls, TEXT)
 		t.set_color("font_hover_color", cls, Color.WHITE)
@@ -72,8 +65,6 @@ static func theme() -> Theme:
 	return t
 
 
-## Apple's NovaToggleStyle / NovaSlider look: an amber check box (not the stock switch) and a thin
-## amber-filled slider track with a round amber grabber.
 static func _style_controls(t: Theme) -> void:
 	var on := _box_icon(true, false)
 	var off := _box_icon(false, false)
@@ -117,7 +108,6 @@ static func _box_icon(checked: bool, disabled: bool) -> Texture2D:
 				continue
 			img.set_pixel(x, y, edge if (x < 1 or y < 1 or x >= n - 1 or y >= n - 1) else body)
 	if checked:
-		# A black check mark: (4,9) -> (7,12) -> (13,5).
 		for seg in [[Vector2(4, 9), Vector2(7, 12)], [Vector2(7, 12), Vector2(13, 5)]]:
 			for i in 12:
 				var p: Vector2 = seg[0].lerp(seg[1], i / 11.0)
@@ -138,7 +128,6 @@ static func _knob_icon() -> Texture2D:
 	return ImageTexture.create_from_image(img)
 
 
-## A full-screen Control carrying the shell theme, with a dark backdrop.
 static func screen(layer: CanvasLayer, backdrop_alpha := 0.94) -> Control:
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -156,7 +145,6 @@ static func screen(layer: CanvasLayer, backdrop_alpha := 0.94) -> Control:
 	return root
 
 
-## A centred bordered panel inside `root`; returns the VBox to fill.
 static func panel(root: Control, width: float, separation := 8) -> VBoxContainer:
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -193,8 +181,7 @@ static func label(parent: Control, text: String, size := 15, color := MUTED) -> 
 	return l
 
 
-## A menu button. `nova` (optional) gives the confirm beep (snd 150) on press;
-## there is no hover sound — the original's menus have none.
+## Beeps snd 150; no hover sound, as in the original.
 static func button(parent: Control, text: String, cb: Callable, nova: Object = null) -> Button:
 	var b := Button.new()
 	b.text = text
@@ -207,7 +194,5 @@ static func button(parent: Control, text: String, cb: Callable, nova: Object = n
 	return b
 
 
-## Grab focus once the control is in the tree (deferred, and guarded because a
-## screen can be replaced before the call lands).
 static func focus(c: Control) -> void:
 	(func(): if is_instance_valid(c) and c.is_inside_tree(): c.grab_focus()).call_deferred()

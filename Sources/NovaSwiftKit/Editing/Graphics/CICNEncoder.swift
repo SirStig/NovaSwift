@@ -1,13 +1,9 @@
 import Foundation
 
-/// Encoder for classic `cicn` colour icons, the layout `CICN.decode` reads:
-/// 8-bit indexed PixMap + colour table + 1-bit mask (+ an empty 1-bit icon).
-///
-/// Images with more than 256 distinct opaque colours are reduced by dropping
-/// low bits of every channel until the palette fits (deterministic, no dithering).
+/// 8-bit indexed PixMap, colour table, 1-bit mask, empty 1-bit icon. Over 256 colours, low bits are dropped.
 public enum CICNEncoder {
 
-    /// Encode one icon (alpha >= `alphaThreshold` is opaque). Max 511x511.
+    /// Max 511×511.
     public static func encode(_ sheet: SpriteSheet, alphaThreshold: UInt8 = 128) throws -> Data {
         try encode(rgba: sheet.rgba, width: sheet.surfaceWidth, height: sheet.surfaceHeight,
                    alphaThreshold: alphaThreshold)
@@ -21,7 +17,6 @@ public enum CICNEncoder {
             throw GraphicsEncodeError.bufferSize(expected: width * height * 4, actual: rgba.count)
         }
 
-        // Palette: exact colours if <= 256, else progressively coarser.
         var dropBits = 0
         var palette: [UInt32] = []
         var indexOf: [UInt32: Int] = [:]
@@ -53,7 +48,7 @@ public enum CICNEncoder {
         var out = [UInt8]()
         out.reserveCapacity(120 + maskRowBytes * height * 2 + 8 + palette.count * 8 + rowBytes * height)
 
-        // PixMap (50 bytes).
+        // 50 bytes
         out.appendBE32(0)
         out.appendBE16(0x8000 | rowBytes)
         out.appendBE16(0); out.appendBE16(0); out.appendBE16(height); out.appendBE16(width)
@@ -62,13 +57,13 @@ public enum CICNEncoder {
         out.appendBE16(0); out.appendBE16(8)               // pixelType (indexed), pixelSize
         out.appendBE16(1); out.appendBE16(8)               // cmpCount, cmpSize
         out.appendBE32(0); out.appendBE32(0); out.appendBE32(0)
-        // Mask BitMap, icon BitMap (14 bytes each), icon handle.
+        // 14 bytes each.
         for _ in 0..<2 {
             out.appendBE32(0); out.appendBE16(maskRowBytes)
             out.appendBE16(0); out.appendBE16(0); out.appendBE16(height); out.appendBE16(width)
         }
         out.appendBE32(0)
-        // Mask bits (1 = opaque), then the unused 1-bit icon.
+        // 1 = opaque.
         var mask = [UInt8](repeating: 0, count: maskRowBytes * height)
         for y in 0..<height {
             for x in 0..<width where rgba[(y * width + x) * 4 + 3] >= alphaThreshold {

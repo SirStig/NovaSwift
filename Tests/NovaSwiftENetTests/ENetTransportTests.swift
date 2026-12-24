@@ -3,9 +3,7 @@ import CENet
 @testable import NovaSwiftENet
 import NovaSwiftNet
 
-/// A minimal stand-in for the Godot server (`godot/net/NetTransport.gd`): same ENet channels, same packet
-/// kinds, same JSON control bodies. It lets the Swift client be tested on loopback with no Godot binary.
-/// `testAgainstLiveGodotServer` runs the same client against a real dedicated server when asked to.
+/// Stand-in for `godot/net/NetTransport.gd`.
 final class StubGodotServer {
     var host: UnsafeMutablePointer<ENetHost>
     var peers: [Int: UnsafeMutablePointer<ENetPeer>] = [:]     // id -> peer
@@ -243,7 +241,6 @@ final class ENetTransportTests: XCTestCase {
         let end = Date().addingTimeInterval(6)
         while Date() < end && t.state != .connected && t.state != .closed { t.service(); Thread.sleep(forTimeInterval: 0.01) }
         XCTAssertEqual(t.state, .connected, "events: \(log.events)")
-        // Stay long enough for a ping/pong round trip.
         let end2 = Date().addingTimeInterval(4)
         while Date() < end2 && t.rttMilliseconds < 0 { t.service(); Thread.sleep(forTimeInterval: 0.01) }
         XCTAssertGreaterThanOrEqual(t.rttMilliseconds, 0, "no PONG from the Godot server")

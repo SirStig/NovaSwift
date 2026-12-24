@@ -3,9 +3,7 @@ import Foundation
 import NovaSwiftKit
 import NovaSwiftEngine
 
-/// Ship stats computed by the engine itself (`Galaxy.loadout` + `ShipStats`), so the
-/// editor shows exactly what the game flies with — never a re-derivation. Optional
-/// `extraOutfits` lets the outfit inspector show before/after for a candidate fit.
+/// Computed by the engine (`Galaxy.loadout` + `ShipStats`), never re-derived.
 struct ShipStatSheet {
     struct WeaponLine: Identifiable {
         var id: Int
@@ -20,20 +18,17 @@ struct ShipStatSheet {
         var dpsShield: Double
         var dpsArmor: Double
         var isBeam: Bool
-        /// Extra damage per shot from submunitions (assuming they all land), already counted in the
-        /// DPS figures. See `SubmunitionDamage`.
+        /// Assumes all submunitions hit; already in DPS (`SubmunitionDamage`).
         var subShieldDamage = 0.0
         var subArmorDamage = 0.0
-        /// The submunition walk hit its depth cap (an unbounded self-splitting weapon).
+        /// Depth cap hit (unbounded self-splitting weapon).
         var subTruncated = false
-        /// Shots per second the cadence works out to (see `WeaponCadence`).
         var shotsPerSecond = 0.0
     }
 
     var shipID: Int
     var name: String
 
-    // Flight, in the game's stat units and in engine units.
     var speedStat = 0, accelStat = 0, turnStat = 0, turnBonus = 0
     var maxSpeed = 0.0            // px/s
     var acceleration = 0.0        // px/s²
@@ -85,13 +80,8 @@ struct ShipStatSheet {
         return s
     }
 
-    /// One weapon's numbers as the engine's `WeaponSpec` sees them. DPS = (own damage + the damage
-    /// of its submunitions, all assumed to land) x steady-state shots per second for `count` mounts.
-    /// Cadence follows the original's fire loop (`WeaponCadence`, Weapon_GetWeaponFireIntervalTicks
-    /// 0x0046f270 and the burst tail of Weapon_FirePlayerWeaponBank 0x00455150): staggered mounts
-    /// fire at `reload / count`, simultaneous ones together every `reload`, and a burst weapon
-    /// spends its BurstReload instead of the normal cooldown after `BurstCount` volleys
-    /// (x `count` when staggered). Submunitions: `SubmunitionDamage` (0x00420d30 rules).
+    /// Cadence follows the original (0x0046f270, 0x00455150): staggered mounts fire at reload/count; burst weapons use BurstReload after BurstCount volleys (x count if staggered).
+    /// Submunitions per 0x00420d30, all assumed to hit.
     static func weaponLine(galaxy: Galaxy, game: NovaGame, id: Int, count: Int) -> WeaponLine? {
         guard let spec = galaxy.weaponSpec(id), let raw = game.weapon(id) else { return nil }
         let cadence = WeaponCadence.compute(reloadTicks: raw.reload, burstCount: raw.burstCount,

@@ -1,7 +1,4 @@
-# Headless check of the Controls Editor: every grouped action is reachable on the keyboard (or in the
-# off-keyboard strip) for each size preset, every pad button has a hit target on each controller style,
-# focus is wired, capture / assign / unbind / swap work. Run:
-#   NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/controls_editor_selfcheck.gd
+# Run: NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/controls_editor_selfcheck.gd
 extends SceneTree
 
 const Controls = preload("res://Controls.gd")
@@ -49,7 +46,6 @@ func _size_to(ed: Node, w: int, h: int) -> void:
 
 
 func _geometry(ed: Node) -> void:
-	# --- keyboard: Full at 1470 wide
 	for dims in [Vector2i(1470, 1000), Vector2i(1470, 923)]:
 		await _size_to(ed, dims.x, dims.y)
 		ed.set_tab(0)
@@ -82,7 +78,6 @@ func _geometry(ed: Node) -> void:
 		_check("%s: board fits canvas (width %.0f%% / height %.0f%%)" % [tag, fill_w * 100.0, fill_h * 100.0], fill_w > 0.9 or fill_h > 0.9)
 		var unit: float = ed.kb.caps[0].unit
 		_check("%s: 1u = %.1f px" % [tag, unit], unit >= 40.0)
-		# caps never overlap their neighbours
 		var overlap := 0
 		var rects: Array = []
 		for cap in ed.kb.caps:
@@ -92,7 +87,6 @@ func _geometry(ed: Node) -> void:
 				if (rects[i] as Rect2).intersects(rects[j]):
 					overlap += 1
 		_check("%s: no keycap overlaps another" % tag, overlap == 0)
-	# --- controller: pad share of the canvas, hit outlines, callout leaders
 	ed.set_tab(1)
 	for dims in [Vector2i(1470, 1000), Vector2i(1280, 800)]:
 		await _size_to(ed, dims.x, dims.y)
@@ -130,7 +124,6 @@ func _geometry(ed: Node) -> void:
 					off += 1
 			_check("%s: callout labels inside the canvas" % tag2, off == 0)
 	await _size_to(ed, 1470, 1000)
-	# fixed roles on the controller tab (item: no "-" for turn / thrust)
 	ed.set_tab(1)
 	for a in ["turn_left", "turn_right", "thrust", "reverse"]:
 		_check("%s shows its fixed role on the pad tab (%s)" % [a, ed.chip_text(a)], ed.chip_text(a) != "-" and ed.chip_fixed_only(a))
@@ -149,7 +142,6 @@ func _run() -> void:
 	await process_frame
 	_check("action rows listed (%d)" % ed.rows.size(), ed.rows.size() >= 40)
 	await _geometry(ed)
-	# every action of every group: on the keyboard or the off-keyboard strip, per preset and layer
 	for preset in Model.PRESETS:
 		Prefs.set_value("input", "ctl_preset", preset)
 		ed.kb.set_layout(preset)
@@ -179,7 +171,6 @@ func _run() -> void:
 	ed.kb.set_layout("compact")
 	_check("compact lacks the numpad / nav cluster", not Layouts.codes("compact").has(KEY_KP_ENTER) and not Layouts.codes("compact").has(KEY_HOME))
 	_check("tkl lacks the numpad but has arrows", not Layouts.codes("tkl").has(KEY_KP_ENTER) and Layouts.codes("tkl").has(KEY_LEFT))
-	# pad styles: a hit target for every bindable button
 	ed.set_tab(1)
 	for st in Model.PAD_STYLES:
 		ed.pad.set_style(st)
@@ -193,7 +184,6 @@ func _run() -> void:
 			for b in Controls.effective(action).get("buttons", []):
 				if not ed.pad.hits.has(int(b)):
 					_check("pad button %d of %s has a target" % [b, action], false)
-	# capture: key, swap, Esc, pad
 	ed.set_tab(0)
 	ed.set_group("Flight")
 	ed._on_row("land")
@@ -206,7 +196,6 @@ func _run() -> void:
 	ed._on_row("hyperjump")
 	ed.capture_event(_key(KEY_ESCAPE))
 	_check("Esc cancels", Controls.effective("hyperjump").keys == [KEY_J] and not ed.armed)
-	# device first: click a key, assign, unbind
 	ed._on_key(KEY_F)
 	_check("click selects the key", ed.sel_input == KEY_F)
 	ed._bar_actions = [""]
@@ -217,7 +206,6 @@ func _run() -> void:
 	ed._update_bar()
 	ed._on_assign(ed._bar_actions.find("escort_attack"))
 	_check("assign rebinds", Controls.effective("escort_attack").keys == [KEY_F])
-	# modifier layer field follows the action
 	ed._on_row("target_prev")
 	_check("layer follows the action's field", ed.kb_layer == 1 and ed.current_field() == "shift_keys")
 	ed.capture_event(_key(KEY_T))

@@ -1,19 +1,12 @@
 import Foundation
 import NovaSwiftKit
 
-/// What a government scan turned up in the player's holds and equipment.
 public struct ContrabandResult: Equatable, Sendable {
-    /// Owned outfit ids the scanning government considers illegal.
     public let contrabandOutfits: [Int]
-    /// Cargo (jünk) ids the scanning government considers illegal.
     public let contrabandCargo: [Int]
-    /// Active mission ids whose (illegal) cargo was detected — the smuggling case.
     public let smugglingMissions: [Int]
-    /// Credits levied by the `ScanFine` rule (0 when a warning-only govt).
     public let fine: Int
-    /// True when the government fines nothing and only warns (`ScanFine == 0`).
     public let warningOnly: Bool
-    /// `SmugPenalty` legal-record evilness applied for mission smuggling (0 if none).
     public let smugglingPenalty: Int
 
     public var foundContraband: Bool {
@@ -21,22 +14,10 @@ public struct ContrabandResult: Equatable, Sendable {
     }
 }
 
-/// Government contraband scanning: given who's scanning, decide what the player
-/// is illegally carrying and levy the EV Nova `ScanFine` / `SmugPenalty`
-/// consequences. Pure with respect to everything except the `PlayerState` it's
-/// told to mutate. Driven by the app when a `WorldEvent.shipScanned` targeting
-/// the player arrives (the scanning ship's government is the `govtID`).
 public enum ContrabandScan {
 
-    /// Inspect (without mutating) what the player carries that is illegal to
-    /// `govtID` (`Ship_ScanPlayerForContraband` 0x00401800, EC-15). Nil when
-    /// the government polices nothing (no ScanMask, or a SmugPenalty of 0) or
-    /// nothing illegal is aboard. There is no CrimeTol gate.
-    /// - Mission cargo and junk are fined flat (ScanFine ≥ 1) or by the
-    ///   percentage arm; outfits only flat.
-    /// - Junk with any ScanMask aboard suppresses the outfit check.
-    /// - Illegal outfits and junk cost SmugPenalty standing; mission cargo
-    ///   never does (an original quirk).
+    /// 0x00401800. nil if no ScanMask, SmugPenalty 0, or nothing illegal; no CrimeTol gate. Outfits are fined flat only, and junk with a ScanMask suppresses the outfit check.
+    /// Mission cargo never costs standing (original quirk).
     public static func inspect(player: PlayerState, game: NovaGame, govtID: Int) -> ContrabandResult? {
         let govtMask = game.governmentScanMask(govtID)
         guard govtMask != 0, let govt = game.govt(govtID), govt.smugglePenalty != 0 else { return nil }
@@ -60,19 +41,13 @@ public enum ContrabandScan {
                                 warningOnly: warningOnly, smugglingPenalty: smugPenalty)
     }
 
-    /// Inspect and apply the consequences to `player`: deduct the fine and apply
-    /// the smuggling evilness to the legal record with `govtID`. Returns the
-    /// result (nil if nothing was found).
-    /// In flight the live `Diplomacy` owns the reputation: pass
-    /// `recordCrime: false` and flood it there (`Diplomacy.recordSmuggling`).
+    /// In flight pass `recordCrime: false` and flood via `Diplomacy.recordSmuggling`.
     @discardableResult
     public static func enforce(on player: inout PlayerState, game: NovaGame, govtID: Int,
                                recordCrime: Bool = true) -> ContrabandResult? {
         guard let result = inspect(player: player, game: game, govtID: govtID) else { return nil }
         if result.fine > 0 { player.credits = max(0, player.credits - result.fine) }
         if recordCrime, result.smugglingPenalty > 0 {
-            // Detected smuggling is a crime event like a kill or a board: the
-            // SmugPenalty flood from the current system (EC-02).
             player.recordCrime(.smuggling, against: govtID, game: game)
         }
         return result

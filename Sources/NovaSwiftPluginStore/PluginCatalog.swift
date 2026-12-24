@@ -1,14 +1,10 @@
 import Foundation
 
-/// Where the catalog comes from and the copy that ships in the app.
 public enum PluginCatalog {
-    /// The master catalog. Change this one constant to point the app at a fork.
     public static let remoteURL = URL(string: "https://raw.githubusercontent.com/SirStig/NovaSwift-Plugins/main/catalog.json")!
 
-    /// The copy bundled with the app (always available, possibly old).
     public static let bundled: PluginCatalogDocument = loadBundled()
 
-    /// Bundled entries, in catalog order.
     public static var all: [PluginCatalogEntry] { bundled.plugins }
 
     public static func entry(id: String) -> PluginCatalogEntry? {
@@ -24,9 +20,7 @@ public enum PluginCatalog {
         return doc
     }
 
-    /// Off Darwin, SwiftPM's `Bundle.module` traps when the resource bundle isn't beside the
-    /// executable -- and the Godot Linux/Windows packages ship only the native libraries. Look
-    /// for it ourselves and fall back to an empty catalog (the remote one is fetched anyway).
+    /// Off Darwin `Bundle.module` traps if the bundle isn't beside the executable (Godot packages ship only libraries), so find it manually.
     private static func bundledURL() -> URL? {
         #if canImport(Darwin)
         return Bundle.module.url(forResource: "PluginCatalog", withExtension: "json")

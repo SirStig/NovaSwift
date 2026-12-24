@@ -2,10 +2,7 @@ import Foundation
 import NovaSwiftKit
 @testable import NovaSwiftStory
 
-// Builders that synthesise real-layout mïsn / crön / shïp / dësc resource bytes,
-// so the engine can be exercised without shipping any copyrighted game data. The
-// byte offsets here are the same ones the decoders read — the builders therefore
-// double as a round-trip check of the decoder.
+// Synthetic mïsn/crön/shïp/dësc bytes at the decoder's offsets.
 
 enum Bytes {
     static func i16(_ buf: inout [UInt8], _ off: Int, _ v: Int) {
@@ -20,7 +17,6 @@ enum Bytes {
     static func cstr(_ buf: inout [UInt8], _ off: Int, _ s: String) {
         let bytes = (MacRoman.encode(s) ?? [])
         for (i, b) in bytes.enumerated() { buf[off + i] = b }
-        // remainder already zero (NUL terminator)
     }
 }
 
@@ -166,15 +162,12 @@ struct CronSpec {
     }
 }
 
-/// A minimal ship resource so cargo-space / ship lookups resolve.
 func shipResource(id: Int, cargo: Int) -> Resource {
     var b = [UInt8](repeating: 0, count: 128)
     Bytes.i16(&b, 0, cargo)
     return Resource(type: NovaType.ship, id: id, name: "Ship \(id)", data: Data(b))
 }
 
-/// A `sÿst` owned by `govt` (−1 independent) at map position (`x`, `y`) with
-/// declared `links` — enough for the per-system legal record (EC-02).
 func ownedSystemResource(id: Int, govt: Int, links: [Int] = [], x: Int? = nil, y: Int = 0) -> Resource {
     var b = [UInt8](repeating: 0, count: 420)
     Bytes.i16(&b, 0, x ?? id)
@@ -184,7 +177,6 @@ func ownedSystemResource(id: Int, govt: Int, links: [Int] = [], x: Int? = nil, y
     return Resource(type: NovaType.syst, id: id, name: "Sys \(id)", data: Data(b))
 }
 
-/// A spob with a government and landing pict, so stellar matching resolves.
 func spobResource(id: Int, govt: Int) -> Resource {
     var b = [UInt8](repeating: 0, count: 40)
     Bytes.i16(&b, 20, govt)
@@ -192,8 +184,6 @@ func spobResource(id: Int, govt: Int) -> Resource {
     return Resource(type: NovaType.spob, id: id, name: "Spob \(id)", data: Data(b))
 }
 
-/// A landable spöb (Flags 0x0001, plus `flags`) at a map position, so the
-/// original's random-destination rules accept it.
 func landableSpob(id: Int, govt: Int, x: Int = 0, y: Int = 0, flags: Int = 0) -> Resource {
     var b = [UInt8](repeating: 0, count: 40)
     Bytes.i16(&b, 0, x)
@@ -204,8 +194,6 @@ func landableSpob(id: Int, govt: Int, x: Int = 0, y: Int = 0, flags: Int = 0) ->
     return Resource(type: NovaType.spob, id: id, name: "Spob \(id)", data: Data(b))
 }
 
-/// A sÿst at a map position with links, stellars, a government and an
-/// optional NCB visibility test.
 func systemResource(id: Int, x: Int? = nil, y: Int = 0, links: [Int] = [], spobs: [Int] = [],
                     govt: Int = -1, visibility: String = "") -> Resource {
     var b = [UInt8](repeating: 0, count: 500)
@@ -218,8 +206,7 @@ func systemResource(id: Int, x: Int? = nil, y: Int = 0, links: [Int] = [], spobs
     return Resource(type: NovaType.syst, id: id, name: "System \(id)", data: Data(b))
 }
 
-/// A government with class, ally and enemy slots (@24/@32/@40) and Flags1
-/// (@2); unused slots are -1.
+/// Classes/allies/enemies @24/@32/@40, Flags1 @2.
 func govtResource(id: Int, classes: [Int], allies: [Int] = [], enemies: [Int] = [], flags: Int = 0) -> Resource {
     var b = [UInt8](repeating: 0, count: 176)
     Bytes.i16(&b, 2, flags)
@@ -229,7 +216,6 @@ func govtResource(id: Int, classes: [Int], allies: [Int] = [], enemies: [Int] = 
     return Resource(type: NovaType.govt, id: id, name: "Govt \(id)", data: Data(b))
 }
 
-/// A STR# resource from a list of strings.
 func stringListResource(_ id: Int, _ items: [String]) -> Resource {
     var b: [UInt8] = [UInt8(items.count >> 8), UInt8(items.count & 0xff)]
     for s in items {
@@ -239,7 +225,7 @@ func stringListResource(_ id: Int, _ items: [String]) -> Resource {
     return Resource(type: NovaType.strList, id: id, name: "STR#\(id)", data: Data(b))
 }
 
-/// A ränk: weight @0, govt @2, salary @6, flags @22.
+/// weight @0, govt @2, salary @6, flags @22.
 func rankResource(id: Int, govt: Int = 128, weight: Int = 0, salary: Int = 0, flags: Int = 0) -> Resource {
     var b = [UInt8](repeating: 0, count: 152)
     Bytes.i16(&b, 0, weight)
@@ -249,7 +235,6 @@ func rankResource(id: Int, govt: Int = 128, weight: Int = 0, salary: Int = 0, fl
     return Resource(type: NovaType.rank, id: id, name: "Rank \(id)", data: Data(b))
 }
 
-/// An IFF outfit (ModType 14).
 func iffOutfit(id: Int) -> Resource {
     var b = [UInt8](repeating: 0, count: 1012)
     for pos in [6, 18, 22, 26] { Bytes.i16(&b, pos, -1) }
@@ -258,8 +243,7 @@ func iffOutfit(id: Int) -> Resource {
     return Resource(type: NovaType.outfit, id: id, name: "IFF", data: Data(b))
 }
 
-/// A government with a real `mapColor` (LCOL, `0x00RRGGBB` @164) so palette /
-/// territory-color logic can be tested without a black (unset) fallback.
+/// LCOL at @164.
 func govtResource(id: Int, name: String = "Test Govt", mapColor: (r: UInt8, g: UInt8, b: UInt8) = (0, 0, 0)) -> Resource {
     var b = [UInt8](repeating: 0, count: 176)
     b[164] = 0
@@ -269,24 +253,18 @@ func govtResource(id: Int, name: String = "Test Govt", mapColor: (r: UInt8, g: U
     return Resource(type: NovaType.govt, id: id, name: name, data: Data(b))
 }
 
-/// A `dësc` resource whose narrative body is a plain string (stored as a C
-/// string from offset 0, matching `DescRes`). Used to give mission text ids
-/// (completion / ship-done / load-cargo / drop-cargo) real bodies in tests.
 func descResource(id: Int, text: String) -> Resource {
     let bytes = (MacRoman.encode(text) ?? []) + [0]
     return Resource(type: NovaType.desc, id: id, name: "Desc \(id)", data: Data(bytes))
 }
 
-/// Build a NovaGame from a set of resources.
 func makeGame(_ resources: [Resource]) -> NovaGame {
     var col = ResourceCollection()
     for r in resources { col.add(r) }
     return NovaGame(col)
 }
 
-/// A ship with preinstalled `DefaultItems` (`shïp` slots @78/@86 — ids and
-/// counts) on top of the plain `shipResource` above, plus a real `FreeMass` so
-/// outfit-mass accounting has room to work with.
+/// @78/@86.
 func shipResource(id: Int, cargo: Int, freeMass: Int,
                   defaultItems: [(id: Int, count: Int)] = [],
                   stockWeapons: [(id: Int, count: Int, ammo: Int)] = [],
@@ -296,7 +274,7 @@ func shipResource(id: Int, cargo: Int, freeMass: Int,
     Bytes.i16(&b, 12, freeMass)
     Bytes.i16(&b, 42, maxGuns)
     Bytes.i16(&b, 44, maxTurrets)
-    // WeapType/WeapCount/AmmoLoad @18/@26/@34 — the hull's stock armament.
+    // WeapType/WeapCount/AmmoLoad @18/@26/@34.
     for i in 0..<4 { Bytes.i16(&b, 18 + i * 2, -1) }
     for (i, w) in stockWeapons.prefix(4).enumerated() {
         Bytes.i16(&b, 18 + i * 2, w.id)
@@ -304,7 +282,6 @@ func shipResource(id: Int, cargo: Int, freeMass: Int,
         Bytes.i16(&b, 34 + i * 2, w.ammo)
     }
     for i in 0..<4 { Bytes.i16(&b, 1742 + i * 2, -1) }
-    // DefaultItems/ItemCount @78/@86.
     for i in 0..<4 { Bytes.i16(&b, 78 + i * 2, -1) }
     for (i, item) in defaultItems.prefix(4).enumerated() {
         Bytes.i16(&b, 78 + i * 2, item.id)
@@ -314,7 +291,6 @@ func shipResource(id: Int, cargo: Int, freeMass: Int,
     return Resource(type: NovaType.ship, id: id, name: "Ship \(id)", data: Data(b))
 }
 
-/// A `wëap` just real enough for `Loadout` to mount it.
 func weaponResource(id: Int, name: String) -> Resource {
     var b = [UInt8](repeating: 0, count: 400)
     Bytes.i16(&b, 0, 60)      // reload
@@ -325,8 +301,7 @@ func weaponResource(id: Int, name: String) -> Resource {
     return Resource(type: NovaType.weapon, id: id, name: name, data: Data(b))
 }
 
-/// An `oütf` with a mass and cost, and optionally the "Outfitter Name" string
-/// (@811) the shop grid draws.
+/// Outfitter name at @811.
 func outfitResource(id: Int, name: String, mass: Int = 0, cost: Int = 0,
                     outfitterName: String = "",
                     installsWeapon: Int? = nil, ammoFor: Int? = nil,

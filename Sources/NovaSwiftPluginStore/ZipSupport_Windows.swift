@@ -1,8 +1,7 @@
 #if os(Windows)
 import Foundation
 
-// ZIPFoundation links a system zlib and doesn't build on Windows, so Windows uses the bsdtar that ships in
-// System32 (tar.exe reads and writes .zip). Same call shapes as ZIPFoundation's FileManager extensions.
+// ZIPFoundation doesn't build on Windows, so use System32 bsdtar.
 
 enum WindowsTar {
     static func run(_ args: [String]) throws -> String {
@@ -13,7 +12,7 @@ enum WindowsTar {
         p.standardOutput = out
         p.standardError = err
         try p.run()
-        // Drain both pipes before waiting so a large listing can't fill the buffer and stall tar.
+        // Drain both pipes before waiting or tar can stall.
         var errData = Data()
         let g = DispatchGroup()
         g.enter()
@@ -47,7 +46,7 @@ extension PluginInstaller {
         var count = 0
         var total: UInt64 = 0
         for line in listing.split(whereSeparator: { $0 == "\n" || $0 == "\r\n" }) {
-            // "-rw-rw-rw-  0 0 0  1234 Jan  1  2020 dir/file": mode, links, uid, gid, size, date (3 fields), path.
+            // `ls -l`-style fields: size is 5th, path 9th on.
             let f = line.split(separator: " ", omittingEmptySubsequences: true)
             guard f.count >= 9 else { continue }
             let path = f[8...].joined(separator: " ")

@@ -2,7 +2,6 @@
 import SwiftUI
 import NovaSwiftKit
 
-/// Schema-driven form: collapsible group sections, two-column field rows.
 struct FormInspector: View {
     let schema: ResourceSchema
     let key: ResourceKey
@@ -228,7 +227,6 @@ struct FieldRow: View {
     }
 }
 
-/// Live byte view under the form: highlights the field being hovered.
 struct BytesPanel: View {
     let data: Data
     let minimumSize: Int

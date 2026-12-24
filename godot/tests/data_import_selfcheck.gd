@@ -1,10 +1,5 @@
-# Headless check of the game-data importer + Data Setup wizard + no-data gate.
-#   NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/data_import_selfcheck.gd
-#
-# Builds a fake Windows-CE-style install in a scratch dir from SYMLINKS to data/base (read-only: the real
-# data is never written; the scratch dir is removed with `rm -rf`, which unlinks symlinks without following
-# them). Needs the rebuilt bridge for the data_import_* parts (SKIP lines otherwise) and a POSIX shell for
-# the symlinks (the import parts SKIP on Windows).
+# Builds a fake install from symlinks to data/base (real data never written). Needs a POSIX shell.
+# Run: NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/data_import_selfcheck.gd
 extends SceneTree
 
 const Prefs = preload("res://Prefs.gd")
@@ -40,7 +35,6 @@ func _base() -> String:
 	return repo.simplify_path()
 
 
-## Poll `fn` (returns Dictionary with "done") until done or timeout.
 func _wait(status_fn: Callable, seconds: float) -> Dictionary:
 	var t0 := Time.get_ticks_msec()
 	var st: Dictionary = {}
@@ -126,14 +120,12 @@ func _init() -> void:
 	var nonexist: Dictionary = Importer.parse(nova.data_import_inspect(_tmp + "/nope", false))
 	_ok(str(nonexist.get("error", "")) != "", "inspecting a missing path reports an error")
 
-	# Deep inspect on the worker thread.
 	_ok(nova.data_import_inspect_start(fake), "deep inspect starts")
 	var ist: Dictionary = await _wait(func(): return nova.data_import_inspect_status(), 120.0)
 	var res: Dictionary = ist.get("result", {})
 	_ok(bool(res.get("valid", false)), "deep inspect: valid (%s)" % str(res.get("version", "")))
 	_ok(int(res.get("resource_count", 0)) > 1000, "deep inspect: %d resources parsed" % int(res.get("resource_count", 0)))
 
-	# An incomplete set (a single .rez) must not validate.
 	var lone: Dictionary = Importer.parse(nova.data_import_inspect(base_files.path_join("Nova Data 1.rez"), true))
 	_ok(str(lone.get("layout", "")) == "file" and not bool(lone.get("valid", true)), "a single data file inspects as incomplete, not valid")
 

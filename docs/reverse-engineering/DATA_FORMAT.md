@@ -1,81 +1,22 @@
-# EV Nova Data Format Reference
+# Data formats
 
-Research notes for building a native parser for *Escape Velocity Nova* (Ambrosia Software /
-Matt Burch). Covers the container format, resource types, and the RLE sprite encoding.
+Type codes are four Mac Roman bytes (`shïp`, `wëap`, `oütf`, `mïsn`, `spöb`, `sÿst`, ...).
+Compare raw bytes, not UTF-8. Resource ids are signed 16-bit and start at 128.
 
-> Accuracy notes: field-level details below are cross-checked against the EV Nova Bible, the
-> Macintosh resource-fork spec, and the NovaJS reference parser. Points I am not fully certain
-> about are flagged with **(unverified)**.
-
----
-
-## 1. The "EV Nova Bible"
-
-The **Nova Bible** is the official developer document written by Matt Burch. It describes every
-resource type and its fields, and is the canonical reference for plug-in authors.
-
-Where to read it online:
-- HTML (best maintained copy): https://andrews05.github.io/evstuff/guides/evnbible.html
-- EVN Wiki overview: https://evn.fandom.com/wiki/Nova_Bible
-- EV documentation hub: https://escape-velocity.games/docs
-
-### Type-code spelling caveat (important for the parser)
-
-Apple reserved all-lowercase-ASCII four-char codes for the system, so EV games deliberately use
-four-char codes containing **extended Mac Roman characters** (umlauts/diaeresis). So the on-disk
-codes are literally `shïp`, `wëap`, `oütf`, `mïsn`, `spöb`, `sÿst`, `gövt`, `spïn`, `dësc`, etc.
-When you match type codes, compare the **raw 4 bytes in Mac Roman encoding**, not a UTF-8 or
-ASCII-normalized spelling. (Mac Roman `ï`=0x95, `ë`=0x89, `ö`=0x9A, `ÿ`=0xD8, `ä`=0x8A,
-`ü`=0x9F, `ö`=0x9A — verify each byte against a Mac Roman table when building the table.)
-
-### Resource types (from the Nova Bible)
-
-IDs start at **128** by convention (IDs below 128 are reserved). Each resource is identified by
-its 4-char type + a signed 16-bit ID.
+## 1. Resource types
 
 | Code | Holds |
-|--------|-------|
-| `shïp` | Ship classes: performance, armament, AI, appearance, cost |
-| `wëap` | Weapons: damage, ammo, guidance, rate of fire, linked explosion |
-| `oütf` | Outfit items (equipment/upgrades sold at outfitters); can grant weapons/mods |
-| `mïsn` | Missions: availability, cargo, special ships, rewards, bit conditions |
-| `spöb` | Stellar objects (planets/stations): commodities, services, defense fleet |
-| `sÿst` | Star systems: position on map, links, government, spöbs, asteroids |
-| `gövt` | Governments: diplomatic relations, colors, enforcement, allies/enemies |
-| `düde` | "Dude" = ship container: AI type, government, ship classes, booty odds |
-| `flët` | Fleets: flagship + escort composition that populate systems |
-| `përs` | Persons: named AI pilots (unique captains) with ship/weapons/greetings |
-| `chär` | Character templates: starting ship, cash, date, legal status for new pilots |
-| `crön` | Cron = time-dependent events (dates + control-bit conditions) |
-| `jünk` | Junk = special/trade commodities with specific buy/sell locations |
-| `öops` | "Oops" = planetary disasters that perturb commodity prices |
-| `röid` | Asteroid types: strength, yield, fragmentation |
-| `nëbu` | Nebulae: background images on the star map, optional event triggers |
-| `ränk` | Ranks: player standing per government, salary, privileges |
-| `spïn` | Sprite descriptor: ties an object to its rlë/PICT graphics + grid layout (see §3) |
-| `shän` | Ship animation: banking frames, engine glow, shield, weapon-mount overlays |
-| `bööm` | Explosion definitions: which sprite/sound to play, frame rate |
-| `dësc` | Text descriptions (for planets, outfits, missions, ships, etc.) |
-| `ïntf` | Interface: status-bar layout (radar, shields, fuel, target displays) |
-| `cölr` | Colors/fonts/button placement for the UI |
+|---|---|
+| `shïp`, `wëap`, `oütf` | Ships, weapons, outfits |
+| `spöb`, `sÿst`, `gövt` | Stellars, systems, governments |
+| `düde`, `flët`, `përs` | AI archetypes, fleets, named captains |
+| `mïsn`, `crön`, `ränk`, `jünk`, `öops` | Missions, events, ranks, junk, disasters |
+| `spïn`, `shän`, `rlëD`, `rlë8`, `bööm` | Sprite descriptors, ship animation, sprite sheets, explosions |
+| `dësc`, `STR#`, `ïntf`, `cölr` | Text, string lists, status bar, colours |
+| `PICT`, `snd `, `cicn`, `vers` | Standard Mac types |
 
-Standard **Mac resource types** are also used (plain ASCII codes, no umlauts):
-
-| Code | Holds |
-|--------|-------|
-| `snd ` | Sound (note trailing space); classic Mac `'snd '` format |
-| `PICT` | QuickDraw picture (bitmap graphics, e.g. landscapes, logos) |
-| `cicn` | Color icon |
-| `rlë8` | 8-bit (256-color, palette-indexed) RLE sprite sheet — see §3 |
-| `rlëD` | 16-bit "deep" RLE sprite sheet (the format Nova actually ships) — see §3 |
-| `STR#` | String list (indexed strings) |
-| `TEXT` | Plain text |
-| `vers` | Version resource (plug-in metadata) |
-
-Tooling for inspecting and authoring these: **MissionComputer**, **ResEdit/Resorcerer** (classic
-Mac), **EVNEW** (Windows), **RezEditor**, and the Perl CLI **evnova-utils** (`scripts/setup.sh` clones it).
-
----
+Load order is base data, then plug-ins. A plug-in resource with the same type and id replaces
+the base one. `.ndat` is used by Mac and cross-platform files, `.rez` by Windows.
 
 ## 2. Container / file format
 
@@ -124,12 +65,7 @@ bytes of raw resource data. A resource's data is located by adding its 3-byte da
 
 **Name list** (at map + nameListOffset): Pascal strings (1 length byte + bytes).
 
-Spec sources:
-- Kaitai spec (byte-exact, machine-readable): https://formats.kaitai.io/resource_fork/
-- Inside Macintosh — Resource File Format: https://dev.os9.ca/techpubs/mac/MoreToolbox/MoreToolbox-99.html
-- Wikipedia: https://en.wikipedia.org/wiki/Resource_fork
-
-### 2.2 `.ndat` (cross-platform)
+### 2.2 `.ndat`
 
 `.ndat` is **exactly the resource-fork bytes stored in the data fork** of an ordinary file (no
 Mac fork needed). Parse it with the identical layout from §2.1 — just read the whole file as the
@@ -138,12 +74,8 @@ work on macOS, Windows, and Linux.
 
 ### 2.3 `.rez` — the "BRGR" Rez format (VERIFIED against real files)
 
-**Correction:** the `.rez` files distributed by the modern community (andrews05's
-tooling, Graphite/ResForge, KDL) are **NOT** the old MacBinary/Windows container. They are the
-**Graphite "Rez" extended format**, identified by a **`BRGR`** magic (0x42524752) at offset 0.
-Confirmed by inspecting real files (The Frozen Heart TC: `E3 Data.rez`, `Override Essentials.rez`,
-etc. — all start with `BRGR`). This is now the primary container we target, alongside classic
-resource forks / `.ndat`.
+`.rez` files are the Graphite "Rez" format, magic `BRGR` (0x42524752), not the old MacBinary
+container.
 
 Byte layout (per ResForge `RezFormat.swift` / burgerlib `brrezfile.cpp`) — **little-endian except
 where noted**:
@@ -180,30 +112,10 @@ Note: resource IDs are `Int16` (signed), so negative IDs are possible. Data byte
 (no per-resource length prefix — unlike the classic fork, whose data section prefixes each blob
 with a u32 length).
 
-Sources:
-- ResForge `RezFormat.swift`: https://github.com/andrews05/ResForge (MIT — used as spec)
-- burgerlib `brrezfile.cpp`: https://github.com/Olde-Skuul/burgerlib
-- Graphite `libGraphite/rsrc/rez.cpp`: https://github.com/TheDiamondProject/Graphite
-- (Old Windows/MacBinary `.rez` conversion, historical): https://evn.fandom.com/wiki/Windows_Plugin_Conversion_Tutorial
+## 3. Sprites
 
----
-
-## 3. Sprites: `spïn`, `rlëD` / `rlë8`, `PICT`
-
-### 3.1 How graphics are referenced
-
-A **`spïn`** resource is the descriptor that links a game object to its graphics. It records the
-sprite-sheet resource ID(s) and the **grid geometry**: tile width, tile height, and how many
-tiles across / down the sheet is arranged (e.g. 36 rotation frames laid out in a 6×6 grid). The
-actual pixels live in a `rlëD`/`rlë8` (or `PICT`) resource referenced by that ID.
-(`spïn` field-level details: https://evn.fandom.com/wiki/Sp%C3%AFn — was paywalled during
-research, confirm exact field offsets against MissionComputer or a real resource. **(unverified
-field layout)**)
-
-Sprites come as **sprite sheets**: N animation/rotation frames tiled into a grid, plus a matching
-**mask** (black/white) marking transparent pixels. In `rlëD`/`rlë8` the mask/transparency is
-encoded directly into the RLE stream (via transparent-run opcodes), so a separate mask resource
-is only needed for `PICT`-based pipelines.
+A `spïn` resource names a sprite sheet and its grid (tile size, columns, rows). The pixels are
+in `rlëD`, `rlë8` or `PICT`. PICT sprites use a separate mask PICT.
 
 ### 3.2 `rlëD` (16-bit) / `rlë8` (8-bit) RLE format
 
@@ -246,58 +158,5 @@ tokens fills the row until the next `Line start`; `End of frame` closes the fram
 
 Upscale 5→8 bits by `(v << 3) | (v >> 2)`. Transparency comes from the transparent-run opcodes,
 not from a color key.
-> Note: the NovaJS summary labeled this "RGB565," but the bit breakdown it uses (5/5/5 + 1 unused)
-> is actually **555**, matching classic Mac 16-bit. Verify against real sprite output; if colors
-> look shifted, re-check 555 vs 565.
 
-**`rlë8` (8-bit):** same token machinery but pixels are 1-byte palette indices into a 256-color
-CLUT (the classic Mac system/game palette). Modern engines only need `rlëD`.
-
-Format background: https://opennovablog.wordpress.com/2017/05/27/run-length-encoding-rle-resources/
-and https://opennovablog.wordpress.com/tag/sprites/
-
-### 3.3 `PICT`
-
-Standard QuickDraw picture format (opcodes + packed bitmap). Used for non-sprite art
-(planet-landing images, backgrounds, logos). Many decoders exist; treat as a separate codepath
-from RLE. For sprite objects that use PICT, a companion mask PICT supplies transparency.
-
----
-
-## 4. How the base game ships its data & plug-ins
-
-- **Load order:** base data first, then plug-ins **override/extend** it. A plug-in supplying a
-  resource with the same type+ID as a base resource replaces it. Historically: **Nova Files /
-  Nova Data** folder loaded first, then the **Nova Plug-ins** folder.
-- **Base data is split across multiple files** (Ambrosia split it to keep any one resource file
-  under the classic ~16 MB resource-fork practical limit). On Mac the base data files are
-  resource-fork files; Ambrosia later migrated them to **`.ndat`** (§2.2) for cross-platform use.
-  **(unverified: the exact base filenames — commonly cited as "Nova Data" / "Nova Graphics"
-  numbered files; confirm against an actual install.)**
-- **Plug-in file types/extensions:**
-  - Classic Mac plug-ins: resource-fork files, usually **no extension** (Finder file type
-    identifies them).
-  - Cross-platform: **`.ndat`**.
-  - Windows port: **`.rez`**.
-- **"ares"** is a *different* Ambrosia game (Ares / Ares: Marathon-lineage), **not** part of
-  EV Nova. Ignore for this port unless you specifically want its (different) format.
-
-Reference tooling / clones worth studying for a parser:
-- NovaJS (TypeScript parser + engine): https://github.com/mattsoulanille/NovaJS
-- evnova-utils (Perl inspection tools): https://github.com/vasi/evnova-utils
-- OpenNova project blog: https://opennovablog.wordpress.com/
-- andrews05 EV stuff (Bible + tools): https://andrews05.github.io/evstuff/
-
----
-
-## Sources
-
-- EV Nova Bible: https://andrews05.github.io/evstuff/guides/evnbible.html
-- EVN Wiki (Nova Bible, Plug-in, Spïn): https://evn.fandom.com/wiki/Nova_Bible ·
-  https://evn.fandom.com/wiki/Plug-in · https://evn.fandom.com/wiki/Sp%C3%AFn
-- Resource fork spec (Kaitai): https://formats.kaitai.io/resource_fork/
-- Inside Macintosh — Resource File Format: https://dev.os9.ca/techpubs/mac/MoreToolbox/MoreToolbox-99.html
-- Resource fork (Wikipedia): https://en.wikipedia.org/wiki/Resource_fork
-- RLË resources (OpenNova): https://opennovablog.wordpress.com/2017/05/27/run-length-encoding-rle-resources/
-- NovaJS RLE decoder (RledResource.ts): https://github.com/mattsoulanille/NovaJS
-- Windows plug-in conversion: https://evn.fandom.com/wiki/Windows_Plugin_Conversion_Tutorial
+`rlë8` uses the same tokens with 1-byte palette indices.

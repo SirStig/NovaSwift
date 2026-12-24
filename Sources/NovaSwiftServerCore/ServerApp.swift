@@ -71,7 +71,6 @@ public struct ServerOptions: Equatable {
     """
 }
 
-/// Wires the server together: config, plug-ins, game server, admin panel, console, updates.
 public final class ServerApp {
     public let options: ServerOptions
     public let store: ConfigStore
@@ -83,7 +82,7 @@ public final class ServerApp {
     public let audit: AuditLog
     private let publicIPLookup = DispatchGroup()
     public private(set) var http: HTTPServer?
-    /// Set only when this run generated the admin password (first start or `--reset-admin-password`).
+    /// Set only when this run generated the password.
     public private(set) var generatedPassword: String?
     private var signalSources: [DispatchSourceSignal] = []
     private var updateTimer: DispatchSourceTimer?
@@ -111,21 +110,17 @@ public final class ServerApp {
         admin = AdminService(server: server, updates: updates)
     }
 
-    /// Where the admin panel actually listens this run (the saved setting unless overridden by the environment).
     public private(set) var effectiveAdminBind = "127.0.0.1"
 
     public var adminURL: String { "http://localhost:\(store.config.adminPort)" }
 
-    /// Start everything and return (non-blocking).
     public func start() throws {
         let cfg = store.config
         for w in store.warnings { log.warn("server.cfg: \(w)") }
         let problems = cfg.problems()
         for pr in problems { log.warn("server.cfg: \(pr)") }
 
-        // The admin panel first: if the game port is busy you still need the panel to fix it.
-        // NOVASWIFT_ADMIN_BIND overrides the saved address for this run only (a container must listen on 0.0.0.0 inside
-        // while Docker publishes the port on the host's 127.0.0.1 only).
+        // Admin panel first so a busy game port can be fixed. NOVASWIFT_ADMIN_BIND overrides for this run (containers listen on 0.0.0.0).
         var bind = cfg.adminBind
         if let e = ProcessInfo.processInfo.environment["NOVASWIFT_ADMIN_BIND"], let ok = ServerConfig.canonicalAdminBind(e) { bind = ok }
         effectiveAdminBind = bind
@@ -147,7 +142,6 @@ public final class ServerApp {
         if !IPAddressTools.isLoopback(bind) && !PlatformTools.isContainer {
             log.warn("The admin panel is reachable from other computers over plain HTTP (no encryption). Use a long password, don't open port \(cfg.adminPort) in your firewall unless you must, or set the admin address to 127.0.0.1 and use an SSH tunnel.")
         }
-        // Look up the public address in the background (short timeouts) for the dashboard and the start-up banner.
         publicIPLookup.enter()
         DispatchQueue.global().async { [admin, publicIPLookup] in
             admin.setPublicIP(NetworkTools.publicIP(timeout: 2))
@@ -157,7 +151,7 @@ public final class ServerApp {
         startUpdateChecks()
     }
 
-    /// Download catalog plug-ins that are enabled but not installed yet (first run from an existing server.cfg, Docker).
+    /// First run from an existing server.cfg, or Docker.
     func installMissingPlugins() {
         var pending = 0
         for id in store.config.enabledPlugins where !plugins.isInstalled(id) {
@@ -191,8 +185,7 @@ public final class ServerApp {
                            dataFolder: store.paths.root.path, password: generatedPassword, setupCode: admin.setupCode)
     }
 
-    /// The start-up banner. `join` is what players type: the public address when it is known, else a placeholder with the
-    /// LAN address labelled as such (a private address is useless to players on the internet).
+    /// A private address is useless to internet players, so label it as LAN.
     static func banner(cfg: ServerConfig, join: (public: String?, lan: String?), adminURL: String, adminLocalOnly: Bool,
                        dataFolder: String, password: String?, setupCode: String?) -> String {
         let joinLine: String
@@ -230,7 +223,6 @@ public final class ServerApp {
         return s
     }
 
-    /// Print the banner, open the browser on first run, install signal handlers and block until shutdown.
     public func run() -> Never {
         do { try start() } catch {
             FileHandle.standardError.write(Data("\n\((error as? ServerError)?.message ?? error.localizedDescription)\n".utf8))
@@ -248,7 +240,7 @@ public final class ServerApp {
 
     func installSignalHandlers() {
         #if os(Windows)
-        // libdispatch has no signal sources on Windows: Ctrl-C / Ctrl-Break arrive through the C runtime's signal().
+        // No libdispatch signal sources on Windows.
         windowsShutdown = { [weak self] in self?.shutdown() }
         signal(SIGINT) { _ in DispatchQueue.main.async { windowsShutdown?() } }
         signal(SIGBREAK) { _ in DispatchQueue.main.async { windowsShutdown?() } }
@@ -289,11 +281,9 @@ public final class ServerApp {
 
 extension AdminService {
 
-    /// Remember the public IP (looked up in the background at start).
     public func setPublicIP(_ ip: String?) { setCachedPublicIP(ip) }
 }
 
-/// Console commands: status, players, kick, ban, unban, say, rules, plugins, quit, help.
 public enum ConsoleCommands {
     public static func run(_ line: String, app: ServerApp) -> String {
         let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -5,14 +5,7 @@ import GameController
 import UIKit
 #endif
 
-/// Lightweight haptic feedback, gated by the player's "Haptic feedback" setting.
-/// Fires the device's Taptic Engine (iOS) and, when a game controller with
-/// haptics is connected (DualSense/DualShock, Xbox), rumbles the pad too — so
-/// controller players on any platform feel the same cues. Callers fire it on
-/// discrete moments (target lock, landing, a nearby explosion) — never per frame.
 enum Haptics {
-    /// Mirrors `GameSettings.hapticsEnabled`; pushed from the scene when settings
-    /// load or change so call sites don't each need the settings object.
     static var enabled = true
 
     enum Strength { case light, medium, heavy, selection }
@@ -35,8 +28,6 @@ enum Haptics {
     }
 
 
-    /// One haptic transient on the connected controller. Quietly does nothing
-    /// on pads without haptics (most MFi pads, the Siri Remote).
     private static func rumbleController(_ strength: Strength) {
         guard let engine = controllerEngine() else { return }
         let (intensity, sharpness): (Float, Float)
@@ -54,12 +45,9 @@ enum Haptics {
             let player = try engine.makePlayer(with: CHHapticPattern(events: [event], parameters: []))
             try player.start(atTime: CHHapticTimeImmediate)
         } catch {
-            // Haptics are decorative; never let a failure surface.
         }
     }
 
-    /// Engine for the current controller, rebuilt when the pad changes or the
-    /// engine resets. Identity is tracked via the controller object itself.
     private static var cachedEngine: CHHapticEngine?
     private static weak var engineController: GCController?
 

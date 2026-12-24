@@ -22,7 +22,6 @@ final class LiveHullBudgetTests: XCTestCase {
 
     func testSlowFramesShedFromWhatIsInUse() {
         var b = LiveHullBudget(ceiling: 24)
-        // 60 FPS asked for, 40 achieved with 8 live hulls drawing.
         run(&b, seconds: 1.05, frameTime: 1.0 / 40, target: 1.0 / 60, inUse: 8)
         XCTAssertEqual(b.allowed, 6)   // min(24, 8) − 8/4
         run(&b, seconds: 1.05, frameTime: 1.0 / 40, target: 1.0 / 60, inUse: 6)

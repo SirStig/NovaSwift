@@ -1,15 +1,5 @@
-# The flight camera -- a line-for-line port of the Apple app's CameraRig.swift + GameScene's camera
-# placement and screen shake (addShake / shakenCameraPosition).
-#
-# Views: "classic" is the original's camera exactly (north up, ship dead centre, no zoom) and the
-# default. "look_ahead" drifts the view ahead of the ship along its flight path, "ship_up" turns the
-# world with the ship so it always points up the screen, "chase" is the Apple 3D-tilt view.
-# Without a live hull it falls back to ship_up (CameraView.effective(live3D:)). With one, LiveHulls
-# lowers the hull camera by half the tilt (GameScene.liveViewPitch).
-#
-# Engine space is y-up, Godot's screen y-down: the renderer flips y when it builds its world
-# transform; here everything is engine-space (offset in world units, rotation = Apple's cameraRig.rotation,
-# i.e. the clockwise angle the world appears turned on screen).
+# Port of CameraRig.swift plus shake. "classic" is the original (north up, ship centred, no zoom) and default; "chase" without a live hull falls back to ship_up.
+# Everything here is engine space (y-up); rotation is clockwise on screen.
 extends RefCounted
 
 const VIEWS := ["classic", "look_ahead", "ship_up", "chase"]
@@ -31,8 +21,7 @@ static func rotates_with_ship(view: String) -> bool:
 	return view == "ship_up" or view == "chase"
 
 
-## Advance one frame. `heading` is the ship's render heading (radians clockwise from north),
-## `view_size` the visible play area in world units.
+## `heading` radians clockwise from north; `view_size` in world units.
 func update(view: String, heading: float, velocity: Vector2, max_speed: float, view_size: Vector2,
 		tilt_angle: float, dt: float, live3d: bool = false) -> void:
 	dt = clampf(dt, 0.0, 0.1)
@@ -66,7 +55,6 @@ func update(view: String, heading: float, velocity: Vector2, max_speed: float, v
 		tilt = target_tilt
 
 
-## Jump straight to the target framing (a new system, a launch).
 func snap(view: String, heading: float, view_size: Vector2, tilt_angle: float, live3d: bool = false) -> void:
 	rotation = 0.0
 	offset = Vector2.ZERO
@@ -75,8 +63,7 @@ func snap(view: String, heading: float, view_size: Vector2, tilt_angle: float, l
 		update(view, heading, Vector2.ZERO, 0.0, view_size, tilt_angle, 0.1, live3d)
 
 
-## Register a camera-shake impulse from an explosion at `at` (world), scaled by how close and big.
-## Only felt within ~900 px; the caller gates it on the Screen Shake setting and Reduce Flashing.
+## Felt within about 900 px; the caller checks Screen Shake and Reduce Flashing.
 func add_shake(at: Vector2, player_pos: Vector2, radius: float) -> void:
 	var falloff := maxf(0.0, 1.0 - at.distance_to(player_pos) / SHAKE_FELT_DISTANCE)
 	if falloff <= 0.0:
@@ -85,7 +72,6 @@ func add_shake(at: Vector2, player_pos: Vector2, radius: float) -> void:
 	shake_time = SHAKE_DURATION
 
 
-## The current shake displacement (world units), decaying each call; ZERO when nothing shakes.
 func shake_offset(dt: float) -> Vector2:
 	if shake_time <= 0.0:
 		return Vector2.ZERO

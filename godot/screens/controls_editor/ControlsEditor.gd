@@ -1,5 +1,5 @@
 # NOVA Swift — Controls Editor (Godot): the visual replacement for Settings -> Controls' per-action
-# rebind rows (docs/CONTROLS_EDITOR.md). A NovaSwift settings screen, not an original dialog.
+# rebind rows. A NovaSwift settings screen, not an original dialog.
 #
 #   Keyboard tab    a rendered keyboard (Full / Tenkeyless / Compact) with a
 #                   Base · Shift · Alt layer selector; bound keys are tinted by action category.
@@ -76,7 +76,6 @@ func setup() -> void:
 	layer = 80
 	group = "Flight"
 	_build()
-	# Open on the scheme the player is actually using (pad / Steam Deck → Controller).
 	var open_tab := preferred_open_tab()
 	if open_tab != 0:
 		set_tab(open_tab)
@@ -86,8 +85,7 @@ func setup() -> void:
 	first.grab_focus.call_deferred()
 
 
-## 0 = Keyboard, 1 = Controller. Uses the input device the player is driving the UI with
-## (PadCursor), then Steam Deck / a connected pad with no competing keyboard focus.
+## 0 = Keyboard, 1 = Controller.
 static func preferred_open_tab() -> int:
 	if OS.get_environment("SteamDeck") == "1":
 		return 1
@@ -165,7 +163,6 @@ func _build() -> void:
 	_style_opt = NC.option_chip(style_names, Model.PAD_STYLES.find(cur_s) + 1 if cur_s in Model.PAD_STYLES else 0, _on_style)
 	_opts_pad.add_child(_style_opt)
 
-	# body: device column + action list
 	_body = BoxContainer.new()
 	var body := _body
 	body.add_theme_constant_override("separation", 12)
@@ -265,7 +262,6 @@ func _build() -> void:
 	_apply_tab()
 
 
-## A caption label that keeps its natural width (never squeezed by a neighbouring segmented control).
 static func _opt_label(parent: Node, text: String) -> Label:
 	var l := NC.label(parent, text, "caption", "semibold", T.SECONDARY)
 	l.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -312,7 +308,7 @@ func current_field() -> String:
 	return "buttons" if tab == 1 else str(Model.LAYER_FIELDS[kb_layer])
 
 
-## True when the pad chip shows only fixed analog roles (sticks / triggers), which can't be rebound.
+## Sticks and triggers can't be rebound.
 func chip_fixed_only(action: String) -> bool:
 	var spec := Controls.effective(action)
 	return tab == 1 and (spec.get("buttons", []) as Array).is_empty() and not (spec.get("axes", []) as Array).is_empty()
@@ -351,7 +347,7 @@ func _on_tab(i: int) -> void:
 func _apply_tab() -> void:
 	kb.visible = tab == 0
 	pad.visible = tab == 1
-	# Hidden tabs must not keep polling Input / redrawing every frame (Steam Deck stutter).
+	# Hidden tabs must not keep polling and redrawing (Deck stutter).
 	if kb.has_method("set_live"):
 		kb.set_live(tab == 0)
 	else:
@@ -369,7 +365,6 @@ func _apply_tab() -> void:
 	_opts_kb.visible = tab == 0
 	_opts_pad.visible = tab == 1
 	_strip.visible = false
-	# The action list sits to the right on both tabs (a strip under the board left too few rows visible).
 	_body.vertical = false
 	_right.custom_minimum_size = Vector2(380, 0)
 	if tab == 1:
@@ -549,8 +544,7 @@ func _cancel_capture() -> void:
 	_update_pulse()
 
 
-## Feed an event to the capture. Public so a test can drive it (parse_input_event is not
-## delivered headless). Returns true if the event was consumed.
+## Public for tests: parse_input_event isn't delivered headless. True if consumed.
 func capture_event(event: InputEvent) -> bool:
 	if not armed:
 		return false
@@ -595,8 +589,7 @@ func _input(event: InputEvent) -> void:
 		if capture_event(event):
 			get_viewport().set_input_as_handled()
 		elif event.is_pressed():
-			# Anything else pressed while waiting is swallowed so it can't also
-			# navigate or activate the focused control.
+			# Swallowed so it can't also activate the focused control.
 			get_viewport().set_input_as_handled()
 
 
@@ -768,7 +761,6 @@ func _refresh_all() -> void:
 	_build_strip()
 
 
-## Actions of this group + layer bound to keys the chosen size does not draw.
 func off_keyboard() -> Array:
 	var have := Layouts.codes(Model.preset())
 	var out: Array = []
@@ -802,7 +794,7 @@ func _reset_confirm() -> void:
 
 
 func _reset_now() -> void:
-	# Bindings only: the modern-layout toggle stays as set, so the defaults restored are the layout in force.
+	# Keeps the modern-layout toggle, so that layout's defaults are restored.
 	Prefs.reset_bindings()
 	Controls.register()
 	_cancel_capture()

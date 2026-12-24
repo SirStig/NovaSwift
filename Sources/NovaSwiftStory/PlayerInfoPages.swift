@@ -1,10 +1,7 @@
 import Foundation
 import NovaSwiftKit
 
-/// The Player Info window's text (UI-13; `NovaUi_DrawPlayerInfoWindow`
-/// 0x0049a540 and `NovaUi_BuildPlayerSpecialInteractionStrings` 0x0049c050):
-/// a stat grid on page 1 and the cargo, extras and honors pages, every label
-/// read from STR# 2002 / 134 / 137 / 138.
+/// 0x0049a540, 0x0049c050; labels from STR# 2002 / 134 / 137 / 138.
 public struct PlayerInfoPages {
     public let game: NovaGame
     public let player: PlayerState
@@ -16,14 +13,10 @@ public struct PlayerInfoPages {
         self.text = OriginalText(game: game)
     }
 
-    /// The live ship's figures, read off the flying ship (the original reads
-    /// its runtime struct).
     public struct ShipFigures: Sendable {
-        /// Whole degrees per tick the player turns.
         public var turnDegPerTick: Int
-        /// Effective thrust, px/tick².
         public var thrustPerTick2: Double
-        /// Effective top speed, px/tick (the non-strict ×1.5 included).
+        /// px/tick, includes the non-strict ×1.5.
         public var maxSpeedPerTick: Double
         public var shield: Double, maxShield: Double
         public var armor: Double, maxArmor: Double
@@ -51,8 +44,6 @@ public struct PlayerInfoPages {
     }
 
 
-    /// The left column: pilot, date, system, legal status, combat rating, then
-    /// shield / armor / energy status.
     public func leftColumn(_ ship: ShipFigures?) -> [Row] {
         let na = text.misc(396)
         var rows = [
@@ -76,8 +67,6 @@ public struct PlayerInfoPages {
         return rows
     }
 
-    /// "N jump(s) plus maneuvering energy", or "maneuvering energy only" below
-    /// one jump (#239 / #240, #262 / #263, #9).
     func energy(_ fuel: Double) -> String {
         let jumps = Int(fuel / 100)
         if jumps < 1 { return fuel > 0 ? "\(text.misc(9)) \(text.misc(263))" : "0 \(text.misc(240))" }
@@ -86,9 +75,7 @@ public struct PlayerInfoPages {
         return s
     }
 
-    /// The right column: ship name and class, turn rate × 30 "°/sec", thrust
-    /// × 2500, top speed × 100 (× 2/3 when not playing strict, cancelling the
-    /// ×1.5 the player flies with), and grouped credits.
+    /// Turn × 30 °/sec, thrust × 2500, speed × 100 (× 2/3 when not strict).
     public func rightColumn(_ ship: ShipFigures?) -> [Row] {
         let hull = game.ship(player.shipType)
         var rows = [
@@ -107,8 +94,6 @@ public struct PlayerInfoPages {
         return rows
     }
 
-    /// Expenses, income or net per day (#264–#267): hired escorts' upkeep
-    /// against dominated tribute and rank salaries (paid while under the cap).
     public func dailyEconomy() -> String {
         var expenses = player.totalDailyEscortFee
         var income = (player.dominatedStellars ?? []).compactMap { game.spob($0)?.tribute }.reduce(0, +)
@@ -124,8 +109,7 @@ public struct PlayerInfoPages {
     }
 
 
-    /// Whether the cargo page has anything to list (0x0046a680): a commodity
-    /// or junk ton, or a loaded mission cargo of some type — even at 0 tons.
+    /// 0x0046a680: loaded mission cargo counts even at 0 tons.
     public var hasCargo: Bool {
         if player.cargo.values.contains(where: { $0 > 0 }) { return true }
         return player.activeMissions.contains { am in
@@ -133,9 +117,7 @@ public struct PlayerInfoPages {
         }
     }
 
-    /// Whether Jettison Cargo is offered (0x0046f140): a commodity or junk
-    /// ton, or the loaded cargo of an abortable mission (0 tons included).
-    /// A non-abortable mission's cargo alone doesn't count.
+    /// 0x0046f140: a non-abortable mission's cargo alone doesn't count.
     public var canJettison: Bool {
         let mission = PilotEconomy.missionCargo(player, game: game)
         if player.cargo.contains(where: { $0.value - (mission[$0.key] ?? 0) > 0 }) { return true }
@@ -145,25 +127,12 @@ public struct PlayerInfoPages {
         }
     }
 
-    /// Cargo (page 2, `NovaUi_BuildPlayerSpecialInteractionStrings` 0x0049c050):
-    /// one running sentence, not a list — "Current cargo in your ship (#362 +
-    /// #365, or #366 "in your fleet" when the fleet holds more than the ship):",
-    /// a blank line, then the held types in id order, commodities first and
-    /// junk after, each "<count word> ton(s) of <name>" (the first count word
-    /// capitalised; `Ship_FormatLocalizedCountWord`, STR# 137 words for 1…10,
-    /// digits beyond, the junk's lower-case name), joined by ", " with
-    /// "and" (#392) before the last, ending in "." and a blank line, then the
-    /// free-space footer (#364: "Free cargo space in your fleet:  N tons",
-    /// plus "  (M tons free in your ship)" / "(none free in your ship)" when
-    /// the ship's own share differs). Empty: "You don't have any cargo aboard
-    /// your ship" (#269), or #268 when the fleet carries more than the ship
-    /// (freighter escorts, 0x0049a540).
+    /// Cargo page as one sentence (0x0049c050): STR# 2002 #362-#366, #392, #364, #268/#269.
     public func cargo(shipCapacity: Int = 0, fleetCapacity: Int = 0) -> String {
         let held = player.cargo.filter { $0.value > 0 }.sorted { $0.key < $1.key }
         guard hasCargo, !held.isEmpty else { return text.misc(shipCapacity < fleetCapacity ? 268 : 269) }
         let fleet = shipCapacity < fleetCapacity
         var out = "\(text.misc(362)) \(text.misc(fleet ? 366 : 365)):\n\n"
-        // Commodities (Commodity ids) come before junk, each in id order.
         let ordered = held.filter { Commodity(rawValue: $0.key) != nil } + held.filter { Commodity(rawValue: $0.key) == nil }
         var items: [String] = []
         for (index, entry) in ordered.enumerated() {
@@ -201,21 +170,13 @@ public struct PlayerInfoPages {
 
     // MARK: Extras and Honors (grouped prose, 0x0049c050)
 
-    /// One owned-outfit group on the Extras / Honors pages: the owned totals of
-    /// every outfit that shares the representative's lower-case name.
     struct OutfitGroup {
         let representative: OutfRes
         let count: Int
     }
 
-    /// The owned outfits grouped the way `NovaUi_BuildPlayerSpecialInteractionStrings`
-    /// 0x0049c050 groups them. An outfit is listed only when its lower-case
-    /// name (`LCName`, the table at 0x0063cccc) is non-empty and its Flags
-    /// 0x2000 bit matches the page (`honors`). Its slot adds to its
-    /// `similar_to` representative, which the loader (0x004bd3c0) points at the
-    /// first earlier outfit with an identical non-empty `LCName` (itself
-    /// otherwise). Extras order the groups by the representative's `DispWeight`
-    /// (signed, descending, equal weights in slot order); Honors keep slot order.
+    /// 0x0049c050: listed only with non-empty `LCName` and matching Flags 0x2000; grouped onto the first outfit with that `LCName` (0x004bd3c0).
+    /// Extras sort by DispWeight descending; Honors keep slot order.
     func outfitGroups(honors: Bool) -> [OutfitGroup] {
         var firstWithName: [String: Int] = [:]
         var representative: [Int: Int] = [:]
@@ -237,7 +198,6 @@ public struct PlayerInfoPages {
             game.outfit(id).map { OutfitGroup(representative: $0, count: totals[id] ?? 0) }
         }
         if !honors {
-            // Stable: `sorted(by:)` isn't, so key on (weight desc, id asc).
             groups.sort { a, b in
                 let wa = Int16(truncatingIfNeeded: a.representative.displayWeight)
                 let wb = Int16(truncatingIfNeeded: b.representative.displayWeight)
@@ -247,11 +207,7 @@ public struct PlayerInfoPages {
         return groups
     }
 
-    /// One group's phrase: 1 -> "a"/"an" (by the first letter of the
-    /// lower-case name; STR# 2002 #393 / #394), 2 and 3 -> the STR# 137 words
-    /// ("two", "three"), 4 and up -> digits, then the lower-case singular or
-    /// plural. The original upper-cases the very first letter of the page's
-    /// first phrase only when its count is below 4 (a word, not digits).
+    /// a/an for 1, STR# 137 words for 2-3, digits above. Capitalize only a word.
     func groupPhrase(_ group: OutfitGroup, capitalize: Bool) -> String {
         let outfit = group.representative
         var word: String
@@ -264,14 +220,7 @@ public struct PlayerInfoPages {
         return "\(word) \(group.count > 1 ? outfit.lowercasePluralDisplayName : outfit.lowercaseName)"
     }
 
-    /// Extras (page 3): "Current extras for your ship:" (#272) and a blank
-    /// line, then one sentence of count-word phrases over the `similar_to`
-    /// groups ("A fuel scoop, two shield boosters, and 5 light blasters."),
-    /// with a comma after every phrase but the last when there are more than
-    /// two, and "and" (#392) before the last. Then ".\n\n" and, when the
-    /// ship's trade-in value is positive, "Ship trade-in value: N credit(s)"
-    /// (#273, #32 / #33). Nothing owned: only #270 (the draw routine's
-    /// fallback).
+    /// #270-#273, #32/#33, #392.
     public func extras(tradeInValue: Int?) -> String {
         let groups = outfitGroups(honors: false)
         guard !groups.isEmpty else { return text.misc(270) }
@@ -291,13 +240,7 @@ public struct PlayerInfoPages {
         return out
     }
 
-    /// Honors (page 4): "Your ranks and honors:" (#274) and a blank line, the
-    /// held ranks with a name by `Weight` (highest first, equal weights in slot
-    /// order), then the Flags 0x2000 outfit groups in slot order with the same
-    /// count-word phrases. The list glue is the original's: after every entry
-    /// but the last a comma, plus "and" (#392) after the second-to-last, but
-    /// the outfit entries get only ", " (so a list that ends in two or more
-    /// outfits has no "and" between them). No closing period. Nothing: #271.
+    /// #274, #271. Original glue: no "and" between trailing outfit entries, no closing period.
     public func honors() -> String {
         let ranks = player.activeRanks.compactMap { game.rank($0) }
             .filter { !$0.conversationName.isEmpty }

@@ -1,8 +1,4 @@
-# Headless check for the Godot fidelity pass: the original's key table, the selected
-# stellar (and landing on it, not on the nearest), landing refusal + bribe, hypergate
-# travel, the map's Find, the staggered death-burst sounds, and escort damage carried
-# across a jump but refilled by a launch. Run:
-#   NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/fidelity_selfcheck.gd
+# Run: NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/fidelity_selfcheck.gd
 extends SceneTree
 
 const Controls = preload("res://Controls.gd")
@@ -95,12 +91,10 @@ func _test_keys() -> void:
 		and _is(_key(KEY_B), "board_target"))
 	_check("P / I info", _is(_key(KEY_P), "player_info") and _is(_key(KEY_I), "mission_info"))
 	_check("Ctrl fires the secondary, Space the primary", _is(_key(KEY_CTRL), "fire_secondary") and _is(_key(KEY_SPACE), "fire_primary"))
-	# The pad layout is unchanged (Apple PadBindings).
 	var rb := InputEventJoypadButton.new()
 	rb.device = -1
 	rb.button_index = JOY_BUTTON_DPAD_DOWN
 	_check("pad D-pad down still lands", _is(rb, "land"))
-	# The alternative layout (the Apple app's modernKeyBindings), default off.
 	Controls.layout = Controls.LAYOUT_MODERN
 	Controls.register()
 	_check("modern: Shift burns, Return fires secondary, Tab targets", _is(_key(KEY_SHIFT), "afterburner")
@@ -139,7 +133,6 @@ func _test_planet_select_and_land() -> void:
 	nova.clear_travel_selection()
 	_check("N clears the travel selection", nova.selected_stellar_id() == -1)
 
-	# A system with two landable stellars (the start system may have one).
 	var lands := _landable_ids()
 	var rows: PackedFloat32Array = nova.nav_systems()
 	var stride: int = nova.nav_stride()
@@ -198,7 +191,6 @@ func _test_refusal_and_bribe() -> void:
 			continue   # this stellar does not refuse the starting pilot
 		print("  refused at spob ", spob, " (system ", sys, "): ", refused)
 		_check("refusal message posted and selection dropped", refused.size() >= 1 and nova.selected_stellar_id() == -1)
-		# Try to buy clearance from the stellar.
 		nova.debug_select_stellar(spob)
 		var h = _json(nova.hail_open(true))
 		if h["result"] != "window":
@@ -215,12 +207,11 @@ func _test_refusal_and_bribe() -> void:
 			nova.hail_close()
 			continue
 		nova.hail_close()
-		# Now the same press is allowed.
 		nova.debug_select_stellar(spob)
 		r = _json(nova.press_land())
 		var after := _drain()
 		if r["result"] == "landed" and nova.is_landed():
-			# EC-25: the paid bribe is one approach - the next press docks without the +-250 arm.
+			# EC-25: a paid bribe lets the next press dock without the +-250 arm.
 			_check("a paid bribe lets the next press dock", nova.landed_spob_id() == spob)
 			done = true
 			nova.launch()
@@ -258,13 +249,12 @@ func _test_gate() -> void:
 	nova.step(1.0 / 30.0)
 	nova.debug_place_player_at_spob(gate)
 	nova.debug_select_stellar(gate)
-	# A fresh pilot is refused by the stock "Hypergate" government (MinStatus 32767).
+	# MinStatus 32767.
 	var denied = _json(nova.press_land())
 	var deny_msgs := _drain()
 	print("  fresh pilot at the gate: ", deny_msgs)
 	_check("a gate refuses a pilot without standing", denied["result"] == "messages" and nova.selected_stellar_id() == -1)
-	# EC-04: MinStatus 32767 is never met by standing alone - the gate runs the planet ladder, so a liked pilot is
-	# refused too, and only a waiver in the ladder (here: domination) opens it.
+	# EC-04: MinStatus 32767 is never met by standing alone; only a planet-ladder waiver (domination) opens it.
 	nova.debug_set_reputation(100)
 	nova.debug_select_stellar(gate)
 	denied = _json(nova.press_land())
@@ -289,7 +279,6 @@ func _test_gate() -> void:
 	_check("emerged from the far gate", pos.distance_to(gp) < 200.0)
 	_check("a gate spends no fuel", absf(nova.player_fuel_fraction() - fuel_before) < 0.0001)
 	_check("arrival is reported", nova.take_jump_arrival() != "")
-	# A wormhole flings you without a choice.
 	var worms: PackedInt32Array = nova.debug_gates(true)
 	if worms.size() >= 4:
 		nova.make_world(worms[0])
@@ -301,7 +290,7 @@ func _test_gate() -> void:
 		nova.step(1.0 / 30.0)
 		r = _json(nova.press_land())
 		print("  wormhole: ", r)
-		# OS-06: the draw may stay put (a refused hole) or be unusable; a transport must leave the system.
+		# OS-06: the draw may stay put or be unusable.
 		_check("a wormhole transports or refuses cleanly", (r["result"] == "transported" and nova.nav_current_system() != worms[0])
 			or r["result"] == "messages" or r["result"] == "none")
 	else:
@@ -393,7 +382,6 @@ func _test_escorts() -> void:
 	var before = _json(nova.debug_escort_states())
 	print("  before jump: ", before)
 	_check("escort is hurt", before.size() == 1 and before[0]["armor"] < 0.6)
-	# Plot and fly a jump.
 	nova.nav_refresh()
 	var start: int = nova.nav_current_system()
 	var links: PackedInt32Array = nova.nav_links()
@@ -413,7 +401,6 @@ func _test_escorts() -> void:
 	print("  after jump: ", after)
 	_check("the escort followed", after.size() == 1 and int(after[0]["record"]) == rec)
 	_check("its damage was carried (not refilled)", after.size() == 1 and after[0]["armor"] < 0.6 and after[0]["armor"] > 0.4)
-	# A launch refills.
 	var lands := _landable_ids()
 	if lands.size() > 0:
 		nova.debug_place_player_at_spob(lands[0])

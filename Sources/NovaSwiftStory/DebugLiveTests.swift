@@ -2,22 +2,13 @@ import Foundation
 import NovaSwiftKit
 import NovaSwiftEngine
 
-// Shared behavioural engine tests (formerly in the Apple app's DebugTestsView.swift); the Apple
-// view and the Godot dev tools both run `DebugLiveTests.run()`.
 
-
-/// Live engine tests. Each closure builds an isolated simulation, runs it, and
-/// returns whether the observed behavior matched — the same green-simulation the
-/// unit tests assert, but runnable from inside the shipping app on real hardware.
 public enum DebugLiveTests {
 
     public static func run() -> [DiagnosticSection] {
         [
             DiagnosticSection(title: "Damage Model", results: [
-                // Original model (`Ship.applyDamage`, World.swift): the hit subtracts from the
-                // shield; only once the shield is at/below zero does the same hit land on armor,
-                // and the shield is floored at -10% of max. (Earlier revisions of this test
-                // asserted a "no bleed" model the engine no longer has.)
+                // Shield first; armor only once shields are <= 0, shield floored at -10% of max.
                 check("Shields absorb first; armor is hit once they break") {
                     let s = makeShip()
                     _ = s.applyDamage(shield: 60, armor: 40)          // shield holds: armor untouched
@@ -144,6 +135,5 @@ public enum DebugLiveTests {
     private static func close(_ a: Double, _ b: Double, tol: Double = 1e-6) -> Bool {
         abs(a - b) <= tol
     }
-    /// Round for display.
     private static func r(_ v: Double) -> String { String(format: "%.2f", v) }
 }

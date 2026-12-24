@@ -1,9 +1,4 @@
-# Headless self-check for the spaceport bridge calls: land, trade, outfitter,
-# shipyard, pictures, and the fuel round trip (jump -> land -> below max ->
-# Recharge costs exactly what LandedServices.refuel says -> launch carries it).
-# Credits must change by exactly the listed prices. Run:
-#   NOVA_DATA_DIR=data/base godot --headless --path godot -s res://tests/spaceport_selfcheck.gd
-# Prints SPACEPORT SELFCHECK: PASS / FAIL.
+# Run: NOVA_DATA_DIR=data/base godot --headless --path godot -s res://tests/spaceport_selfcheck.gd
 extends SceneTree
 
 var nova
@@ -36,12 +31,10 @@ func _init() -> void:
 	_check("make_world", nova.make_world(-1))
 	nova.step(1.0 / 30.0)
 
-	# --- land at the starting stellar (launch placed us next to it, at rest)
 	_check("attempt_land at start", nova.attempt_land())
 	_shop_checks()
 	_check("launch", nova.launch())
 
-	# --- fuel round trip
 	_fuel_checks()
 
 	nova.pilot_delete(dir, id)
@@ -144,7 +137,6 @@ func _find(list, id: int):
 	return null
 
 
-# Jump to a neighbouring system, fly to a landable body, land with a part-empty tank.
 func _fuel_checks() -> void:
 	nova.nav_refresh()
 	var start: int = nova.nav_current_system()
@@ -184,7 +176,6 @@ func _fuel_checks() -> void:
 	var info = JSON.parse_string(nova.spaceport_info())
 	print("fuel at ", info.name, ": ", info.fuel, "/", info.maxFuel, " jumps; uninhabited=", info.uninhabited)
 	_check("pilot fuel carried into the dock", absf(float(info.fuel) / float(info.maxFuel) - frac) < 0.01)
-	# Launch without refuelling: the tank must stay where it was.
 	nova.launch()
 	_check("launch carries the real fuel (not full)", absf(nova.player_fuel_fraction() - frac) < 0.01,
 		"%.3f vs %.3f" % [nova.player_fuel_fraction(), frac])
@@ -207,7 +198,6 @@ func _fuel_checks() -> void:
 	_check("launch after Recharge is full", nova.player_fuel_fraction() > 0.999)
 
 
-# Steer for the nearest landable body, coasting under the landing speed limit.
 func _fly_and_land() -> bool:
 	for t in 12000:
 		if nova.can_land_now():
@@ -232,14 +222,13 @@ func _fly_and_land() -> bool:
 		var v: Vector2 = nova.player_velocity()
 		var thrust := false
 		if v.length() > 95.0:
-			# Too fast to land: point against the velocity and burn it off.
 			var want: float = atan2(-v.x, -v.y)
 			thrust = absf(angle_difference(nova.player_angle(), want)) < 0.35
 		else:
 			thrust = v.length() < 90.0 and dir.length() > float(xf[best + 2]) + 90.0 \
 				and absf(angle_difference(nova.player_angle(), atan2(dir.x, dir.y))) < 0.35
 		nova.set_intent(false, false, thrust, false, false, false, false)
-		# set_intent resets the intent, so the aim heading goes in after it.
+		# set_intent resets the intent, so set the aim heading after it.
 		var aim := atan2(-v.x, -v.y) if v.length() > 95.0 else atan2(dir.x, dir.y)
 		nova.set_aim_heading(true, aim)
 		nova.step(1.0 / 30.0)

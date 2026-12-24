@@ -1,39 +1,6 @@
-# Missions & Story
+# Resource fields
 
-The story layer is bar and computer missions, the control-bit (NCB) scripting
-language, background `crön` events, ranks, and the campaign save. It lives in
-`Sources/NovaSwiftStory`, which depends on `NovaSwiftKit` and `NovaSwiftEngine`.
-Anything the story layer cannot do itself goes through `GameServices`. The Apple
-app implements that in `app/NovaSwift/Story/AppGameServices.swift`. The Godot
-bridge implements it in `godot/bridge/Sources/NovaSwiftGodot/Story.swift`.
-`LoggingGameServices` is the fallback when nothing else is installed.
-
-## What's done
-
-- **Typed decoders** (in `NovaSwiftKit/MissionModels.swift`) for `mïsn`, `crön`,
-  `përs`, `ränk`, `dësc`, `STR#`. Field offsets were **verified empirically
-  against the real game** (791 missions, 125 crons, 31 ranks) — see below.
-- **NCB engine** (`NCBExpression.swift`): a hand-rolled parser + evaluator for
-  both control-bit dialects (TEST expressions that gate availability, SET
-  expressions that apply effects). TEST scanning reproduces the cursor and
-  accumulator behavior of the EV Nova CE Windows executable; SET parsing follows the
-  ResForge NovaTools grammar. See [binary validation](reverse-engineering/NCB_BINARY.md).
-- **Player save-state** (`PlayerState.swift`): `Codable` pilot file — control
-  bits, credits, ship, cargo, outfits, ranks, legal records, explored systems,
-  active/completed/failed missions, cron runtime, galaxy clock.
-- **Story engine** (`StoryEngine.swift`): mission availability → offer → accept/
-  decline/abort → objective tracking → completion + rewards; `crön` evaluation
-  against the galaxy clock; rank salaries; the full SET-op executor.
-- **Galaxy clock** (`GameDate.swift`): day/month/year with Julian-day arithmetic
-  for deadlines and cron windows.
-- **Tests** (`Tests/NovaSwiftStoryTests`) + a real-data playthrough:
-  `novaswift-extract story <baseDir> 128` drives the actual Vell-os storyline
-  through the engine.
-
-## Verified binary layouts
-
-Confirmed by dumping real resources (`novaswift-extract raw/strscan/tmpl`) and
-cross-checking the ResForge NovaTools TMPL definitions.
+Offsets are bytes into the resource, big-endian, checked against real data.
 
 ### `mïsn` — 1970 bytes
 
@@ -92,23 +59,24 @@ Offer text follows EV Nova's convention: `dësc` id `3872 + missionID`
 `dësc` is a leading NUL-terminated C-string (the narrative text) followed by
 picture/movie/flags. `STR#` is a `u16` count then that many Pascal strings.
 
-## The NCB scripting language
+## Control bits (NCB)
 
-Two dialects stored as short strings inside the resources above.
+TEST strings gate availability and use `( )` grouping and `[ ]` counted sets. SET strings apply
+effects.
 
-**TEST** (availability gates) uses `(…)` grouping and `[ … ]` counted sets.
-The original scanner resets its accumulator at each `&` or `|`, so flat chains
-do not have conventional boolean precedence. Repeated `!` sets one pending
-negation flag. See [NCB binary behavior](reverse-engineering/NCB_BINARY.md)
-for examples and the bounded verification scope.
+TEST does not use normal precedence (EV Nova CE, sha256 `08fa47d2…`, wrapper 0x00447F20,
+tokenizer 0x00448BE0, evaluator 0x00449020):
 
-Flat same-level chains such as `b1 | b2 | b3` and `b1 & b2 & b3` are evaluated
-pairwise from the latest operand, like the original, not as a conventional
-boolean chain. Plug-ins written against the earlier NovaSwift parser may
-therefore behave differently. As the Nova Bible advises, use parentheses to
-group each operation explicitly.
+- Every `&` or `|` starts from the latest operand. With bits 2 and 3 set, `b1 & b2 & b3` is true.
+  With only bit 1 set, `b1 | b2 & b3` is false. Doubled `&&` is one token.
+- Repeated `!` sets one pending negation: `!!b1` is `!b1`, but `!(!b1)` is `b1`.
+- `[ ]` counts true operands, compared with `=`, `<`, `>`. `( [b1 b2 b3] = 2 )` works; without
+  the spaces it can return false.
+- Only a result of exactly one passes.
 
-Operands provided by the existing context API (case-insensitive; bit refs are lowercase in the data):
+Parenthesise every binary operation in new plug-ins.
+
+Operands (case-insensitive):
 
 | token | meaning |
 |-------|---------|
@@ -133,111 +101,84 @@ Example (real mïsn #128): `!(b511 | b515) & !b350`.
 
 Example (real mïsn #128 OnSuccess): `b350 b6666`.
 
-## The plug-in seam: `GameServices`
+## `gövt` (192 bytes)
 
-The engine owns story state; effects that reach outside it are declared in
-`GameServices` and implemented by whichever system owns them. Until then,
-`LoggingGameServices` makes the whole engine runnable and testable.
-
-| method | implemented by |
-|--------|----------------|
-| `presentMissionOffer` / `showStoryText` | authentic UI |
-| `playSound` | audio system |
-| `spawnMissionShips` | combat + AI (tag ships with `missionID`) |
-| `changePlayerShip` | shipyard / outfitting |
-| `movePlayer` / `setStellarDestroyed` | galaxy map / nav |
-| `notify` | HUD toasts / mission log |
-
-## Wiring it into the game (for the other subsystems)
-
-```swift
-let engine = StoryEngine(game: novaGame, player: pilot, services: myServices)
-
-// spaceport / bar:
-for m in engine.missionsOffered(at: .bar, spob: currentSpob) { engine.present(m) }
-engine.accept(missionID)          // or engine.decline(missionID)
-
-// navigation:
-engine.playerJumped(toSystem: id)
-engine.playerLanded(onSpob: id)   // advances cargo + completes return objectives
-
-// combat / AI (report by mission id the spawned ship was tagged with):
-engine.missionShipDestroyed(missionID: id)
-engine.missionShipDisabled(missionID: id)
-engine.missionShipBoarded(missionID: id)
-
-// main loop, once per in-game day:
-engine.advanceOneDay()            // crons, deadlines, salaries
+```
+voiceType@0 flags1@2 flags2@4 scanFine@6 crimeTolerance@8 smugglePenalty@10
+disablePenalty@12 boardPenalty@14 killPenalty@16 shootPenalty@18 initialRecord@20
+maxOdds@22 classes@24(x4) allies@32(x4) enemies@40(x4) skillMult@48 scanMask@50
+commName@52(16) targetCode@68(16) require@84(8) jamming1-4@92 mediumName@100(64)
+mapColor@164 shipColor@168 interface@172 newsPic@174
 ```
 
-`engine.player` is the `Codable` save file — persist it directly.
+## `shïp` (1860 bytes)
 
-## In-game Pilot window + aftermarket Story Guide
-
-A new **`StorylineAnalyzer`** (`NovaSwiftStory`) reconstructs the campaigns straight
-from the mission bit-graph — no hand-authored guide. It links "who sets bit N"
-(a mission's `OnSuccess`/`OnShipDone`/`OnAccept`, or a cron's `OnStart`/`OnEnd`)
-to "who needs bit N" (`AvailBits`), groups missions by EV Nova's `"Name; TagN"`
-convention, and for any pilot reports each step's status plus — for the current
-locked step — **exactly what to do to unlock it**.
-
-Proven on the real game: `novaswift-extract storylines <baseDir> [b350,b6666,…]`
-reconstructs all 23 campaigns (Fed 37, Polaris 36, Auroran 28, Vell-os 29, …) and
-prints next-step guidance like *"needs b208 set — via Complete 'Find and Return
-with Bazara'"*.
-
-The SwiftUI UI lives in `app/NovaSwift/Story/`:
-- **`PilotInfoView`** — the Pilot window: credits, ship, combat rating, ranks,
-  government standings, active missions, escorts (original-game info window).
-- **`StorylineBrowserView`** — the *aftermarket* EV-Bible-style browser: every
-  storyline with a progress bar, each step's status, a "YOU ARE HERE" marker, and
-  the unlock hint for the locked next step.
-- **`StoryGuideView`** — a tabbed container of the two.
-
-They render in Xcode Previews via `StoryGuideModel.sample`. To show over the real
-loaded game (one line, from whichever view owns the interactive menu):
-
-```swift
-@State private var showGuide = false
-Button("Pilot Log") { showGuide = true }
-    .storyGuideSheet(isPresented: $showGuide,
-                     model: .over(dataController.game!))   // pass the live pilot once it exists
+```
+inherentAI@66 strength@70 inherentGovt@72
+weapons@18 (4 x id,count,ammo)   fifth slot@1742
+outfits@78 (4 x id,count)        second table@880 (empty in stock data)
+HireRandom@906 (i16)   OnCapture@976 (255)   OnRetire@1231 (255)
+UpgradeTo@1832 (id)    EscUpgrdCost@1834 (i32)
+EscSellValue@1838 (i32, 0 in stock: 10% of Cost)   EscortType@1842 (i16)
 ```
 
-`StoryGuideModel.over(game:player:)` accepts the pilot's live `PlayerState` once
-the running game owns one; until then it uses a starter pilot so the guide is
-browsable immediately.
+The fuel field is at @10 (recharge @94): 100 units is one jump, and the afterburner uses it.
 
-## Now wired (was "not yet wired")
+## `oütf` (1028 bytes)
 
-- ✅ Special/auxiliary **ship spawning** and destruction reporting —
-  `spawnMissionShips` → `World.spawnMissionShips`, with disable/board/destroy
-  reported back via `.missionShipGoalReached`.
-- ✅ **`përs`** captains offering their linked missions in space — the `përs`
-  system places named NPCs with hail quotes, link-missions, and grudges into
-  the live world.
-- ✅ `ShipSyst` **−1/−2/−5/−6 mission-ship selectors** — the full selector
-  table (initial system, random-but-frozen-per-mission, adjacent-to-initial,
-  follow-the-player, plus travel/return spöb systems and specific system ids)
-  is implemented in `missionSystemMatches`
-  (`app/NovaSwift/Game/GameContainerView.swift`).
-- ✅ Background **news** local/independent precedence per station —
-  `StoryEngine.stationNews(forGovt:)`
-  (`Sources/NovaSwiftStory/StoryEngine.swift`) collects local news tagged
-  for the requesting station's govt (or a govt allied with it) and falls back
-  to the shared independent pool only when no local news applies; wired into
-  `HolovidView` (`app/NovaSwift/Spaceport/SpaceportScreens.swift`).
-- ✅ A destroyed stellar renders its **wreck** graphic
-  (`spöb.DestroyedGraphic` → `spïn` → `rlëD`, decoded by
-  `NovaGame.spobDestroyedSprite`, `Sources/NovaSwiftKit/NovaModels.swift`)
-  when wreck art exists for it; it only vanishes from the system when there's
-  no wreck art at all (`app/NovaSwift/Game/GameContainerView.swift`).
+```
+displayWeight@0 mass@2 techLevel@4 modType@6 modVal@8 maximum@10 flags@12 cost@14(i32)
+modifiers 2-4 @18/22/26 (type, value)   contribute@30(8) require@38(8)
+availability@46(255) onPurchase@301(255) onSell@556(255)
+name@811(64) lowercaseName@875(64) lowercasePlural@939(65)
+itemClass@1004 scanMask@1006 buyRandom@1008 requireGovt@1010
+```
 
-## Still not fully wired (low-value polish)
+`modVal` is a `wëap` id for both weapon (1) and ammunition (3) outfits.
 
-- Govt **allies/enemies** stellar selectors resolve as plain govt matches until
-  the government-relations table is fully queried at those call sites.
-- A *landed* player's hull-swap/relocate takes effect on the next takeoff
-  rebuild rather than instantly; in-flight, both `onChangePlayerShip` (via
-  `rebuildFlightHost`) and `onMovePlayer` (via `movePlayerToSystem`) rebuild
-  the live scene immediately (`app/NovaSwift/Game/GameContainerView.swift`).
+## `jünk` (676 bytes)
+
+```
+soldAt@0 (8 ids)  boughtAt@16 (8 ids)  basePrice@32  flags@34  scanMask@36
+lcName@38(64)  abbrev@102(64)  buyOn@166(255)  sellOn@421(255)
+```
+
+## `öops` (282 bytes)
+
+```
+stellar@0  commodity@2  priceDelta@4  duration@6  freq@8  activateOn@10(256)
+```
+
+A `STR ` resource at 9300-9305 overrides a commodity base price; otherwise STR# 4004 is used.
+
+## `flët` (306 bytes)
+
+```
+leadShip@0  escorts@2 (x4)  min@10 (x4)  max@18 (x4)  govt@26  linkSyst@28
+appearOn@30(256)  quote STR#@286  flags@288 (0x0001 freighters carry random cargo)
+```
+
+## `spöb` domination fields
+
+```
+tribute@10 (-1 or 0: 1000 x tech level)  defenseDude@28  defCount@30
+flags2@32 (0x0020 always dominated)  onDominate@54(255)  onRelease@309(255)
+```
+
+`defCount` above 1000 means waves: the last digit is the wave size, and the other digits, with
+1 subtracted from the first, are the total. 1082 is 8 ships in waves of 2; 7006 is 600 in waves
+of 6.
+
+## AI fields
+
+| Resource | Offsets |
+|---|---|
+| `düde` | AIType 0, govt 2, flags 4, ships[16] 8, probs[16] 40 |
+| `sÿst` | dudes[8] 68, probs[8] 84, avgShips 100, govt 102 |
+| `wëap` | reload 0, duration 2, armorDmg 4, shieldDmg 6, guidance 8, speed 10 |
+
+`përs` ShieldMod (offset 40, percent) scales both shields and armor when positive
+(armor helper 0x004637A0).
+
+`flët.LinkSyst`: -1 any system; 128-2175 one system; 10000+ a government's systems; 15000+ its
+allies' systems; 20000+ any other government's; 25000+ its enemies'.

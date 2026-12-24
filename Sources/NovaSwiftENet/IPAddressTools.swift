@@ -1,17 +1,10 @@
 import Foundation
 
-/// IPv4 / IPv6 address text helpers for the multiplayer stack. Every address the transports and the dedicated
-/// server expose as a `String` goes through `normalize`, so IPv4-mapped IPv6 (`::ffff:1.2.3.4`, what a dual-stack
-/// socket reports for an IPv4 peer) shows up as the plain dotted quad `1.2.3.4` and existing ban lists, allow lists,
-/// configs and per-IP limits keep working unchanged.
-///
-/// IPv6 note: one host normally owns a whole /64 (or larger) and can cycle through billions of addresses in it, so
-/// per-address limits and bans would be trivially dodged. `groupKey` therefore collapses an IPv6 address to its /64
-/// prefix (`2001:db8:1:2::/64`); IPv4 stays per-address. Rate limits, connection caps, temp-bans and `banned`
-/// matching all use the group key.
+/// Addresses are normalized so IPv4-mapped IPv6 shows as dotted quad.
+/// Bans and limits use `groupKey`: a host owns a whole IPv6 /64.
 public enum IPAddressTools {
 
-    /// Parsed address bytes: 4 (IPv4) or 16 (IPv6). Pure Swift (no libc) so it behaves the same on every platform.
+    /// No libc, so parsing matches on every platform.
     static func bytes(_ text: String) -> [UInt8]? {
         let t = stripZone(text.trimmingCharacters(in: .whitespaces))
         if let v4 = parseV4(t) { return v4 }
@@ -71,7 +64,7 @@ public enum IPAddressTools {
 
     private static func text(v4 b: ArraySlice<UInt8>) -> String { b.map(String.init).joined(separator: ".") }
 
-    /// RFC 5952 text of 16 bytes: lower-case hex, longest run (>= 2) of zero groups compressed.
+    /// RFC 5952.
     private static func text(v6 b: [UInt8]) -> String {
         let g = (0..<8).map { UInt16(b[2 * $0]) << 8 | UInt16(b[2 * $0 + 1]) }
         var bestStart = -1, bestLen = 0, i = 0
@@ -93,7 +86,6 @@ public enum IPAddressTools {
         return out
     }
 
-    /// Text of raw address bytes (4 or 16), IPv4-mapped IPv6 collapsed to the dotted quad.
     static func format(bytes b: [UInt8]) -> String {
         if b.count == 4 { return text(v4: b[0..<4]) }
         guard b.count == 16 else { return "" }
@@ -101,13 +93,10 @@ public enum IPAddressTools {
         return text(v6: b)
     }
 
-    /// True for any valid IPv4 or IPv6 literal.
     public static func isValid(_ text: String) -> Bool { bytes(text) != nil }
 
     public static func isIPv6(_ text: String) -> Bool { (bytes(text)?.count ?? 0) == 16 && !isMapped(bytes(text)!) }
 
-    /// Canonical text: IPv4 dotted quad (IPv4-mapped IPv6 collapses to it), IPv6 lower-case compressed, zone id
-    /// dropped. Text that isn't an IP literal is returned trimmed and lower-cased (hostnames).
     public static func normalize(_ text: String) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         guard let b = bytes(trimmed) else { return trimmed.lowercased() }
@@ -116,7 +105,6 @@ public enum IPAddressTools {
         return Self.text(v6: b)
     }
 
-    /// The key limits and bans are tracked under: IPv4 = the address; IPv6 = its /64 as `prefix::/64`.
     public static func groupKey(_ input: String) -> String {
         var text = input.trimmingCharacters(in: .whitespaces)
         if text.hasSuffix("/64") { text.removeLast(3) }       // already a group key
@@ -128,8 +116,6 @@ public enum IPAddressTools {
         return Self.text(v6: p) + "/64"
     }
 
-    /// True if `stored` (a ban/allow-list entry) covers `ip`. IPv4 entries match that address exactly; an IPv6 entry
-    /// (with or without the `/64` suffix) covers the whole /64 it sits in, matching how limits and bans are tracked.
     public static func matches(entry stored: String, ip: String) -> Bool {
         var e = stored.trimmingCharacters(in: .whitespaces)
         if e.hasSuffix("/64") { e.removeLast(3) }
@@ -143,7 +129,6 @@ public enum IPAddressTools {
         return b[0..<15].allSatisfy { $0 == 0 } && b[15] == 1
     }
 
-    /// Private / link-local / unique-local (LAN-ish) address of either family.
     public static func isPrivate(_ text: String) -> Bool {
         guard let b0 = bytes(text) else { return false }
         let b = isMapped(b0) ? Array(b0[12..<16]) : b0
@@ -154,7 +139,6 @@ public enum IPAddressTools {
     }
 
 
-    /// Splits "host", "host:port", "[v6]", "[v6]:port" or a bare IPv6 literal. Port is nil when absent/invalid.
     public static func splitHostPort(_ text: String) -> (host: String, port: Int?) {
         let s = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if s.hasPrefix("["), let close = s.firstIndex(of: "]") {
@@ -170,7 +154,6 @@ public enum IPAddressTools {
         return (s, nil)
     }
 
-    /// "host:port" with IPv6 literals bracketed (`[::1]:53735`).
     public static func joinHostPort(_ host: String, _ port: Int) -> String {
         host.contains(":") ? "[\(host)]:\(port)" : "\(host):\(port)"
     }

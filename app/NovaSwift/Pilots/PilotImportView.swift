@@ -2,10 +2,7 @@ import SwiftUI
 import NovaSwiftKit
 import NovaSwiftStory
 
-/// The "Pilot converter" confirmation: shows what an original EV Nova pilot
-/// (Windows `.plt` or a classic Mac pilot) contains and what could not be
-/// carried over, before it becomes a NovaSwift pilot. The source file is only
-/// ever read.
+/// Captured now: the alert clears `pendingDeleteSlot` before the button action runs.
 struct PilotImportView: View {
     @EnvironmentObject private var model: AppModel
     let result: EVNovaPilotImportResult
@@ -66,8 +63,7 @@ struct PilotImportView: View {
     }
 }
 
-/// Reads a picked file and converts it. Lives apart from the view so the file
-/// picker callback stays small; `error` is user-facing text.
+/// The source file is only read.
 enum PilotImportLoader {
     static func load(_ url: URL, game: NovaGame) -> Result<EVNovaPilotImportResult, Error> {
         let scoped = url.startAccessingSecurityScopedResource()

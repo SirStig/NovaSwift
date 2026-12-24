@@ -27,17 +27,15 @@ final class PluginManifestTests: XCTestCase {
     func testHashCoversGameplayResourcesOnly() throws {
         let (r, pm) = try rigWithPlugins()
         let before = pm.manifest(enabled: ["gameplay-a"]).requirements.plugins[0].contentHash
-        // Same ship, different artwork: same gameplay hash.
         try TestSupport.makePlugin("gameplay-a", in: r.paths.pluginsDir, resources: [("shïp", 128, [1, 2, 3, 4]), ("PICT", 128, [0, 0, 0, 0, 0])])
         XCTAssertEqual(pm.manifest(enabled: ["gameplay-a"]).requirements.plugins[0].contentHash, before)
-        // Different ship: different hash.
         try TestSupport.makePlugin("gameplay-a", in: r.paths.pluginsDir, resources: [("shïp", 128, [1, 2, 3, 5])])
         XCTAssertNotEqual(pm.manifest(enabled: ["gameplay-a"]).requirements.plugins[0].contentHash, before)
     }
 
     func testMatchesTheHashThePlayersGameComputes() throws {
         let (r, pm) = try rigWithPlugins()
-        // The game's AppModel does exactly this for each enabled bundle; a joiner's hash must equal ours.
+        // Must hash like the game's AppModel.
         let bundle = GameLibrary.discoverPlugins(in: r.paths.pluginsDir).first { $0.id == "gameplay-a" }!
         XCTAssertEqual(PluginGameplay.analyze(bundle).hash, pm.manifest(enabled: ["gameplay-a"]).requirements.plugins[0].contentHash)
     }
@@ -68,7 +66,6 @@ final class PluginManifestTests: XCTestCase {
         wait(for: [done], timeout: 5)
         XCTAssertEqual(r.plugins.catalog.entries.map(\.id), ["demo"])
         XCTAssertEqual(r.plugins.catalog.source, "remote")
-        // Offline later: the saved copy is used.
         r.plugins.catalogFetch = { _ in throw URLError(.notConnectedToInternet) }
         let done2 = expectation(description: "offline")
         r.plugins.refreshCatalog { done2.fulfill() }
@@ -99,7 +96,6 @@ final class PluginManifestTests: XCTestCase {
         let m = r.plugins.manifest(enabled: ["demo-pack"])
         XCTAssertEqual(m.requirements.plugins.map(\.id), ["demo-pack"])
         XCTAssertEqual(m.requirements.plugins.first?.name, "Demo Pack")
-        // Unknown id fails in plain language.
         r.plugins.install(catalogID: "nope")
         XCTAssertEqual(r.plugins.job("nope")?.state, .failed)
     }

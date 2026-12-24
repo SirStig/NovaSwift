@@ -5,47 +5,22 @@ import NovaSwiftKit
 import NovaSwiftEngine
 import NovaSwiftStory
 
-/// The galaxy map, in the spirit of EV Nova's: systems plotted at their real
-/// coordinates centered on the current system, hyperspace links as thin lines,
-/// a blinking crosshair over your position, and click-to-plot-course — the
-/// fewest-jumps route is drawn hop by hop, green where your current fuel can
-/// still reach and warning-red past that. Systems you've never visited (or
-/// aren't linked to one you have, or haven't charted with a map outfit) aren't
-/// drawn at all — real fog of war. Drag to pan; pinch, +/- to zoom.
-///
-/// Chrome is rebuilt from the real "Map" dialog, DITL #2000 (`novaswift-extract
-/// ditl "data/EV Nova/Nova.rez" 2000`), drawn on its actual backdrop, PICT
-/// #8509 "Map" (`Nova Files/Nova Graphics 3.rez`) — see `Item` below for the
-/// verified rects. The starmap canvas, drag/pinch/tap interaction and route
-/// drawing (`drawMap`/`handleTap`) are unchanged; only their container size
-/// moved from full-screen to the dialog's own canvas rect.
+/// Systems never visited, linked or charted aren't drawn. Chrome is DITL #2000 on PICT #8509.
 struct GalaxyMapView: View {
     @ObservedObject var nav: NavigationModel
     @ObservedObject var pilot: PilotStore
     var onJump: () -> Void
     var onClose: () -> Void
-    /// Enhanced / Nova Swift presentation: render the map edge-to-edge with its
-    /// controls overlaid on gradient scrims, instead of inside the authentic
-    /// PICT dialog frame. Driven by `GameSettings.fullscreenGalaxyMap`.
     var fullscreen: Bool = false
 
-    /// Other players' locations (multiplayer presence), keyed by system id → the
-    /// players in it (excluding the local player). Empty in single-player. Drawn
-    /// as a coloured pip + name offset to the right of the system so it never
-    /// occludes the mission arrow (above the dot) or the label (below it).
     var playerMarkers: [Int: [PlayerMapMarker]] = [:]
 
-    /// One other player to mark on the map.
     struct PlayerMapMarker: Equatable {
         let id: String
         let name: String
     }
 
-    /// Gate destination-picker mode. When set (landing on a hypergate opens the
-    /// map this way), solid bright-blue lines run from `originSystem` to every
-    /// gate this one connects to, and tapping a destination invokes
-    /// `onSelect(destGateSpobID, destSystemID)` — a gate jump — instead of
-    /// plotting an ordinary hyperspace course.
+    /// Hypergate destination picker: tapping calls `onSelect(destGateSpobID, destSystemID)` instead of plotting.
     struct GateSelection {
         let originSystem: Int
         let destinations: [(gateSpobID: Int, systemID: Int)]
@@ -53,70 +28,38 @@ struct GalaxyMapView: View {
     }
     var gateSelection: GateSelection?
 
-    /// Preview mode for a mission the player hasn't accepted yet: the Mission
-    /// BBS's "where does this job go?" map. The named system gets the same
-    /// orange "go here" arrow and label an accepted mission's destination
-    /// gets, and the chart opens centred on it instead of on the player.
     struct DestinationPreview {
         let systemID: Int
         let label: String
     }
     var destinationPreview: DestinationPreview?
-    /// The in-flight hyperspace-selection mini map (`Ui_DrawSystemRouteMap`
-    /// 0x004a99f0): the same drawing, centred on the current system at the
-    /// HUD map zoom, with no chrome and no input.
+    /// In-flight mini map (`Ui_DrawSystemRouteMap` 0x004a99f0): no chrome, no input.
     var miniMap: Bool = false
-    /// The mini map's own zoom in map units per pixel (0x005759e0).
+    /// Map units per pixel (0x005759e0).
     var miniMapUnitsPerPixel: Double = 0.5625
 
-    // Zoom is points-per-map-unit. Median link length in the data is ~37 units,
-    // so 2.4 puts directly-linked systems ~90pt apart — a comfortable local view.
     @State private var zoom: CGFloat = GalaxyMapView.defaultZoom
     @State private var pan: CGSize = .zero
     @State private var dragLast: CGSize = .zero
     @State private var pinchStartZoom: CGFloat?
-    /// Government territory/faction colors — built once per data load (see
-    /// `rebuildGovtColors`), shared with the Story Map via `GovernmentPalette`.
     @State private var govtPalette: GovernmentPalette?
-    /// Built locally (not threaded in from `GameContainerView`, which this
-    /// workstream doesn't touch) — cheap, and `SpaceportGraphics` already owns
-    /// the PICT/button-slice/label decode+cache this chrome needs.
     @State private var graphics: SpaceportGraphics?
     @State private var showingFinder = false
-    /// The political overlay, toggled by Show/Hide Borders (STR# 150 #56/#57)
-    /// and remembered like the original's preference (UI-18).
-    /// Off by default, as the original's prefs reset (0x004c7400) leaves it.
+    /// STR# 150 #56/#57 (UI-18). Off by default, as the original's prefs reset (0x004c7400).
     @AppStorage("com.novaswift.map.showBorders") private var showBorders = false
-    /// The Classic overlay's rendered cell grid, rebuilt only when its inputs
-    /// change (not on every blink redraw).
     @State private var overlayCache = PoliticalOverlayCache()
-    /// Decoded `nëbu` regions with their resolved artwork, built once per data
-    /// load. Drawn behind the systems in map-space (`x,y,w,h` share the `syst`
-    /// coordinate system), scaled by the current zoom.
     @State private var nebulae: [MapNebula] = []
 
-    /// Systems that hold an active mission's destination — the galaxy map draws
-    /// EV Nova's orange "go here" arrow over each. Rebuilt from the story engine
-    /// when the map opens (accepted missions don't change while it's up).
     @State private var missionDestinations: [(systemID: Int, names: [String])] = []
-    // Systems the story currently hides (`sÿst.Visibility` NCB evaluates false
-    // against the pilot's control bits) live on the nav model as
-    // `nav.hiddenSystems`, refreshed here whenever the map opens: they're neither
-    // drawn nor routable. That's EV Nova's mechanism for systems appearing and
-    // disappearing mid-campaign.
+    // Systems hidden by `sÿst.Visibility` are in `nav.hiddenSystems`: neither drawn nor routable.
 
-    /// `variants` are the nebula's seven zoom-level PICTs (smallest first);
-    /// `image` is the largest, for the modern presentations.
+    /// Seven zoom-level PICTs, smallest first; `image` is the largest.
     private struct MapNebula { let id, x, y, w, h: Int; let image: CGImage; let variants: [CGImage?] }
-    /// Nebulae whose ActiveOn test holds and that the player has explored —
-    /// the two flags (+8, +9) the original's map requires.
+    /// ActiveOn holds and explored (flags +8, +9).
     @State private var drawnNebulae: Set<Int> = []
-    /// The map's mission markers: cicn 15000 (mission target, upper-left of
-    /// the dot) and 15001 (the previewed destination, upper-right).
+    /// cicn 15000 mission target (upper-left), 15001 previewed destination (upper-right).
     @State private var markerIcons: [Int: CGImage] = [:]
 
-    /// Hypergate/wormhole connections between systems (`spöb` HyperLink1-8),
-    /// built once. Drawn as distinct dashed links over the hyperspace web.
     @State private var gateLinks: [GateLink] = []
 
     private struct GateLink { let a, b: Int; let wormhole: Bool }
@@ -124,14 +67,11 @@ struct GalaxyMapView: View {
     static let defaultZoom: CGFloat = 2.4
     private var minZoom: CGFloat { fullscreen ? 0.5 : Self.classicMinZoom }   // whole galaxy (~945 units wide) in view
     private var maxZoom: CGFloat { fullscreen ? 16 : Self.classicMaxZoom }    // a linked neighbor fills most of the screen
-    /// The original map's zoom is map units per pixel, 0.5…2.0 (0x00575a00 /
-    /// 0x00575a08), starting at 0.5625 (0x005759d8); − multiplies it by 4/3,
-    /// + by 0.75 (0x00575660 / 0x00575640). Here zoom is points per unit, so
-    /// the Classic map runs 0.5…2.0 starting at 1/0.5625.
+    /// Original zoom is map units per pixel, 0.5...2.0 (0x00575a00 / 0x00575a08), start 0.5625 (0x005759d8); − ×4/3, + ×0.75.
+    /// Here zoom is points per unit.
     static let classicMinZoom: CGFloat = 0.5
     static let classicMaxZoom: CGFloat = 2.0
     static let classicDefaultZoom: CGFloat = 1 / 0.5625
-    /// A click lands on a system whose point, inset by -10, holds it.
     static let classicHitRadius: CGFloat = 10
 
     @Environment(\.novaTheme) private var theme
@@ -141,7 +81,6 @@ struct GalaxyMapView: View {
     private let adjacentGrey = Color(white: 0.42)
     private let gateHyper = Color(red: 0.3, green: 0.85, blue: 0.95).opacity(0.85)     // hypergate link
     private let gateWormhole = Color(red: 0.78, green: 0.45, blue: 1.0).opacity(0.85)  // wormhole link
-    /// Solid, bold blue for the gate destination picker's selectable jumps.
     private let gateRouteBlue = Color(red: 0.25, green: 0.62, blue: 1.0)
 
     var body: some View {
@@ -150,7 +89,7 @@ struct GalaxyMapView: View {
                 Canvas { ctx, size in drawMap(ctx: &ctx, size: size, blinkOn: true) }
             }
             .background(Color.black)
-            // The frame is drawn in the cölr FloatingMap colour (0x00735658).
+            // cölr FloatingMap (0x00735658).
             .overlay(Rectangle().strokeBorder(theme.floatingMap, lineWidth: 1))
             .onAppear {
                 zoom = CGFloat(1 / miniMapUnitsPerPixel)
@@ -167,15 +106,10 @@ struct GalaxyMapView: View {
             Color.black.opacity(0.94).ignoresSafeArea()
 
             if fullscreen {
-                // Enhanced / Nova Swift: the map fills the screen and its
-                // controls float on gradient scrims (see `fullscreenChrome`).
                 fullscreenChrome
             } else if let graphics, let frame = graphics.pict(Self.frameID) {
                 authenticChrome(frame: frame)
             } else {
-                // No Map PICT in the loaded data (or `SpaceportGraphics` hasn't
-                // resolved yet) — fall back to the prior full-bleed layout so
-                // the map still works.
                 mapCanvas
                 legacyChrome
             }
@@ -189,13 +123,10 @@ struct GalaxyMapView: View {
             rebuildNebulae(using: g)
             rebuildGateLinks()
             rebuildMissionDestinations()
-            // Open a preview chart looking at the job's destination, not at
-            // wherever the player happens to be standing.
             if let preview = destinationPreview, let sys = nav.system(preview.systemID) {
                 centerOn(sys)
             }
         }
-        // Ⓑ = Done, same as the chart's close button.
         .cursorCancel(onClose)
         .sheet(isPresented: $showingFinder) {
             SystemFinderView(nav: nav, pilot: pilot) { system in centerOn(system) }
@@ -203,9 +134,6 @@ struct GalaxyMapView: View {
         }
     }
 
-    /// The starmap canvas itself — drag/pinch/tap-to-plot-course, unchanged
-    /// from before this workstream. Only its container size changed (from
-    /// full-screen to the dialog's canvas rect, DITL #2000 idx2).
     private var mapCanvas: some View {
         GeometryReader { geo in
             TimelineView(.periodic(from: .now, by: 0.4)) { timeline in
@@ -215,10 +143,7 @@ struct GalaxyMapView: View {
                 }
             }
             .contentShape(Rectangle())
-            // Controller, every platform: Ⓐ under the cursor picks a system
-            // exactly like a tap (one pick per press — no drag-plotting),
-            // the right stick pans the chart, and the triggers zoom (poll
-            // below). The left stick stays the cursor.
+            // Controller: Ⓐ picks (no drag-plot), right stick pans, triggers zoom; left stick stays the cursor.
             .cursorClickable(drags: false, at: { location in
                 handleTap(at: location, viewSize: geo.size)
             })
@@ -254,8 +179,6 @@ struct GalaxyMapView: View {
         }
     }
 
-    /// Controller zoom: the triggers zoom out/in (~30 Hz while the map is up
-    /// and a pad is connected). Panning and picking go through the cursor.
     private func pollControllerZoom() async {
         while !Task.isCancelled {
             if let padDevice = GCController.active?.extendedGamepad,
@@ -270,14 +193,11 @@ struct GalaxyMapView: View {
         }
     }
 
-    /// Build the shared government color palette for the loaded game.
     private func rebuildGovtColors() {
         guard let game = nav.game else { return }
         govtPalette = GovernmentPalette(game: game)
     }
 
-    /// Decode each `nëbu` and resolve its artwork (highest-res PICT of the
-    /// nebula's zoom block, falling back to the smaller levels). Built once.
     private func rebuildNebulae(using graphics: SpaceportGraphics?) {
         guard nebulae.isEmpty, let game = nav.game, let graphics else { return }
         nebulae = game.nebulae().compactMap { neb in
@@ -292,10 +212,7 @@ struct GalaxyMapView: View {
         }
     }
 
-    /// Build the inter-system hypergate/wormhole links from every gate `spöb`'s
-    /// HyperLink1-8, mapping each gate to its containing system. Undirected and
-    /// deduped. Wormholes whose links are all −1 (random) contribute nothing to
-    /// draw — there's no fixed destination.
+    /// Wormholes with all links −1 (random) draw nothing.
     private func rebuildGateLinks() {
         guard gateLinks.isEmpty, let game = nav.game else { return }
         let systems = nav.systems()
@@ -318,15 +235,10 @@ struct GalaxyMapView: View {
         gateLinks = links
     }
 
-    /// Ask the story engine which systems currently hold an accepted mission's
-    /// destination stellar. Built from a transient engine over the live pilot
-    /// state (the same throwaway-engine pattern the spaceport screens use).
     private func rebuildMissionDestinations() {
         guard let game = nav.game else { return }
         let engine = StoryEngine(game: game, player: pilot.state)
         var dests = engine.missionDestinations()
-        // A previewed (not yet accepted) destination joins the accepted ones so
-        // it draws with exactly the same arrow + label treatment.
         if let preview = destinationPreview {
             if let i = dests.firstIndex(where: { $0.systemID == preview.systemID }) {
                 dests[i].names.append(preview.label)
@@ -336,17 +248,13 @@ struct GalaxyMapView: View {
             }
         }
         missionDestinations = dests
-        // Push into the nav model rather than keeping a view-local copy: course
-        // plotting has to skip a story-hidden system too, or a route can be laid
-        // through (and end in) the swapped-out twin of a system — see
-        // `NavigationModel.hiddenSystems`.
+        // Pushed into the nav model so course plotting skips story-hidden systems too.
         nav.hiddenSystems = engine.hiddenSystemIDs()
         drawnNebulae = engine.exploredActiveNebulaIDs()
         loadMarkerIcons(game)
     }
 
-    /// cicn 15000 / 15001, the mission markers `Resource_LoadCicn` loads for
-    /// the map (0x004a8100); read from the player's data, never bundled.
+    /// `Resource_LoadCicn` 0x004a8100; read from player data, never bundled.
     private func loadMarkerIcons(_ game: NovaGame) {
         guard markerIcons.isEmpty else { return }
         for id in [15000, 15001] {
@@ -357,49 +265,31 @@ struct GalaxyMapView: View {
         }
     }
 
-    /// A government's authentic **territory** colour — its real `gövt.mapColor`
-    /// (Federation blue, Auroran red, the Pirate families' greys, …), falling
-    /// back to a deterministic per-faction hue when the data leaves it black.
-    /// Used for the background regions, *not* the relationship dots. See
-    /// `GovernmentPalette`.
+    /// `gövt.mapColor` for territory, not the relationship dots; per-faction hue if black.
     private func govtMapColor(_ government: Int, game: NovaGame) -> Color {
         govtPalette?.color(for: government) ?? GovernmentPalette.independent
     }
 
-    // Relation dot colours — the player's *standing* with a system's government,
-    // deliberately distinct from the government's own territory colour above.
     private let relFriendly    = Color(red: 0.35, green: 0.62, blue: 1.0)   // blue
     private let relNeutral     = Color(red: 0.95, green: 0.85, blue: 0.32)  // yellow
     private let relEnemy       = Color(red: 0.95, green: 0.3, blue: 0.25)   // red
     private let relPirate      = Color(white: 0.42)                         // dark grey
     private let relUninhabited = Color(white: 0.72)                         // light grey
 
-    /// The colour of a system's star dot — by the player's **relationship** to
-    /// its controlling government (not the government's own colour, which tints
-    /// the territory behind it). Pirates/marauders (attack-on-sight governments)
-    /// read dark grey, independent/no-government light grey, a government the
-    /// player is wanted with red, good standing blue, otherwise neutral yellow.
-    /// (Green "you own property here" awaits player planet-ownership tracking,
-    /// which the save state doesn't expose yet.)
+    /// Dot colour is the player's standing with the government, not the government's own colour.
     private func relationColor(for s: SystRes, game: NovaGame) -> Color {
         let gov = s.government
         guard gov >= 0, let g = game.govt(gov) else { return relUninhabited }
         if g.alwaysAttacksPlayer || g.xenophobic { return relPirate }
-        // The dot's own system, not wherever the player currently is — the
-        // legal record is one reputation per system (EC-02).
+        // Reputation is per system (EC-02).
         let standing = pilot.state.reputation(atSystem: s.id)
         if standing < 0 { return relEnemy }
         if standing > 0 || g.neverAttacksPlayer { return relFriendly }
         return relNeutral
     }
 
-    /// The original's marker ring colour (`Stellar_ComputeStellarDisplayColor`
-    /// 0x00466260), used in the Classic map: unvisited dark grey; no usable
-    /// port light grey; otherwise graded from the usable stellars (not gates,
-    /// not uninhabited, not destroyed) — any dominated one green, else any the
-    /// player may land on (MinStatus met, or an always-land rank) blue, else
-    /// orange while the system reputation is ≥ 0 and red below. There is no
-    /// "neutral" yellow.
+    /// Classic ring colour (`Stellar_ComputeStellarDisplayColor` 0x00466260): unvisited dark grey, no usable port light grey, any dominated green,
+    /// any landable blue, else orange (reputation >= 0) or red. No yellow.
     private func originalMarkerColor(for s: SystRes, game: NovaGame, visited: Bool) -> Color {
         guard visited else { return Color(white: 0.25) }
         let usable = s.spobs.compactMap(game.spob).filter {
@@ -427,18 +317,14 @@ struct GalaxyMapView: View {
 
 
     private func drawMap(ctx: inout GraphicsContext, size: CGSize, blinkOn: Bool) {
-        // Story-hidden systems are dropped up front, so every downstream pass
-        // (links, stars, labels, `byID`) excludes them uniformly.
         let systems = nav.systems().filter { !nav.hiddenSystems.contains($0.id) }
         guard let cur = nav.current, let game = nav.game else { return }
         var byID: [Int: SystRes] = [:]
         for s in systems { byID[s.id] = s }
 
-        // The selected system. The in-flight mini map (0x004a9b30) selects
-        // the armed link's system instead of the map's own selection.
+        // The mini map selects the armed link's system (0x004a9b30).
         let selectedID: Int? = miniMap ? (nav.jumpArmed ? nav.route.first : nil) : nav.selectedSystemID
 
-        // Fog of war: what the player currently knows about each system.
         let explored = pilot.state.exploredSystems
         let charted = pilot.chartedSystems
         let adjacent = nav.adjacentToKnown(explored: explored, charted: charted)
@@ -453,16 +339,9 @@ struct GalaxyMapView: View {
             CGPoint(x: center.x + CGFloat(x - cur.x) * zoom,
                     y: center.y + CGFloat(y - cur.y) * zoom)
         }
-        // Cull to the viewport (padded so labels/lines at the edge still draw).
         let visibleRect = CGRect(origin: .zero, size: size).insetBy(dx: -60, dy: -60)
 
-        // Faction territories: a soft radial glow in each known system's
-        // government colour, additively blended so clusters of one government
-        // merge into a contiguous coloured region — the map's "spheres of
-        // influence". Derived from `syst.government` (there is no territory
-        // resource), and gated to known systems so adjacency alone never leaks
-        // a system's allegiance (matching the dot colours below). The glow
-        // radius tracks zoom so neighbours' halos overlap at any scale.
+        // Territory is derived from `syst.government`, only for known systems so adjacency never leaks allegiance.
         if showBorders && !fullscreen && !miniMap {
             drawClassicPoliticalOverlay(ctx: &ctx, size: size, systems: systems, visibility: visibility,
                                         plot: plot, game: game)
@@ -471,12 +350,7 @@ struct GalaxyMapView: View {
             tctx.blendMode = .plusLighter
             let glowR = min(max(30 * zoom, 16), 320)
             let glowRect = visibleRect.insetBy(dx: -glowR, dy: -glowR)
-            // A filled-in sphere, not a faint wash: a bright, mostly-flat core
-            // that only falls off near the rim, so a single system reads as a
-            // clear coloured region and clusters of one government merge into
-            // saturated territory (matching EV Nova's map). Government colours
-            // are low-red/green blues/reds, so additive overlap deepens the hue
-            // instead of washing to white.
+            // Government colours are low red/green, so additive overlap deepens rather than whitens.
             func glowShading(_ col: Color, at center: CGPoint) -> GraphicsContext.Shading {
                 .radialGradient(Gradient(stops: [
                     .init(color: col.opacity(0.36), location: 0.0),
@@ -496,10 +370,6 @@ struct GalaxyMapView: View {
             }
         }
 
-        // Nebulae: coloured background regions (`nëbu`), drawn first so systems,
-        // links and labels sit on top. Each is placed by its map-space box
-        // (top-left `x,y`, extent `w,h` — same units as systems), scaled by zoom.
-        // Dimmed so it reads as atmosphere behind the map, not chrome over it.
         if !nebulae.isEmpty, !miniMap {
             if fullscreen {
                 var nctx = ctx
@@ -511,10 +381,7 @@ struct GalaxyMapView: View {
                     nctx.draw(nctx.resolve(Image(decorative: neb.image, scale: 1)), in: rect)
                 }
             } else {
-                // Classic (0x004a51f0): only active, explored nebulae; the
-                // smallest of the seven zoom-level PICTs that is at least as
-                // wide or tall as the destination (the last one otherwise),
-                // blended with transfer mode 0x25 (addMax: per-channel max).
+                // Classic (0x004a51f0): active, explored nebulae only; smallest PICT at least destination-sized; transfer mode 0x25 (addMax).
                 var nctx = ctx
                 nctx.blendMode = .lighten
                 for neb in nebulae where drawnNebulae.contains(neb.id) {
@@ -533,10 +400,7 @@ struct GalaxyMapView: View {
             }
         }
 
-        // Hyperspace links: thin dim lines that radiate only from a visited
-        // (or charted) system, as the original draws them (UI-18) — two
-        // unvisited neighbours of a visited system show no link between them.
-        // Links touching the current system are tinted by fuel affordability.
+        // Links radiate only from visited or charted systems (UI-18).
         func visited(_ id: Int) -> Bool {
             let v = visibility[id] ?? .unknown
             return v == .explored || v == .chartered
@@ -546,8 +410,7 @@ struct GalaxyMapView: View {
         for s in systems {
             guard visibility[s.id] != .unknown else { continue }
             let a = plot(s.x, s.y)
-            // `systemNeighbors` (not `s.links`) so a link the data only declares
-            // from the far end still draws — see NovaGame.systemNeighbors.
+            // `systemNeighbors`, not `s.links`, so links declared only by the far end draw.
             for link in game.systemNeighbors(s.id) {
                 guard let n = byID[link], link > s.id, visibility[link] != .unknown,
                       visited(s.id) || visited(link) else { continue }
@@ -565,9 +428,7 @@ struct GalaxyMapView: View {
             ctx.stroke(links, with: .color(.white.opacity(0.16)), lineWidth: 1)
             ctx.stroke(currentLinks, with: .color((canJumpNow ? routeGreen : routeWarn).opacity(0.6)), lineWidth: 1.3)
         } else {
-            // Classic (0x004a8100): every link in theme grey 0x00733b62
-            // (20000), the dark 0x00733b68 (4000) in gate mode, and the armed
-            // link in 0x00733b38 (0, 0x9900, 0). No fuel tint.
+            // Classic (0x004a8100): links 0x00733b62 (20000), 0x00733b68 (4000) in gate mode, armed link 0x00733b38 (0, 0x9900, 0).
             let linkGrey = Color(white: gateSelection != nil ? 4000.0 / 65535 : 20000.0 / 65535)
             ctx.stroke(links, with: .color(linkGrey), lineWidth: 1)
             ctx.stroke(currentLinks, with: .color(linkGrey), lineWidth: 1)
@@ -577,10 +438,7 @@ struct GalaxyMapView: View {
             }
         }
 
-        // Hypergate (cyan) and wormhole (violet) connections, dashed to set them
-        // apart from the solid hyperspace web. Shown only between known systems
-        // (Enhanced / Nova Swift; the original draws gate spokes only in the
-        // gate picker).
+        // The original draws gate links only in the gate picker.
         for gl in gateLinks where fullscreen {
             guard let a = byID[gl.a], let b = byID[gl.b],
                   visibility[gl.a] != .unknown, visibility[gl.b] != .unknown else { continue }
@@ -591,12 +449,9 @@ struct GalaxyMapView: View {
                        style: StrokeStyle(lineWidth: 1.3, dash: [2.5, 3]))
         }
 
-        // Gate destination picker: bold, solid blue lines from the origin gate's
-        // system to each gate it reaches, with a ring on each tappable target.
-        // Destinations are always shown (using a gate bypasses fog of war).
+        // Gate destinations ignore fog of war.
         if let gs = gateSelection, let origin = byID[gs.originSystem], !fullscreen {
-            // Classic: spokes with ±45° barbs of 8 px, 3 px white for the
-            // selection and 2 px cyan otherwise (0x004a8100).
+            // Classic: 8 px barbs at ±45°, 3 px white selected, else 2 px cyan (0x004a8100).
             let pa = plot(origin.x, origin.y)
             for dest in gs.destinations {
                 guard let d = byID[dest.systemID] else { continue }
@@ -622,10 +477,8 @@ struct GalaxyMapView: View {
             }
         }
 
-        // The plotted course: green while your current fuel can still reach that
-        // hop, warning red past it — segment by segment, drawn on top of the web.
         if !nav.route.isEmpty, !fullscreen, gateSelection == nil {
-            // Classic: one solid 2 px line in 0x00733b32, hidden in gate mode.
+            // Classic: solid 2 px in 0x00733b32, hidden in gate mode.
             var path = Path()
             path.move(to: plot(cur.x, cur.y))
             for hop in nav.route { guard let s = byID[hop] else { break }; path.addLine(to: plot(s.x, s.y)) }
@@ -646,19 +499,15 @@ struct GalaxyMapView: View {
         }
 
         let neighborIDs = Set(game.systemNeighbors(cur.id))
-        // Names show while the map's units-per-pixel is at most 1.1
-        // (0x00575a10), plus the selected system (0x004a8100).
+        // Names show while units-per-pixel <= 1.1 (0x00575a10), plus the selected system (0x004a8100).
         let showLabels = fullscreen ? zoom >= 1.1 : zoom >= 1 / 1.1
         let missionIDs = Set(missionDestinations.map(\.systemID))
-        // Fixed design-point size: the canvas is already scaled to the device by
-        // its container (novaFrameScale), so labels must not re-apply a viewport
-        // factor here — that double-scaling was the old 1024/768 formula's bug.
+        // Canvas is already scaled by `novaFrameScale`; don't apply a viewport factor again.
         let labelSize: CGFloat = 11
 
         for s in systems {
             let vis = visibility[s.id] ?? .unknown
-            // Fog of war: not drawn at all — except a mission target, which
-            // the Classic map marks regardless (0x004a8100).
+            // Classic marks mission targets even through fog (0x004a8100).
             guard vis != .unknown || (!fullscreen && missionIDs.contains(s.id)) else { continue }
             let p = plot(s.x, s.y)
             guard visibleRect.contains(p) else { continue }
@@ -669,21 +518,8 @@ struct GalaxyMapView: View {
             let isKnownDetail = vis == .explored || vis == .chartered
             let hopAffordable = hopIndex.map { $0 < nav.availableJumps } ?? true
 
-            // The system marker: a filled dark disc inside a coloured ring —
-            // EV Nova draws each system as a near-black centre with a bright
-            // government/relationship border, not a see-through hoop. The ring
-            // colour is set by state — current is amber, on-route hops are
-            // green/red by affordability, otherwise the player's *relationship*
-            // to the system's government (blue friendly / yellow neutral / red
-            // wanted / grey pirate·uninhabited), dim grey if only
-            // seen-as-adjacent (unconfirmed allegiance). The current system is
-            // filled solid in amber (not dark) so "you are here" reads at a
-            // glance under the blinking crosshair.
             if !fullscreen {
-                // Classic markers (0x004a8100): a black disc, then the
-                // 0x00466260 ring — 8 px across with a 1 px pen, or 12 px
-                // with a 2 px pen once the map is zoomed in past 0.5 units
-                // per pixel. The current system gets a cyan dot on top.
+                // Classic (0x004a8100): black disc, 0x00466260 ring 8 px/1 px pen, or 12 px/2 px past 0.5 units per pixel.
                 let zoomedIn = 1 / zoom <= 0.5
                 let half: CGFloat = zoomedIn ? 6 : 4
                 let pen: CGFloat = zoomedIn ? 2 : 1
@@ -696,8 +532,7 @@ struct GalaxyMapView: View {
                     ctx.fill(Path(ellipseIn: CGRect(x: p.x - d, y: p.y - d, width: d * 2, height: d * 2)), with: .color(.cyan))
                 }
                 if !miniMap, s.id == selectedID {
-                    // Eight 3-px strokes, 1 px in from each corner of the
-                    // point inset by -6 (or -8), in 0x00733b32 (0x004a51f0).
+                    // Eight 3 px strokes 1 px in from the corners of the point inset by -6 (-8), 0x00733b32 (0x004a51f0).
                     let h: CGFloat = zoomedIn ? 8 : 6
                     let l = p.x - h, r = p.x + h, t = p.y - h, b = p.y + h
                     var br = Path()
@@ -709,7 +544,7 @@ struct GalaxyMapView: View {
                     }
                     ctx.stroke(br, with: .color(Color(red: 0, green: 1, blue: 0)), lineWidth: 1)
                 }
-                // Geneva 9, white, pen at (x + 7, y + 4) on the baseline.
+                // Geneva 9, pen at baseline (x + 7, y + 4).
                 if isKnownDetail, showLabels || s.id == selectedID {
                     let t = ctx.resolve(Text(s.displayName).font(.custom(NovaFontRole.hud.family, size: 9))
                                             .foregroundStyle(Color.white))
@@ -728,28 +563,22 @@ struct GalaxyMapView: View {
             ctx.fill(ring, with: .color(isCurrent ? amber : Color(white: 0.03)))
             ctx.stroke(ring, with: .color(markColor), lineWidth: 1.4)
 
-            // Destination ring: green if the whole course is affordable right
-            // now, red if fuel will run out before you get there.
             if isDestination {
                 let ringColor = nav.route.count <= nav.availableJumps ? routeGreen : routeWarn
                 let ring = Path(ellipseIn: CGRect(x: p.x - 8, y: p.y - 8, width: 16, height: 16))
                 ctx.stroke(ring, with: .color(ringColor), lineWidth: 1.2)
             }
 
-            // The map selection (a click that armed nothing still moves it).
             if s.id == selectedID, !isCurrent, !isDestination {
                 let ring = Path(ellipseIn: CGRect(x: p.x - 8, y: p.y - 8, width: 16, height: 16))
                 ctx.stroke(ring, with: .color(.white.opacity(0.8)), lineWidth: 1)
             }
 
-            // Blinking crosshair brackets over the current system, EV-style.
             if isCurrent && blinkOn {
                 ctx.stroke(crosshair(at: p, arm: 9, gap: 5), with: .color(amber), lineWidth: 1.3)
             }
 
-            // Names: visited (or charted) systems only, zoom-gated, plus the
-            // current, destination and selected ones (UI-18). An unvisited
-            // system gets no label at all — no name leak from adjacency.
+            // No label for unvisited systems, so adjacency leaks no names (UI-18).
             if isKnownDetail, showLabels || isCurrent || isDestination || s.id == selectedID {
                 let name = s.displayName
                 let color: Color = isCurrent ? amber
@@ -757,8 +586,6 @@ struct GalaxyMapView: View {
                     : isKnownDetail ? (neighborIDs.contains(s.id) ? .white.opacity(0.9) : .white.opacity(0.7))
                     : .white.opacity(0.4)
                 let weight: Font.Weight = isCurrent || isDestination ? .bold : .regular
-                // EV Nova prints the system name to the right of its dot,
-                // vertically centred — not below it.
                 ctx.draw(
                     Text(name).font(.custom(NovaFontRole.hud.family, size: labelSize).weight(weight))
                         .foregroundStyle(color),
@@ -767,11 +594,6 @@ struct GalaxyMapView: View {
             }
         }
 
-        // Mission-destination arrows: EV Nova marks each system a currently-
-        // accepted mission wants you to visit with a bobbing orange arrow. Drawn
-        // last so it sits over the dots/labels. A mission destination is always
-        // marked regardless of fog of war — the game reveals where a mission
-        // sends you so you can navigate there. The arrow bobs with the blink tick.
         let bob: CGFloat = blinkOn ? 0 : 3
         let previewID = destinationPreview?.systemID
         for dest in missionDestinations {
@@ -782,21 +604,16 @@ struct GalaxyMapView: View {
                 drawMissionArrow(ctx: &ctx, at: p, bob: bob)
                 drawMissionLabel(ctx: &ctx, at: p, names: dest.names)
             } else if dest.systemID == previewID, let icon = markerIcons[15001] {
-                // The previewed destination: cicn 15001, 16 px up and right.
+                // cicn 15001, 16 px up and right.
                 ctx.draw(Image(decorative: icon, scale: 1), in: CGRect(x: p.x, y: p.y - 16, width: 16, height: 16))
             } else if let icon = markerIcons[15000] {
-                // A mission target: cicn 15000, 16 px up and left.
+                // cicn 15000, 16 px up and left.
                 ctx.draw(Image(decorative: icon, scale: 1), in: CGRect(x: p.x - 16, y: p.y - 16, width: 16, height: 16))
             } else {
                 drawMissionArrow(ctx: &ctx, at: p, bob: 0)
             }
         }
 
-        // Multiplayer presence markers — drawn last (over the dots/labels/arrows),
-        // like a mission destination. A friend's system is always marked, even
-        // through fog of war, so you can see where they are (same rationale as the
-        // mission arrow). Stacked above the dot so they stay clear of the system
-        // name (to the right) and the mission arrow (upper-left).
         for (sysID, players) in playerMarkers {
             guard let s = byID[sysID] else { continue }
             let p = plot(s.x, s.y)
@@ -805,13 +622,7 @@ struct GalaxyMapView: View {
         }
     }
 
-    /// EV Nova's "your mission wants you here" marker: a small solid triangle
-    /// hovering off a system's upper-left, its tip pointing down-right into the
-    /// dot, filled with a bright-orange-tip → red-base gradient (no long shaft).
-    /// `bob` nudges it for a subtle pulse.
     private func drawMissionArrow(ctx: inout GraphicsContext, at p: CGPoint, bob: CGFloat) {
-        // Tip just above-left of the dot; base further up-left, so the arrow
-        // slants down toward the system exactly as in the original map.
         let tip = CGPoint(x: p.x - 3, y: p.y - 6 + bob)
         let base = CGPoint(x: tip.x - 7, y: tip.y - 9)
         let dx = base.x - tip.x, dy = base.y - tip.y
@@ -827,8 +638,6 @@ struct GalaxyMapView: View {
         tri.addLine(to: b2)
         tri.closeSubpath()
 
-        // Dark halo first for contrast over bright nebulae/territory, then the
-        // orange→red fill (bright at the tip, deep red at the base).
         ctx.stroke(tri, with: .color(.black.opacity(0.55)), lineWidth: 1.8)
         ctx.fill(tri, with: .linearGradient(
             Gradient(colors: [Color(red: 1.0, green: 0.72, blue: 0.16),
@@ -836,9 +645,6 @@ struct GalaxyMapView: View {
             startPoint: tip, endPoint: base))
     }
 
-    /// The mission name(s) targeting this system, printed just above the
-    /// arrow — EV Nova's map dialog names the mission next to its pointer
-    /// rather than leaving the arrow unlabeled.
     private func drawMissionLabel(ctx: inout GraphicsContext, at p: CGPoint, names: [String]) {
         guard !names.isEmpty else { return }
         let text = names.joined(separator: ", ")
@@ -849,11 +655,6 @@ struct GalaxyMapView: View {
         )
     }
 
-    /// A stack of coloured pips + names above a system, one per player present
-    /// there, growing upward off the dot so they never collide with the system
-    /// name (which sits to the right, vertically centered on the dot) or the
-    /// mission arrow (which hovers off the upper-left). Each name gets a cheap
-    /// dark drop-shadow so it reads over bright nebulae and territory glow.
     private func drawPlayerMarkers(ctx: inout GraphicsContext, at p: CGPoint,
                                    players: [PlayerMapMarker]) {
         let dotR: CGFloat = 3
@@ -878,8 +679,6 @@ struct GalaxyMapView: View {
         }
     }
 
-    /// A stable, distinct colour per player id. Avoids mission orange so a friend
-    /// pip is never mistaken for a mission destination.
     static func playerColor(for id: String) -> Color {
         let palette: [Color] = [.cyan, .green, .yellow, .pink, .mint, .purple, .teal, .blue]
         var hash = 5381
@@ -887,7 +686,6 @@ struct GalaxyMapView: View {
         return palette[Int(hash.magnitude % UInt(palette.count))]   // abs(Int.min) traps
     }
 
-    /// Four corner brackets around a point (the classic map cursor).
     private func crosshair(at p: CGPoint, arm: CGFloat, gap: CGFloat) -> Path {
         var path = Path()
         for sx in [CGFloat(-1), 1] {
@@ -907,8 +705,6 @@ struct GalaxyMapView: View {
         let center = CGPoint(x: viewSize.width / 2 + pan.width,
                              y: viewSize.height / 2 + pan.height)
 
-        // Gate mode: a tap picks the nearest gate destination and jumps through
-        // it, rather than plotting a hyperspace course.
         if let gs = gateSelection {
             var pick: (gate: Int, sys: Int, dist: CGFloat)?
             for dest in gs.destinations {
@@ -920,7 +716,6 @@ struct GalaxyMapView: View {
                     if d < (pick?.dist ?? 24) { pick = (dest.gateSpobID, dest.systemID, d) }
                 } else if pick == nil, abs(p.x - location.x) <= Self.classicHitRadius,
                           abs(p.y - location.y) <= Self.classicHitRadius {
-                    // The first system whose point inset by -10 holds the click.
                     pick = (dest.gateSpobID, dest.systemID, d)
                 }
             }
@@ -933,21 +728,16 @@ struct GalaxyMapView: View {
         let adjacent = nav.adjacentToKnown(explored: explored, charted: charted)
         let missionSystems = Set(missionDestinations.map(\.systemID))
         var best: (id: Int, dist: CGFloat)?
-        // Classic (0x004a3aa0): an unlatched system is still clickable when
-        // it is linked from the current system, or from the route's tail
-        // with Shift held (so a route can run one hop past the known map).
-        // Touch has no Shift, so there both bases count.
+        // Classic (0x004a3aa0): unlatched systems are clickable if linked from the current system, or the route tail with Shift.
+        // Touch has no Shift, so both count.
         let reachBase = (Self.isShiftHeld && !nav.route.isEmpty) ? (nav.route.last ?? cur.id) : cur.id
         var reachable = Set(nav.game?.systemNeighbors(reachBase) ?? [])
         if Self.touchExtendsRoute, !Self.isShiftHeld, let tail = nav.route.last {
             reachable.formUnion(nav.game?.systemNeighbors(tail) ?? [])
         }
         for s in nav.systems() {
-            // Story-hidden systems can't be targeted at all.
             guard !nav.hiddenSystems.contains(s.id) else { continue }
-            // A click only lands on a latched system (visited or one hop from
-            // one, charted counting as visited), a mission target or the
-            // current selection; anywhere else is empty space (UI-05).
+            // Only latched systems, mission targets and the selection are clickable (UI-05).
             guard nav.visibility(of: s.id, explored: explored, adjacent: adjacent, charted: charted) != .unknown
                     || missionSystems.contains(s.id) || s.id == nav.selectedSystemID
                     || (!fullscreen && reachable.contains(s.id)) else { continue }
@@ -958,29 +748,21 @@ struct GalaxyMapView: View {
                 if d < (best?.dist ?? 18) { best = (s.id, d) }
             } else if best == nil, abs(p.x - location.x) <= Self.classicHitRadius,
                       abs(p.y - location.y) <= Self.classicHitRadius {
-                // The first system (in id order) whose point inset by -10
-                // holds the click.
                 best = (s.id, d)
             }
         }
         guard let hit = best else { return }
         if nav.autoRoutePlotting {
-            // The `autoRoutePlotting` enhancement: any tap plots the shortest course.
             if hit.id == nav.currentSystemID { nav.clearCourse() } else { nav.plotCourse(to: hit.id) }
         } else if Self.isShiftHeld || (Self.touchExtendsRoute
                     && (hit.id == nav.selectedSystemID || nav.extendsRouteTail(hit.id))) {
-            // Shift+click builds the route hop by hop. Without a keyboard, a
-            // tap on the system one link past the route's tail extends it (one
-            // tap per hop, as Shift+click is), and a second tap on the selected
-            // system stands in for Shift+click anywhere else.
+            // Shift+click extends the route. On touch, tapping one link past the tail extends; a second tap on the selection acts as Shift+click.
             nav.shiftClick(system: hit.id)
         } else {
             nav.click(system: hit.id)
         }
     }
 
-    /// Whether Shift is held for the click (a Mac keyboard, or a hardware
-    /// keyboard on iPad).
     private static var isShiftHeld: Bool {
         #if os(macOS)
         return NSEvent.modifierFlags.contains(.shift)
@@ -991,8 +773,6 @@ struct GalaxyMapView: View {
         #endif
     }
 
-    /// Touch devices have no Shift: tapping the already-selected system again
-    /// acts as Shift+click there.
     private static var touchExtendsRoute: Bool {
         #if os(macOS)
         return false
@@ -1001,7 +781,6 @@ struct GalaxyMapView: View {
         #endif
     }
 
-    /// A Classic button step: gated by the current value, not clamped.
     private func stepZoom(_ value: CGFloat) {
         let factor = value / zoom
         pan.width *= factor
@@ -1009,9 +788,7 @@ struct GalaxyMapView: View {
         zoom = value
     }
 
-    /// The Classic political overlay (`PoliticalOverlay`, 0x004a9d50): one
-    /// disc per visible twin group, only for a visible, known system with a
-    /// government whose Flags2 0x0004 is clear and a usable stellar.
+    /// `PoliticalOverlay` 0x004a9d50: one disc per visible twin group, visible known systems with a government (Flags2 0x0004 clear) and a usable stellar.
     private func drawClassicPoliticalOverlay(ctx: inout GraphicsContext, size: CGSize, systems: [SystRes],
                                              visibility: [Int: SystemVisibility],
                                              plot: (Int, Int) -> CGPoint, game: NovaGame) {
@@ -1048,27 +825,19 @@ struct GalaxyMapView: View {
 
     private func setZoom(_ value: CGFloat) {
         let clamped = min(maxZoom, max(minZoom, value))
-        // Keep the point at the view centre fixed while zooming.
         let factor = clamped / zoom
         pan.width *= factor
         pan.height *= factor
         zoom = clamped
     }
 
-    /// Recentre the map on `system` — used by "Nearest System" and by
-    /// `SystemFinderView`'s "Named System" picker. Keeps the current zoom;
-    /// only pans, the same way dragging would.
     private func centerOn(_ system: SystRes) {
         guard let cur = nav.current else { return }
         pan.width = -CGFloat(system.x - cur.x) * zoom
         pan.height = -CGFloat(system.y - cur.y) * zoom
     }
 
-    /// "Nearest System" (DITL #2000 idx7): the real dialog gives no more
-    /// precise a definition than its label, so this picks the closest system
-    /// (straight-line, in map units) the player currently knows about —
-    /// explored, chartered, or merely glimpsed-as-adjacent — and both plots a
-    /// course to it and pans the view there, same as tapping it directly.
+    /// DITL #2000 idx7: closest known system; plots and pans.
     private func findNearestSystem() {
         guard nav.autoRoutePlotting, let cur = nav.current else { return }
         let explored = pilot.state.exploredSystems
@@ -1089,22 +858,10 @@ struct GalaxyMapView: View {
 
     // MARK: Chrome — authentic (DITL #2000 "Map", drawn on PICT #8509)
 
-    /// PICT #8509 "Map" in `Nova Files/Nova Graphics 3.rez` — the real
-    /// backdrop/chrome art for DLOG #2000 (`novaswift-extract list "data/EV Nova/
-    /// Nova Files/Nova Graphics 3.rez" PICT` confirms the id + name). Decoding
-    /// it also gives the frame's true pixel size, 601×513, which for this
-    /// dialog matches the DLOG's own printed bounds (unlike some other dialogs
-    /// where that field is stale — see the ground-truth tool notes).
+    /// PICT #8509, 601×513.
     private static let frameID = 8509
 
-    /// Verified rects from `novaswift-extract ditl "data/EV Nova/Nova.rez" 2000`
-    /// (left, top, width, height), top-left anchored in the 601×513 frame.
-    /// idx6, a disabled 32×32 item at (518,537)-(550,569), falls entirely
-    /// outside the 513-tall frame — an off-screen/unused control, not part of
-    /// the visible chrome, so it has no entry here.
-    /// Those stock rects are only the fallback: each one resolves through the
-    /// loaded data's DITL #2000, so a plug-in's replacement map layout moves
-    /// the canvas, panels and buttons as it does in the original.
+    /// Rects (left, top, w, h) in the 601×513 frame; fallback when the data's DITL #2000 is absent. idx6 is off-frame.
     private struct Items {
         typealias R = (left: Int, top: Int, w: Int, h: Int)
         let canvas, panel, routeBar, zoomOut, zoomIn, nearest, named, clear, done: R
@@ -1120,8 +877,7 @@ struct GalaxyMapView: View {
             routeBar = r(1, (left: 8,   top: 436, w: 586, h: 42))   // idx1 — course/fuel
             zoomOut  = r(3, (left: 408, top: 483, w: 25,  h: 25))   // idx3
             zoomIn   = r(4, (left: 438, top: 483, w: 25,  h: 25))   // idx4
-            // Item numbers (1-based) and labels from 0x0049f1f0 / 0x004a3aa0:
-            // 8 Clear Route, 9 Show/Hide Borders, 10 Find.
+            // Items (1-based) from 0x0049f1f0 / 0x004a3aa0: 8 Clear Route, 9 Show/Hide Borders, 10 Find.
             clear    = r(7, (left: 155, top: 483, w: 120, h: 25))   // idx7 — "Clear Route"
             named    = r(8, (left: 11,  top: 483, w: 130, h: 25))   // idx8 — "Show/Hide Borders"
             nearest  = r(9, (left: 288, top: 483, w: 99,  h: 25))   // idx9 — "Find"
@@ -1130,9 +886,7 @@ struct GalaxyMapView: View {
     }
     private var items: Items { Items(graphics?.game ?? nav.game) }
 
-    /// DITL rect → `NovaSpace` offset (see the coordinate-convention doc comment
-    /// on `NovaSpace`): children are positioned as an offset from the frame's
-    /// own centre, top-left anchored.
+    /// Offset from the frame centre, top-left anchored (`NovaSpace`).
     private func cx(_ item: (left: Int, top: Int, w: Int, h: Int), _ nw: CGFloat) -> CGFloat { CGFloat(item.left) - nw / 2 }
     private func cy(_ item: (left: Int, top: Int, w: Int, h: Int), _ nh: CGFloat) -> CGFloat { CGFloat(item.top) - nh / 2 }
 
@@ -1160,12 +914,8 @@ struct GalaxyMapView: View {
                     .clipped()
                     .novaPlace(space, cx(items.panel, nw), cy(items.panel, nh))
 
-                // The original status bar (Ports / Navigation Hazards / date);
-                // in the hypergate picker its "select a destination" prompt.
-                // There is no jump button or colour key in the original map.
                 Group {
-                    // The hypergate prompt shows while the selection is the
-                    // current system or none (0x004a51f0); else the usual bar.
+                    // The gate prompt shows while the selection is current or none (0x004a51f0).
                     if gateSelection != nil, nav.selectedSystemID == nil || nav.selectedSystemID == nav.currentSystemID,
                        let game = nav.game {
                         let prompt = OriginalText(game: game).misc(308)
@@ -1186,7 +936,6 @@ struct GalaxyMapView: View {
         }
     }
 
-    /// A compact key for the relation dot colours.
     private var relationLegend: some View {
         VStack(alignment: .leading, spacing: 2) {
             legendRow(relFriendly, "Friendly")
@@ -1206,7 +955,6 @@ struct GalaxyMapView: View {
 
     private func legendRow(_ c: Color, _ label: String) -> some View {
         HStack(spacing: 5) {
-            // A hollow ring, matching how systems are drawn on the map itself.
             Circle().strokeBorder(c, lineWidth: 1.2).frame(width: 7, height: 7)
             NovaText(label, size: 9, color: .white.opacity(0.85))
         }
@@ -1219,12 +967,7 @@ struct GalaxyMapView: View {
         }
     }
 
-    /// The system-info panel (idx5), laid out as the original's side column
-    /// (`NovaUi_RedrawStarmapWindow` 0x004a51f0, UI-18): a "Current / Selected /
-    /// Destination System:" header and name ("<Unknown>" until visited), then
-    /// Government, Legal Status (UI-14), Goods Traded and Services, every label
-    /// from STR# 2002. Goods and services read "<Unknown>" until the system is
-    /// visited or charted.
+    /// `NovaUi_RedrawStarmapWindow` 0x004a51f0 (UI-18, UI-14); labels from STR# 2002; "<Unknown>" until visited or charted.
     @ViewBuilder
     private var sidePanel: some View {
         if let cur = nav.current, let game = nav.game {
@@ -1233,21 +976,15 @@ struct GalaxyMapView: View {
                 let text = OriginalText(game: game)
                 let explored = pilot.state.exploredSystems
                 let charted = pilot.chartedSystems
-                // Discovery level > 0 (visited, revealed or charted, shared by
-                // twins); below it the panel shows only "<Unknown>" (#310).
                 let known = pilot.state.isSystemExplored(infoID)
-                // #337 current, #340 a gate destination in the gate picker,
-                // #339 whenever a jump is armed, else #338 (0x004a51f0).
+                // STR# 2002 #337 current, #340 gate destination, #339 jump armed, else #338 (0x004a51f0).
                 let gateDest = gateSelection?.destinations.contains { $0.systemID == infoID } ?? false
                 let header = infoID == cur.id ? text.misc(337)
                     : (gateDest && gateSelection != nil) ? text.misc(340)
                     : nav.jumpArmed ? text.misc(339)
                     : text.misc(338)
                 let usable = usableStellars(sys, game: game)
-                // Goods and services need discovery level 2 — landed here, or
-                // charted by a map; a system only flown through shows
-                // "<Unknown>" (UI-04). Saves from before the levels count every
-                // explored system as landed.
+                // Goods and services need level 2 (landed or charted, UI-04). Older saves count explored as landed.
                 let detailed = (pilot.state.landedSystems ?? explored).contains(infoID) || charted.contains(infoID)
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 3) {
@@ -1279,9 +1016,7 @@ struct GalaxyMapView: View {
         }
     }
 
-    /// A system's usable stellars (0x00468210 / 0x004682d0): not
-    /// uninhabited, and usable for travel — landable, not a gate, destroyed
-    /// exactly when its Flags 0x0080 asks.
+    /// 0x00468210 / 0x004682d0: inhabited, landable, not a gate, destroyed exactly when Flags 0x0080 asks.
     private func usableStellars(_ sys: SystRes, game: NovaGame) -> [SpobRes] {
         sys.spobs.compactMap { game.spob($0) }.filter {
             !$0.isUninhabited && $0.usableForTravel(destroyed: pilot.state.isStellarDestroyed($0.id))
@@ -1317,20 +1052,18 @@ struct GalaxyMapView: View {
     }
 
 
-    /// 0x00733b50 (light grey, 0xC000) — labels.
+    /// 0x00733b50 (0xC000).
     static let themeLight = Color(white: 0xC000 / 65535.0)
-    /// 0x00733b5c (0x4000) — the date.
+    /// 0x00733b5c (0x4000).
     static let themeDim = Color(white: 0x4000 / 65535.0)
 
-    /// The pen advance of `s` in Geneva 9.
     static func genevaWidth(_ s: String) -> CGFloat {
         let font = CTFontCreateWithName(NovaFontRole.hud.family as CFString, 9, nil)
         let attr = NSAttributedString(string: s, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font])
         return CGFloat(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(attr), nil, nil, nil))
     }
 
-    /// `s` with its baseline at (x, y) in the parent's top-left space, as the
-    /// original sets text with MoveTo and DrawString.
+    /// Baseline at (x, y), like MoveTo + DrawString.
     private func qdText(_ s: String, x: CGFloat, y: CGFloat, color: Color = .white) -> some View {
         Text(s).font(.custom(NovaFontRole.hud.family, size: 9))
             .foregroundStyle(color)
@@ -1339,10 +1072,7 @@ struct GalaxyMapView: View {
             .offset(x: x, y: y)
     }
 
-    /// The original's status bar (0x004a51f0), item 2: "Ports:" with the
-    /// selected system's usable stellars (wrapping to a second line near the
-    /// right edge), "Navigation Hazards:", and the date in dim grey at the
-    /// right. "<Unknown>" until the system is visited or charted.
+    /// Original status bar (0x004a51f0), item 2: "Ports:", "Navigation Hazards:", date.
     @ViewBuilder
     private var originalStatusBar: some View {
         if let game = nav.game {
@@ -1369,10 +1099,7 @@ struct GalaxyMapView: View {
         }
     }
 
-    /// The pen runs of the "Ports" value: names at (45, 12), a ", " after all
-    /// but the last, wrapping to (45, 24) when a name would pass the right
-    /// edge less 20 — the original's pen arithmetic, including its
-    /// not-counting the wrapped name.
+    /// The original's pen arithmetic: names at (45, 12), wrap to (45, 24) past right edge less 20, not counting the wrapped name.
     private func portLines(_ sys: SystRes?, game: NovaGame, text: OriginalText, width: CGFloat) -> [(text: String, x: CGFloat, y: CGFloat)] {
         let names = (sys?.spobs ?? []).compactMap { game.spob($0) }
             .filter { !$0.isUninhabited && !pilot.state.isStellarDestroyed($0.id) }
@@ -1392,9 +1119,7 @@ struct GalaxyMapView: View {
         return runs
     }
 
-    /// The system-info side column (item 6, 0x004a51f0), every string at its
-    /// original pen position: header and name, then Government, Legal
-    /// Status, Goods Traded and Services.
+    /// Item 6 (0x004a51f0), original pen positions.
     @ViewBuilder
     private var classicSidePanel: some View {
         if let cur = nav.current, let game = nav.game,
@@ -1450,13 +1175,11 @@ struct GalaxyMapView: View {
         return names.isEmpty ? text.misc(335) : names.joined(separator: ", ")
     }
 
-    /// Hazard wording: asteroids < 4 sparse / < 7 moderate / dense, interference
-    /// < 34 light / < 67 moderate / heavy, murk < 31 reduced / < 61 severely
-    /// reduced / greatly reduced, and "gravity shear" when a stellar pulls.
+    /// Asteroids <4 sparse, <7 moderate; interference <34 light, <67 moderate; murk <31 reduced, <61 severely reduced, else greatly.
     private func hazards(_ sys: SystRes?, game: NovaGame, text: OriginalText) -> String {
         guard let sys else { return text.misc(335) }
         var parts: [String] = []
-        // Gravity shear comes first (0x004a51f0).
+        // 0x004a51f0.
         if sys.spobs.compactMap({ game.spob($0) }).contains(where: { $0.gravity != 0 }) {
             parts.append(text.misc(312))
         }
@@ -1472,13 +1195,11 @@ struct GalaxyMapView: View {
             let level = sys.murk < 31 ? 321 : sys.murk < 61 ? 322 : 323
             parts.append("\(text.misc(level)) \(text.misc(324))")
         }
-        // Empty reads "None" (#335) and the first letter is capitalised.
+        // STR# #335.
         let joined = parts.isEmpty ? text.misc(335) : parts.joined(separator: ", ")
         return joined.prefix(1).uppercased() + joined.dropFirst()
     }
 
-    /// Service tags for a stellar object, from the already-decoded `spöb`
-    /// flags (`NovaEconomy.swift`) — no new field decoding.
     private func spobServices(_ spob: SpobRes) -> String {
         var tags: [String] = []
         if spob.hasBar { tags.append("Bar") }
@@ -1488,9 +1209,6 @@ struct GalaxyMapView: View {
         return tags.isEmpty ? "—" : tags.joined(separator: " · ")
     }
 
-    /// The full-width course/fuel bar (idx1) — same content and logic as
-    /// before this workstream, just filling the real dialog's status-bar rect
-    /// instead of a floating capsule.
     @ViewBuilder
     private var routeBar: some View {
         HStack {
@@ -1504,9 +1222,7 @@ struct GalaxyMapView: View {
                                                charted: charted)
                     != .adjacent
                 let destName = destKnown ? dest.displayName : "Unexplored"
-                // Frame-pixel Geneva (like all in-frame text), not `.novaFont`
-                // chrome roles — the route bar lives inside the scaled map
-                // frame, where the roles' 13-15pt sizes render oversized.
+                // Not `.novaFont`: its 13-15 pt roles are oversized inside the scaled frame.
                 VStack(alignment: .leading, spacing: 2) {
                     NovaText("COURSE: \(destName) — \(nav.route.count) JUMP\(nav.route.count == 1 ? "" : "S")",
                              size: 11, color: nav.route.count <= nav.availableJumps ? routeGreen : routeWarn,
@@ -1534,13 +1250,7 @@ struct GalaxyMapView: View {
         .padding(.horizontal, 12)
     }
 
-    /// The bottom button row: Named System / Nearest System / Clear Route /
-    /// zoom −+ / Done, at their DITL rects (idx8, idx7, idx9, idx3, idx4,
-    /// idx0). The three-slice art + labels come from `SpaceportGraphics`
-    /// (`STR# 150` "button labels"); "Nearest System" / "Named System" have no
-    /// matching entry in that table (the real dialog's `dïtl` items are all
-    /// custom-drawn `userItem`s with no stored text), so those two use literal
-    /// EV Nova UI text instead of a `buttonLabel` lookup.
+    /// "Nearest System" / "Named System" have no STR# 150 entry, so literal text.
     @ViewBuilder
     private func bottomButtons(space: NovaSpace, nw: CGFloat, nh: CGFloat) -> some View {
         let items = self.items
@@ -1548,15 +1258,12 @@ struct GalaxyMapView: View {
             NovaButton(graphics: graphics, title: buttonLabel(SpaceportLabel.done, fallback: "Done"),
                        width: CGFloat(items.done.w - 26), action: onClose)
                 .novaPlace(space, cx(items.done, nw), cy(items.done, nh))
-            // Clear Route only with a route and outside the gate picker
-            // (`DAT_007dc744`).
+            // `DAT_007dc744`.
             NovaButton(graphics: graphics, title: buttonLabel(49, fallback: "Clear Route"),
                        width: CGFloat(items.clear.w - 26),
                        enabled: !nav.route.isEmpty && gateSelection == nil) { nav.clearCourse() }
                 .novaPlace(space, cx(items.clear, nw), cy(items.clear, nh))
-            // The original row is Show/Hide Borders, Find, Clear Route, −, +,
-            // Done (UI-18). "Nearest System" exists only with the
-            // `autoRoutePlotting` enhancement, which takes Find's place.
+            // Original row: Borders, Find, Clear Route, −, +, Done (UI-18). `autoRoutePlotting` replaces Find with Nearest System.
             if nav.autoRoutePlotting {
                 NovaButton(graphics: graphics, title: "Nearest System",
                            width: CGFloat(items.nearest.w - 26), action: findNearestSystem)
@@ -1571,10 +1278,7 @@ struct GalaxyMapView: View {
                                           : buttonLabel(56, fallback: "Show Borders"),
                        width: CGFloat(items.named.w - 26)) { showBorders.toggle() }
                 .novaPlace(space, cx(items.named, nw), cy(items.named, nh))
-            // idx3/idx4 (25×25) — the authentic button art at its minimum
-            // 26×25 geometry with −/+ glyphs, not a translucent system chip.
-            // − / + step the original's zoom by 4/3 and 0.75, each disabled at
-            // its limit (`DAT_007dc742` / `DAT_007dc743`).
+            // −/+ step zoom by 4/3 and 0.75, disabled at limits (`DAT_007dc742` / `DAT_007dc743`).
             NovaIconButton(graphics: graphics, systemName: "minus", enabled: zoom > Self.classicMinZoom) {
                 stepZoom(zoom * 0.75)
             }
@@ -1603,9 +1307,6 @@ struct GalaxyMapView: View {
                 }.buttonStyle(.novaPlain)
             }
             Spacer()
-            // No backdrop art in this fallback, so `routeBar` gets its own
-            // legibility background here (the authentic path already sits on
-            // the real bar art from PICT #8509).
             TimelineView(.periodic(from: .now, by: 0.5)) { _ in
                 routeBar
                     .padding(.vertical, 8)
@@ -1623,17 +1324,11 @@ struct GalaxyMapView: View {
     }
 
 
-    /// The map filling the whole screen, its controls floating over it on
-    /// top/bottom gradient scrims (and the side panel / legend on their own
-    /// translucent cards) so everything stays legible against the starfield.
-    /// Reuses the same `mapCanvas`, `routeBar`, `sidePanel` and `relationLegend`
-    /// the authentic chrome uses — only the container differs.
     private var fullscreenChrome: some View {
         ZStack {
             mapCanvas.ignoresSafeArea()
 
             VStack(spacing: 0) {
-                // Top bar: title, zoom / recenter, Done.
                 HStack(spacing: 12) {
                     Text("GALAXY MAP").novaFont(.heading, weight: .bold).foregroundStyle(amber)
                     Spacer()
@@ -1647,7 +1342,6 @@ struct GalaxyMapView: View {
 
                 Spacer()
 
-                // Bottom: live course/fuel bar + route actions.
                 VStack(alignment: .leading, spacing: 12) {
                     TimelineView(.periodic(from: .now, by: 0.5)) { _ in routeBar }
                     HStack(spacing: 12) {
@@ -1665,19 +1359,16 @@ struct GalaxyMapView: View {
             }
             .ignoresSafeArea(edges: .horizontal)
 
-            // System-info panel, floating top-right on its own card.
             HStack(alignment: .top) {
                 Spacer()
                 sidePanel
                     .frame(width: 160, alignment: .top)
                     .padding(10)
                     .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 8))
-                    // The floating hyperspace-map border (cölr.floatingMap).
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(theme.floatingMap))
                     .padding(.top, 92).padding(.trailing, 20)
             }
 
-            // Relation-colour key, floating bottom-left just above the route bar.
             VStack {
                 Spacer()
                 HStack {
@@ -1688,8 +1379,6 @@ struct GalaxyMapView: View {
         }
     }
 
-    /// A top- or bottom-anchored black gradient behind the overlaid controls, so
-    /// text/buttons stay readable over a bright nebula or dense starfield.
     private func scrim(top: Bool) -> some View {
         LinearGradient(colors: [.black.opacity(0.72), .black.opacity(0.0)],
                        startPoint: top ? .top : .bottom,
@@ -1697,8 +1386,6 @@ struct GalaxyMapView: View {
             .allowsHitTesting(false)
     }
 
-    /// A pill text button for the overlaid map controls (Done / Named / Nearest /
-    /// Clear), in the map's amber theme with a translucent backing.
     private func overlayButton(_ title: String, tint: Color? = nil, action: @escaping () -> Void) -> some View {
         let c = tint ?? amber
         return Button(action: action) {
@@ -1709,7 +1396,6 @@ struct GalaxyMapView: View {
         }.buttonStyle(.novaPlain)
     }
 
-    /// A round icon button (zoom −/+, recenter) matching `overlayButton`'s look.
     private func overlayIcon(_ systemName: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemName).font(.subheadline.weight(.semibold)).foregroundStyle(amber)
@@ -1720,7 +1406,6 @@ struct GalaxyMapView: View {
     }
 }
 
-/// Memoises the Classic political overlay's rendered grid by its inputs.
 final class PoliticalOverlayCache {
     struct Key: Equatable { let w: Int, h: Int; let zoom: Double; let discs: [[Int]] }
     private var key: Key?

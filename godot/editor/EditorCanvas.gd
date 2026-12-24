@@ -1,6 +1,4 @@
-# Pan / zoom base for the editor's map canvases (galaxy, star system, story graph).
-# World -> screen is `w * zoom + pan`. Wheel or pinch zooms about the cursor, trackpad two-finger
-# scroll / middle / right drag pans, and subclasses may start a pan from a left drag on empty space.
+# Pan/zoom base for the editor canvases. world -> screen is `w * zoom + pan`.
 extends Control
 
 const EdTheme = preload("res://editor/EditorTheme.gd")
@@ -32,7 +30,6 @@ func _notification(what: int) -> void:
 		fit(content_rect())
 
 
-## World-space bounds of everything drawn; subclasses override.
 func content_rect() -> Rect2:
 	return Rect2(-100, -100, 200, 200)
 
@@ -78,7 +75,6 @@ func zoom_by(factor: float, around: Vector2 = Vector2(-1, -1)) -> void:
 	view_changed.emit()
 
 
-## Handles zoom / pan input. Returns true when the event was consumed.
 func handle_view_input(event: InputEvent) -> bool:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
@@ -151,7 +147,6 @@ func text_width(s: String, px := 12, weight := "regular") -> float:
 	return T.font("body", weight).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 
 
-## A rounded tooltip bubble with lines of text near `at` (kept on-screen).
 func bubble(at: Vector2, lines: Array) -> void:
 	if lines.is_empty():
 		return

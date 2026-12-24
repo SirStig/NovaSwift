@@ -8,9 +8,7 @@
   tip.hidden = true;
   document.body.appendChild(tip);
 
-  // Site palette (overrides the colours in the JSON). Picked to stay apart
-  // under red-green colour blindness; "partly" squares are also drawn
-  // half-filled in styles.css so status never relies on colour alone.
+  // Colourblind-safe; "partly" squares are also half-filled (styles.css).
   var PALETTE = {
     done: "#2fc39a", partly: "#f2b33d", partial: "#f2b33d", gap: "#e8603c",
     deferred: "#d17fb5", mapped: "#4d78b8", library: "#3b3a40"
@@ -53,7 +51,6 @@
     document.addEventListener("click", function () { tip.hidden = true; });
   }
 
-  // statuses: [{key, color, label, count}]; groups: [{title, note, squares:[{status, tip:[...]}]}]
   function render(root, statuses, groups) {
     root.innerHTML = "";
     var hidden = {};
@@ -105,8 +102,7 @@
     fetch(url).then(function (r) { return r.json(); }).then(cb).catch(function () {});
   }
 
-  // The original's runtime, QuickTime, libraries, networking and shareware code:
-  // NovaSwift replaces them with its own engine, so they get their own section.
+  // The original's runtime and libraries, replaced by NovaSwift's own, get their own section.
   var INTERNAL = ["C runtime & Win32 glue", "QuickTime", "Image & audio libraries",
                   "Networking", "Shareware registration"];
 

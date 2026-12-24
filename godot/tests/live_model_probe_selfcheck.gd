@@ -1,8 +1,4 @@
-# Headless check for the macOS live-model path end to end: the bridge writes a small USDZ hull, opens it
-# with the Apple app's own pipeline (NovaSwiftHD ModelLoader / MeshSimplifier / capTextures), exports it
-# (HDFlight.swift LiveModelExport, "NVM2"), and flight/LiveHulls.gd builds the meshes and materials back.
-# macOS only (the Linux bridge has no SceneKit); elsewhere it reports SKIP. Run:
-#   godot --headless --path godot -s res://tests/live_model_probe_selfcheck.gd
+# USDZ round trip through the Apple pipeline and NVM2; macOS only. Run: godot --headless --path godot -s res://tests/live_model_probe_selfcheck.gd
 extends SceneTree
 
 const LiveHulls = preload("res://flight/LiveHulls.gd")
@@ -61,11 +57,9 @@ func _init() -> void:
 		first = false
 	check(red and green, "wing colours survive (red %s, green %s)" % [red, green])
 	check(engine_tagged == 1, "exactly one engine part (%d)" % engine_tagged)
-	# ModelLoader.normalized: widest horizontal extent spans -1...1, nose toward +Z.
 	var half := maxf(box.size.x, box.size.z) * 0.5
 	check(absf(half - 1.0) < 0.02, "normalised to radius 1 in XZ (%.3f)" % half)
-	# The wings are the widest part, so the nose is short of 1; it still reaches further forward
-	# (+Z) than the tail does backward.
+	# The wings are widest, so the nose is short of 1.
 	var cone_front := -INF
 	var wing_back := INF
 	for mi in meshes:
@@ -77,8 +71,7 @@ func _init() -> void:
 		else:
 			cone_front = maxf(cone_front, bb.end.z)
 	check(absf(cone_front - box.end.z) < 0.01 and wing_back < 0.0, "nose (the cone) toward +Z, wings behind (front %.2f, wings %.2f)" % [cone_front, wing_back])
-	# Godot's front faces wind clockwise (SceneKit's counter-clockwise): seen from outside, a
-	# triangle's (b - a) x (c - a) points into the hull, against its stored normal.
+	# Godot front faces wind clockwise (SceneKit counter-clockwise), so the cross product points inward.
 	var facing := 0
 	var tris_seen := 0
 	for mi in meshes:
@@ -96,7 +89,6 @@ func _init() -> void:
 			if fn.dot((nr as PackedVector3Array)[ix[k]]) < 0.0:
 				facing += 1
 	check(tris_seen > 0 and facing * 10 >= tris_seen * 9, "triangles wound for Godot's front face (%d of %d)" % [facing, tris_seen])
-	# Simple lighting: every lit material is Lambert.
 	var simple_bytes: PackedByteArray = nova.live_model_probe(path, 0, true)
 	var simple: Node3D = lh._model_from_nvm2(simple_bytes)
 	var lambert := true
@@ -110,7 +102,6 @@ func _init() -> void:
 	check(simple != null and lambert, "simple lighting exports Lambert materials")
 	if simple != null:
 		simple.free()
-	# Model detail Low simplifies (the cone has a smooth side worth merging).
 	var low: Node3D = lh._model_from_nvm2(nova.live_model_probe(path, 3, false))
 	check(low != null and _tris(low) <= _tris(model), "Low detail: %d -> %d triangles" % [_tris(model), _tris(low) if low != null else -1])
 	if low != null:

@@ -4,19 +4,14 @@ import AppKit
 import NovaSwiftKit
 import NovaSwiftEngine
 
-// shän / HD). Everything here is read-only over `EditorModel.effective`; writes go
-// through `EditorModel.setValue` / `writeData` so they stay undoable.
+// Writes go through `EditorModel.setValue` / `writeData` to stay undoable.
 
-/// The engine's catalog (game data + `Galaxy`) for one revision of the effective
-/// collection. Both are lazy and cheap to build; the box exists so decode work can
-/// hop to a background task.
 final class SpecData: @unchecked Sendable {
     let game: NovaGame
     let galaxy: Galaxy
     let collection: ResourceCollection
     let revision: Int
-    /// `Galaxy` keeps unsynchronised memo dictionaries, so catalog work on one `SpecData`
-    /// is serialised (`SpecCache.compute`). `NovaGame` itself is lock-guarded.
+    /// `Galaxy` has unsynchronised memos, so work is serialised (`SpecCache.compute`).
     let lock = NSLock()
 
     init(_ collection: ResourceCollection, revision: Int) {
@@ -28,18 +23,13 @@ final class SpecData: @unchecked Sendable {
     }
 }
 
-/// Carries a value computed off the main actor back to it (decoded catalogs and sprite
-/// sheets aren't `Sendable`, but each result is only read after it has been handed over).
 struct SpecBox<T>: @unchecked Sendable { let value: T }
 
-/// One `SpecData` per (model, data revision): inspectors on the same revision share it, so
-/// stats are only recomputed when resource data actually changed (not on Save/metadata).
 @MainActor
 enum SpecCache {
     private static var cached: (model: ObjectIdentifier, revision: Int, data: SpecData)?
 
-    /// Cheap on the main actor (building `NovaGame`/`Galaxy` is lazy); all decoding happens
-    /// when the result is *used* — do that through `compute`, never directly in a `body`.
+    /// Decode only via `compute`, never in a `body`.
     static func data(_ model: EditorModel) -> SpecData {
         let id = ObjectIdentifier(model)
         if let c = cached, c.model == id, c.revision == model.dataRevision { return c.data }
@@ -48,9 +38,6 @@ enum SpecCache {
         return d
     }
 
-    /// Run `work` against this revision's catalog on a background thread and return the
-    /// result on the main actor. `NovaGame`'s decode caches are lock-guarded and shared, so
-    /// concurrent inspectors reuse each other's decodes.
     static func compute<T>(_ model: EditorModel, _ work: @escaping @Sendable (SpecData) -> T) async -> T {
         let d = data(model)
         let box = await Task.detached(priority: .userInitiated) { () -> SpecBox<T> in
@@ -61,7 +48,6 @@ enum SpecCache {
 }
 
 
-/// A hull's decoded `shän` layers (frame sheets), ready to composite.
 struct ShipLayerSet: @unchecked Sendable {
     var shan: ShanRes
     var base: EditorDecodedSprite?
@@ -71,11 +57,9 @@ struct ShipLayerSet: @unchecked Sendable {
     var weaponGlow: EditorDecodedSprite?
     var shield: EditorDecodedSprite?
 
-    /// Headings per full turn (`FramesPer`).
     var headings: Int { max(1, shan.framesPerSet) }
 }
 
-/// Small LRU of decoded layer sets so re-selecting / nudging a number doesn't re-decode.
 final class ShipLayerCache: @unchecked Sendable {
     static let shared = ShipLayerCache()
     private var store: [Int: ShipLayerSet] = [:]
@@ -83,7 +67,6 @@ final class ShipLayerCache: @unchecked Sendable {
     private let lock = NSLock()
     private let capacity = 10
 
-    /// Decode (off the calling actor) the layers of `shän`/ship `id`.
     func load(_ data: SpecData, id: Int) async -> ShipLayerSet? {
         await Task.detached(priority: .userInitiated) { [self] in loadSync(data, id: id) }.value
     }
@@ -98,7 +81,7 @@ final class ShipLayerCache: @unchecked Sendable {
         }
         var h = Hasher()
         h.combine(id)
-        // Only decode-relevant shän fields (not hardpoints), so dragging a point never re-decodes.
+        // Only decode-relevant shän fields, so dragging a hardpoint never re-decodes.
         for v in [shan.baseSetCount, shan.baseWidth, shan.baseHeight, shan.altSetCount, shan.altWidth, shan.altHeight,
                   shan.engineWidth, shan.engineHeight, shan.lightWidth, shan.lightHeight, shan.weaponGlowWidth,
                   shan.weaponGlowHeight, shan.shieldWidth, shan.shieldHeight, shan.framesPerSet] { h.combine(v) }
@@ -124,7 +107,6 @@ final class ShipLayerCache: @unchecked Sendable {
     }
 }
 
-/// Which `shän` layers are drawn.
 struct ShipLayerToggles: Equatable {
     var base = true
     var alt = true
@@ -135,8 +117,7 @@ struct ShipLayerToggles: Equatable {
 }
 
 enum ShipCompositor {
-    /// Draw the hull layers centred on `center`, at `zoom` screen px per sprite px.
-    /// `heading` is the frame within a rotation (0 = nose up, clockwise).
+    /// `heading` 0 = nose up, clockwise; `zoom` is screen px per sprite px.
     static func draw(_ ctx: GraphicsContext, center: CGPoint, zoom: CGFloat, layers: ShipLayerSet,
                      heading: Int, altStep: Int, toggles: ShipLayerToggles) {
         func put(_ sprite: EditorDecodedSprite?, frame: Int, additive: Bool, opacity: Double = 1) {
@@ -164,13 +145,12 @@ enum ShipCompositor {
         if toggles.shield { put(layers.shield, frame: rotFrame(layers.shield), additive: true, opacity: 0.8) }
     }
 
-    /// Auto-spin heading for a timeline date.
     static func spinHeading(_ date: Date, headings: Int, turnsPerSecond: Double = 0.25) -> Int {
         let t = date.timeIntervalSinceReferenceDate * turnsPerSecond
         return Int((t - t.rounded(.down)) * Double(headings)) % max(1, headings)
     }
 
-    /// Alt-layer step for a timeline date (cycles at the shän's AnimDelay, 1/30 s units).
+    /// AnimDelay is in 1/30 s units.
     static func altStep(_ date: Date, shan: ShanRes) -> Int {
         guard shan.hasAltLayer else { return 0 }
         let period = Double(max(1, shan.animDelay)) / 30.0
@@ -179,7 +159,6 @@ enum ShipCompositor {
 }
 
 
-/// "Test fly" etc. use this to hand a request to the shell.
 struct SpecSection<Content: View>: View {
     let title: String
     var trailing: String? = nil
@@ -199,7 +178,6 @@ struct SpecSection<Content: View>: View {
     }
 }
 
-/// A read-only "label ... value" stat row.
 struct StatRow: View {
     let label: String
     let value: String
@@ -214,8 +192,6 @@ struct StatRow: View {
     }
 }
 
-/// An editable numeric stat that writes straight to a schema field (one coalesced
-/// undo step per field while typing) with the game-unit meaning shown beside it.
 struct InlineStat: View {
     @ObservedObject var model: EditorModel
     let key: ResourceKey
@@ -252,7 +228,6 @@ extension InlineStat {
     }
 }
 
-/// A link chip that jumps to another resource.
 struct ResourceChip: View {
     let env: EditorEnv
     let type: NovaSwiftKit.FourCharCode
@@ -274,7 +249,6 @@ struct ResourceChip: View {
     }
 }
 
-/// Wrapping flow layout for chips.
 struct ChipFlow: Layout {
     var spacing: CGFloat = 5
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -298,7 +272,6 @@ struct ChipFlow: Layout {
     }
 }
 
-/// Number formatting helpers.
 enum SpecFormat {
     static func num(_ v: Double, _ digits: Int = 1) -> String {
         if v == v.rounded(), abs(v) < 1e9 { return String(Int(v)) }
@@ -310,8 +283,7 @@ enum SpecFormat {
     }
 }
 
-/// Which spöbs list a ship / outfit for sale (tech level + special tech; ignores the
-/// day's BuyRandom roll and NCB gates, which depend on the player).
+/// Ignores BuyRandom and NCB gates.
 enum SpecAvailability {
     static func spobs(sellingShip s: ShipRes, game: NovaGame) -> [SpobRes] {
         game.spobs().filter { spob in
@@ -328,7 +300,6 @@ enum SpecAvailability {
     }
 }
 
-/// Tab strip + routing state, per resource type.
 enum SpecTab: String, CaseIterable, Identifiable {
     case overview = "Overview", layers = "Layers & Hardpoints", form = "Form", editor = "Editor", hd = "HD / 3D"
     var id: String { rawValue }

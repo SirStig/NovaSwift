@@ -1,19 +1,4 @@
-# NOVA Swift — NovaSwift UI kit: SVG icons and art.
-#
-# Godot rasterises SVG natively (Image.load_svg_from_string, ThorVG), so the kit's richer glyphs
-# and decorative art are authored here as small SVG documents instead of NovaIcons' hand-rolled
-# stroke ops. Rendering goes through the engine, so it is crisp at any size and far cheaper than
-# the per-pixel GDScript rasteriser. NovaIcons.texture()/image() consult this set first, so every
-# existing `T.icon("name")` / `C.icon_rect(...)` call picks the SVG version up automatically.
-#
-#   NovaSVG.texture("terminal", 18, Color.WHITE)     -> ImageTexture (cached)
-#   NovaSVG.image("terminal", 18, Color.WHITE)       -> Image
-#   NovaSVG.render(svg_source, Vector2i(w, h))       -> ImageTexture of an arbitrary SVG document
-#   NovaSVG.has("terminal")
-#
-# Glyphs are the BODY of a 24 x 24 SVG (SF Symbols' grid). `C` is replaced with the requested
-# colour, so write stroke="C" / fill="C". Strokes default to 1.8 px round caps/joins via the
-# wrapping <g>; override per element. Keep shapes simple and SF-Symbol-like.
+# SVG glyphs for the kit, 24x24 bodies; `C` is replaced with the colour. NovaIcons consults these first.
 extends RefCounted
 
 const _HEAD := "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='24' height='24'><g fill='none' stroke='C' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>"
@@ -135,8 +120,6 @@ static func has(name: String) -> bool:
 	return GLYPHS.has(name) or _extra.has(name)
 
 
-## Add (or replace) a glyph at runtime: `body` is the inner SVG of a 24 x 24 icon, same rules as
-## GLYPHS. Lets a screen ship its own glyphs without editing this file.
 static func register(name: String, body: String) -> void:
 	_extra[name] = body
 	for k in _cache.keys():
@@ -144,7 +127,6 @@ static func register(name: String, body: String) -> void:
 			_cache.erase(k)
 
 
-## A glyph's full SVG document in `color`.
 static func source(name: String, color := Color.WHITE) -> String:
 	var hex := "#" + color.to_html(false)
 	var body: String = _extra.get(name, GLYPHS.get(name, "<rect x='6' y='6' width='12' height='12' rx='2'/>"))
@@ -155,7 +137,6 @@ static func source(name: String, color := Color.WHITE) -> String:
 	return doc
 
 
-## The glyph rasterised at `px` x `px` in `color`.
 static func image(name: String, px := 16, color := Color.WHITE) -> Image:
 	return raster(source(name, color), Vector2i(px, px), Vector2i(24, 24))
 
@@ -167,9 +148,7 @@ static func texture(name: String, px := 16, color := Color.WHITE) -> Texture2D:
 	return _cache[key]
 
 
-## Rasterise any SVG document to `size` px. `native` is the document's own width/height (its
-## viewBox size when it declares width/height to match); the scale is size / native, taking the
-## smaller axis so the art fits. Returns a transparent image on a parse failure.
+## Scales by the smaller axis; transparent image on parse failure.
 static func raster(svg: String, size: Vector2i, native := Vector2i.ZERO) -> Image:
 	var img := Image.new()
 	var nat := native
@@ -189,8 +168,7 @@ static func raster(svg: String, size: Vector2i, native := Vector2i.ZERO) -> Imag
 	return img
 
 
-## An arbitrary SVG document (decorative art, empty-state illustrations, badges) as a texture.
-## Cached by `cache_key` when given.
+## Cached when `cache_key` is given.
 static func render(svg: String, size: Vector2i, native := Vector2i.ZERO, cache_key := "") -> Texture2D:
 	if cache_key != "" and _cache.has(cache_key):
 		return _cache[cache_key]

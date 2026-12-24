@@ -2,10 +2,6 @@
 import SwiftUI
 import NovaSwiftKit
 
-/// "Changes vs. base": at the top of an overridden resource's inspector, every field (or string)
-/// where this plug-in differs from the record it replaces, old → new in plain language, with a
-/// per-field revert. Diffing one record is cheap but still runs off the main actor in a task keyed
-/// by data revision, so typing in the form updates it live without touching the first frame.
 struct OverrideDiffPanel: View {
     @ObservedObject var model: EditorModel
     let key: ResourceKey

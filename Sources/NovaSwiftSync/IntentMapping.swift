@@ -4,9 +4,8 @@ import NovaSwiftNet
 /// Boundary mapping between the engine's `ControlIntent` and the wire `NetIntent`.
 /// The two structs carry the same fields by design; keeping the conversion here
 /// (not in either module) is what lets `NovaSwiftNet` stay engine-free and the
-/// engine stay net-free. See `docs/MULTIPLAYER.md`.
+/// engine stay net-free. See `docs/development/MULTIPLAYER.md`.
 extension NetIntent {
-    /// Wire form of an engine control intent.
     public init(_ intent: ControlIntent) {
         self.init()
         turnLeft = intent.turnLeft
@@ -19,7 +18,6 @@ extension NetIntent {
         desiredHeading = intent.desiredHeading
     }
 
-    /// Engine form of a received wire intent.
     public var engineIntent: ControlIntent {
         var out = ControlIntent()
         out.turnLeft = turnLeft

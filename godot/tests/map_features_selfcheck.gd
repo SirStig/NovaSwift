@@ -1,9 +1,4 @@
-# Headless check of the galaxy-map features of fidelity package D and the gate-entry movie lookup:
-# Tab / backslash adjacent-link cycling (0x004a74f0 / 0x004a7710), Show/Hide Borders (the shared
-# PoliticalOverlay through nav_borders, persisted in [map] show_borders), mission-target markers
-# (nav_mission_targets), and the hypergate / wormhole entry movie (Stellar_EnterHypergate 0x00456480 /
-# Stellar_EnterWormhole 0x00456ca0 -> dësc id = the travel selection; DescMovie.lookup_gate). Run:
-#   NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/map_features_selfcheck.gd
+# Run: NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/map_features_selfcheck.gd
 extends SceneTree
 
 const GalaxyMap = preload("res://screens/GalaxyMap.gd")
@@ -114,7 +109,6 @@ func _run() -> void:
 	if pl != null and pl.has_method("gate_movie"):
 		var gmv = JSON.parse_string(str(pl.gate_movie(128)))
 		_check("gate_movie answers {movie, after, double, fill}", gmv is Dictionary and (gmv as Dictionary).has("movie"))
-		# Base data has no dësc for most ids: nothing to play, and the lookup says so.
 		_check("a selection without a movie dësc gives {}", DescMovie.lookup_gate(0x7ffe).is_empty())
 	_check("wormhole transport can be deferred for the movie", nova.has_method("set_gate_transport_deferred")
 		and nova.has_method("wormhole_enter_pending"))

@@ -1,25 +1,5 @@
-# NOVA Swift — NovaSwift UI kit: form controls and building blocks, mirroring the Apple app's
-# NovaFormControls.swift (NovaToggleStyle, NovaSlider, NovaSegmentedPicker, NovaMenuPicker),
-# NovaDialog.swift (NovaTextField, NovaSelectRow) and the SwiftUI Form / button styles the port's
-# own screens use. Everything is built from stock Godot controls (Button, CheckBox, HSlider,
-# OptionButton, LineEdit, PanelContainer, Label + StyleBoxFlat + icon textures), so it composes in
-# the headless preview and navigates by Godot focus alone.
-#
-# Every builder takes the `parent` it adds to and returns the control, so a screen reads like the
-# SwiftUI one:
-#
-#   var g := NC.section(page, "Graphics", "sparkles", "footer text")
-#   NC.toggle(g, "Smooth sprite scaling", on, func(v): ...)
-#   NC.slider(g, "Starfield density", 1.0, 0.2, 2.0, 0.05, NC.pct, func(v): ...)
-#   NC.menu(g, "Camera view", ["Classic", "Look ahead"], 0, func(i): ...)
-#   NC.segmented(g, ["Low", "Medium", "High"], 2, func(i): ...)
-#   NC.form_button(g, "Import Data", "square.and.arrow.down", func(): ...)
-#
-# Focus: keyboard / pad focus shows the kit's own treatment (Apple's controller-cursor "hover-grow"
-# plus an amber ring) only while the last input was keyboard / pad — never for the mouse. The
-# stock Godot focus box is switched off in NovaTheme.theme().
-#
-# Loaded with preload() (no class_name), like Controls.gd.
+# Form controls mirroring NovaFormControls.swift, built from stock Godot controls. Builders take the parent and return the control.
+# Focus ring shows only for keyboard / pad.
 extends RefCounted
 
 const T = preload("res://ui/novaswift/NovaTheme.gd")
@@ -28,14 +8,12 @@ const ClassicTheme = preload("res://ui/classic/ClassicTheme.gd")
 const ROW_H := 40.0
 
 
-## A grouped Form section's box: rows are added with `add_row` (a hairline separates them).
 class Group extends VBoxContainer:
 	var rows := 0
 
 	func _init() -> void:
 		add_theme_constant_override("separation", 0)
 
-	## Add `c` as the next row (min height 40, hairline above it unless it is the first).
 	func add_row(c: Control, min_h := 40.0) -> Control:
 		if rows > 0:
 			var line := ColorRect.new()
@@ -71,12 +49,10 @@ static func label(parent: Node, text: String, role := "body", weight := "regular
 	return l
 
 
-## `.novaFont(.caption).foregroundStyle(.secondary)`
 static func caption(parent: Node, text: String) -> Label:
 	return label(parent, text, "caption", "regular", T.SECONDARY, true)
 
 
-## A Form section footer (system footnote, secondary).
 static func footer(parent: Node, text: String) -> Label:
 	var l := label(parent, text, "caption", "regular", T.SECONDARY, true)
 	l.add_theme_font_size_override("font_size", 11)
@@ -108,7 +84,6 @@ static func pct(x: float) -> String:
 
 
 
-## Section header: SF icon + amber `.button` semibold title (SettingsView.sectionHeader).
 static func section_header(parent: Node, title: String, icon_name := "") -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)
@@ -124,8 +99,7 @@ static func section_header(parent: Node, title: String, icon_name := "") -> HBox
 	return h
 
 
-## A grouped section: header (icon + title), a rounded dark group box returned for rows, and the
-## muted footer beneath it. `parent` is the page's VBox.
+## Returns the group box; add rows to it.
 static func section(parent: Node, title: String, icon_name := "", footer_text := "") -> Group:
 	var top := parent.get_child_count() > 0
 	if top:
@@ -154,8 +128,7 @@ static func section(parent: Node, title: String, icon_name := "", footer_text :=
 
 
 
-## Apple's controller-cursor hover-grow, pad / keyboard only: scale up a touch around the centre
-## while focused (small controls 1.07, wide rows 1.015). The amber ring is the theme's focus box.
+## Small controls 1.07, wide rows 1.015.
 static func grow_on_focus(c: Control, amount := 1.05) -> void:
 	c.focus_entered.connect(func():
 		if not ClassicTheme.nav_active or not is_instance_valid(c):
@@ -171,9 +144,7 @@ static func grow_on_focus(c: Control, amount := 1.05) -> void:
 
 
 
-## kind: "primary" (borderedProminent, accent fill), "bordered" (.bordered), "destructive"
-## (bordered, red), "form" (a button row inside a Form), "plain" (no chrome), "pill" /
-## "pill_default" (the modern NovaDialog footer capsules).
+## kind: primary | bordered | destructive | form | plain | pill | pill_default.
 static func button(text: String, kind := "bordered", cb: Callable = Callable(), icon_name := "") -> Button:
 	var b := Button.new()
 	b.text = text
@@ -249,7 +220,6 @@ static func button(text: String, kind := "bordered", cb: Callable = Callable(), 
 	return b
 
 
-## A small icon-only button (a 30 x 30 hit area): trash, duplicate, chevron, refresh, close.
 static func icon_button(icon_name: String, cb: Callable, color := T.AMBER, size := 30, px := 16) -> Button:
 	var b := Button.new()
 	b.icon = T.icon(icon_name, px, color)
@@ -277,8 +247,6 @@ static func bordered_icon_button(icon_name: String, cb: Callable, tooltip := "")
 	return b
 
 
-## A button row inside a Form (Apple `.novaFormButton()` + a Label with a symbol): left aligned,
-## sized to its content, added as its own row.
 static func form_button(group: Group, text: String, icon_name := "", cb: Callable = Callable()) -> Button:
 	var b := button(text, "form", cb, icon_name)
 	var hb := HBoxContainer.new()
@@ -288,7 +256,6 @@ static func form_button(group: Group, text: String, icon_name := "", cb: Callabl
 
 
 
-## NovaToggleStyle: amber 16 px check box + `.body` label. Returns the CheckBox.
 static func toggle(group: Variant, text: String, value: bool, cb: Callable = Callable()) -> CheckBox:
 	var c := CheckBox.new()
 	c.text = text
@@ -311,8 +278,6 @@ static func toggle(group: Variant, text: String, value: bool, cb: Callable = Cal
 	return c
 
 
-## Slider row: title left, value (secondary caption) right, the NovaSlider under them
-## (SettingsView.sliderRow). Returns the HSlider (focusable; left / right step it).
 static func slider(group: Variant, title: String, value: float, lo: float, hi: float, step: float,
 		fmt: Callable, cb: Callable = Callable()) -> HSlider:
 	var v := VBoxContainer.new()
@@ -347,8 +312,7 @@ static func slider(group: Variant, title: String, value: float, lo: float, hi: f
 	return s
 
 
-## NovaSegmentedPicker: a row of equal segments, the selected one amber with black text. Returns
-## the HBox; `.get_meta("buttons")` is the Button array. cb(index) on a change.
+## `get_meta("buttons")` is the Button array; cb(index).
 static func segmented(parent: Node, options: Array, selected: int, cb: Callable = Callable(), enabled := true) -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 4)
@@ -391,15 +355,13 @@ static func segmented(parent: Node, options: Array, selected: int, cb: Callable 
 	return h
 
 
-## Select option `i` of a segmented picker without firing its callback.
+## Without firing the callback.
 static func segmented_select(h: Control, i: int) -> void:
 	var buttons: Array = h.get_meta("buttons")
 	for j in buttons.size():
 		buttons[j].set_pressed_no_signal(j == i)
 
 
-## NovaMenuPicker row: title left, value chip (current value + up/down chevron) right that opens a
-## popup list. cb(index) on a change. Returns the OptionButton.
 static func menu(group: Variant, title: String, options: Array, selected: int, cb: Callable = Callable(),
 		enabled := true) -> OptionButton:
 	var h := HBoxContainer.new()
@@ -439,7 +401,6 @@ static func option_chip(options: Array, selected: int, cb: Callable = Callable()
 	return o
 
 
-## A stepper (the tvOS NovaSlider −/+ style): − [value] +. cb(new_value).
 static func stepper(parent: Node, value: int, lo: int, hi: int, cb: Callable) -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)
@@ -462,7 +423,6 @@ static func stepper(parent: Node, value: int, lo: int, hi: int, cb: Callable) ->
 	return h
 
 
-## "Saved to .......... iCloud": a title with a secondary value at the right.
 static func value_row(group: Group, title: String, value: String) -> Label:
 	var h := HBoxContainer.new()
 	var t := label(h, title, "body")
@@ -474,7 +434,6 @@ static func value_row(group: Group, title: String, value: String) -> Label:
 
 
 
-## NovaTextField: dark field, grey hairline, amber caret / border while editing.
 static func text_field(placeholder := "", text := "", cb_submit: Callable = Callable()) -> LineEdit:
 	var e := LineEdit.new()
 	e.placeholder_text = placeholder
@@ -487,7 +446,6 @@ static func text_field(placeholder := "", text := "", cb_submit: Callable = Call
 	return e
 
 
-## The Plug-ins search field: magnifier, plain field, clear button, soft rounded fill.
 static func search_field(parent: Node, placeholder: String, text: String, cb_changed: Callable,
 		cb_submit: Callable = Callable()) -> LineEdit:
 	var p := PanelContainer.new()
@@ -526,8 +484,6 @@ static func search_field(parent: Node, placeholder: String, text: String, cb_cha
 
 
 
-## NovaSelectRow: a full-width selectable row (sidebar category, scenario) — dark chip, amber when
-## selected with black text and icon. Returns the toggle Button (pressed = selected).
 static func select_row(parent: Node, text: String, icon_name := "", selected := false, cb: Callable = Callable()) -> Button:
 	var b := Button.new()
 	b.text = text
@@ -560,7 +516,6 @@ static func select_row(parent: Node, text: String, icon_name := "", selected := 
 	return b
 
 
-## A filter chip (PluginsView.filterChips): capsule, accent fill + white text when selected.
 static func chip(parent: Node, text: String, selected: bool, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
@@ -582,7 +537,6 @@ static func chip(parent: Node, text: String, selected: bool, cb: Callable) -> Bu
 	return b
 
 
-## PluginBadge: tiny capsule, tinted text on a 16 % tint.
 static func badge(parent: Node, text: String, color := T.SECONDARY, icon_name := "") -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", T.box(Color(color.r, color.g, color.b, 0.16), 20, Color(0, 0, 0, 0), 0, Vector2(7, 3)))
@@ -604,7 +558,6 @@ static func badge(parent: Node, text: String, color := T.SECONDARY, icon_name :=
 	return p
 
 
-## A rounded card (plug-in rows / cards, pilot rows): `.primary.opacity(0.07)` fill.
 static func card(parent: Node, radius := 14, pad := 12, border := false) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", T.box(T.CARD_BG, radius, T.CARD_BORDER if border else Color(0, 0, 0, 0), 1 if border else 0, Vector2(pad, pad)))
@@ -614,9 +567,7 @@ static func card(parent: Node, radius := 14, pad := 12, border := false) -> Pane
 	return p
 
 
-## A card that is itself a button (a roster row, a plug-in card): returns the Button, whose
-## `content` meta is the MarginContainer to fill. The Button's normal / hover / focus boxes are
-## the card chrome.
+## `content` meta is the MarginContainer to fill.
 static func card_button(parent: Node, bg := T.CARD_BG, border := T.CARD_BORDER, radius := 18, pad := 16) -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_ALL
@@ -640,7 +591,7 @@ static func card_button(parent: Node, bg := T.CARD_BG, border := T.CARD_BORDER, 
 	return b
 
 
-## Make a Button the size of its card content (a Button does not size to children).
+## A Button doesn't size to its children.
 static func fit_card(b: Button) -> void:
 	var m: Control = b.get_meta("content")
 	var fit := func():
@@ -650,7 +601,7 @@ static func fit_card(b: Button) -> void:
 	fit.call_deferred()
 
 
-## SwiftUI ProgressView: a thin amber bar (value 0..1), or an indeterminate shimmer when < 0.
+## value < 0 = indeterminate.
 static func progress(parent: Node, value: float, width := 60.0) -> ProgressBar:
 	var p := ProgressBar.new()
 	p.custom_minimum_size = Vector2(width, 6)
@@ -665,7 +616,6 @@ static func progress(parent: Node, value: float, width := 60.0) -> ProgressBar:
 	return p
 
 
-## An icon TextureRect (e.g. the plug-in kind symbol).
 static func icon_rect(parent: Node, icon_name: String, px := 16, color := T.WHITE) -> TextureRect:
 	var tr := TextureRect.new()
 	tr.texture = T.icon(icon_name, px, color)
@@ -677,8 +627,7 @@ static func icon_rect(parent: Node, icon_name: String, px := 16, color := T.WHIT
 	return tr
 
 
-## Pad glyph hint (PadGlyph.swift): the connected pad's button name for a Controls action in a small
-## rounded chip, or nothing when no pad is connected.
+## Nothing when no pad is connected.
 static func pad_glyph(parent: Node, action: String, tint := T.AMBER) -> Control:
 	if Input.get_connected_joypads().is_empty():
 		return null

@@ -1,11 +1,7 @@
 import SwiftUI
 import NovaSwiftKit
 
-/// The original's two small modal prompts, in the native window chrome:
-/// DLOG/DITL 3001 "Text Input" (prompt text, edit field, OK / Cancel; the
-/// answer is limited to 64 characters and a leading "the " is dropped,
-/// `nv_ShowPrompt` 0x00497900) and 3002 "YesNo" (prompt text, OK / Cancel).
-/// With modern dialog chrome they fall back to an in-app `novaAlert`.
+/// DLOG 3001 (max 64 chars, leading "the " dropped, `nv_ShowPrompt` 0x00497900) and 3002 YesNo.
 extension View {
     func classicTextPrompt(isPresented: Binding<Bool>, prompt: String, text: Binding<String>,
                            onOK: @escaping (String) -> Void, onCancel: @escaping () -> Void) -> some View {
@@ -22,7 +18,7 @@ extension View {
     }
 }
 
-/// What `nv_ShowPrompt` stores: at most 64 bytes, a leading "the " removed.
+/// At most 64 bytes, leading "the " removed.
 func classicPromptAnswer(_ s: String) -> String {
     var t = s
     if t.lowercased().hasPrefix("the ") { t = String(t.dropFirst(4)) }
@@ -36,15 +32,11 @@ private struct ClassicPromptModifier: ViewModifier {
     var text: Binding<String>?
     let okTitle: String?
     let cancelTitle: String?
-    /// False inside a small frame: draw at natural size instead of fitting the screen.
     let fit: Bool
     let onOK: (String?) -> Void
     let onCancel: () -> Void
 
-    /// The native DLOG/DITL dialog, but only when the loaded data still has
-    /// the items it binds (prompt text, edit field, both buttons). A missing
-    /// or replaced 3001/3002 would otherwise draw an empty white window with
-    /// no way out, so it falls back to the in-app alert.
+    /// Falls back to the in-app alert if 3001/3002 lack the bound items, else the window has no way out.
     private var classic: Bool {
         guard !model.settings.modernDialogs, let game = model.data.game else { return false }
         return text == nil ? game.hasDialogItems(3002, [0, 2, 4]) : game.hasDialogItems(3001, [0, 2, 4, 5])
@@ -52,10 +44,8 @@ private struct ClassicPromptModifier: ViewModifier {
 
     private func ok() {
         if let text {
-            // Over 64 bytes: beep and stay open.
             guard text.wrappedValue.utf8.count <= 64 else { model.audio.play(.uiError); return }
-            // Action first, then dismiss — the order `NovaAlert` uses, so a
-            // `Binding(get: { item != nil })` caller still sees its item.
+            // Action before dismiss, so `Binding(get: { item != nil })` callers still see their item.
             let answer = classicPromptAnswer(text.wrappedValue)
             onOK(answer)
             isPresented = false
@@ -93,15 +83,12 @@ private struct ClassicPromptModifier: ViewModifier {
                 }
             }
         } else {
-            // In-app rather than a system alert, so a controller can answer it.
-            // OK re-checks the 64-byte limit; on failure it re-presents.
             content.novaAlert(prompt, isPresented: $isPresented, text: text, buttons: [
                 .cancel(cancelTitle ?? "Cancel") { onCancel() },
                 NovaAlertButton(title: okTitle ?? "OK") {
                     if let text, text.wrappedValue.utf8.count > 64 {
                         model.audio.play(.uiError)
-                        // Over the limit: beep and stay open (re-present after
-                        // the alert's own dismiss lands).
+                        // Re-present after the alert's own dismiss lands.
                         DispatchQueue.main.async { isPresented = true }
                     } else {
                         onOK(text.map { classicPromptAnswer($0.wrappedValue) })

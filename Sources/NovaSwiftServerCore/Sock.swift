@@ -8,9 +8,7 @@ import Glibc
 import WinSDK
 #endif
 
-/// The few blocking IPv4 TCP/UDP socket calls the admin HTTP server and the UPnP probe need, behind one API so the
-/// BSD-socket (macOS, Linux) and Winsock (Windows) differences live in a single file. A socket is an `Int32`
-/// everywhere (Winsock handles are 32-bit significant, so the narrowing is lossless).
+/// Blocking IPv4 sockets for the admin server and UPnP, hiding BSD vs Winsock. Sockets are `Int32` everywhere (lossless for Winsock handles).
 enum Sock {
     enum BindResult: Equatable { case ok(port: Int), invalidAddress, inUse, failed(String) }
 
@@ -43,7 +41,7 @@ enum Sock {
         }
     }
 
-    /// Winsock takes SO_RCVTIMEO / SO_SNDTIMEO as milliseconds in a DWORD.
+    /// Winsock takes these timeouts as DWORD milliseconds.
     static func setTimeouts(_ fd: Int32, seconds: Double) {
         opt(fd, SO_RCVTIMEO, Int32(seconds * 1000))
         opt(fd, SO_SNDTIMEO, Int32(seconds * 1000))
@@ -72,7 +70,7 @@ enum Sock {
         var only: Int32 = v6Only ? 1 : 0
         let set = withUnsafePointer(to: &only) {
             $0.withMemoryRebound(to: CChar.self, capacity: MemoryLayout<Int32>.size) {
-                // WinSDK imports IPPROTO as a C enum (as UDPDiscovery.swift does).
+                // WinSDK imports IPPROTO as a C enum.
                 setsockopt(s(fd), Int32(IPPROTO_IPV6.rawValue), IPV6_V6ONLY, $0, Int32(MemoryLayout<Int32>.size))
             }
         }
@@ -95,7 +93,6 @@ enum Sock {
 
     static func listen(_ fd: Int32, backlog: Int32) -> Bool { WinSDK.listen(s(fd), backlog) == 0 }
 
-    /// nil = the listener is closed or failed; otherwise the connection and the peer's dotted address.
     static func accept(_ fd: Int32) -> (fd: Int32, ip: String)? {
         var storage = sockaddr_storage(); var len = Int32(MemoryLayout<sockaddr_storage>.size)
         let c = withUnsafeMutablePointer(to: &storage) { $0.withMemoryRebound(to: WinSDK.sockaddr.self, capacity: 1) { WinSDK.accept(s(fd), $0, &len) } }
@@ -149,7 +146,6 @@ enum Sock {
         }
     }
 
-    /// This machine's non-loopback IPv4 addresses, from the addresses its host name resolves to.
     static func localIPv4() -> [String] {
         _ = winsock
         var name = [CChar](repeating: 0, count: 256)
@@ -194,7 +190,7 @@ enum Sock {
     }
 
     private static func timeval(_ seconds: Double) -> timeval {
-        // Field widths differ per platform (tv_usec: Int32 on Darwin, Int on Linux; both 32-bit on Windows).
+        // `timeval` field widths differ per platform.
         Foundation.timeval(tv_sec: numericCast(Int(seconds)),
                            tv_usec: numericCast(Int((seconds - Double(Int(seconds))) * 1_000_000)))
     }
@@ -316,7 +312,7 @@ enum Sock {
 }
 
 #if !os(Windows)
-// File-level wrappers: inside `Sock`, the static methods named send/recv/close/... would shadow the C functions.
+// File-level: inside `Sock`, methods named send/recv/close would shadow the C functions.
 private func sysBind(_ fd: Int32, _ a: UnsafePointer<sockaddr>, _ l: socklen_t) -> Int32 { bind(fd, a, l) }
 private func sysAccept(_ fd: Int32, _ a: UnsafeMutablePointer<sockaddr>, _ l: UnsafeMutablePointer<socklen_t>) -> Int32 { accept(fd, a, l) }
 private func sysRecv(_ fd: Int32, _ b: UnsafeMutableRawPointer, _ n: Int, _ f: Int32) -> Int { recv(fd, b, n, f) }

@@ -1,10 +1,6 @@
 import Foundation
 
-/// `ppat` pixel patterns (the classic UI's tiled backgrounds, ppat 128-137).
-/// `Resource_LoadPixPat` 0x004bbd50 / `FUN_0087293e`: patType 1, a PixMap whose
-/// `pixelSize` is 1/2/4/8 with unpacked rows (rowBytes & 0x3FFF), and a clut
-/// reached through the PixMap's pmTable field (an offset inside the resource).
-/// Anything else is refused.
+/// `ppat` (0x004bbd50): patType 1, unpacked 1/2/4/8-bit rows, clut at the pmTable offset inside the resource. Anything else is refused.
 public enum PixPat {
     public enum Failure: Swift.Error { case unsupported }
 

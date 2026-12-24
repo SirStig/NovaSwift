@@ -1,8 +1,4 @@
-# Headless check of the settings plumbing (SettingsPlumbing.gd -> NovaWorld.apply_settings) and the
-# gamepad on-screen keyboard (ui/PadKeyboard.gd). Each wired pref must change the engine-side value
-# (read back through the bridge), game speed 1x/2x via Caps Lock must change the tick rate, the
-# colorblind shader must toggle, and the pad keyboard must open on pad-focus of a LineEdit, type and submit.
-#   NOVA_DATA_DIR=$PWD/data/base NOVA_PILOTS_DIR=<scratch> godot --headless --path godot -s res://tests/settings_plumbing_selfcheck.gd
+# Run: NOVA_DATA_DIR=$PWD/data/base NOVA_PILOTS_DIR=<scratch> godot --headless --path godot -s res://tests/settings_plumbing_selfcheck.gd
 extends SceneTree
 
 const Prefs = preload("res://Prefs.gd")
@@ -40,7 +36,7 @@ func _frames(n := 3) -> void:
 		await process_frame
 
 
-## Fixed ticks run by 30 display frames of 1/30 s (one second of wall time).
+## 30 frames = one second of wall time.
 func _ticks_per_second() -> int:
 	var before: int = _state().ticks
 	for i in 30:
@@ -302,7 +298,6 @@ func _check_pad_keyboard() -> void:
 	host.add_child(other)
 	pk.assume_pad = true
 
-	# Mouse / keyboard focus does not open it.
 	var key := InputEventKey.new()
 	key.keycode = KEY_A
 	key.pressed = true
@@ -315,7 +310,6 @@ func _check_pad_keyboard() -> void:
 	other.grab_focus()
 	await _frames(2)
 
-	# Gamepad input, then focus.
 	var pad := InputEventJoypadButton.new()
 	pad.button_index = JOY_BUTTON_DPAD_DOWN
 	pad.pressed = true
@@ -342,7 +336,6 @@ func _check_pad_keyboard() -> void:
 		"%s / %s" % [le.text, submitted])
 	_check("focus returned to the field without reopening", le.has_focus() and not pk.is_open())
 
-	# Cancel leaves the field alone.
 	pk.open_for(le)
 	await _frames(2)
 	pk.type_text("zzz")
@@ -351,7 +344,6 @@ func _check_pad_keyboard() -> void:
 	await _frames(2)
 	_check("Cancel leaves the text untouched", not pk.is_open() and le.text == "Captan!12345")
 
-	# B (ui_cancel) cancels; Start commits; Y deletes; X spaces.
 	pk.open_for(le)
 	await _frames(2)
 	var yb := InputEventJoypadButton.new()
@@ -381,7 +373,6 @@ func _check_pad_keyboard() -> void:
 	await _frames(2)
 	_check("B cancels", not pk.is_open() and le.text == "Captan!1234 ")
 
-	# A on the focused field re-opens it.
 	var a := InputEventJoypadButton.new()
 	a.button_index = JOY_BUTTON_A
 	a.pressed = true
@@ -391,7 +382,6 @@ func _check_pad_keyboard() -> void:
 	pk.close(false)
 	await _frames(2)
 
-	# attach() options and the off switch.
 	var s2 := LineEdit.new()
 	s2.placeholder_text = "Search plug-ins"
 	host.add_child(s2)

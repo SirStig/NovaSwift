@@ -1,17 +1,7 @@
 #if os(macOS)
 import SwiftUI
 
-// Shared loading affordances for the Plugin Editor. Every surface that needs
-// derived data (map geometry, browse lists, stats, story graph, previews)
-// computes it off the main actor and shows one of these until it lands, so a
-// click always responds on the next frame.
-
-/// A soft pulsing placeholder bar.
-///
-/// Animated by `TimelineView`, never `withAnimation(...repeatForever)`: a
-/// repeating transaction started in `onAppear` leaks onto any layout change
-/// that lands in the same update, which made whole headers slide back and
-/// forth forever.
+/// Animate with `TimelineView`: a `repeatForever` transaction from `onAppear` leaks into layout changes.
 struct SkeletonBar: View {
     var width: CGFloat? = nil
     var height: CGFloat = 10
@@ -27,7 +17,6 @@ struct SkeletonBar: View {
     }
 }
 
-/// Placeholder rows for a list that's still loading (resource list, bit list…).
 struct SkeletonList: View {
     var rows: Int = 14
     var body: some View {
@@ -46,7 +35,6 @@ struct SkeletonList: View {
     }
 }
 
-/// Placeholder for a form/inspector: a header plus grouped field rows.
 struct SkeletonForm: View {
     var groups: Int = 3
     var body: some View {
@@ -67,7 +55,6 @@ struct SkeletonForm: View {
     }
 }
 
-/// Centered spinner + label for canvases (galaxy map, story graph, previews).
 struct EditorLoadingOverlay: View {
     var label: String
     var body: some View {
@@ -82,9 +69,6 @@ struct EditorLoadingOverlay: View {
     }
 }
 
-/// A thin indeterminate strip for "refreshing in the background" — shown when
-/// stale data stays on screen while a recompute after an edit runs. Driven by
-/// `TimelineView` (see `SkeletonBar` for why not `repeatForever`).
 struct EditorRefreshStrip: View {
     var active: Bool
 

@@ -10,19 +10,16 @@ import Foundation
 // rewards walk every system in the galaxy.
 //
 // Addresses below are in the `4fd5d9b4…` EVNova.exe build; see
-// docs/reverse-engineering/FIDELITY_PLAN.md EC-02 for the derivation and the
+// docs/reverse-engineering/ENGINE_RULES.md EC-02 for the derivation and the
 // emulator run that pinned the relation ladder.
 
-/// The four crime events that feed the reputation flood, in the order of the
-/// government penalty table they index (`gövt` SmugPenalty, DisabPenalty,
-/// BoardPenalty, KillPenalty). `ShootPenalty`, the fifth slot, is never raised.
+/// Order matches the gövt penalty table: Smug, Disab, Board, Kill. ShootPenalty is never raised.
 public enum CrimeKind: Int, Sendable, CaseIterable {
     case smuggling = 0
     case disable = 1
     case board = 2
     case kill = 3
 
-    /// This crime's penalty in `govt`'s table.
     public func penalty(of govt: GovtRes) -> Int {
         switch self {
         case .smuggling: return govt.smugglePenalty
@@ -33,16 +30,9 @@ public enum CrimeKind: Int, Sendable, CaseIterable {
     }
 }
 
-/// The original's three government-relation helpers, which every reputation
-/// rule (and the AI's player-hostility ladder) goes through. They differ from a
-/// plain class-set intersection in small ways that matter: a derelict
-/// government (`Flags` 0x0800) is allied with and hostile to nobody, an
-/// independent party (−1) is hostile only to xenophobes, and "share a class"
-/// compares class slots pairwise.
+/// Original relation rules: a derelict gövt (Flags 0x0800) is allied/hostile with nobody, independent (-1) is hostile only to xenophobes, class sharing is slot-pairwise.
 public enum GovtRelations {
-    /// `Government_AreGovtsAllied` 0x0046bc90: the same government, or either
-    /// one lists one of the other's classes as an ally. Never for a derelict
-    /// government or an independent party.
+    /// 0x0046bc90: same gövt, or either lists the other's class as ally. Never for derelict or independent.
     public static func allied(_ a: Int, _ b: Int, govts: [Int: GovtRes]) -> Bool {
         if a == b { return true }
         guard let ga = govts[a], let gb = govts[b] else { return false }
@@ -50,19 +40,14 @@ public enum GovtRelations {
         return overlap(ga.classes, gb.allies) || overlap(gb.classes, ga.allies)
     }
 
-    /// Whether two of these tiny (≤4-slot) lists share an element. Allocation
-    /// free — the AI asks these questions thousands of times a tick, and
-    /// building `Set`s for them was most of its cost.
+    /// Allocation-free on purpose: the AI calls this thousands of times a tick.
     @inline(__always)
     static func overlap(_ a: [Int], _ b: [Int]) -> Bool {
         for x in a where b.contains(x) { return true }
         return false
     }
 
-    /// `Government_AreGovtsHostileOrXenophobic` 0x0046bdf0: either one lists
-    /// one of the other's classes as an enemy, or — when they aren't allied —
-    /// either one is xenophobic. A derelict government is hostile to nobody,
-    /// and an independent party (−1) only meets the xenophobe arm.
+    /// 0x0046bdf0: either lists the other's class as enemy, or (if not allied) either is xenophobic. Derelict: never.
     public static func hostileOrXenophobic(_ a: Int, _ b: Int, govts: [Int: GovtRes]) -> Bool {
         if a == b { return false }
         let ga = govts[a], gb = govts[b]
@@ -76,9 +61,7 @@ public enum GovtRelations {
         return (ga?.xenophobic ?? false) || (gb?.xenophobic ?? false)
     }
 
-    /// `Government_DoGovtsShareClass` 0x0046bff0: the same government, or the
-    /// two hold the same class **in the same slot** (slot i against slot i
-    /// only — the original never cross-compares slots).
+    /// 0x0046bff0: same gövt, or same class in the same slot; slots are never cross-compared.
     public static func shareClass(_ a: Int, _ b: Int, govts: [Int: GovtRes]) -> Bool {
         if a == b { return true }
         guard let ga = govts[a], let gb = govts[b] else { return false }
@@ -86,21 +69,14 @@ public enum GovtRelations {
     }
 }
 
-/// The galaxy as the reputation rules see it: each system's government, its
-/// declared hyperlinks in slot order, and its visibility-twin group.
-///
-/// Twins are systems sharing one map position (the base data swaps in story
-/// variants of a system that way). The original's loader chains every such
-/// group, lowest id first; the flood changes every member of a group at once
-/// and follows links to the group's lowest id.
+/// Twins are systems sharing a map position. The flood changes a whole twin group and follows links to its lowest id.
 public struct ReputationMap: Sendable {
     public struct System: Sendable {
         public let id: Int
-        /// Owning government, −1 independent.
+        /// -1 = independent.
         public let govt: Int
         public let x: Int
         public let y: Int
-        /// Declared hyperlinks, in slot order.
         public let links: [Int]
 
         public init(id: Int, govt: Int, x: Int, y: Int, links: [Int]) {
@@ -109,9 +85,7 @@ public struct ReputationMap: Sendable {
     }
 
     public let systems: [Int: System]
-    /// system id → its twin group (lowest id first; a lone system is a group of one).
     public let groups: [Int: [Int]]
-    /// Every system id, ascending.
     public let ids: [Int]
 
     public init(systems list: [System]) {
@@ -131,53 +105,28 @@ public struct ReputationMap: Sendable {
         groups = g
     }
 
-    /// The group's root (lowest id) — where `System_ResolveSystemDiscoverySlot`
-    /// 0x0046b9b0 sends a link.
+    /// Lowest id; where links resolve to (0x0046b9b0).
     public func root(of id: Int) -> Int { groups[id]?.first ?? id }
 
     public func govt(of id: Int) -> Int { systems[id]?.govt ?? -1 }
 }
 
-/// The reputation rules themselves. Reputations live in a sparse
-/// `[system id: value]` dictionary; a missing system reads 0.
+/// Sparse [system id: value]; missing reads 0.
 public enum SystemReputation {
-    /// The clamp `Government_PropagateFactionCombatInfluenceToNearbySystems`
-    /// applies to every write.
     public static let limit = 32000
-    /// Per-level weight of the flood.
     public static let spreadFactor: Float = 0.65
 
     public static func clamp(_ value: Int) -> Int { min(limit, max(-limit, value)) }
 
-    /// `rep` as the original's signed 16-bit field holds it after an unclamped
-    /// write: the mission-reward paths add without clamping and wrap.
+    /// Mission rewards write unclamped, so the 16-bit field wraps.
     static func int16(_ value: Int) -> Int { Int(Int16(truncatingIfNeeded: value)) }
 
 
-    /// `Government_ProcessFactionCombatEvent` 0x00466fc0 →
-    /// `Government_PropagateFactionCombatInfluenceToNearbySystems` 0x00467140
-    /// (pinned by running both under the oracle). A crime of `kind` against a
-    /// ship (or stellar) of government `victim` — −1 for an independent one —
-    /// committed in system `origin`.
-    ///
-    /// Each system's change `d` is laddered by its own government `S`:
-    /// - `S` is the victim's government or allied with it → the victim's full penalty;
-    /// - `S` is any other government (enemy, neutral, xenophobe, or allied-and-
-    ///   hostile) → *minus* half of `S`'s **own** penalty for this crime (a bonus);
-    /// - independent system → a quarter of the victim's penalty, or minus half
-    ///   of it when the victim is xenophobic;
-    /// - independent victim → half the *first* government's penalty in an
-    ///   independent system, minus half of `S`'s own in a xenophobe's system,
-    ///   plus half of it in a nosy (`Flags` 0x0002) government's, else nothing.
-    ///
-    /// `rep = trunc(rep − d·w)` toward zero, clamped to ±32000, for every twin
-    /// in the system's group whose |d·w| ≥ 1. `w` starts at 1 and falls ×0.65
-    /// per level of a depth-first walk over each system's 16 declared links,
-    /// visiting every system once. A system with no change stops the walk
-    /// there, so there is no fixed radius. A derelict victim government
-    /// (`Flags` 0x0800) changes nothing, and neither does a crime against a
-    /// mission ship (`missionShip`), whose event takes the original's
-    /// mission-slot arm.
+    /// Crime flood (0x00466fc0, 0x00467140). By each system's gövt S:
+    /// - victim or ally: full penalty; any other S: minus half S's own penalty; independent: quarter of victim's, or minus half if victim is xenophobic.
+    /// - independent victim: half gövt 128's in independent systems, minus half S's in xenophobe, plus half in nosy (Flags 0x0002), else 0.
+    /// rep = trunc(rep - d·w), ±32000, for each twin with |d·w| >= 1; w ×0.65 per level, depth-first, each system once, stopping where unchanged.
+    /// No change for derelict victims (0x0800) or mission ships.
     public static func applyCrime(_ kind: CrimeKind, victim: Int, inSystem origin: Int,
                                   to reputation: inout [Int: Int],
                                   govts: [Int: GovtRes], map: ReputationMap,
@@ -189,7 +138,6 @@ public enum SystemReputation {
               reputation: &reputation, visited: &visited, govts: govts, map: map)
     }
 
-    /// The change `d` (before weighting) the crime makes in a system of `owner`.
     public static func crimeDelta(_ kind: CrimeKind, victim: Int, systemGovt owner: Int,
                                   govts: [Int: GovtRes]) -> Float {
         let victimGovt = govts[victim]
@@ -197,7 +145,7 @@ public enum SystemReputation {
         func pen(_ g: GovtRes?) -> Float { Float(g.map { kind.penalty(of: $0) } ?? 0) }
         if owner == -1 || govts[owner] == nil {
             if victim == -1 || victimGovt == nil {
-                // Indexes government record 0 — the first gövt.
+                // gövt record 0, i.e. the first gövt.
                 return pen(govts[firstGovernmentID]) * 0.5
             }
             return victimXeno ? -pen(victimGovt) * 0.5 : pen(victimGovt) * 0.25
@@ -216,7 +164,6 @@ public enum SystemReputation {
         return pen(victimGovt)
     }
 
-    /// The resource id of the original's government record 0.
     static let firstGovernmentID = 128
 
     private static func flood(_ kind: CrimeKind, victim: Int, system: Int, weight: Double,
@@ -248,12 +195,7 @@ public enum SystemReputation {
 
     // MARK: Missions (MS-10 owns which paths call these)
 
-    /// `Mission_ResolveMissionSuccess` 0x00440410: CompReward walks every
-    /// system in the galaxy with no decay and no clamp — `+delta` where `govt`
-    /// owns the system, `−delta/2` in systems of governments hostile to it (or
-    /// xenophobic), `+delta/2` in allied ones, nothing in independent or
-    /// unrelated systems. The halves truncate toward zero and the sum wraps
-    /// like the original's 16-bit field.
+    /// 0x00440410: every system, no decay or clamp. +delta where owned by `govt`, -delta/2 hostile or xenophobic, +delta/2 allied; halves truncate, sum wraps at 16 bits.
     public static func applyMissionSuccess(govt: Int, delta: Int, to reputation: inout [Int: Int],
                                            govts: [Int: GovtRes], map: ReputationMap) {
         guard delta != 0 else { return }
@@ -273,15 +215,13 @@ public enum SystemReputation {
         }
     }
 
-    /// `Mission_ResolveMissionFailure` 0x00440930: `−trunc(delta/2)` in every
-    /// system `govt` owns, nothing elsewhere.
+    /// 0x00440930: -trunc(delta/2) in systems `govt` owns.
     public static func applyMissionFailure(govt: Int, delta: Int, to reputation: inout [Int: Int],
                                            map: ReputationMap) {
         add(-(delta / 2), toSystemsOf: govt, in: &reputation, map: map)
     }
 
-    /// The mission computer's abort (0x00446150, missions with `Flags` 0x0040):
-    /// `−5 × delta` in every system `govt` owns, nothing elsewhere.
+    /// Mission computer abort (0x00446150, Flags 0x0040): -5 × delta in systems `govt` owns.
     public static func applyMissionAbort(govt: Int, delta: Int, to reputation: inout [Int: Int],
                                          map: ReputationMap) {
         add(-5 * delta, toSystemsOf: govt, in: &reputation, map: map)
@@ -296,22 +236,18 @@ public enum SystemReputation {
     }
 
 
-    /// Which systems a "clean legal record" wipes.
     public enum CleanScope: Sendable {
-        /// Every system (`oütf` ModType 21 with ModVal −1).
+        /// oütf ModType 21 with ModVal -1.
         case everywhere
-        /// Systems `govt` owns (ModType 21; mission PayVal −10000 − n).
+        /// ModType 21; mission PayVal -10000 - n.
         case government(Int)
-        /// Systems whose owner is allied with `govt` (PayVal −20000 − n).
+        /// PayVal -20000 - n.
         case alliesOf(Int)
-        /// Systems whose owner shares a class slot with `govt` (PayVal −30000 − n).
+        /// PayVal -30000 - n.
         case classmatesOf(Int)
     }
 
-    /// `Outfit_GrantOutfitToPlayer` 0x00427770 (ModType 21) and
-    /// `Government_ApplyReputationCreditDelta` 0x00440750 (PayVal codes): a
-    /// clean record only lifts a **negative** reputation back to 0; a good one
-    /// is kept.
+    /// 0x00427770, 0x00440750: cleaning only lifts negative reputation to 0.
     public static func clean(_ scope: CleanScope, in reputation: inout [Int: Int],
                              govts: [Int: GovtRes], map: ReputationMap) {
         for (id, value) in reputation where value < 0 {
@@ -328,12 +264,7 @@ public enum SystemReputation {
     }
 
 
-    /// A new pilot's reputations. `Game_ResetReputationAndAvailability`
-    /// 0x004b4220 raises each system to its owner's `gövt` InitialRec (an
-    /// independent system to 0), then `PilotData_InitializePlayerState`
-    /// 0x004cd4b0 applies each `chär` government status by *overwriting*:
-    /// `status` in every system whose owner is allied with that government,
-    /// `−status` where the owner is hostile to it or xenophobic.
+    /// 0x004b4220 sets each system to its owner's InitialRec (independent 0), then 0x004cd4b0 overwrites with chär statuses: +status for allies, -status for hostile or xenophobe.
     public static func initial(statuses: [(govt: Int, status: Int)], govts: [Int: GovtRes],
                                map: ReputationMap) -> [Int: Int] {
         var rep: [Int: Int] = [:]
@@ -358,7 +289,7 @@ public enum SystemReputation {
     /// per-government model: each system takes the record its owning
     /// government held there (`standing(govt, system)`), an independent system
     /// 0, clamped to ±32000. This is the "migration default" user decision in
-    /// FIDELITY_PLAN.md (Q-EC-10).
+    /// ENGINE_RULES.md (Q-EC-10).
     public static func migrated(map: ReputationMap,
                                 standing: (_ govt: Int, _ system: Int) -> Int) -> [Int: Int] {
         var rep: [Int: Int] = [:]

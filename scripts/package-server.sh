@@ -1,24 +1,10 @@
 #!/usr/bin/env bash
-# Build the NovaSwift Dedicated Server release archives into dist/server/:
-#   NovaSwiftServer-linux-x86_64.tar.gz   (container: swift:6.3-jammy, --platform linux/amd64)
-#   NovaSwiftServer-linux-arm64.tar.gz    (container: swift:6.3-jammy, --platform linux/arm64)
-#   NovaSwiftServer-macos-arm64.zip       (host, Apple Silicon)
-# Windows is built on a Windows PC with scripts/package-server.ps1.
-#
-#   scripts/package-server.sh [linux-x86_64] [linux-arm64] [macos]      (default: all three)
-#
-# Linux builds need Docker (Colima is fine). The amd64 build on Apple Silicon runs under emulation: allow ~15 min
-# the first time. SwiftPM caches live in .build-server-<arch>/ (git-ignored via .build-*/).
-# Then publish a GitHub release tagged  server-v<version>  (the version in Sources/NovaSwiftServerCore/GameServer.swift,
-# ServerVersion.current) and attach the archives. Releases are not created by this script.
-# Then sign them (the server only self-updates from signed releases):
-#   scripts/release-sign.sh --server --version <ver> --asset linux-x86_64=dist/server/NovaSwiftServer-linux-x86_64.tar.gz ...
-# and attach server-update.json + server-update.json.sig to the same release.
+# Dedicated server archives into dist/server/: scripts/package-server.sh [linux-x86_64] [linux-arm64] [macos]
+# Publish as server-v<ServerVersion.current>, then sign with release-sign.sh --server (self-update requires it).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export COPYFILE_DISABLE=1   # no ._* AppleDouble files
-# macOS bsdtar also stores extended attributes (com.apple.provenance, quarantine...) in the archive; GNU tar on the
-# users' side then prints "Ignoring unknown extended header keyword LIBARCHIVE.xattr..." warnings. Leave them out.
+# bsdtar stores xattrs that make GNU tar warn.
 TAR_FLAGS=()
 tar --no-xattrs -cf /dev/null /dev/null 2>/dev/null && TAR_FLAGS+=(--no-xattrs)
 tar --no-mac-metadata -cf /dev/null /dev/null 2>/dev/null && TAR_FLAGS+=(--no-mac-metadata)
@@ -43,9 +29,7 @@ linux() {
   echo "==> Linux $arch ($platform) in $IMAGE"
   docker run --rm --platform "$platform" -v "$PWD":/src -w /src "$IMAGE" bash -c "
     set -e
-    # Keep --static-swift-stdlib so a single binary still self-updates from older
-    # server builds (the updater replaces NovaSwiftServer; sidecars are optional).
-    # -Osize trims a bit of .text on top of strip; ICU still dominates (~35 MB).
+    # Static stdlib so one binary still self-updates from older servers.
     swift build -c release --product novaswift-server --static-swift-stdlib \
       -Xswiftc -Osize --scratch-path /src/.build-server-$arch
     cp /src/.build-server-$arch/release/novaswift-server /src/.build-server-$arch/NovaSwiftServer

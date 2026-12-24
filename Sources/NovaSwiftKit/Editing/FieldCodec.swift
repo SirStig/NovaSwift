@@ -1,10 +1,6 @@
 import Foundation
 
-/// Big-endian read/write of schema fields at their byte offsets. Reads are
-/// bounds-safe (missing bytes read as zero, matching the loader's zero-padding);
-/// writes grow the record with zeros when needed. Writing the value just read
-/// never changes a byte: strings only touch the bytes they own and colours
-/// keep their high byte, so round-trips of real data are exact.
+/// Big-endian; missing bytes read as zero. Rewriting a read value changes no bytes.
 public enum FieldCodec {
 
 
@@ -48,7 +44,7 @@ public enum FieldCodec {
         return String(macRoman: bytes)
     }
 
-    /// Encode as Mac Roman, replacing unmappable characters with `?`.
+    /// Unmappable characters become `?`.
     public static func macRoman(_ s: String) -> [UInt8] {
         if let d = MacRoman.encode(s) { return d }
         return s.flatMap { ch -> [UInt8] in MacRoman.encode(String(ch)) ?? [0x3F] }
@@ -57,8 +53,7 @@ public enum FieldCodec {
     static func writeCString(_ d: inout Data, _ off: Int, _ size: Int, _ s: String) {
         ensure(&d, off + size)
         let bytes = Array(macRoman(s).prefix(max(0, size - 1)))
-        // Clear only what the old string occupied (plus its NUL), so unrelated
-        // trailing bytes in the field are never disturbed.
+        // Clear only the old string and its NUL; keep trailing bytes.
         var oldLen = 0
         while oldLen < size, d[d.startIndex + off + oldLen] != 0 { oldLen += 1 }
         for (i, b) in bytes.enumerated() { d[d.startIndex + off + i] = b }
@@ -179,7 +174,6 @@ public enum FieldCodec {
 }
 
 extension FieldValue {
-    /// `#RRGGBB` for colours, handy for UI and tests.
     public var hexColor: String? {
         if case let .color(r, g, b) = self { return String(format: "#%02X%02X%02X", r, g, b) }
         return nil

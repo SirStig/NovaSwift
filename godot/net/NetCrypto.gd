@@ -1,25 +1,13 @@
-# NOVA Swift -- optional DTLS for the ENet transport ("Encrypt connection").
-#
-# A hosting game / dedicated server started with encryption owns a self-signed certificate (generated on first use,
-# kept in user://net_dtls.key + user://net_dtls.crt). Clients learn the certificate from the server's plain UDP status
-# reply (NSB1, field `cert`), remember its SHA-256 fingerprint per "host:port" (trust on first use, NetPrefs.trusted_keys)
-# and then connect with that certificate as the ONLY trusted root, so a man in the middle who does not hold the server's
-# private key fails the DTLS handshake. A later change of key is refused with a warning until the player accepts it.
-#
-# Limits: the very first fetch of the certificate is unauthenticated (TOFU), DTLS is per ENet host (a DTLS server
-# cannot also accept plain clients), and the password hash / game bytes are encrypted only on connections that use it.
-#
-# Loaded with preload() (no class_name), like Controls.gd.
+# Optional DTLS for ENet with a self-signed cert, pinned per "host:port" (trust on first use).
+# The first cert fetch is unauthenticated; a DTLS host can't accept plain clients.
 extends RefCounted
 
 const KEY_PATH := "user://net_dtls.key"
 const CERT_PATH := "user://net_dtls.crt"
-## Certificate subject / the name clients verify against (clients connect by IP, so the name is fixed, not the host).
+## Clients connect by IP, so the verified name is fixed.
 const COMMON_NAME := "novaswift-server"
 
 
-## {key: CryptoKey, cert: X509Certificate, pem: String, fp: String} -- loaded from `dir`, generated if missing or
-## unreadable. Empty dictionary when the engine has no TLS support.
 static func server_credentials(key_path: String = KEY_PATH, cert_path: String = CERT_PATH) -> Dictionary:
 	var key: CryptoKey = CryptoKey.new()
 	var cert: X509Certificate = X509Certificate.new()
@@ -42,7 +30,7 @@ static func server_credentials(key_path: String = KEY_PATH, cert_path: String = 
 
 
 static func _pack(key: CryptoKey, cert: X509Certificate) -> Dictionary:
-	# save_to_string() returns a PEM with a trailing NUL (an engine warning on conversion); the saved file has none.
+	# save_to_string() returns a PEM with a trailing NUL; the saved file doesn't.
 	var tmp: String = "user://net_dtls_tmp.crt"
 	cert.save(tmp)
 	var pem: String = FileAccess.get_file_as_string(tmp)
@@ -55,13 +43,12 @@ static func _stamp(unix: int) -> String:
 	return "%04d%02d%02d%02d%02d%02d" % [d["year"], d["month"], d["day"], d["hour"], d["minute"], d["second"]]
 
 
-## Stable SHA-256 of a PEM certificate (whitespace-insensitive), as lower-case hex.
+## Whitespace-insensitive.
 static func fingerprint(pem: String) -> String:
 	var t: String = pem.replace("\r", "").replace(String.chr(0), "").strip_edges()
 	return t.sha256_text() if t != "" else ""
 
 
-## Short display form: "AB:CD:EF:..." first 8 bytes.
 static func short_fp(fp: String) -> String:
 	var out: PackedStringArray = PackedStringArray()
 	for i in range(0, mini(fp.length(), 16), 2):

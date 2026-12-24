@@ -4,13 +4,7 @@ import NovaSwiftKit
 import NovaSwiftEngine
 import NovaSwiftStory
 
-/// The test run's console: the same command names the in-game dev console uses
-/// (`god`, `fuel`, `spawn`, `ship`, `outfit`, `bit`, `date`, `select`, `destroy`,
-/// `disable`, `capture`, `clearnpcs`, `killhostiles`, `heal`, `refuel`, `credits`,
-/// `relation`, `fps`, `ai`), re-bound to the sandbox session instead of the
-/// player's pilot — plus `jump`, `fleet`, `mission`, `timescale`, `pause`,
-/// `freeze`, `eval`. Every closure goes through the same `EditorTestSession`
-/// methods the panel buttons call, so there is one execution path.
+/// Same command names as the in-game console, re-bound to the sandbox session.
 extension EditorTestSession {
 
     func registerCommands() {

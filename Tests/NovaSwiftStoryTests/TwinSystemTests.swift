@@ -2,9 +2,7 @@ import XCTest
 import NovaSwiftKit
 @testable import NovaSwiftStory
 
-/// Same-position twin systems (0x00448090, 0x00432470, 0x0046b920,
-/// 0x0046b9b0): stellar ownership, the pilot's relocation and the shared
-/// discovery level follow `sÿst.Visibility`.
+/// 0x00448090, 0x00432470, 0x0046b920, 0x0046b9b0.
 final class TwinSystemTests: XCTestCase {
 
     private func system(_ id: Int, x: Int, y: Int, links: [Int] = [], spobs: [Int], visibility: String = "") -> Resource {
@@ -24,8 +22,6 @@ final class TwinSystemTests: XCTestCase {
         return Resource(type: NovaType.spob, id: id, name: "P\(id)", data: Data(b))
     }
 
-    /// 200 (b100) and 201 (always) at one spot, both listing stellar 300;
-    /// 202 elsewhere.
     private func twins() -> NovaGame {
         makeGame([
             system(200, x: 10, y: 10, spobs: [300], visibility: "b100"),
@@ -44,8 +40,6 @@ final class TwinSystemTests: XCTestCase {
     }
 
     func testOnlyTheFirstVisibleTwinClaimsStellars() {
-        // Both twins visible: 201 is claimed by 200's group, so a stellar only
-        // 201 lists has no visible owner and falls back to the first listing.
         let game = makeGame([
             system(200, x: 10, y: 10, spobs: [300]),
             system(201, x: 10, y: 10, spobs: [300, 302]),

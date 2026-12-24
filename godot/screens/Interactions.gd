@@ -1,18 +1,5 @@
-# NOVA Swift — in-flight interactions (Godot): hailing a ship or stellar,
-# boarding + the Plunder window, the "Ship captured!" question, the Escorts
-# window (hail your own escort) and the Escort Commands panel.
-#
-# Every rule and every string is shared Swift (FlightComm / FlightPlunder /
-# FlightEscorts, reached through NovaWorld's "Interactions" bridge section — the
-# code the Apple app's HailDialogView / PlunderView / EscortsView rules were
-# extracted into).
-#
-# Controller-first with Godot focus: d-pad / stick move focus, A / Enter press,
-# B / Esc close (Abort in the plunder window). Mouse works everywhere. While a
-# dialog is up the flight sim is paused (Main checks blocks_flight()), as the
-# Apple app pauses it.
-#
-# Loaded with preload() (no class_name), like the other screens.
+# Hail, boarding/plunder, capture and escort windows. Rules and strings are shared Swift (FlightComm / FlightPlunder / FlightEscorts).
+# The sim pauses while a dialog is up (Main checks blocks_flight()).
 extends CanvasLayer
 
 signal log_message(text: String)
@@ -56,12 +43,10 @@ func setup(world) -> void:
 	add_child(_hud)
 
 
-## Classic (original DLOG/DITL) presentation for the dialogs, or the plain Nova Swift ones.
 func _classic() -> bool:
 	return ClassicTheme.classic("dialogs")
 
 
-## A fresh dialog host for the Classic path: a dim scrim; add ClassicDialogs to it.
 func _begin_classic() -> Control:
 	_clear_dialog_nodes()
 	_dialog = Control.new()
@@ -103,10 +88,7 @@ func _json(text: String) -> Dictionary:
 	return v if v is Dictionary else {}
 
 
-# MARK: Flight-time hotkeys ----------------------------------------------------
-
-# Called by Main once per flight frame. The Alt chords also match their plain
-# key (Godot ignores extra modifiers), so the Alt variant is tested first.
+# Alt chords also match the plain key (Godot ignores extra modifiers), so test Alt first.
 func process_hotkeys() -> void:
 	if Input.is_action_just_pressed("hail_stellar"):
 		hail(true)
@@ -149,8 +131,6 @@ func _process(_delta: float) -> void:
 		log_message.emit(line)
 	_refresh_escort_panel()
 
-
-# MARK: Hail ---------------------------------------------------------------------
 
 func hail(stellar: bool) -> void:
 	var r := _json(nova.hail_open(stellar))
@@ -252,8 +232,6 @@ func _pay(accept: bool) -> void:
 	_show_hail()
 
 
-# MARK: Boarding / plunder -----------------------------------------------------
-
 func board() -> void:
 	var r := _json(nova.board_attempt())
 	if int(r.get("beep", 0)) > 0:
@@ -295,7 +273,7 @@ func _show_plunder() -> void:
 	_box.add_child(grid)
 	for b in PLUNDER_BUTTONS:
 		var btn := _button(b[0], b[0], _plunder_press.bind(b[1]), true)
-		# A greyed button stays pressable: the original answers it with snd 153.
+		# A greyed button stays pressable: the original answers with snd 153.
 		btn.modulate = Color.WHITE if live[b[1]] else Color(1, 1, 1, 0.45)
 		grid.add_child(btn)
 	grid.add_child(_button("Abort", "Abort", _plunder_abort, true))
@@ -387,8 +365,6 @@ func _name_cancel() -> void:
 	_close_dialog()
 
 
-# MARK: Escorts window ---------------------------------------------------------
-
 func _open_escorts() -> void:
 	_kind = "escorts"
 	_focus_key = ""
@@ -440,10 +416,7 @@ func _show_escorts() -> void:
 	var bar := HBoxContainer.new()
 	_box.add_child(bar)
 	if sel != null and int(sel["record"]) >= 0:
-		# The original's escort window (0x004853a0): Upgrade and Sell are exclusive toggle
-		# marks the fleet pass processes on leaving a shipyard stellar; the line below says
-		# so (STR# 2002 #292 / #295). Upgrade needs an UpgradeTo hull whose availability
-		# passes; Sell is never offered for a hired (or mission) escort.
+		# 0x004853a0: Upgrade and Sell are toggle marks processed on leaving a shipyard (STR# 2002 #292/#295). No Sell for hired or mission escorts.
 		var rec := int(sel["record"])
 		var detail: Array[String] = []
 		if int(sel["upgradeCost"]) > 0 and sel["canUpgrade"]:
@@ -482,8 +455,6 @@ func _escort_window_order(code: int) -> void:
 	_show_escorts()
 
 
-# MARK: Escort Commands panel (HUD) --------------------------------------------
-
 func _refresh_escort_panel() -> void:
 	if not nova.escort_panel_open():
 		_hud.visible = false
@@ -494,7 +465,6 @@ func _refresh_escort_panel() -> void:
 		_hud.visible = false
 		return
 	var classic := _classic()
-	# Called every frame: only rebuild the rows when what they show has changed.
 	var key: String = "%s|%s" % [classic, raw]
 	if key == _hud_key:
 		_hud.visible = true
@@ -505,7 +475,6 @@ func _refresh_escort_panel() -> void:
 		c.queue_free()
 	_style_hud(classic)
 	if classic:
-		# Ui_DrawTargetCategoryPanel: black box, grey border, white title, green selected row.
 		var t := _label(str(st["title"]), 12, Color.WHITE)
 		t.add_theme_font_override("font", ClassicTheme.chrome_font())
 		_hud_box.add_child(t)
@@ -524,8 +493,6 @@ func _refresh_escort_panel() -> void:
 	_hud.modulate.a = clampf(float(st["level"]) / 32.0, 0.0, 1.0)
 	_hud.visible = true
 
-
-# MARK: Dialog plumbing --------------------------------------------------------
 
 func _begin(title: String) -> void:
 	_clear_dialog_nodes()
@@ -608,7 +575,6 @@ func _button(key: String, text: String, cb: Callable, enabled: bool) -> Button:
 	return b
 
 
-# Focus the remembered button, else the first of `prefer` that can take focus.
 func _apply_focus(prefer: Array) -> void:
 	var want := [_focus_key] + prefer
 	for k in want:
@@ -623,8 +589,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if _kind == "hail" and not _json(nova.hail_state()).has("payment"):
-			# The comm window's own shortcuts (0x0047fa40): G greetings,
-			# R request assistance, E closes the channel.
+			# 0x0047fa40: G greetings, R request assistance, E close.
 			if event.physical_keycode == KEY_G:
 				_hail_top()
 				get_viewport().set_input_as_handled()
@@ -652,8 +617,6 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-# MARK: Textures ----------------------------------------------------------------
-
 func _pict_tex(pict_id: int) -> Texture2D:
 	if pict_id < 0:
 		return null
@@ -670,8 +633,7 @@ func _pict_tex(pict_id: int) -> Texture2D:
 	return tex
 
 
-# First frame of a decoded sprite sheet (a stellar's space sprite, as the Apple
-# stellar comm shows).
+# First frame only.
 func _sprite_frame_tex(kind: int, id: int) -> Texture2D:
 	var key := "s%d_%d" % [kind, id]
 	if _tex.has(key):
@@ -690,10 +652,7 @@ func _sprite_frame_tex(kind: int, id: int) -> Texture2D:
 	return tex
 
 
-# MARK: Classic (original DITL) dialogs --------------------------------------------------
-# Mirrors the Apple HailDialogView (DITL 1007 / 1009 on PICT 8511 / 8512), NegotiationView
-# (1008 / 8514), PlunderView (1011 / 8515), the capture decision (DLOG 3002) and name prompt
-# (3001), and EscortsView (1022 / 8513).
+# DITLs as in Apple: hail 1007/1009 (PICT 8511/8512), negotiation 1008 (8514), plunder 1011 (8515), capture DLOG 3002/3001, escorts 1022 (8513).
 
 func _hail_classic(st: Dictionary) -> void:
 	var host := _begin_classic()
@@ -782,7 +741,7 @@ func _plunder_classic(st: Dictionary) -> void:
 		y += 15
 	CS.text(d, "%d credits · %d energy" % [st["credits"], st["energy"]], Rect2i(pan.position.x + 6, pan.end.y - 16, pan.size.x - 12, 14), 10, Color(0.65, 0.65, 0.65))
 	var live := {0: st["energy"] > 0, 1: st["cargoTons"] > 0, 2: st["credits"] > 0, 3: st["ammo"] > 0, 4: st["capture"] >= 0}
-	# True DITL slots: Energy / Cargo / Credits, Ammo / Capture Ship, Abort.
+	# True DITL slots.
 	var slots := {"Energy": [5, Rect2i(16, 110, 89, 25), 0], "Cargo": [1, Rect2i(110, 110, 89, 25), 1],
 		"Credits": [3, Rect2i(204, 110, 89, 25), 2], "Ammo": [2, Rect2i(35, 138, 89, 25), 3],
 		"Capture Ship": [6, Rect2i(129, 138, 146, 25), 4]}
@@ -842,12 +801,11 @@ func _escorts_classic(labels: Dictionary, roster: Array) -> void:
 	CS.text(d, ("Orders to: %s" % names[_esc_group + 1]) if has else "—", Rect2i(orr.position.x + 6, orr.position.y + 18, orr.size.x - 12, 16), 11,
 		COL_AMBER if has else Color(0.4, 0.4, 0.4), HORIZONTAL_ALIGNMENT_CENTER)
 	var ol: Dictionary = labels.get("orders", {})
-	# Items 2 / 3 / 1 / 0 top to bottom: Attack, Defend, Formation, Hold Position.
+	# Items 2/3/1/0 top to bottom.
 	for spec in [[2, 2, Rect2i(29, 141, 146, 26)], [3, 1, Rect2i(29, 169, 146, 26)], [1, 0, Rect2i(29, 197, 146, 26)], [0, 4, Rect2i(29, 225, 146, 26)]]:
 		var code: int = spec[1]
 		_cbtn(d, str(ol.get(str(code), str(code))), CS.rect(nova, 1022, spec[0], spec[2]), spec[0],
 			func(): _escort_window_order(code), "o%d" % code, has)
-	# Roster list (item 10).
 	var lr := CS.rect(nova, 1022, 10, Rect2i(217, 30, 200, 200))
 	var sc := ScrollContainer.new()
 	sc.position = Vector2(lr.position)
@@ -890,7 +848,6 @@ func _escorts_classic(labels: Dictionary, roster: Array) -> void:
 		list.add_child(rb)
 		if rid == _esc_sel:
 			sel = m
-	# Action strip under the frame (Apple appends the same).
 	var fh := int(d.window_size.y) - 78
 	var strip := ColorRect.new()
 	strip.color = Color(0.08, 0.08, 0.08)

@@ -2,28 +2,16 @@ import Foundation
 import NovaSwiftKit
 import NovaSwiftEngine
 
-//
-// The glue between the mission runtime (`StoryEngine`) and a live `World`:
-// dropping an active mission's special and auxiliary ships into the system the
-// player is in, feeding the world's mission-ship events back as objective
-// progress, the escort/observe sightings, and the fail-on-condition sweeps.
-// Lifted out of the Apple app's `GameContainerView` so the Godot frontend runs
-// the very same decisions; the Apple app calls it too.
+// Mission runtime to live `World` glue, shared by the Apple app and Godot.
 
-/// What a frontend must be able to do with mission ships in its live world. The
-/// Apple `GameScene` conforms (its methods already have these shapes); the Godot
-/// bridge uses `WorldMissionShipHost`.
 public protocol MissionShipHost: AnyObject {
-    /// Whether the live world already holds (or has queued) ships tagged with
-    /// `missionID` — checked before (re)spawning so a system never stacks sets.
+    /// Checked before spawning so a system never stacks sets.
     func hasMissionShips(_ missionID: Int) -> Bool
-    /// Whether one of `missionID`'s live ships is in view and uncloaked.
     func missionShipInView(_ missionID: Int) -> Bool
-    /// AI-14: queue a batch to jump in after the original's rearm delay.
+    /// Jumps in after the original's rearm delay.
     func scheduleMissionArrival(missionID: Int, dudeID: Int, count: Int, goal: MissionShipGoal,
                                 behavior: MissionShipBehavior, auxiliary: Bool,
                                 preferredShipID: Int?, name: String, subtitle: String)
-    /// Place a batch into the live system now.
     @discardableResult
     func spawnMissionShips(missionID: Int, dudeID: Int, count: Int,
                            goal: MissionShipGoal, behavior: MissionShipBehavior,
@@ -32,10 +20,8 @@ public protocol MissionShipHost: AnyObject {
                            preferredShipID: Int?, name: String, subtitle: String) -> [Int]
 }
 
-/// `MissionShipHost` over a bare `World` — the Godot bridge's host.
 public final class WorldMissionShipHost: MissionShipHost {
     public let world: World
-    /// Half the visible play area around the player, for the observe goal.
     public var viewHalfExtent: Vec2
 
     public init(world: World, viewHalfExtent: Vec2 = Vec2(640, 400)) {
@@ -80,24 +66,17 @@ public final class WorldMissionShipHost: MissionShipHost {
 
 public enum FlightMissions {
 
-    /// A `mïsn.ShipStart` code as a spawn arrival: `1` = jump in from hyperspace;
-    /// everything else (nav-defaults −4…−1, random 0, cloaked 2) just appears.
+    /// `ShipStart` 1 jumps in; others just appear.
     public static func arrivalMode(forShipStart code: Int) -> World.ArrivalMode {
         code == 1 ? .hyperspace : .populate
     }
 
-    /// Drop any active mission's special **and** auxiliary ships into the live
-    /// world when the player is in the matching system. Goal ships
-    /// (`ShipCount`/`ShipDude`/`ShipGoal`/`ShipBehav`, arriving per `ShipStart`)
-    /// carry the player-side objective; aux ships (`AuxShipCount`/`AuxShipDude`,
-    /// in `AuxShipSyst`) are atmosphere. Deduped by the host. Returns true if the
-    /// engine changed the player (legacy slots got their ShipSyst resolved), so
-    /// the caller adopts `engine.player`.
+    /// Spawns special and aux ships when the player is in the matching system. Returns true if the player changed (legacy ShipSyst resolved); adopt `engine.player`.
     @discardableResult
     public static func spawnActiveShips(engine: StoryEngine, host: MissionShipHost, currentSystem: Int) -> Bool {
         let game = engine.game
         var changed = false
-        // Slots saved before ShipSyst was resolved at accept get it now.
+        // Legacy slots saved before ShipSyst was resolved at accept.
         if engine.player.activeMissions.contains(where: { $0.shipSystemResolved != true }) {
             engine.resolveLegacyMissionShipSystems()
             changed = true
@@ -105,21 +84,15 @@ public enum FlightMissions {
         for am in engine.player.activeMissions {
             guard let m = game.mission(am.missionID), !host.hasMissionShips(m.id) else { continue }
 
-            // Special ships (0x0041d6e0) spawn whenever the slot's resolved
-            // ShipSyst is this system, whatever the ShipGoal — a −1 goal's
-            // escorts, pursuers and ambushers included — and only as many as
-            // are still alive (`specialShipsToSpawn`).
+            // 0x0041d6e0: spawn whenever ShipSyst matches, whatever the goal, only as many as are still alive.
             let liveCount = specialShipsToSpawn(am, m)
             let goalEligible = liveCount > 0 && m.shipDude >= 128
             let goalSystemMatches = engine.shipSystemMatches(am, currentSystem: currentSystem)
             let shipName = engine.missionShipName(am, m)
             let shipSubtitle = engine.missionShipSubtitle(am, m)
             if goalEligible, goalSystemMatches {
-                // `mïsn.ShipName`/`ShipSubtitle` name the special ships on the
-                // target display, instead of their bare hull type.
                 if m.shipStart == 1 {
-                    // AI-14: a ShipStart-1 batch waits out its rearm delay, then
-                    // jumps in from the previous system's side.
+                    // ShipStart 1 waits its rearm delay, then jumps in from the previous system's side.
                     host.scheduleMissionArrival(missionID: m.id, dudeID: m.shipDude,
                                                 count: liveCount, goal: m.shipGoal,
                                                 behavior: m.shipBehaviorMode, auxiliary: false,
@@ -139,9 +112,7 @@ public enum FlightMissions {
                 Log.mission.debug("spawnActiveShips: mission \(m.id) goal ships not spawned (eligible=\(goalEligible), systemMatches=\(goalSystemMatches), shipSystem=\(m.shipSystem), currentSys=\(currentSystem), remaining=\(am.shipObjectivesRemaining))")
             }
 
-            // Auxiliary (flavor) ships — no goal, standard AI.
-            // AI-14: they jump in after a `Rand(70) + 70`-tick timer from a random
-            // side; without Flags 0x0010 each one spends the mission's budget.
+            // Aux ships jump in after `Rand(70) + 70` ticks; without Flags 0x0010 each spends the budget.
             let auxLeft = m.infiniteAuxShips ? m.auxShipCount : (am.auxShipsRemaining ?? m.auxShipCount)
             if auxLeft > 0, m.auxShipDude >= 128,
                engine.auxSystemMatches(am, m, currentSystem: currentSystem) {
@@ -153,12 +124,7 @@ public enum FlightMissions {
         return changed
     }
 
-    /// How many of a slot's special ships (re)spawn: the original's live
-    /// count (`target_ship_count`, 0x0041af90), which every destroyed fleet
-    /// ship lowers for good — escort, observe and goal-less ships included, so
-    /// a silent mission's follow-the-player wing (the pirate string's mïsn
-    /// #711) stays dead once shot down. A kill/disable/board/chase-off goal
-    /// also stops at the targets it has already dealt with.
+    /// The original's live count (0x0041af90): destroyed fleet ships never respawn, goal-less ones included. Kill-type goals also stop at targets already dealt with.
     public static func specialShipsToSpawn(_ am: ActiveMission, _ m: MissionRes) -> Int {
         guard m.shipCount > 0 else { return 0 }
         let passiveGoal = m.shipGoal == .escort || m.shipGoal == .observe || m.shipGoal == .none
@@ -166,9 +132,7 @@ public enum FlightMissions {
         return passiveGoal ? alive : min(alive, am.shipObjectivesRemaining)
     }
 
-    /// The missions whose escort/observe ships are now present/seen (the
-    /// original's sighting pass): an escort counts as under way once its ships
-    /// exist, an observe goal once one is on screen and uncloaked.
+    /// Escort counts once its ships exist, observe once one is visible and uncloaked.
     public static func dueSightings(state: PlayerState, game: NovaGame, host: MissionShipHost) -> [Int] {
         state.activeMissions.compactMap { am -> Int? in
             guard !(am.shipsSighted ?? false), let m = game.mission(am.missionID) else { return nil }
@@ -180,9 +144,7 @@ public enum FlightMissions {
         }
     }
 
-    /// A mission special-ship reached its player-side goal in combat. The count
-    /// falls; if it was the last ship and there is no return leg, the engine
-    /// completes and pays out (its text goes out through the services).
+    /// Last ship with no return leg completes and pays.
     public static func shipGoalReached(engine: StoryEngine, missionID: Int, goal: MissionShipGoal) {
         switch goal {
         case .disable, .escort: engine.missionShipDisabled(missionID: missionID)
@@ -191,9 +153,7 @@ public enum FlightMissions {
         }
     }
 
-    /// A mission ship left the fight: destroyed (counted against a disable,
-    /// escort or unboarded board/rescue goal, which then fails) or — for a
-    /// chase-off goal — jumped out (MS-11).
+    /// Destroyed fails disable, escort and unboarded board/rescue goals; chase-off also counts a jump out.
     public static func shipLost(engine: StoryEngine, missionID: Int, goal: MissionShipGoal) {
         if goal == .chaseOff {
             engine.missionShipLeft(missionID: missionID)
@@ -202,8 +162,6 @@ public enum FlightMissions {
         }
     }
 
-    /// Fail every active mission whose static `mïsn` matches `predicate` (the
-    /// `fail-if-disabled/boarded` conditions). Returns whether any failed.
     @discardableResult
     public static func failActive(engine: StoryEngine, where predicate: (MissionRes) -> Bool) -> Bool {
         let ids = engine.player.activeMissions.map(\.missionID)
@@ -216,8 +174,7 @@ public enum FlightMissions {
         return failedAny
     }
 
-    /// Live auxiliary ships go back to their missions' budgets as the player
-    /// leaves the system (0x0041ad50), capped at AuxShipCount.
+    /// 0x0041ad50, capped at AuxShipCount.
     public static func creditSurvivingAuxShips(_ survivors: [Int: Int], state: inout PlayerState, game: NovaGame) {
         for (missionID, count) in survivors {
             guard let m = game.mission(missionID), !m.infiniteAuxShips,

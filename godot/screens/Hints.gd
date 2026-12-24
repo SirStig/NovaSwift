@@ -1,20 +1,5 @@
-# NOVA Swift — one-time tutorial hints.
-#
-# Port of the Apple app's GameHints.swift (HintBanner / .gameHint) and the "Getting started" card
-# of GameContainerView.flightHintsOverlay. The catalog and the "should it show" rule are shared
-# Swift (NovaSwiftStory `NovaHints`, behind the bridge's `game_hints()` / `game_hint_for_screen()`);
-# this is the presentation, the per-install "seen" flags (Prefs [hints], Apple's UserDefaults) and
-# the contexts:
-#   - flight: the first time you fly, a "Getting started" card with the core controls
-#   - docked: the first landing (hub) "Welcome to the spaceport", the first Mission BBS, the first
-#     Outfitter -- an amber banner along the top, dismissible, never shown again
-# All of it is gated by Settings > Interface > Tutorial hints, hides under menus / the pause menu,
-# and never shows in the training flight. A banner is dismissed by its X (mouse) or after
-# AUTO_DISMISS seconds (so a pad / keyboard player never has to click); either way it is recorded
-# as seen. "Show all hints again" in Settings clears the flags.
-#
-# Mouse-only buttons on purpose: the keys and pad buttons belong to the ship and the docked screens.
-# Loaded with preload() (no class_name), like the other screens.
+# One-time hints (port of GameHints.swift); catalog and rule are `NovaHints`.
+# Mouse-only buttons: keys and pad belong to the ship and docked screens.
 extends CanvasLayer
 
 const Controls = preload("res://Controls.gd")
@@ -23,7 +8,7 @@ const ClassicTheme = preload("res://ui/classic/ClassicTheme.gd")
 const T = preload("res://ui/novaswift/NovaTheme.gd")
 const NC = preload("res://ui/novaswift/NovaControls.gd")
 
-## A hint stays this long (unpaused) before it counts as read.
+## Unpaused seconds before it counts as read.
 const AUTO_DISMISS := 20.0
 const AMBER := Color(1.0, 0.7, 0.28)
 
@@ -35,8 +20,7 @@ var _dismissed := {}            # ids dismissed during this docked visit
 var _was_landed := false
 var _panel: PanelContainer
 var _age := 0.0
-## Test seam: a Callable returning the docked Spaceport screen name ("hub", "bbs", ...). Default reads
-## Main's Spaceport (a sibling of the shell).
+## Test seam.
 var screen_provider := Callable()
 
 
@@ -50,7 +34,6 @@ func setup(nova: Object, shell: Object) -> void:
 			_catalog[str(h["id"])] = h
 
 
-## Whether any hint context could apply right now (a pilot is flying / docked, no menu is up).
 func _playing() -> bool:
 	if _shell == null or _shell.in_menu() or _shell.is_paused() or _shell.is_loading():
 		return false
@@ -87,7 +70,6 @@ func _process(delta: float) -> void:
 			_catalog[want] = h
 	elif not bool(Prefs.get_value("hints", "flight_card")):
 		want = "flight"
-	# NovaHints.shouldShow: active and not dismissed this visit and not seen before.
 	if want != "" and (_dismissed.has(want) or (want != "flight" and Prefs.hint_seen(str(_catalog[want]["key"])))):
 		want = ""
 	if want != current_id:
@@ -109,7 +91,6 @@ func _clear() -> void:
 	_age = 0.0
 
 
-## Mark the hint on screen as read and hide it (X, "Got it", or the timeout).
 func dismiss() -> void:
 	if current_id == "":
 		return
@@ -125,8 +106,6 @@ func dismiss() -> void:
 func _show(id: String) -> void:
 	current_id = id
 	_age = 0.0
-	# HintBanner: black 82 % card, amber hairline, 12 px corners, shadow; amber icon, amber bold title,
-	# white caption message, dismiss X.
 	_panel = PanelContainer.new()
 	var sb := T.box(Color(0, 0, 0, 0.82), 12, Color(AMBER.r, AMBER.g, AMBER.b, 0.4), 1, Vector2(14, 14))
 	sb.shadow_color = Color(0, 0, 0, 0.4)
@@ -164,8 +143,6 @@ func _show(id: String) -> void:
 	head.add_child(btn)
 
 
-## The first-flight card's tips (Apple's desktop wording, with this build's bound keys; the pad's
-## own buttons when one is connected).
 static func flight_tips() -> Array:
 	if Controls.pad_connected():
 		return ["Left stick to steer and thrust · %s to fire" % Controls.describe_buttons("fire_primary"),
@@ -182,9 +159,7 @@ static func flight_tips() -> Array:
 			Controls.describe_keys("target_next")]]
 
 
-## The docked windows (Classic UI: the spaceport hub + the open Outfitter / BBS / Trade ... window) fill most of
-## a small screen, so the card must never sit on top of them. Put it in the free band above the active
-## window if it fits there, else below it, else in the roomier band shrunk to fit.
+## Docked windows fill small screens: put the card above the active window, else below, else shrunk.
 func _place_clear_of_dialog() -> void:
 	if _panel == null or current_id == "flight" or not _panel.is_inside_tree():
 		return

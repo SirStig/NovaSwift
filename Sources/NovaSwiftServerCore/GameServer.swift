@@ -2,9 +2,7 @@ import Foundation
 import NovaSwiftNet
 import NovaSwiftENet
 
-/// The game side of the dedicated server: an ENet host (peer 1) with the handshake gate, a `NetSession` that carries
-/// rules, chat and the plug-in manifest, LAN beacons / `NSQ1` status replies, and the moderation the admin panel and
-/// console drive. There is no world simulation: players in the same star system sync with each other directly.
+/// ENet host (peer 1), rules/chat/manifest, beacons and moderation. No world simulation: players sync directly.
 public final class GameServer {
     public static let version = ServerVersion.current
 
@@ -42,7 +40,7 @@ public final class GameServer {
     public private(set) var startedAt: Date?
     public private(set) var manifest: PluginManager.Manifest
 
-    /// Everything touching ENet and the session runs on this queue.
+    /// All ENet and session work runs on this queue.
     private let queue = DispatchQueue(label: "novaswift.server.core")
     private var host: ENetHostTransport?
     private var session: NetSession?
@@ -58,7 +56,7 @@ public final class GameServer {
     private var createdCapacity = 0
     private let statsLock = NSLock()
     private var recentRefusals: [String] = []
-    /// Fired (on the core queue) when a player joins or leaves, for the console.
+    /// Fired on the core queue.
     public var onRosterChange: (() -> Void)?
 
     public var config: ServerConfig { store.config }
@@ -69,7 +67,6 @@ public final class GameServer {
     }
 
 
-    /// Open the game port. Throws a plain-language `ServerError` when it can't.
     public func start() throws {
         try queue.sync { try startLocked() }
     }
@@ -90,7 +87,6 @@ public final class GameServer {
         }
         let s = NetSession(transport: h, rules: cfg.sessionRules)
         s.providesRules = true
-        // Messages the relay delivers to the server's own session that break the rules count against the sender.
         s.onMisbehavior = { [weak self, weak h] peer, why, strikes in
             guard strikes >= 25, let id = Int(peer) else { return }
             h?.reportAbuse(id, "kept sending invalid messages (\(why))")
@@ -126,7 +122,6 @@ public final class GameServer {
         }
     }
 
-    /// Close and reopen the game port (port or capacity changed). Connected players are dropped and can rejoin.
     public func restartNetwork() throws {
         stop()
         try start()
@@ -159,7 +154,7 @@ public final class GameServer {
         inspector.chat = { [weak self] id, ctx, text in self?.vetChat(id: id, name: ctx.name, ip: ctx.ip, text: text, now: now()) }
         inspector.command = { [weak self] id, ctx, text in self?.runCommand(id: id, name: ctx.name, text: text, now: now()) }
         inspector.violation = { [weak h, weak self] id, what in
-            // Forged identities and host-only messages are never legitimate: count them hard.
+            // Forged identities and host-only messages are never legitimate.
             self?.violationCounts[id, default: 0] += 1
             if (self?.violationCounts[id] ?? 0) >= 10 { h?.reportAbuse(id, what); self?.violationCounts[id] = 0 }
         }
@@ -214,11 +209,11 @@ public final class GameServer {
         public var applied: [String] = []
         public var restartedNetwork = false
         public var needsRestart: [String] = []
-        /// Set when the new settings couldn't be applied (e.g. the new port is taken); the server is stopped then.
+        /// When set, the server is stopped.
         public var error: String?
     }
 
-    /// Push a changed config into the running server: everything except the admin panel's own port/bind is live.
+    /// All but the admin panel's port/bind applies live.
     public func apply(old: ServerConfig, new: ServerConfig) -> ApplyReport {
         var report = ApplyReport()
         if old.adminPort != new.adminPort { report.needsRestart.append("The admin panel port changes after you restart the server.") }
@@ -257,7 +252,6 @@ public final class GameServer {
         return report
     }
 
-    /// Re-hash the plug-ins and push them live (after install / enable / disable).
     public func refreshPlugins() {
         let cfg = store.config
         queue.sync {
@@ -317,7 +311,7 @@ public final class GameServer {
                 if reason == "invalid",
                    moderation.noteInvalidReport(target: target, reporter: reporter, now: now,
                                                 online: host?.clients.count ?? 0) { kick = true }
-                // A kick driven by reports never feeds the address temp-ban (only the server's own flood/limit kicks do).
+                // Report kicks never feed the address temp-ban.
                 if kick { host?.reportAbuse(target, "was reported by other players", countsTowardBan: false) }
             }
         case .versionNote(_, let name, let theirs, let ours):
@@ -394,7 +388,6 @@ public final class GameServer {
     }
 
 
-    /// Find a connected player by numeric id or (case-insensitive) name.
     public func findPlayer(_ key: String) -> Player? {
         let list = players()
         if let id = Int(key), let p = list.first(where: { $0.id == id }) { return p }
@@ -436,7 +429,7 @@ public final class GameServer {
     }
 
 
-    /// Mute a connected player (by id or name): their chat is dropped for everyone, and it persists by address and name.
+    /// Persists by address and name.
     @discardableResult
     public func mute(_ key: String, note: String = "", actor: String = "console") -> Player? {
         guard let p = findPlayer(key) else { return nil }
@@ -452,13 +445,11 @@ public final class GameServer {
         return p
     }
 
-    /// Lift a mute by player name, address, or the raw "ip:..." / "name:..." key.
     @discardableResult
     public func unmute(_ key: String, actor: String = "console") -> Bool {
         let k = key.trimmingCharacters(in: .whitespaces)
         let lower = k.lowercased()
         var hit = false
-        // A connected player's name also lifts the address entry that was added with it.
         let extra: [String] = findPlayer(k).map { ["ip:\($0.ip)".lowercased(), "name:\($0.name.lowercased())"] } ?? []
         try? store.update { c in
             for existing in c.mutes.keys where extra.contains(existing.lowercased()) || existing.lowercased() == lower || existing.lowercased() == "ip:" + lower || existing.lowercased() == "name:" + lower {
@@ -482,14 +473,12 @@ public final class GameServer {
         audit.record(actor: actor, "disallow", ip)
     }
 
-    /// Addresses blocked for a while after abuse, with seconds left.
     public var tempBans: [String: Double] { queue.sync { host?.tempBans ?? [:] } }
     public func clearTempBan(_ ip: String, actor: String = "console") {
         queue.sync { host?.clearTempBan(ip) }
         audit.record(actor: actor, "clear-tempban", ip)
     }
 
-    /// Server-wide announcement shown in everyone's chat as "[Server]".
     public func say(_ text: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
@@ -503,7 +492,6 @@ public final class GameServer {
         queue.sync { sendChat(String(t.prefix(240)), to: String(id)) }
     }
 
-    /// The `NSB1` beacon exactly as the server list sees it.
     public func beacon() -> ServerBeacon? { host?.beacon() }
 
     static func dateOnly(_ d: Date) -> String {
@@ -511,7 +499,6 @@ public final class GameServer {
     }
 }
 
-/// An error with a message a person can act on.
 public struct ServerError: Error, LocalizedError, Equatable {
     public var message: String
     public init(_ message: String) { self.message = message }
@@ -523,7 +510,6 @@ public struct ServerError: Error, LocalizedError, Equatable {
 }
 
 public enum ServerVersion {
-    /// The server program's own version (release tag `server-v<version>`).
     public static let current = "1.0.0-beta.2"
     public static let releasesAPI = URL(string: "https://api.github.com/repos/SirStig/NovaSwift/releases?per_page=30")!
     public static let releasesPage = URL(string: "https://github.com/SirStig/NovaSwift/releases")!

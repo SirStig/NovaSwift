@@ -5,8 +5,6 @@ import ImageIO
 import UniformTypeIdentifiers
 import NovaSwiftKit
 
-/// `ppat` / `PPat` pixel pattern: the decoded tile at 1x-8x and tiled over a sample surface the
-/// way the classic UI fills a background. Decoding runs off the main actor.
 struct PixPatPreview: View {
     let key: ResourceKey
     let data: Data
@@ -75,7 +73,6 @@ struct PixPatPreview: View {
     }
 }
 
-/// A pattern repeated across the whole view at 1:1 (the classic fill), via a tiled draw.
 private struct TiledPatternView: View {
     let sprite: EditorDecodedSprite
     var body: some View {
@@ -84,7 +81,7 @@ private struct TiledPatternView: View {
             guard tw > 0, th > 0 else { return }
             let img = ctx.resolve(Image(decorative: sprite.image, scale: 1).interpolation(.none))
             let cols = Int(size.width / tw) + 1, rows = Int(size.height / th) + 1
-            // Very small tiles would mean tens of thousands of draws; cap the work.
+            // Cap tiny-tile draw counts.
             guard cols * rows <= 40_000 else {
                 ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.gray.opacity(0.3))); return
             }
@@ -99,10 +96,6 @@ private struct TiledPatternView: View {
 #endif
 
 #if os(macOS)
-/// Whole-file images and models stored as a resource: `NSbl` HD assets (PNG atlas or USDZ
-/// model), `PNG ` / `PNGf`, and `icns`. Images go through ImageIO, so PNG, JPEG, GIF, TIFF,
-/// BMP, HEIC, WebP, ICNS and ICO all preview; a zip (`PK`) is loaded as USDZ in an
-/// orbitable SceneKit view. Anything else points at the Raw toggle.
 struct HDBlobPreview: View {
     let key: ResourceKey
     let data: Data
@@ -165,7 +158,6 @@ struct HDBlobPreview: View {
     }
 
     nonisolated private static func load(_ d: Data) -> Loaded {
-        // A zip is a USDZ; ImageIO would refuse it anyway.
         if d.prefix(2).elementsEqual([0x50, 0x4B]) {
             // SceneKit/ModelIO only read USDZ from a file URL.
             let url = FileManager.default.temporaryDirectory
@@ -177,7 +169,6 @@ struct HDBlobPreview: View {
             } catch { return .failed("The USDZ didn't load: \(error.localizedDescription)") }
         }
         if let src = CGImageSourceCreateWithData(d as CFData, nil), CGImageSourceGetCount(src) > 0 {
-            // icns/ico hold several sizes: show the largest.
             let n = CGImageSourceGetCount(src)
             let best = (0..<n).max { a, b in
                 func area(_ i: Int) -> Int {

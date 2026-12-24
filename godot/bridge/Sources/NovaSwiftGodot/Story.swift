@@ -1,21 +1,12 @@
-// Plain-Swift state for the bridge's story section (`// MARK: Story & missions`
-// in NovaWorld.swift); same split as Navigation.swift / Interactions.swift —
-// `@Godot` registers only what is declared in the class body, so the callables
-// live in NovaWorld and this is the data (and the `GameServices` seam) they share.
-//
-// No game logic here: offers, objectives, rewards, crons and the mission ships'
-// decisions are `StoryEngine` / `FlightMissions` (NovaSwiftStory), the same code
-// the Apple app's `AppGameServices` + `GameContainerView` drive.
+// State for the story callables in NovaWorld; `@Godot` registers only what is in the class body.
+// Game logic stays in `StoryEngine` / `FlightMissions`.
 
 import Foundation
 import NovaSwiftEngine
 import NovaSwiftKit
 import NovaSwiftStory
 
-/// The Godot build's `GameServices`: the seam `StoryEngine` reaches the world and
-/// the UI through. Everything that is UI (texts, offers, "close the spaceport
-/// screen", "you were thrown out") is queued for GDScript to drain; everything
-/// that touches the live world is a hook `NovaWorld` installs.
+/// UI requests are queued for GDScript; live-world work goes through hooks `NovaWorld` installs.
 final class GodotGameServices: GameServices {
     struct StoryText {
         var title: String
@@ -23,16 +14,11 @@ final class GodotGameServices: GameServices {
         var descID: Int?
     }
 
-    /// The mission being offered right now, if any (one window at a time).
     var pendingOffer: MissionOffer?
-    /// Narrative texts, oldest first — each a modal dialog of its own, as the
-    /// original shows them (0x004982a0).
     var texts: [StoryText] = []
-    /// Status-line lines (overlay messages, notices), drained by GDScript.
     var messages: [String] = []
-    /// A `Q` fired while landed: GDScript closes whichever spaceport screen is open.
+    /// A `Q` fired while landed: close the open spaceport screen.
     var closeScreenRequested = false
-    /// A `Q` fired while landed bounced the pilot back into space.
     var forcedLaunch = false
 
     var onPlaySound: ((Int) -> Void)?
@@ -86,7 +72,6 @@ final class GodotGameServices: GameServices {
 
     func releaseMissionShips(missionID: Int) { onReleaseShips?(missionID) }
 
-    /// The flying ship and the game data, or nil while docked.
     var liveFlightShip: (() -> (ship: Ship, game: NovaGame)?)?
 
     func syncLiveMunitions(into player: inout PlayerState) {
@@ -103,12 +88,11 @@ final class GodotGameServices: GameServices {
         if case let .escortDeparted(escortID, _) = event { onEscortDeparted?(escortID) }
     }
 
-    // A cron's news is read at a station's Holovid, not popped when it fires.
+    // Cron news is read at the Holovid, not popped when it fires.
     func showNews(text: String, govt: Int?) {}
 }
 
-/// An edit to the live world the story asked for mid-tick (a hull swap, a move)
-/// — applied after the tick loop, never inside it.
+/// Applied after the tick loop, never inside it.
 struct StoryWorldOps {
     var swapShip = false
     var moveToSystem: Int?
@@ -117,23 +101,16 @@ struct StoryWorldOps {
 struct StoryState {
     let services = GodotGameServices()
     var hooksBound = false
-    /// The pending offer was presented inside the Mission BBS pane, which draws
-    /// it itself — the modal offer dialog must not also pop it.
     var inlineOffer = false
     var host: WorldMissionShipHost?
     var viewHalfExtent = Vec2(640, 400)
-    /// Seconds since the last escort/observe sighting pass (the Apple app's 3 s heartbeat).
+    /// Apple uses a 3 s heartbeat.
     var sightingClock = 0.0
     var spawnRequested = false
     var deferred = StoryWorldOps()
 }
 
-//
-// Plain-Swift backing for NovaWorld's "Story Map" callables. The Apple
-// `StoryGuideModel` builds the campaign graph off the main thread, memoizes each
-// lane's flow and prewarms the mission->storyline tag table; this is the same,
-// minus SwiftUI. `StorylineAnalyzer` is not Sendable, so it only ever runs on
-// the one serial queue below; results cross back under `lock`.
+// `StorylineAnalyzer` isn't Sendable: it runs only on the serial queue below; results cross under `lock`.
 
 private final class UncheckedBox<T>: @unchecked Sendable {
     let value: T
@@ -151,10 +128,8 @@ final class StoryMapState: @unchecked Sendable {
     private var flowCache: [String: [StoryFlowRow]] = [:]
     private var crossLinkCache: [Int: [CrossLink]]?
     private var palette: GovernmentMapPalette?
-    /// Identity of the game the analyzer/tags were built for (a reload drops them).
     private var gameStamp = ""
 
-    /// Forget everything when the loaded data set changes.
     private func reset(for stamp: String) {
         guard stamp != gameStamp else { return }
         gameStamp = stamp
@@ -163,7 +138,7 @@ final class StoryMapState: @unchecked Sendable {
     }
 
     static func stamp(of game: NovaGame) -> String {
-        // FNV-1a over mission ids + names: stable across launches (Hasher is not).
+        // FNV-1a: stable across launches, unlike Hasher.
         var h: UInt64 = 0xcbf29ce484222325
         for m in game.missions() {
             for b in "\(m.id)\(m.name)".utf8 { h = (h ^ UInt64(b)) &* 0x100000001b3 }
@@ -171,8 +146,7 @@ final class StoryMapState: @unchecked Sendable {
         return String(h, radix: 16)
     }
 
-    /// Start (or restart) a background map build for `player`. The previous map
-    /// stays readable until the new one lands.
+    /// The previous map stays readable until the new one lands.
     func begin(game: NovaGame, player: PlayerState) {
         let stamp = Self.stamp(of: game)
         lock.lock(); reset(for: stamp); pending += 1; lock.unlock()
@@ -197,8 +171,7 @@ final class StoryMapState: @unchecked Sendable {
     var hasMap: Bool { lock.lock(); defer { lock.unlock() }; return map != nil }
 
 
-    /// The mission's storyline tag; nil while the table is still prewarming (and
-    /// the first call starts that prewarm, off-thread, through the disk cache).
+    /// nil while prewarming; the first call starts the prewarm off-thread.
     func tag(forMission id: Int, game: NovaGame) -> MissionStorylineTag? {
         lock.lock()
         let stamp = Self.stamp(of: game)
@@ -236,8 +209,7 @@ final class StoryMapState: @unchecked Sendable {
         return palette.color(for: govt)
     }
 
-    /// `{lanes:[...], untagged, pluginLabels}` — lane = key/title/done/total/complete/
-    /// govt/govtName/color/plugin/current (the "you are here" step's id) / currentName.
+    /// {lanes, untagged, pluginLabels}; lane = key/title/done/total/complete/govt/govtName/color/plugin/current/currentName.
     func lanesJSON(game: NovaGame) -> [String: Any] {
         lock.lock(); defer { lock.unlock() }
         guard let map else { return ["lanes": [Any](), "untagged": 0] }
@@ -252,7 +224,6 @@ final class StoryMapState: @unchecked Sendable {
                     "current": cur ?? -1, "currentName": curNode?.step.displayName ?? "",
                     "currentStatus": curNode?.step.status.rawValue ?? ""]
         }
-        // Display names of the plug-ins lanes can come from (Apple `StoryGuideModel.pluginLabel`).
         let labels = Dictionary(PluginRuntime.shared.plugins.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
         return ["lanes": lanes, "untagged": map.untaggedCount, "pluginLabels": labels]
     }
@@ -280,11 +251,10 @@ final class StoryMapState: @unchecked Sendable {
                      "hint": b.unlockedBy.first.map { "\($0.hint)\(b.unlockedBy.count > 1 ? " (or others)" : "")" } ?? "",
                      "unknown": b.unlockedBy.isEmpty]
                 },
-                // Every offer gate with met (true / false / null = depends where you look).
+                // `met`: 1 / 0 / -1 (depends where you look).
                 "requirements": s.requirements.map { q -> [String: Any] in
                     ["kind": q.kind.rawValue, "text": q.text, "met": q.met.map { $0 ? 1 : 0 } ?? -1]
                 },
-                // The chain of missions / events to do first, deepest = where to start.
                 "path": s.unlockPath.map { p -> [String: Any] in
                     ["depth": p.depth, "kind": p.kind?.rawValue ?? "", "id": p.id, "name": p.name,
                      "action": p.action, "status": p.status.rawValue, "offeredAt": p.offeredAt,

@@ -1,21 +1,5 @@
-# The flight view's renderer. Main.gd orchestrates (input, sim step, HUD); everything that puts the world
-# on screen lives here and in the drawers beside it:
-#
-#   FlightSprites     decoded-sprite cache (hulls, overlays, stellars, boom sheets, cicn art)
-#   FlightCamera      CameraRig port: classic / look-ahead / ship-up (chase) views, shake
-#   StarfieldDrawer   the original's ambient field (or the Nova Swift dot field)
-#   StellarDrawer     stellars (animated / destroyed / murk), rocks, cargo, nav cursor
-#   ShipDrawer        shän layers per ship, target reticle
-#   ShotDrawer        shots + trails, beams (corona, art, lightning)
-#   EffectsDrawer     explosions, death sequences, particles, flashes, smoke, hit sparks
-#
-# Layers are stacked Node2Ds (each with one blend mode) in the Apple scene's z order:
-#   world(mix) fog(fill) hulls(mix) hull-fog(fill) glows(add) shots(mix) fx-add(add) beams(add) fx(mix)
-# Per frame Main calls frame(delta) after stepping the sim: it snapshots the bridge readbacks ONCE, moves the
-# camera, advances the effects and queues a redraw. Nothing here decides game state.
-#
-# Performance: every sprite is a cached ImageTexture region (no per-frame Image work), texture runs
-# batch inside a layer, and the bridge readbacks are packed arrays read once per frame.
+# Flight view renderer. Layers follow the Apple scene's z order; bridge readbacks are snapshotted once per frame.
+# Nothing here decides game state.
 extends Node2D
 
 const Prefs = preload("res://Prefs.gd")
@@ -43,7 +27,6 @@ var ships := Ships.new()
 var shots := Shots.new()
 var fx := Effects.new()
 
-# Settings (refreshed from Prefs; see refresh_settings).
 var classic_world := true             # Classic presentation: the original's reticle, field, particles
 var classic_particles := true
 var engine_glow := true
@@ -56,8 +39,7 @@ var reduce_flashing := false
 var camera_view := "classic"
 var chase_tilt := 30.0
 var zoom := 1.0
-# Chase tilt (Apple CameraTilt): the world is drawn zoomed out by the overscan so the tilted plane still
-# reaches every corner, then warped in perspective by _warp. render_zoom is what the world is drawn at.
+# Chase tilt: draw overscanned so the tilted plane reaches the corners, then warp in perspective.
 const TILT_EYE := 1.2                # CameraTilt.eyeFactor: eye distance as a multiple of the view height
 var render_zoom := 1.0
 var tilt_overscan := 1.0
@@ -78,7 +60,6 @@ var fog_world: Array = []
 var fog_ships: Array = []
 var fog_shots: Array = []             # murk on shots with spïn art: [entry, pos, frame, colour, alpha, angle]
 
-# Per-frame snapshot of the bridge readbacks.
 var ship_xf: PackedFloat32Array
 var ship_sf: PackedInt32Array
 var ship_ids: PackedInt32Array
@@ -151,8 +132,6 @@ func _add_layer(mode: String, fn: Callable) -> void:
 	_layers.append(l)
 
 
-## Pull the presentation settings: the Classic Preferences window's flags (Smoke Trails, Engine Glows, Running
-## Lights, Weapon Effects, Parallax, Ship Animations) and the Graphics page's camera / accessibility options.
 func refresh_settings() -> void:
 	classic_world = has_data and ClassicTheme.classic("hud")
 	classic_particles = classic_world or not has_data
@@ -181,8 +160,6 @@ func refresh_settings() -> void:
 		live_hulls.configure(model_detail, simple_lighting)
 	var sig := "%s|%s|%s" % [hd, detail, live_3d]
 	if sig != _hd_sig:
-		# The first read must not throw away a classic prewarm. Clearing is for
-		# turning HD on, or for any later change of these three settings.
 		var first := _hd_sig == ""
 		_hd_sig = sig
 		if not first or hd or live_3d:
@@ -191,13 +168,10 @@ func refresh_settings() -> void:
 				live_hulls.drop_templates()
 
 
-## The system was rebuilt (launch, jump arrival, new pilot): drop transient state and snap the camera.
 func reset_world() -> void:
 	refresh_settings()
 	fx.clear()
-	# Sprite art is keyed by resource id: it survives launches and jumps (clearing it here made every
-	# launch / arrival re-decode and re-upload every sprite on the main thread -- the hitch and the pop-in).
-	# Only a different data set / plug-in set (the bridge's data_generation) invalidates it.
+	# Sprite art is keyed by resource id and survives launches and jumps; only a new data_generation invalidates it.
 	if nova.has_method("data_generation"):
 		var dg: int = nova.data_generation()
 		if dg != _data_gen:
@@ -228,8 +202,7 @@ func refresh_background() -> void:
 		background = Color(0.02, 0.02, 0.06)   # pure black lifted a hair so the starfield has something to sit on
 
 
-## Queue (and start the bridge's background decode of) the sprites system `system_id` needs; -1 = the live
-## system. A no-op when that manifest is already queued.
+## -1 = live system.
 func _prewarm_world(system_id: int) -> void:
 	if not has_data or nova == null or not nova.has_method("sprite_manifest"):
 		return
@@ -240,8 +213,6 @@ func _prewarm_world(system_id: int) -> void:
 	sprites.queue_manifest(nova.sprite_manifest(sys, system_id >= 0))
 
 
-## Called every frame while docked or hyperjumping (Main): decode the destination system's art off-thread in
-## the bridge and upload what is ready, a few ms per frame, so the launch / arrival frame finds it cached.
 func prewarm_step(budget_ms: float) -> void:
 	if not has_data or nova == null or not nova.has_method("prewarm_target"):
 		return
@@ -252,40 +223,33 @@ func prewarm_step(budget_ms: float) -> void:
 		sprites.pump(budget_ms, nova.prewarm_progress())
 
 
-## Engine (y-up) world position -> the layers' local space (y-down, camera-relative).
+## Engine y-up -> layer space (y-down, camera-relative).
 func w2l(p: Vector2) -> Vector2:
 	return Vector2(p.x - cam_pos.x, -(p.y - cam_pos.y))
 
 
-## Where a world point is seen on screen, chase tilt included (HUD markers, the debug overlay).
+## Includes the chase tilt.
 func world_to_screen(p: Vector2) -> Vector2:
 	return _tilt_project(base_xf * w2l(p))
 
 
-## Where a world point is drawn before the chase tilt warps the picture (the live 3D hull layer, which
-## is warped with the rest of the world).
+## Before the chase tilt (the live 3D hull layer is warped with the world).
 func world_to_render(p: Vector2) -> Vector2:
 	return base_xf * w2l(p)
 
 
-## The world point under a screen point as the player sees it (GameScene.scenePoint(fromSeenViewPoint:)).
 func screen_to_world(s: Vector2) -> Vector2:
 	var l := base_xf.affine_inverse() * _tilt_unproject(s)
 	return Vector2(l.x + cam_pos.x, cam_pos.y - l.y)
 
 
-# MARK: Chase tilt (CameraTilt, GameContainerView.chaseOverscan)
-
-## The overscan (drawn that much bigger, chosen from the setting while the chase view is in effect, as
-## GameContainerView does) and the warp's parameters for this frame's eased tilt.
 func _update_tilt(vp: Vector2) -> void:
 	var chase := Camera.effective_view(camera_view, live_3d) == "chase"
 	tilt_overscan = 1.0
 	if chase:
 		var a := deg_to_rad(chase_tilt)
 		var k2 := 2.0 * TILT_EYE
-		# CameraTilt.overscan height (k2 + sin) / (k2 cos); the width's is smaller, so one uniform scale
-		# covers both and keeps world units square.
+		# CameraTilt.overscan height; the width's is smaller, so one uniform scale keeps units square.
 		tilt_overscan = (k2 + sin(a)) / (k2 * cos(a))
 	render_zoom = zoom * tilt_overscan
 	var on := cam.tilt > 0.0001
@@ -302,8 +266,7 @@ func _update_tilt(vp: Vector2) -> void:
 	sm.set_shader_parameter("overscan", tilt_overscan)
 
 
-## CameraTilt.project: a point of the untilted (drawn) view to where it is seen. The scene the tilt acts
-## on is the overscanned one, `tilt_overscan` times the drawn picture.
+## Acts on the overscanned scene, `tilt_overscan` times the drawn picture.
 func _tilt_project(rp: Vector2) -> Vector2:
 	var a := cam.tilt
 	if a <= 0.0001:
@@ -314,7 +277,7 @@ func _tilt_project(rp: Vector2) -> Vector2:
 	return Vector2(play_ctr.x + p.x * k, play_ctr.y - p.y * cos(a) * k)
 
 
-## CameraTilt.unproject: the drawn point seen at screen point `s` (far off past the horizon).
+## Far off past the horizon.
 func _tilt_unproject(s: Vector2) -> Vector2:
 	var a := cam.tilt
 	if a <= 0.0001:
@@ -330,8 +293,7 @@ func _tilt_unproject(s: Vector2) -> Vector2:
 	return Vector2(play_ctr.x + p.x / tilt_overscan, play_ctr.y - p.y / tilt_overscan)
 
 
-## CameraTilt.layerTransform as a read-back: each screen pixel samples the drawn world at its
-## unprojected point. Above the horizon is empty space.
+## Each screen pixel samples at its unprojected point; above the horizon is empty.
 static func _tilt_shader() -> Shader:
 	var sh := Shader.new()
 	sh.code = """
@@ -360,8 +322,7 @@ void fragment() {
 	return sh
 
 
-## The centre of the flight view: the middle of the play area. With the Classic status bar up the original
-## never lets the play area run under the sidebar, so the world is centred in the part left of it.
+## With the Classic status bar the world is centred left of it.
 func play_center(vp: Vector2) -> Vector2:
 	return Vector2((vp.x - play_bar) * 0.5, vp.y * 0.5)
 
@@ -379,9 +340,7 @@ func weapon_visual(id: int) -> PackedFloat32Array:
 	return _weapon_cache[id]
 
 
-# MARK: Per-frame
-
-## Call once per displayed frame after nova.step(). `vp_bar` is the width the Classic HUD reserves.
+## `bar_width` is what the Classic HUD reserves.
 func frame(delta: float, bar_width: float, advance_sim_effects: bool = true) -> void:
 	_frame_dt = delta
 	clock += delta
@@ -421,9 +380,7 @@ func frame(delta: float, bar_width: float, advance_sim_effects: bool = true) -> 
 	queue_redraw()
 
 
-## Tell the engine how much of space the window shows (Apple GameScene.viewSpan -> world.viewportHalfExtent):
-## the asteroid field scatters, recycles and re-enters relative to it. Left at the engine's 640x600 default it
-## spawned and culled rocks INSIDE a larger window -- visible pop-in at the edges of a 1080p view.
+## The engine's 640x600 default spawns and culls rocks inside a larger window.
 func _push_view_span(vp: Vector2) -> void:
 	if not nova.has_method("set_view_span"):
 		return
@@ -478,7 +435,6 @@ func _ready_to_draw() -> bool:
 func _draw() -> void:
 	if not _ready_to_draw():
 		return
-	# The system's own sÿst.BkgndColor, not a hardcoded near-black: nebula systems are visibly tinted.
 	draw_rect(Rect2(Vector2.ZERO, get_viewport_rect().size), background)
 
 

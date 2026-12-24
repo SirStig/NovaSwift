@@ -4,8 +4,7 @@ import Foundation
 
 final class InterfaceTests: XCTestCase {
 
-    /// Build a synthetic 166-byte ïntf and assert the decoder reads every field
-    /// at the reverse-engineered offsets (colors 0x00RRGGBB, rects top,left,bottom,right).
+    /// colors 0x00RRGGBB, rects top,left,bottom,right.
     func testIntfDecode() throws {
         var b = [UInt8](repeating: 0, count: 166)
         func color(_ off: Int, _ r: UInt8, _ g: UInt8, _ bl: UInt8) {

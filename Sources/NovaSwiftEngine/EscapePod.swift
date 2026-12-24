@@ -1,45 +1,19 @@
 import Foundation
 import NovaSwiftKit
 
-/// OS-02, the escape pod in flight (`Ship_HandlePlayerShipCore` 0x0044aa70: the
-/// eject block 0x00451024 and the timed action 0x0044d490).
-///
-/// The player may eject while disabled or while their hull is in its death
-/// sequence, with an owned ModType-11 escape pod or an *ejectable* bay — a
-/// fighter bay whose carried class has `shïp` Flags 0x8000. A manual eject is
-/// the Alt+X command (`requestEject`); a destroyed hull with a ModType-20
-/// auto-eject also goes on its own once its death timer is down to half its
-/// DeathDelay or to 30 raw calls. Without a pod the death sequence runs out
-/// and the pilot is lost.
-///
-/// Ejecting leaves the old hull behind as a derelict wreck that hostiles turn
-/// on (a destroyed one finishes blowing up). The player then flies either the
-/// pod — shïp 895, at its base shield and armor, for 350 ticks at full thrust
-/// along its heading, with no control, after which the host runs the respawn
-/// (`EscapePodRespawn` in NovaSwiftStory) — or, from an ejectable bay, that
-/// bay's fighter at 50–79 % of its base shield, armor and fuel, which simply
-/// carries on. A pod releases the player's escorts.
+/// OS-02 (0x0044aa70, 0x00451024, 0x0044d490). Eject while disabled or dying with a pod (ModType 11) or a bay whose class has `shïp` Flags 0x8000.
+/// Pod flies 350 ticks uncontrolled then respawn; a bay fighter carries on at 50-79%.
 extension World {
 
-    /// shïp 895: the escape pod's class.
     public static let escapePodShipID = Ship.escapePodShipID
-    /// The pod flies 350 ticks (0x15e) before the respawn.
+    /// 0x15e ticks.
     public static let escapePodTicks: Double = 350
 
-    /// The player's eject command (Alt+X). Honoured on the next step if the
-    /// player can eject then.
+    /// Alt+X
     public func requestEject() { ejectRequested = true }
 
-    /// The self-destruct command (Alt-−, the 0x00451954 block of
-    /// `Ship_HandlePlayerShipCore`, UI-15), run each step with whether the
-    /// command is held and the 30 Hz ticks elapsed. Pressing it while disarmed
-    /// arms a 150-tick countdown ("Self-destruct sequence initiated.", STR# 2002
-    /// #385 #386, 0x28); letting go while armed aborts (#385 #387). While held,
-    /// each whole-30-tick boundary at or under 120 posts "Self-destruct in N
-    /// seconds." (#385 #395 N #389, 0x46), and at 1 tick or less the ship blows
-    /// up: shields 0, armor −1, target cleared ("Have a nice day.", #390). The beeps
-    /// are snd 153 on arming, 152 on each countdown line, 151 on the abort and
-    /// the blast. The hulls docked to the player detonate with it (0x00415b00).
+    /// UI-15 (0x00451954): pressing arms a 150-tick countdown, releasing aborts. STR# 2002 #385-#395.
+    /// beeps: 153 arm, 152 countdown, 151 abort/blast. Docked hulls blow too (0x00415b00).
     func stepSelfDestruct(held: Bool, ticks: Double) {
         func line(_ ids: [Int], _ count: String? = nil, frames: Int, beep: Int) {
             let misc = galaxy?.game.stringList(2002)
@@ -70,8 +44,7 @@ extension World {
             player.armor = -1
             player.currentTargetID = nil
             selfDestructCountdown = -1
-            // Ships docked with the player (control mode 0x0F aimed at it,
-            // within 16 px on each axis) go down too (0x00415b00).
+            // Control mode 0x0F on the player within 16 px per axis (0x00415b00).
             for npc in npcs where npc.isAlive {
                 guard let rec = originalAI.record(for: npc.entityID), rec.mode == OriginalAIMode.boardHold,
                       rec.primary == World.playerEntityID || rec.secondary.shipID == World.playerEntityID,
@@ -82,41 +55,27 @@ extension World {
         }
     }
 
-    /// The pilot is in the escape pod (flying, or landed awaiting the
-    /// respawn): no commands are taken.
     public var playerInEscapePod: Bool { escapePodTicksLeft != nil || escapePodLanded }
 
-    /// Whether the eject command would work right now: disabled or going
-    /// down, with a pod or an ejectable bay, and not already in the pod.
     public var canPlayerEject: Bool {
         guard escapePodTicksLeft == nil, !escapePodLanded,
               player.hasEscapePod || ejectableBayClass(of: player) != nil else { return false }
         return player.isAlive ? player.disabled : !playerDeathSequenceOver
     }
 
-    /// The bay class the player would eject into
-    /// (`ShipClass_FindLaunchBayShipClassId` 0x00464590): the carried class
-    /// of the first bay, by weapon id, with a fighter docked whose `shïp` has
-    /// Flags 0x8000.
+    /// 0x00464590: first bay by weapon id with a docked fighter whose `shïp` has Flags 0x8000.
     func ejectableBayClass(of ship: Ship) -> Int? {
         ejectableBay(of: ship)?.spec.fighterShipID
     }
 
-    /// B-6 (`Ship_HandleShip` 0x00433050): a destroyed ship with an
-    /// ejectable bay rolls once its death timer is down to half the hull's
-    /// DeathDelay.
+    /// B-6 (0x00433050): rolls once the death timer reaches half DeathDelay.
     func dyingCarrierEscapeDue(_ ship: Ship, timerTicks: Double) -> Bool {
         guard !ship.dyingBaysCleared, ship.deathDelayTicks > 0, ejectableBay(of: ship) != nil else { return false }
         return timerTicks <= ship.deathDelayTicks * 0.5
     }
 
-    /// The roll: one time in three one fighter escapes the bay. The original
-    /// then randomises the shield (`Rand(trunc(shield))` above 1.0) and halves
-    /// the velocity of the ship in slot *1* when the launch succeeded (the
-    /// spawn function returns 1, not the new slot) and of the player (slot 0)
-    /// when it failed — reproduced here with the first NPC in slot order
-    /// standing for slot 1. Every bank is emptied either way, so it is one
-    /// chance per death.
+    /// 1 in 3. Original quirk: halves the velocity of slot 1 (first NPC here) on success, the player's on failure.
+    /// All banks empty either way: one chance per death.
     func dyingCarrierEscape(_ ship: Ship) {
         guard !ship.dyingBaysCleared else { return }
         ship.dyingBaysCleared = true
@@ -132,7 +91,7 @@ extension World {
         for m in ship.weapons { m.count = 0; m.ammo = 0 }
     }
 
-    /// `Weapon_FindLaunchBayWeaponBank` (0x00464600): that bay.
+    /// 0x00464600
     func ejectableBay(of ship: Ship) -> Ship.FighterBay? {
         guard let game = galaxy?.game else { return nil }
         return ship.fighterBays.sorted { $0.spec.bayWeaponID < $1.spec.bayWeaponID }.first {
@@ -140,8 +99,6 @@ extension World {
         }
     }
 
-    /// Run the eject rules for this step; called by `step` after the player
-    /// has flown.
     func stepEjection() {
         defer { ejectRequested = false }
         guard escapePodTicksLeft == nil, galaxy != nil else { return }
@@ -151,7 +108,6 @@ extension World {
             if player.disabled && ejectRequested { eject(destroyed: false) }
             return
         }
-        // Destroyed: the death sequence must still be running.
         guard playerDeathReportedForEject, !playerDeathSequenceOver else { return }
         let start = player.deathDelayTicks * 3
         let timer = start - playerDeathElapsed / OriginalClock.rawCallSeconds
@@ -159,7 +115,7 @@ extension World {
         if ejectRequested || autoReady { eject(destroyed: true) }
     }
 
-    /// The eject transform (0x00451024 → 0x00451630).
+    /// 0x00451024 → 0x00451630
     private func eject(destroyed: Bool) {
         guard let galaxy else { return }
         let old = player
@@ -180,11 +136,9 @@ extension World {
             craft.armor = Double(rng.range(30) + 50) * craft.maxArmor * 0.01
             craft.fuel = Double(rng.range(30) + 50) * craft.maxFuel * 0.01
         }
-        // Relaunch at full speed along the heading (an unclamped polar add).
         craft.velocity = Vec2.heading(wholeDegrees(old.angle)) * craft.stats.maxSpeed
         craft.entityID = World.playerEntityID
 
-        // The old hull becomes a derelict wreck, already plundered.
         old.currentTargetID = nil
         old.brain = nil
         old.plunderCredits = 0
@@ -203,7 +157,6 @@ extension World {
                     npc.brain?.targetID = nil
                 }
             }
-            // A pod can't lead: the player's escorts are released.
             if intoPod, npc.brain?.leaderID == World.playerEntityID, !isEffectivelyHostileToPlayer(npc) {
                 npc.brain?.leaderID = nil
             }
@@ -215,9 +168,7 @@ extension World {
         Log.combat.notice("Player ejected \(intoPod ? "in the escape pod" : "into a bay fighter") (class \(newClass)) from \(destroyed ? "a destroyed" : "a disabled") hull")
     }
 
-    /// The pod's flight (`PlayerTick_TimedActionTransition` 0x0044d490): full
-    /// thrust along its heading, per axis up to its top speed, with no
-    /// control; when the 350 ticks are up the host respawns the pilot.
+    /// 0x0044d490: full thrust, per-axis clamp, no control.
     func stepEscapePod(_ dt: Double) {
         guard var left = escapePodTicksLeft else { return }
         player.addPolarVelocityWithClamp(heading: wholeDegrees(player.angle),

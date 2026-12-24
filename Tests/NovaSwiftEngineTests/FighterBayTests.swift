@@ -2,8 +2,6 @@ import XCTest
 @testable import NovaSwiftKit
 @testable import NovaSwiftEngine
 
-/// Fighter bays (`wëap` Guidance 99): loadout extraction and the launch/dock
-/// runtime — a carrier deploys fighters in combat and reclaims them.
 final class FighterBayTests: XCTestCase {
 
     private func put16(_ b: inout [UInt8], _ off: Int, _ v: Int) {
@@ -17,7 +15,7 @@ final class FighterBayTests: XCTestCase {
         put16(&b, 10, 400)                        // fuel
         return Resource(type: NovaType.ship, id: id, name: "Ship\(id)", data: Data(b))
     }
-    /// A fighter-bay weapon: guidance 99, AmmoType = fighter ship, MaxAmmo = capacity.
+    /// Guidance 99, AmmoType = fighter ship, MaxAmmo = capacity.
     private func bayWeapon(_ id: Int, fighter: Int, capacity: Int, reload: Int) -> Resource {
         var b = [UInt8](repeating: 0, count: 130)
         put16(&b, 0, reload)          // reload
@@ -47,9 +45,7 @@ final class FighterBayTests: XCTestCase {
         XCTAssertEqual(lo.fighterBays.count, 1)
         XCTAssertEqual(lo.fighterBays.first?.fighterShipID, 144)
         XCTAssertEqual(lo.fighterBays.first?.capacity, 3)
-        // The bay's own mount stays in `weapons` too, so it's selectable as a
-        // secondary — real EV Nova bays act exactly like a missile launcher:
-        // select it, pull the trigger, one fighter launches.
+        // The bay mount stays selectable as a secondary.
         XCTAssertTrue(lo.weapons.contains { $0.id == 149 })
     }
 
@@ -65,12 +61,10 @@ final class FighterBayTests: XCTestCase {
         world.diplomacy = galaxy.makeDiplomacy()
         _ = world.addNPC(carrier)
 
-        // A live enemy for the carrier to be "in combat" with.
         let enemy = Ship(name: "E", stats: ShipStats(maxSpeed: 300, acceleration: 200, turnRate: 3))
         let enemyID = world.addNPC(enemy)
         carrier.currentTargetID = enemyID
 
-        // Step a couple frames: the bay should deploy a fighter and decrement docked.
         for _ in 0..<3 { world.step(1.0 / 30.0) }
 
         let fighters = world.npcs.filter { $0.carrierID == carrier.entityID }
@@ -79,9 +73,7 @@ final class FighterBayTests: XCTestCase {
         XCTAssertEqual(carrier.fighterBays.first?.docked, 2, "one fighter spent from the bay")
     }
 
-    /// The player launches on the secondary trigger alone — no target needed
-    /// (0x00455150), unlike an NPC carrier (0x0040d9a0). Play-test report: a
-    /// full Manta bay "says 7 but they won't come out" with nothing targeted.
+    /// Player launches need no target (0x00455150); NPC carriers do (0x0040d9a0).
     func testPlayerLaunchesFromABayWithNoTarget() throws {
         let galaxy = Galaxy(game: game())
         let player = try XCTUnwrap(galaxy.makeLoadedShip(128, extraOutfits: [200: 1],
@@ -90,8 +82,6 @@ final class FighterBayTests: XCTestCase {
         world.galaxy = galaxy
         player.currentTargetID = nil
         player.selectedSecondaryID = 149
-        // This test bay isn't flagged secondary, so it rides the primary
-        // trigger; a real one (the Manta Bay) is the selected secondary.
         world.intent.firePrimary = true
         world.intent.fireSecondary = true
         world.step(1.0 / 30.0)
@@ -100,9 +90,7 @@ final class FighterBayTests: XCTestCase {
     }
 
     func testLaunchedFightersGetDistinctFormationSlots() throws {
-        // Regression: `launchFighter` never assigned `formationSlot`, so every
-        // fighter from the same bay defaulted to slot 0 and piled onto the
-        // same escort position instead of fanning out.
+        // Regression: fighters all defaulted to formation slot 0.
         let galaxy = Galaxy(game: game())
         let carrier = try XCTUnwrap(galaxy.makeLoadedShip(128, government: 128, extraOutfits: [200: 1]))
         carrier.brain = nil
@@ -113,8 +101,6 @@ final class FighterBayTests: XCTestCase {
         let enemyID = world.addNPC(Ship(name: "E", stats: ShipStats(maxSpeed: 300, acceleration: 200, turnRate: 3)))
         carrier.currentTargetID = enemyID
 
-        // Bay capacity 3, ~1s reload between launches — plenty of time for
-        // all three to deploy.
         for _ in 0..<200 { world.step(1.0 / 30.0) }
 
         let fighters = world.npcs.filter { $0.carrierID == carrier.entityID }
@@ -123,12 +109,7 @@ final class FighterBayTests: XCTestCase {
         XCTAssertEqual(slots.count, 3, "each fighter got its own formation slot instead of stacking on 0")
     }
 
-    /// A fighter off one of the player's escort carriers is the player's too.
-    /// Its leader is the *carrier*, not the player, so a one-level "leaderID ==
-    /// player" fleet test read it as an outsider: any stray hit from the player's
-    /// own fleet marked it `provokedByPlayer`, and it turned on the carrier it
-    /// launched from. It also fights under the wing's standing order, like every
-    /// other escort, rather than a hardcoded Defend.
+    /// A fighter off a player escort carrier is player fleet: leaderID is the carrier, so one-level tests miss it.
     func testFighterOffAPlayerEscortCarrierIsPlayerFleetAndTakesTheWingOrder() throws {
         let galaxy = Galaxy(game: game())
         let carrier = try XCTUnwrap(galaxy.makeLoadedShip(128, government: 128, extraOutfits: [200: 1]))
@@ -136,14 +117,12 @@ final class FighterBayTests: XCTestCase {
         world.galaxy = galaxy
         world.diplomacy = galaxy.makeDiplomacy()
         _ = world.addNPC(carrier)
-        // The carrier flies for the player, on Attack.
         carrier.brain = AIBrain(aiType: .warship, govt: 128)
         carrier.brain?.leaderID = World.playerEntityID
         world.setPlayerEscortOrder(.aggressive)
         XCTAssertEqual(carrier.brain?.escortOrder, .aggressive)
 
-        // Something the carrier is fighting puts its bays into combat. The
-        // carrier flies brainless for the launch so no AI re-aims it.
+        // Carrier is brainless so no AI re-aims it.
         let enemy = Ship(name: "E", stats: ShipStats(maxSpeed: 300, acceleration: 200, turnRate: 3),
                          position: Vec2(0, 600))
         _ = world.addNPC(enemy)
@@ -160,9 +139,6 @@ final class FighterBayTests: XCTestCase {
         world.setPlayerEscortOrder(.aggressive)
         XCTAssertEqual(fighter.brain?.escortOrder, .aggressive,
                        "it flies under the same standing order as the wing it belongs to")
-        // Even if something has marked the fighter as provoked, it is on the
-        // player's side of `isHostile`'s fleet-vs-outsider test, so it never
-        // turns on the carrier it launched from (or on the player).
         fighter.brain?.provokedByPlayer = true
         XCTAssertFalse(fighter.brain!.isHostile(fighter, carrier, world),
                        "a fighter never turns on the carrier it launched from")
@@ -171,8 +147,7 @@ final class FighterBayTests: XCTestCase {
     }
 
     func testFightersReturnAndDockWhenTheCarrierStandsDown() throws {
-        // OS-03: a carrier that stands down (no target) calls its fighters
-        // home; they dock within 75 px on both axes and the bay gains them back.
+        // OS-03: recalled fighters dock within 75 px per axis.
         let galaxy = Galaxy(game: game())
         let carrier = try XCTUnwrap(galaxy.makeLoadedShip(128, government: 128, extraOutfits: [200: 1]))
         carrier.brain = nil
@@ -187,12 +162,10 @@ final class FighterBayTests: XCTestCase {
         XCTAssertEqual(carrier.fighterBays.first?.docked, 2)
         XCTAssertEqual(fighter.currentTargetID, enemyID, "a launched fighter takes the carrier's target")
 
-        // In combat, a fighter next to its carrier stays out.
         fighter.position = carrier.position + Vec2(10, 10)
         world.step(1.0 / 30.0)
         XCTAssertTrue(world.npcs.contains { $0.entityID == fighter.entityID })
 
-        // Standing down recalls it; at 74 px it docks, at 76 px it doesn't.
         carrier.currentTargetID = nil
         fighter.position = carrier.position + Vec2(76, 0)
         fighter.velocity = Vec2()
@@ -205,8 +178,7 @@ final class FighterBayTests: XCTestCase {
     }
 
     func testLaunchedFighterIsBehaviorFiveWithTheBaysLaunchVelocity() throws {
-        // AI-41: × 1.333 max shield/armor and shield regen; OS-03: launched
-        // from the carrier's centre at the bay's Speed / 100 px/tick.
+        // AI-41: × 1.333; OS-03: launch at bay Speed / 100 px/tick.
         let galaxy = Galaxy(game: game())
         let carrier = try XCTUnwrap(galaxy.makeLoadedShip(128, government: 128, extraOutfits: [200: 1]))
         carrier.brain = nil

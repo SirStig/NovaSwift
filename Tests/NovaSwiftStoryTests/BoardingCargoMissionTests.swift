@@ -2,7 +2,6 @@ import XCTest
 import NovaSwiftKit
 @testable import NovaSwiftStory
 
-/// Synthetic mission bodies exercise special-ship pickup without game data.
 final class BoardingCargoMissionTests: XCTestCase {
     private func engine(_ spec: MissionSpec) -> (StoryEngine, LoggingGameServices) {
         let game = makeGame([
@@ -56,9 +55,7 @@ final class BoardingCargoMissionTests: XCTestCase {
     }
 
     func testDestroyingTheBoardTargetFailsTheMission() {
-        // MS-11: destroying a board/rescue target before boarding it fails the
-        // mission at once; the failure resolves on landing at the return
-        // stellar, with no pay.
+        // MS-11: destroying the target before boarding fails at once; resolves on landing.
         let (engine, _) = engine(sampleMission())
         XCTAssertTrue(engine.accept(900))
         engine.missionShipDisabled(missionID: 900)
@@ -75,7 +72,6 @@ final class BoardingCargoMissionTests: XCTestCase {
     func testRepeatBoardingUsesResolvedCargoOnce() {
         let (engine, services) = engine(sampleMission())
         XCTAssertTrue(engine.accept(900))
-        // Saved randomized/legacy resolution must take precedence over static fields.
         engine.player.activeMissions[0].resolvedCargoType = 4
         engine.player.activeMissions[0].resolvedCargoQty = 3
         engine.player.cargo[4] = 2
@@ -89,8 +85,7 @@ final class BoardingCargoMissionTests: XCTestCase {
     }
 
     func testLaterTargetsStillNeedTheFreeSpaceButLoadNothing() {
-        // Original quirk (0x00443c60): with the cargo already aboard, the next
-        // special ship is refused when the hold lacks the same room again.
+        // Original quirk (0x00443c60).
         var spec = sampleMission()
         spec.shipCount = 2
         let (engine, _) = engine(spec)
@@ -175,10 +170,7 @@ final class BoardingCargoMissionTests: XCTestCase {
     }
 
     func testVisitBeforeBoardingStillCountsAsTheTravelLeg() {
-        // The original latches the travel leg on any landing at the travel
-        // stellar when its pickup isn't there (0x004438d0), and success needs
-        // only that latch and the objective — so the boarded cargo, never
-        // dropped at the travel stellar, simply leaves with the mission.
+        // 0x004438d0: any landing at the travel stellar latches the leg, so undelivered cargo leaves with the mission.
         var spec = sampleMission()
         spec.travelStellar = 300
         spec.cargoDropoff = 0
@@ -205,8 +197,7 @@ final class BoardingCargoMissionTests: XCTestCase {
     }
 
     func testNoCargoMissionWithPickupModesCompletesWithoutPhantomCargo() {
-        // Stock story missions often pair CargoType -1 / CargoQty -1 ("no cargo")
-        // with real pickup/dropoff modes. abs(-1) must not become a ton of -1.
+        // Stock CargoType/Qty -1 means no cargo; abs(-1) must not load a ton.
         for pickup in [0, 1, 2] {
             let spec = MissionSpec(id: 900, travelStellar: 300, returnStellar: 286,
                                    cargoType: -1, cargoQty: -1, cargoPickup: pickup, cargoDropoff: 1,
@@ -232,7 +223,6 @@ final class BoardingCargoMissionTests: XCTestCase {
                                cargoType: -1, cargoQty: -1, cargoPickup: 0, cargoDropoff: 1, pay: 100)
         let (engine, _) = engine(spec)
         XCTAssertTrue(engine.accept(900))
-        // Older builds froze -1/1 at accept and loaded one phantom ton.
         engine.player.activeMissions[0].resolvedCargoType = -1
         engine.player.activeMissions[0].resolvedCargoQty = 1
         engine.player.cargo[-1] = 1
@@ -245,8 +235,6 @@ final class BoardingCargoMissionTests: XCTestCase {
     func testLegacyBoardedShipWithoutPickupStillCompletesOnReturn() {
         let (engine, _) = engine(sampleMission())
         XCTAssertTrue(engine.accept(900))
-        // Older builds counted the board goal on disable without loading cargo,
-        // and saved no runtime latches.
         engine.player.activeMissions[0].shipObjectivesRemaining = 0
         engine.player.activeMissions[0].serial = nil
         engine.player.activeMissions[0].objectiveComplete = nil

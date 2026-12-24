@@ -43,7 +43,6 @@ final class StoryFlowLayoutTests: XCTestCase {
     }
 
     func testMergeBecomesJumpChipNotDuplicateRow() {
-        // 1 -> 2 -> 4 and 1 -> 3 -> 4: step 4 is placed once; the second arm jumps to it.
         let nodes = [node(1, 1), node(2, 2), node(3, 3), node(4, 4)]
         let edges = [StoryMapEdge(from: 1, to: 2, kind: .starts, outcome: .success),
                      StoryMapEdge(from: 1, to: 3, kind: .starts, outcome: .failure),

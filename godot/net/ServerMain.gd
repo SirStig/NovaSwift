@@ -1,32 +1,6 @@
-# NOVA Swift -- dedicated server ("like Minecraft": a headless server you run, others join by address).
-#
-#   godot --headless --path godot -- --server [--port N] [--name "..."] [--password X] [--max-players N]
-#                                     [--rules safe|full] [--config server.cfg] [--data DIR] [--no-lan]
-#                                     [--no-stdin] [--log FILE] [--dtls]
-#   (packaged:  ./NovaSwift --headless -- --server ...      scripts/run-dedicated-server.sh wraps both)
-#
-# Boot.gd hands over here before it ever builds Main (no menus, no flight scene, no audio). This node:
-#   1. loads the game data (NOVA_DATA_DIR, --data, the data-setup folder, ... -- Prefs.find_data) into its own
-#      NovaWorld, which the bridge needs to validate content and to be a session participant;
-#   2. opens an ENet server (NetTransport.host) with has_local_player = false;
-#   3. begins the bridge session as the HOST with peer id 1 and display name "[Server]" (net_begin(1, "[Server]",
-#      true, rules)); it never calls make_world or step (a pilot-less host: no presence, not in anyone's roster). The server has no pilot, so it is never in a star system: it never becomes a system's
-#      authority and is never "in my system" for anyone. Client-to-client simulation traffic is relayed by
-#      NetTransport (the server is a hub); the session rules, chat log, kick/ban moderation and plug-in
-#      manifest check live on the server's bridge session. If a bridge refuses a pilot-less net_begin (or is too
-#      old for the net_* API) the server degrades to a plain relay: still joinable, chat works (K_CHAT), the
-#      players' own bridges handle authority among themselves;
-#   4. announces itself on the LAN and answers status queries (LanDiscovery);
-#   5. prints a status line every 60 s and reads simple console commands from stdin:
-#        status | players | kick <id|name> [reason] | ban <id|name> | say <text> | rules [safe|full] | quit
-#      Commands are optional (stdin closed or --no-stdin simply disables them);
-#   6. logs everything to user://logs/server.log (and Godot's own log), with timestamps.
-#
-# The password is compared as a SHA-256 hash and by default the game bytes are not encrypted (fine for friends and
-# LANs). --dtls (or dtls=true in server.cfg) turns on DTLS with a self-signed certificate generated on first run
-# (user://net_dtls.key / .crt); Godot clients pin it on first join. A DTLS-only server cannot be joined by plain clients.
-#
-# Loaded at runtime by Boot.gd (never preload'ed there).
+# Headless dedicated server: `godot --headless --path godot -- --server [...]`.
+# Host is peer 1 "[Server]" with no pilot, so never a system authority; falls back to plain relay on an old bridge.
+# stdin: status, players, kick, ban, say, rules, quit. Without --dtls, game bytes are unencrypted.
 extends Node
 
 const Proto = preload("res://net/NetProto.gd")
@@ -57,7 +31,7 @@ var _rules_name: String = "safe"
 var _rules: Dictionary = {}
 
 
-## Defaults < server.cfg < command line. Returns the final option dictionary.
+## Defaults < server.cfg < command line.
 static func parse_args(args: PackedStringArray, cfg_override: String = "") -> Dictionary:
 	var o: Dictionary = {"port": Proto.DEFAULT_PORT, "name": "NovaSwift Server", "password": "", "max_players": 8,
 		"rules": "safe", "lan": true, "stdin": true, "data": "", "log": "", "config": "", "custom_rules": {},
@@ -99,7 +73,7 @@ static func parse_args(args: PackedStringArray, cfg_override: String = "") -> Di
 		i += 1
 	var cfg_path: String = cfg_override if cfg_override != "" else str(cli.get("config", ""))
 	if cfg_path == "":
-		# net/server.cfg is an example: only an explicit --config or NOVA_SERVER_CONFIG is ever read.
+		# net/server.cfg is only an example; read only an explicit --config or NOVA_SERVER_CONFIG.
 		cfg_path = OS.get_environment("NOVA_SERVER_CONFIG")
 	if cfg_path != "":
 		o["config"] = cfg_path
@@ -194,7 +168,6 @@ func start() -> void:
 var _upnp: RefCounted = null
 
 
-## --public: print the directory entry to paste into servers/servers.json (NovaSwift-Plugins repo) and the PR link.
 func _print_public_entry(detected_ip: String) -> void:
 	var host: String = str(opts.get("address", ""))
 	if host == "":
@@ -290,7 +263,6 @@ func _process(delta: float) -> void:
 		run_command(l)
 
 
-## The bridge's UI events (chat, trade, mismatches...) as log lines.
 func _log_bridge_events() -> void:
 	if nova == null or not transport.bridge_active or not nova.has_method("net_events"):
 		return
@@ -320,8 +292,7 @@ func _shutdown() -> void:
 		lan.stop()
 	_log("Server stopped.")
 	if _thread != null and _thread.is_alive():
-		# The console thread is parked in a blocking stdin read and cannot be joined; destroying it crashes the
-		# engine at shutdown. Everything is flushed and logged by now, so end the process directly.
+		# The console thread is parked in a blocking stdin read; destroying it crashes at shutdown, so kill the process.
 		OS.kill(OS.get_process_id())
 
 
@@ -343,7 +314,6 @@ func print_status() -> void:
 		", ".join(names), _rules_name, up / 3600, (up / 60) % 60, "bridge" if transport.bridge_active else "relay"])
 
 
-## One console line. Returns the reply text (also logged). Public so the selfcheck can drive it.
 func run_command(line: String) -> String:
 	var parts: PackedStringArray = line.strip_edges().split(" ", false, 1)
 	if parts.is_empty():

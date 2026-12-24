@@ -1,18 +1,12 @@
 import CoreGraphics
 import QuartzCore
 
-/// How the in-flight camera frames the player's ship. Presentation only:
-/// nothing here moves, steers or hits anything. `classic` is the original's
-/// camera exactly (fixed, north up, the ship dead centre) and the default.
+/// Presentation only. `classic` is the original camera and the default.
 enum CameraView: String, Codable, CaseIterable, Identifiable {
-    /// The original: north up, the ship centred.
     case classic
-    /// North up, the view drifting ahead of the ship along its flight path.
     case lookAhead
-    /// The view turns with the ship, which always points up the screen.
     case shipUp
-    /// Live 3D only: the playfield tilted away from you and turning with the
-    /// ship, the camera low behind it. Falls back to `shipUp` without live 3D.
+    /// Falls back to `shipUp` without live 3D.
     case chase
 
     var id: String { rawValue }
@@ -25,43 +19,33 @@ enum CameraView: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// The views on offer: chase only when ships draw in live 3D.
     static func available(live3D: Bool) -> [CameraView] {
         live3D ? allCases : allCases.filter { $0 != .chase }
     }
 
-    /// What actually draws: chase needs live 3D.
     func effective(live3D: Bool) -> CameraView { self == .chase && !live3D ? .shipUp : self }
 
     var rotatesWithShip: Bool { self == .shipUp || self == .chase }
 }
 
-/// The chase view's tilt: the playfield laid back like a table, seen in
-/// perspective. Applied as a 3D transform on the scene's view layer, so the
-/// game draws exactly as always and is only composited at an angle.
-///
-/// Coordinates are view points relative to the view's centre, y toward the
-/// top of the screen. A point at height `y` sits `y·sin t` behind the screen
-/// plane and is seen from `eye` points in front of it.
+/// 3D transform on the view layer. Points relative to view centre, y up;
+/// a point at height y sits y·sin t behind the screen.
 struct CameraTilt: Equatable {
-    /// Tilt, radians (0 = flat, the classic view).
+    /// Radians; 0 = flat.
     var angle: Double
-    /// Eye distance as a multiple of the view's height (perspective strength).
+    /// Eye distance as a multiple of view height.
     static let eyeFactor = 1.2
-    /// Tilts allowed, degrees. Past ~40° the far edge needs too much overscan.
+    /// Degrees. Past ~40 the far edge needs too much overscan.
     static let range: ClosedRange<Double> = 15...40
 
     var isFlat: Bool { abs(angle) < 1e-4 }
 
-    /// How much bigger than the visible play area the view must be drawn so
-    /// the tilted plane still covers it to the corners (width, height).
     var overscan: CGSize {
         guard !isFlat else { return CGSize(width: 1, height: 1) }
         let k2 = 2 * Self.eyeFactor, s = sin(angle), c = cos(angle)
         return CGSize(width: (k2 + s) / k2, height: (k2 + s) / (k2 * c))
     }
 
-    /// Where a point of the (untilted) view lands on screen.
     func project(_ p: CGPoint, viewHeight h: CGFloat) -> CGPoint {
         guard !isFlat else { return p }
         let d = Self.eyeFactor * Double(h), y = Double(p.y)
@@ -69,7 +53,6 @@ struct CameraTilt: Equatable {
         return CGPoint(x: Double(p.x) * k, y: y * cos(angle) * k)
     }
 
-    /// The point of the (untilted) view drawn at screen point `q`.
     func unproject(_ q: CGPoint, viewHeight h: CGFloat) -> CGPoint {
         guard !isFlat else { return q }
         let d = Self.eyeFactor * Double(h), yq = Double(q.y)
@@ -80,17 +63,12 @@ struct CameraTilt: Equatable {
         return CGPoint(x: Double(q.x) / k, y: y)
     }
 
-    /// The layer transform drawing this tilt, about the layer's centre.
-    /// - Parameters:
-    ///   - anchorOffset: the layer's centre minus its anchor point, in layer
-    ///     coordinates (AppKit anchors layer-backed views at a corner).
-    ///   - yUp: whether the layer's y axis points up the screen (macOS) or
-    ///     down (iOS).
+    /// `anchorOffset`: layer centre minus anchor (AppKit anchors at a corner). `yUp`: macOS true, iOS false.
     func layerTransform(bounds: CGSize, anchorOffset: CGPoint, yUp: Bool) -> CATransform3D {
         guard !isFlat else { return CATransform3DIdentity }
         var persp = CATransform3DIdentity
         persp.m34 = -1 / (CGFloat(Self.eyeFactor) * bounds.height)
-        // Top of the screen recedes (−z): y up → rotate by −t; y down → +t.
+        // Top of screen recedes (−z).
         let r = CATransform3DMakeRotation(CGFloat(yUp ? -angle : angle), 1, 0, 0)
         let toCentre = CATransform3DMakeTranslation(-anchorOffset.x, -anchorOffset.y, 0)
         let back = CATransform3DMakeTranslation(anchorOffset.x, anchorOffset.y, 0)
@@ -98,26 +76,18 @@ struct CameraTilt: Equatable {
     }
 }
 
-/// Eases the camera between views: its rotation and its offset from the ship.
-/// One per scene; `classic` settles back to exactly the original framing.
 struct CameraRig {
-    /// Camera rotation (the camera node's `zRotation`), radians.
+    /// Radians.
     private(set) var rotation: Double = 0
-    /// Camera position minus the ship's, world units.
+    /// World units from the ship.
     private(set) var offset: CGVector = .zero
-    /// Tilt currently drawn, radians (eases in and out with the chase view).
+    /// Radians.
     private(set) var tilt: Double = 0
 
-    /// Advance one frame.
-    /// - Parameters:
-    ///   - heading: the ship's (render) heading, radians clockwise from north.
-    ///   - velocity: the ship's velocity, world units per second.
-    ///   - viewSize: the visible play area in world units (zoom applied).
-    ///   - tiltAngle: the chase tilt setting, radians.
+    /// `heading` radians clockwise from north; `viewSize` in world units.
     mutating func update(view: CameraView, heading: Double, velocity: CGVector, maxSpeed: Double,
                          viewSize: CGSize, tiltAngle: Double, dt: Double) {
         let dt = max(0, min(dt, 0.1))
-        // Rotation: north up, or the ship's heading up (camera turned by −heading).
         let targetRot = view.rotatesWithShip ? -heading : 0
         var dr = (targetRot - rotation).truncatingRemainder(dividingBy: 2 * .pi)
         if dr > .pi { dr -= 2 * .pi }
@@ -125,7 +95,6 @@ struct CameraRig {
         rotation += dr * min(1, dt * 7)
         rotation = rotation.truncatingRemainder(dividingBy: 2 * .pi)
 
-        // Offset: none, ahead along the flight path, or ahead along the nose.
         let short = Double(min(viewSize.width, viewSize.height))
         var target = CGVector.zero
         switch view {
@@ -153,7 +122,6 @@ struct CameraRig {
         if abs(tilt - targetTilt) < 1e-4 { tilt = targetTilt }
     }
 
-    /// Jump straight to the target framing (a new system, a launch).
     mutating func snap(view: CameraView, heading: Double, viewSize: CGSize, tiltAngle: Double) {
         rotation = 0; offset = .zero; tilt = 0
         // A long step settles every eased value at once.

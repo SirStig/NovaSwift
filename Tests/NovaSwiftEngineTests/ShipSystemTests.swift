@@ -2,8 +2,6 @@ import XCTest
 @testable import NovaSwiftKit
 @testable import NovaSwiftEngine
 
-/// End-to-end tests for the ship system: outfit aggregation into an effective
-/// loadout, and the live fuel / afterburner / cargo runtime on a `Ship`.
 final class ShipSystemTests: XCTestCase {
 
     // MARK: byte builders
@@ -13,7 +11,6 @@ final class ShipSystemTests: XCTestCase {
         b[off] = UInt8(u >> 8); b[off + 1] = UInt8(u & 0xff)
     }
 
-    /// A minimal, resolvable weapon (unguided, some damage).
     private func weapon(_ id: Int, name: String) -> Resource {
         var b = [UInt8](repeating: 0, count: 130)
         put16(&b, 0, 30)    // reload
@@ -25,8 +22,6 @@ final class ShipSystemTests: XCTestCase {
         return Resource(type: NovaType.weapon, id: id, name: name, data: Data(b))
     }
 
-    /// A game with one hull (128), one stat/weapon-granting outfit (200), and two
-    /// weapons (128 stock, 129 granted by the outfit).
     private func makeGame() -> NovaGame {
         var col = ResourceCollection()
 
@@ -71,21 +66,14 @@ final class ShipSystemTests: XCTestCase {
         XCTAssertEqual(lo.jumpRange, 4)
         XCTAssertNotNil(lo.afterburner, "outfit grants an afterburner")
         XCTAssertEqual(lo.usedMass, 5)
-        // EC-08: the loader adds the stock loadout's purchase mass (the 5 t
-        // DefaultItem) to the class FreeMass, so the stock hull shows its
-        // resource FreeMass exactly.
+        // EC-08: the loader adds the stock loadout's mass to FreeMass.
         XCTAssertEqual(lo.massCapacity, 45, "FreeMass 40 + the 5 t DefaultItem")
         XCTAssertEqual(lo.freeMass, 40, "45 capacity − 5 used by the preinstalled outfit")
-        // Stock weapon 128 + outfit-granted weapon 129.
         XCTAssertEqual(Set(lo.weapons.map(\.id)), [128, 129])
     }
 
     func testFreeMassActuallyShrinksAsOutfitsAreBought() throws {
-        // Regression: `massCapacity` used to be defined as `hull.freeMass +
-        // usedMass`, which made `freeMass` (== massCapacity − usedMass)
-        // collapse back to the hull's raw constant no matter what was
-        // installed — buying any number of mass-consuming outfits never moved
-        // the "Free Mass" readout and was never actually gated by it.
+        // Regression: `freeMass` collapsed to the hull constant regardless of outfits.
         let galaxy = Galaxy(game: makeGame())
         let zero = try XCTUnwrap(galaxy.loadout(shipID: 128, extraOutfits: [:]))
         let one = try XCTUnwrap(galaxy.loadout(shipID: 128, extraOutfits: [200: 1]))
@@ -98,11 +86,7 @@ final class ShipSystemTests: XCTestCase {
     }
 
     func testMassExpansionSellsCargoForMass() throws {
-        // A real stock EV Nova outfit ("Mass Expansion"): negative `Mass`
-        // (frees equipment budget) and a negative `.freeCargo` modifier
-        // (shrinks the cargo hold) on the same item — the "convert cargo into
-        // mass" mechanic is just these two ordinary fields, no special-cased
-        // conversion logic needed once the identity bug above is fixed.
+        // Mass Expansion is just negative `Mass` plus negative `.freeCargo`.
         var col = ResourceCollection()
         var ship = [UInt8](repeating: 0, count: 2000)
         put16(&ship, 0, 50)    // cargo (Holds)
@@ -121,8 +105,6 @@ final class ShipSystemTests: XCTestCase {
     }
 
     func testJumpOutfitsAggregateHopsAndInstantJump() throws {
-        // A hull carrying a multi-jump drive (ModType 32, +2 hops) and an
-        // instant-jump outfit (ModType 37) reports both on its loadout.
         var col = ResourceCollection()
         var ship = [UInt8](repeating: 0, count: 2000)
         put16(&ship, 6, 300)                          // speed
@@ -141,7 +123,6 @@ final class ShipSystemTests: XCTestCase {
         XCTAssertEqual(lo.maxJumpHops, 2, "the jump crosses depth − 1 = 2 route systems (FL-06)")
         XCTAssertTrue(lo.instantJump, "a fastJump outfit makes jumps instant")
 
-        // A plain hull with no jump outfits keeps the single-hop, slow-jump default.
         var plain = [UInt8](repeating: 0, count: 2000)
         put16(&plain, 6, 300); put16(&plain, 10, 400); put16(&plain, 12, 40)
         var col2 = ResourceCollection()
@@ -164,13 +145,7 @@ final class ShipSystemTests: XCTestCase {
         XCTAssertEqual(ship.weapons.count, 2, "two resolved weapon mounts")
     }
 
-    /// Regression: a weapon that tracks ammo (`wëap.MaxAmmo` > 0) but is only
-    /// ever granted via an outfit — never baked into the hull's own `s.weapons`
-    /// — with no ammo-granting outfit installed, computes `Loadout.weapons`'
-    /// ammo as 0 (nothing bought yet). `makeLoadedShip` used to coerce that 0
-    /// to -1 ("unlimited"), which let the weapon fire forever with no ammo at
-    /// all and never decremented. It must come up empty and unable to fire
-    /// instead.
+    /// Regression: ammo 0 was coerced to -1 (unlimited).
     func testAmmoWeaponWithNothingBoughtStartsEmptyNotUnlimited() throws {
         var col = ResourceCollection()
         var ship = [UInt8](repeating: 0, count: 2000)
@@ -193,9 +168,6 @@ final class ShipSystemTests: XCTestCase {
         XCTAssertFalse(mount.ready, "an ammo weapon with zero ammo can't fire")
     }
 
-    /// The positive counterpart: with an ammo-granting outfit (`ModType 3`,
-    /// value = the weapon id) installed too, the mount starts with that many
-    /// rounds — confirming the fix above didn't break the normal path.
     func testAmmoWeaponWithAmmoBoughtStartsLoaded() throws {
         var col = ResourceCollection()
         var ship = [UInt8](repeating: 0, count: 2000)
@@ -224,14 +196,7 @@ final class ShipSystemTests: XCTestCase {
         XCTAssertTrue(mount.ready)
     }
 
-    /// Regression: buying only an ammunition outfit (`ModType 3`) for a weapon
-    /// id the ship has no launcher for at all — no hull-baked `s.weapons` entry,
-    /// no owned `.weapon`-granting outfit — must not fabricate a firing weapon
-    /// mount for that id. Nothing in `canBuyOutfit`/`ItemLocking` stops a player
-    /// from buying ammo without the launcher (verified against real game data:
-    /// launcher/ammo pairs share identical `Require` bits with no ownership
-    /// dependency between them), so this is an ordinary reachable purchase, not
-    /// a contrived edge case — ammo alone must stay inert cargo, not a weapon.
+    /// Ammo without a launcher must not create a weapon; players can buy it that way.
     func testAmmoWithNoLauncherDoesNotMaterializeAPhantomWeapon() throws {
         var col = ResourceCollection()
         var ship = [UInt8](repeating: 0, count: 2000)
@@ -254,14 +219,7 @@ final class ShipSystemTests: XCTestCase {
         XCTAssertTrue(ship2.weapons.isEmpty)
     }
 
-    /// Regression: `MaxAmmo == 0` is a documented, common real-data setting
-    /// ("Set to 0 or -1 if you want the ammo quantity to be constrained by
-    /// the oütf resource's Max field instead" — Nova Bible) — it must NOT be
-    /// read as "this weapon carries no ammo." The Bible's actual signal for
-    /// that is `AmmoType` (-1 = "ignored, unlimited ammo"; 0-255 = draws from
-    /// that ammo pool). A weapon with `AmmoType >= 0` must track finite ammo
-    /// even with `MaxAmmo == 0` — exactly the shape of the real "IR Missile"
-    /// (wëap #134: MaxAmmo 0, AmmoType 6), which this regressed from.
+    /// `AmmoType`, not `MaxAmmo == 0`, says whether ammo is tracked (wëap #134: MaxAmmo 0, AmmoType 6).
     func testAmmoTypeNotMaxAmmoDeterminesAmmoTracking() throws {
         var col = ResourceCollection()
         var ship = [UInt8](repeating: 0, count: 2000)
@@ -290,8 +248,6 @@ final class ShipSystemTests: XCTestCase {
         XCTAssertTrue(mount.ready)
     }
 
-    /// The counterpart: `AmmoType == -1` (the Bible's explicit "unlimited")
-    /// always yields unlimited ammo, regardless of `MaxAmmo`.
     func testAmmoTypeMinusOneIsAlwaysUnlimited() throws {
         var col = ResourceCollection()
         var ship = [UInt8](repeating: 0, count: 2000)
@@ -311,17 +267,7 @@ final class ShipSystemTests: XCTestCase {
         XCTAssertTrue(mount.ready)
     }
 
-    /// Regression: two *different* wëap mounts (e.g. a fixed-mount "Raven
-    /// Rocket" and a turreted "Raven Turret") can share one ammo pool by
-    /// declaring the same `AmmoType`, per the Bible: AmmoType "draws ammo
-    /// from this type of weapon" — a 0-based index needing +128 to become
-    /// the real wëap id it names. Real data: wëap #138 "Raven Rocket" and
-    /// #139 "Raven Turret" both have `AmmoType 10` (→ 128+10 = 138), while
-    /// the "Raven Rocket" ammo outfit's `.ammunition` modifier names #138
-    /// directly. A player who owns only the *turret* variant (#139) and the
-    /// ammo must still see that ammo attached — matching only `byID[wid]`
-    /// (as if a weapon's pool were always its own id) missed this and left
-    /// the turret showing 0 ammo forever.
+    /// Mounts can share a pool: `AmmoType` + 128 names the pool's wëap (#138/#139).
     func testSharedAmmoPoolAcrossMountVariants() throws {
         var col = ResourceCollection()
         var ship = [UInt8](repeating: 0, count: 2000)
@@ -338,13 +284,11 @@ final class ShipSystemTests: XCTestCase {
         put16(&ammoOutfit, 6, 3); put16(&ammoOutfit, 8, 400)   // .ammunition names weapon 400 (the pod variant, unowned)
         col.add(Resource(type: NovaType.outfit, id: 301, name: "Raven Rocket", data: Data(ammoOutfit)))
 
-        // Pod variant (400) — never owned/mounted, just the ammo's nominal target.
         var pod = [UInt8](repeating: 0, count: 130)
         put16(&pod, 0, 15); put16(&pod, 4, 12); put16(&pod, 6, 8); put16(&pod, 8, -1); put16(&pod, 10, 1500)
         put16(&pod, 12, 272)   // AmmoType 272 → 128+272 = 400 (its own id)
         col.add(Resource(type: NovaType.weapon, id: 400, name: "Raven Rocket", data: Data(pod)))
 
-        // Turret variant (401) — owned/mounted, shares the pod's ammo pool.
         var turretWeapon = [UInt8](repeating: 0, count: 130)
         put16(&turretWeapon, 0, 20); put16(&turretWeapon, 4, 12); put16(&turretWeapon, 6, 6); put16(&turretWeapon, 8, -1); put16(&turretWeapon, 10, 1300)
         put16(&turretWeapon, 12, 272)   // AmmoType 272 → 128+272 = 400 (the pod's id, NOT its own 401)
@@ -359,8 +303,7 @@ final class ShipSystemTests: XCTestCase {
     }
 
     func testSkillVarianceScalesSpeedAndThrustButNotTurn() throws {
-        // FL-15: scale = (range(2p + 1) + 100 − p) × 0.01 on top speed and
-        // thrust, times the government's SkillMult; turn is untouched.
+        // FL-15: (range(2p + 1) + 100 − p) × 0.01 on speed and thrust, times SkillMult.
         var col = ResourceCollection()
         var ship = [UInt8](repeating: 0, count: 2000)
         put16(&ship, 4, 200)   // accel
@@ -417,8 +360,6 @@ final class ShipSystemTests: XCTestCase {
         ship.step(1.0, intent: intent, tuning: .default)
         XCTAssertTrue(ship.afterburnerActive)
         XCTAssertEqual(ship.fuel, before - 37 * 0.999, accuracy: 0.001, "ModVal × 0.0333 per tick")
-        // While the burner is still lit (fuel remaining), top speed exceeds the
-        // un-boosted maximum. (Run only long enough to accelerate, not drain dry.)
         for _ in 0..<20 { ship.step(0.1, intent: intent, tuning: .default) }
         XCTAssertGreaterThan(ship.fuel, 0, "still burning")
         XCTAssertTrue(ship.afterburnerActive)
@@ -451,14 +392,7 @@ final class ShipSystemTests: XCTestCase {
 
     // MARK: `shïp.DefaultItems` is player-only
 
-    /// The Bible on `DefaultItems`: "Up to eight default items with which to equip
-    /// this ship **when the player buys or captures one**. Note that AI-controlled
-    /// ships will ignore these fields."
-    ///
-    /// The test hull (128) ships with outfit 200 preinstalled, which grants +50
-    /// shield, +30 cargo, an afterburner and weapon 129. A player-built ship gets
-    /// all of that; an AI-spawned one gets none of it and flies the bare hull with
-    /// only its own stock weapon (128).
+    /// `DefaultItems` apply when the player buys or captures; AI ships ignore them (Bible).
     func testAIShipsIgnoreDefaultItemsButThePlayerGetsThem() throws {
         let galaxy = Galaxy(game: makeGame())
 
@@ -476,8 +410,6 @@ final class ShipSystemTests: XCTestCase {
         XCTAssertEqual(Set(npc.weapons.map(\.spec.id)), [128],
                        "an NPC flies its hull's own stock armament, nothing more")
 
-        // Extra outfits passed in explicitly (a captured hull, a mission grant)
-        // still apply — only the hull's *own* defaults are suppressed.
         let equipped = try XCTUnwrap(galaxy.makeLoadedShip(128, extraOutfits: [200: 1],
                                                            includeDefaultItems: false))
         XCTAssertEqual(equipped.maxShield, 150)
@@ -485,7 +417,6 @@ final class ShipSystemTests: XCTestCase {
 
     // MARK: disable-only weapons (`wëap.Flags2` 0x1000)
 
-    /// Fire `weapon` at a fresh 100-armor NPC for 4 seconds and report its state.
     private func pound(with weapon: WeaponSpec) -> Ship {
         let attacker = Ship(name: "A", stats: ShipStats(maxSpeed: 300, acceleration: 200, turnRate: .pi))
         let world = World(player: attacker)
@@ -514,14 +445,11 @@ final class ShipSystemTests: XCTestCase {
     }
 
     func testDisableOnlyWeaponCripplesButNeverKills() {
-        // Enough armor damage per shot (1000 vs 100 armor) to vaporize the target
-        // outright — the flag is the only thing standing between it and a kill.
         let victim = pound(with: stunner(disablesOnly: true))
         XCTAssertTrue(victim.isAlive, "a disable-only weapon must never finish a ship off")
         XCTAssertTrue(victim.disabled, "…but it does carry it down to a boardable hulk")
 
-        // The identical weapon without the flag kills it, so the difference is
-        // the flag and nothing else.
+        // `wëap` Flags2 0x1000.
         let killed = pound(with: stunner(disablesOnly: false))
         XCTAssertFalse(killed.isAlive, "the same weapon without Flags2 0x1000 destroys the target")
     }

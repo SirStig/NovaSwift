@@ -1,15 +1,11 @@
 import Foundation
 
-/// Decoder for classic Mac OS `cicn` (color icon) resources — small indexed-color
-/// icon+mask pairs EV Nova uses for interface controls (list/grid scroll arrows,
-/// checkboxes, etc.), as distinct from `PICT` (direct-color backgrounds/pictures).
-///
-/// Layout reference: Graphite `quickdraw/cicn.cpp` + `clut.cpp` (Inside Macintosh, Imaging).
+/// Layout per Graphite `quickdraw/cicn.cpp` and `clut.cpp`.
 public enum CICN {
     public static func decode(_ data: Data) throws -> SpriteSheet {
         let r = BinaryReader(data, bigEndian: true)
 
-        // Pixmap header (50 bytes on disk; leading baseAddr is unused for cicn).
+        // 50 bytes on disk; baseAddr unused.
         try r.advance(4)                        // baseAddr
         let rowBytes = Int(try r.readU16() & 0x7FFF)
         let top = Int(try r.readI16()), left = Int(try r.readI16())
@@ -30,7 +26,7 @@ public enum CICN {
 
         try r.advance(4)                         // mask baseAddr
         let maskRowBytes = Int(try r.readU16())
-        // Rect is top, left, bottom, right.
+        // top, left, bottom, right.
         let maskTop = Int(try r.readI16()); try r.advance(2)
         let maskBottom = Int(try r.readI16()); try r.advance(2)
         let maskHeight = maskBottom - maskTop
@@ -88,8 +84,7 @@ public enum CICN {
                             surfaceWidth: width, surfaceHeight: height, rgba: rgba)
     }
 
-    /// Classic `ColorTable`: seed(4) + flags(2) + (count-1)(2), then `count`
-    /// entries of value(2) + r/g/b(2 each, 0-65535 scaled to 0-255).
+    /// seed(4), flags(2), count-1(2), then value(2) + r/g/b(2 each).
     private static func readCLUT(_ r: BinaryReader) throws -> [(UInt8, UInt8, UInt8)] {
         try r.advance(4) // seed
         _ = try r.readU16() // flags

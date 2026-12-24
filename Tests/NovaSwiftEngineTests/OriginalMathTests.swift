@@ -1,8 +1,7 @@
 import XCTest
 @testable import NovaSwiftEngine
 
-/// C-1: `Math_AngleFromVector2D` (0x004619b0) against values the original
-/// returned under the function oracle (args are `p1 − p2`, screen +y down).
+/// C-1 (0x004619b0): args are `p1 − p2`, +y down.
 final class OriginalMathTests: XCTestCase {
 
     func testAnchorsMatchTheOracle() {
@@ -20,8 +19,7 @@ final class OriginalMathTests: XCTestCase {
         XCTAssertEqual(OriginalMath.atanTable[50], 26)
     }
 
-    /// A target exactly up-right of the shooter reads 46, not 45; the
-    /// report's worked example reads 47 where `floor(atan2)` gives 46.
+    /// Up-right reads 46, not 45.
     func testEngineBearingConvertsToScreenSpace() {
         XCTAssertEqual(OriginalMath.bearing(from: Vec2(0, 0), to: Vec2(1, 1)), 46)
         XCTAssertEqual(OriginalMath.bearing(from: Vec2(0, 0), to: Vec2(0, 10)), 0)
@@ -35,8 +33,7 @@ final class OriginalMathTests: XCTestCase {
         }
     }
 
-    /// (dx, dy, bearing) from `Oracle().call(0x4619b0, [F32(dx), F32(dy)])`
-    /// after `call(0x461830)` builds the tables.
+    /// From oracle 0x4619b0 after 0x461830 builds the tables.
     static let fixture: [(Double, Double, Int)] = [
         (-704.7, -1396.6, 154),
         (603.7, -1710.3, 199),

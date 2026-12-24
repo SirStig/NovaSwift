@@ -12,7 +12,6 @@ struct StellarRec: Identifiable {
     var govt: Int
     var slot: Int
     var provenance: Provenance
-    /// Frame-animation fields of the spöb (nil = still).
     var anim: StellarAnimParams? = nil
     var point: CGPoint { CGPoint(x: x, y: y) }
 }
@@ -24,16 +23,11 @@ struct SystemExit: Identifiable {
     var dy: CGFloat
 }
 
-/// Star System editor: 2D layout of one system's stellars with their real
-/// sprites, an inspector for the selected stellar and the system itself, and
-/// an optional embedded live game preview that re-renders as you edit.
 struct SystemEditorView: View {
     @ObservedObject var model: EditorModel
     @StateObject private var sprites = StellarSpriteCache()
     @StateObject private var preview = EditorPreviewModel()
     @EnvironmentObject private var app: AppModel
-    /// Steps animated stellars' frames while the layout canvas is on screen (not observable:
-    /// the TimelineView below redraws the canvas).
     @State private var clock = StellarAnimationClock()
 
     enum Mode: String, CaseIterable { case layout = "Layout", split = "Split", preview = "Preview" }
@@ -47,7 +41,6 @@ struct SystemEditorView: View {
     @State private var exits: [SystemExit] = []
     @State private var drag: Drag = .none
     @State private var liveDelta = CGSize.zero
-    /// Held by @State (not observed) so hover only redraws the hover layer + readout.
     @State private var hover = MapHoverState()
     @State private var snap = false
     @State private var showRings = true
@@ -56,7 +49,6 @@ struct SystemEditorView: View {
     @State private var toast: String?
     @State private var toastTask: Task<Void, Never>?
     @State private var lastFit: Int?
-    /// System the live preview was last framed for (re-framed only on a switch).
     @State private var previewSystem: Int?
     @State private var derivedRevision = -1
     @State private var derivedSystem: Int?
@@ -97,8 +89,6 @@ struct SystemEditorView: View {
         .preferredColorScheme(.dark)
         .tint(novaAmber)
         .onAppear {
-            // First frame: layout from the document (≤16 stellars, cheap). The live
-            // preview is requested one tick later so the tool switch paints first.
             sprites.bindHD(app: app, base: model.base)
             refreshDerived(); fitIfNeeded()
             Task { @MainActor in
@@ -122,8 +112,6 @@ struct SystemEditorView: View {
 
     private func refreshDerived(force: Bool = false) {
         guard let sid = systemID else { stellars = []; exits = []; return }
-        // Skip when the last single edit touched neither systems nor stellars
-        // (typing in an unrelated field shouldn't re-read the layout).
         let rev = model.revision
         if !force, derivedSystem == sid, rev == derivedRevision + 1,
            model.lastChanged.allSatisfy({ $0.type != NovaType.syst && $0.type != NovaType.spob }) {
@@ -142,7 +130,6 @@ struct SystemEditorView: View {
                               slot: i + 1, provenance: doc.provenance(NovaType.spob, id) ?? .base,
                               anim: StellarAnimParams(r))
         }
-        // Direct sÿst decodes for this system and its ≤16 neighbours; no NovaGame needed.
         guard let meRes = doc.resource(NovaType.syst, sid) else { exits = []; return }
         let me = SystRes(meRes)
         exits = me.links.compactMap { l in
@@ -157,8 +144,6 @@ struct SystemEditorView: View {
         let firstLook = previewSystem != sid
         previewSystem = sid
         preview.update(collection: model.effective, systemID: sid, base: model.base)
-        // A new system opens framed on its centre, zoomed out enough to show
-        // the inner stellars (1× is the in-flight view — mostly empty space).
         if firstLook {
             preview.zoom = 3
             preview.resetCamera()
@@ -253,7 +238,6 @@ struct SystemEditorView: View {
 
     private var layoutPane: some View {
         ZStack {
-            // Modest 12 fps clock, paused unless an animated stellar is actually on screen.
             TimelineView(.animation(minimumInterval: 1.0 / 12, paused: !needsAnimationClock)) { tl in
                 Canvas(rendersAsynchronously: false) { ctx, sz in draw(&ctx, sz, date: tl.date) }
             }
@@ -346,8 +330,6 @@ struct SystemEditorView: View {
                                 stellarList(sid)
                             }
                         } else {
-                            // The panel builds dozens of pickers; show a skeleton for the
-                            // first frame so opening the tool / tab is instant.
                             DeferredContent {
                                 SystemPanel(model: model, systemID: sid, onSelectStellar: { id in
                                     model.selection = ResourceKey(NovaType.spob, id); tab = .stellar
@@ -543,14 +525,11 @@ struct SystemEditorView: View {
         return steps.first { $0 >= target } ?? 10000
     }
 
-    /// A stellar's centre is inside the canvas (plus a margin for its sprite).
     private func isVisible(_ s: StellarRec, margin: CGFloat = 80) -> Bool {
         let p = vp.toScreen(s.point, size)
         return p.x > -margin && p.y > -margin && p.x < size.width + margin && p.y < size.height + margin
     }
 
-    /// Whether the animation clock needs to run: some visible stellar has a multi-frame
-    /// sheet and an authored animation (looked up without starting decodes).
     private var needsAnimationClock: Bool {
         mode != .preview && stellars.contains { s in
             s.anim != nil && (sprites.peek(type: s.type)?.isAnimatable ?? false) && isVisible(s)
@@ -590,12 +569,9 @@ struct SystemEditorView: View {
                 r += step; n += 1
             }
         }
-        // System centre (the star / jump origin).
         ctx.fill(Path(ellipseIn: CGRect(x: o.x - 4, y: o.y - 4, width: 8, height: 8)), with: .color(.yellow.opacity(0.7)))
 
-        // Hyperlink exits.
-        // Exits sit on the canvas border along the ray from the system centre,
-        // so they never land among the stellars when zoomed out.
+        // Exits sit on the canvas border so they don't land among stellars when zoomed out.
         let inset = CGRect(origin: .zero, size: sz).insetBy(dx: 46, dy: 38)
         let c0 = vp.toScreen(.zero, sz)
         let origin = CGPoint(x: min(max(c0.x, inset.minX), inset.maxX), y: min(max(c0.y, inset.minY), inset.maxY))
@@ -632,8 +608,7 @@ struct SystemEditorView: View {
             let selected = model.selection == ResourceKey(NovaType.spob, s.id)
             var half: CGFloat = 14
             if let e = entry {
-                // At least 28 pt on screen: the fit for a system with a far-out
-                // wormhole is ~5%, which would shrink planets to specks.
+                // At least 28 pt: a far wormhole can shrink the fit to ~5%.
                 let scale = max(vp.zoom, 28 / max(1, max(e.size.width, e.size.height)))
                 let r = CGRect(x: p.x - e.size.width * scale / 2, y: p.y - e.size.height * scale / 2,
                                width: e.size.width * scale, height: e.size.height * scale)
@@ -645,7 +620,6 @@ struct SystemEditorView: View {
                 ctx.draw(ctx.resolve(Image(decorative: shown, scale: 1)), in: r)
                 half = max(r.width, r.height) / 2
             } else {
-                // Sprite still decoding (or none for this type): government-coloured disc.
                 let tint = GalaxyMapData.shared.color(s.govt)
                 ctx.fill(Path(ellipseIn: CGRect(x: p.x - 12, y: p.y - 12, width: 24, height: 24)), with: .color(tint.opacity(0.35)))
                 ctx.stroke(Path(ellipseIn: CGRect(x: p.x - 12, y: p.y - 12, width: 24, height: 24)),
@@ -662,7 +636,6 @@ struct SystemEditorView: View {
             case .override: ctx.fill(Path(ellipseIn: CGRect(x: p.x + max(half, 8) * 0.7, y: p.y - max(half, 8) - 2, width: 6, height: 6)), with: .color(.orange))
             default: break
             }
-            // Below the sprite, or above it when that spot is taken.
             let text = "\(s.slot). \(s.name)"
             let lw = CGFloat(text.count) * 5.6 + 6
             var lp = CGPoint(x: p.x, y: p.y + max(half, 8) + 12)
@@ -690,8 +663,6 @@ struct SystemEditorView: View {
     }
 }
 
-/// Hover ring for the stellar under the pointer, drawn in its own layer so mouse
-/// moves don't redraw the layout canvas.
 struct StellarHoverLayer: View {
     @ObservedObject var hover: MapHoverState
     let stellars: [StellarRec]

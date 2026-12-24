@@ -1,18 +1,6 @@
 #!/usr/bin/env bash
-# Run godot/tests/plugins_load_selfcheck.gd over every plug-in in data/plugins and print a PASS/FAIL table.
-#
-# Each scenario is staged in a scratch folder (symlinks only -- nothing under data/ is modified, the user's real
-# Godot pilots / prefs / ~/Library/Application Support/NovaSwift are never touched) and loaded two ways:
-#   1. the shared Swift code the Apple app uses:  novaswift-extract merged-counts   (per-type resource counts)
-#   2. Godot headless through the bridge, like the Plugins screen:  NovaPlugins + reload
-# then the Godot run must reproduce the counts exactly and play a pilot (take off, render, land, services,
-# galaxy map, jump) without SCRIPT ERROR / bridge errors / missing graphics or sounds.
-#
-#   scripts/plugins-check.sh                 all scenarios
-#   scripts/plugins-check.sh "Femme Fatale"  scenarios whose name contains the text
-#   PLUGCHECK_ALL=1 ...                      run the full pilot flow for every start scenario (slow)
-#   PLUGCHECK_NOFLOW=1 ...                   load + parity + asset checks only
-#   PLUGCHECK_KEEP=1 ...                     keep the scratch folder
+# Loads each data/plugins entry via the shared Swift merge and headless Godot, comparing counts and playing a pilot.
+# scripts/plugins-check.sh [name filter]  (PLUGCHECK_ALL=1, PLUGCHECK_NOFLOW=1, PLUGCHECK_KEEP=1)
 set -uo pipefail
 cd "$(dirname "$0")/.."
 REPO="$PWD"
@@ -28,13 +16,11 @@ command -v godot >/dev/null || { echo "godot not on PATH" >&2; exit 2; }
 
 rm -rf "$WORK"; mkdir -p "$WORK/src" "$WORK/logs"
 
-# Shields ships zipped: unpack to scratch (data/ stays untouched).
 if [ -f "$PLUG/Shields.zip" ]; then
   mkdir -p "$WORK/unz"; unzip -q -o "$PLUG/Shields.zip" -d "$WORK/unz"
 fi
 
-# link_tree SRC DST : mirror a folder with real directories and symlinked files (so isDirectory is true and
-# loose media files -- mp3, mov -- sit where the plug-in put them).
+# Real directories with symlinked files, so isDirectory is true.
 link_tree() {
   local src="$1" dst="$2"
   mkdir -p "$dst"
@@ -45,7 +31,7 @@ link_tree() {
   done < <(find "$src" -mindepth 1 ! -name '.DS_Store' -print0)
 }
 
-# "TC<-Plug-in" puts Plug-in's resource files into the total conversion's own Plug-Ins folder (the .nplay layout).
+# "TC<-Plug-in" puts the plug-in in the conversion's own Plug-Ins folder (.nplay layout).
 stage_entry() {   # stage_entry <name relative to data/plugins, or unz/...> <plugdir>
   local name="$1" dest="$2" src
   if [[ "$name" == *"<-"* ]]; then
@@ -67,9 +53,7 @@ stage_entry() {   # stage_entry <name relative to data/plugins, or unz/...> <plu
   else ln -s "$src" "$dest/$(basename "$name")"; fi
 }
 
-# name | entries (+ separated) | enable ids (comma, manual order; empty = original rule + first TC)
-#      | per-TC add-ons "<TC id>=<id>[,<id>...]" (installed plug-ins put on the conversion's own list, NOT staged
-#        into its Plug-Ins folder: the shared TCAddOns list both apps persist)
+# name | entries (+) | enable ids (empty = original rule + first TC) | per-TC add-ons "<TC>=<id>,..."
 SCENARIOS=(
   "BASE (no plug-in)||"
   "ARPIA2|ARPIA2|"
@@ -107,15 +91,12 @@ for sc in "${SCENARIOS[@]}"; do
     IFS='+' read -ra ents <<<"$entries"
     for e in "${ents[@]}"; do stage_entry "$e" "$sd/plugins"; done
   fi
-  # 1. reference: the shared Swift merge Apple uses
   ref="$sd/ref.json"
   ref_args=("$DATA" "$sd/plugins"); [ -n "$enable" ] && ref_args+=("$enable")
   tcids=""; [ -n "$tcadd" ] && tcids="${tcadd#*=}"
   NOVASWIFT_TC_ADDONS="$tcids" "$EXTRACT" merged-counts "${ref_args[@]}" >"$ref" 2>"$sd/ref.err" || echo '{}' >"$ref"
-  # media reference: every dësc movie / TC font and whether the shared Swift resolution finds the file
   media="$sd/media.json"
   NOVASWIFT_TC_ADDONS="$tcids" "$EXTRACT" desc-movies "${ref_args[@]}" >"$media" 2>"$sd/media.err" || echo '{}' >"$media"
-  # 2. Godot
   log="$WORK/logs/$slug.log"
   NOVA_DATA_DIR="$DATA" NOVA_PLUGINS_DIR="$sd/plugins" NOVA_PLUGIN_HOME="$sd/home" \
   NOVA_PLUGIN_STATE="$sd/home/plugins-state.json" NOVA_PLUGIN_OFFLINE=1 NOVA_PILOTS_DIR="$sd/pilots" \
@@ -125,7 +106,7 @@ for sc in "${SCENARIOS[@]}"; do
     godot --headless --path godot -s res://tests/plugins_load_selfcheck.gd >"$log" 2>&1
   rc=$?
   grep -E "SCRIPT ERROR|Parse Error|Compile Error|^ERROR:|^WARNING:|bridge error" "$log" | grep -v "ObjectDB instance" | sort -u >"$sd/errors.txt"
-  # engine/UI noise that also appears with no plug-in (the BASE run, first in the table) is not the plug-in's
+  # Errors also present in the BASE run aren't the plug-in's.
   if [ -f "$WORK/base-errors.txt" ]; then errs=$(comm -23 "$sd/errors.txt" "$WORK/base-errors.txt" | wc -l | tr -d ' ')
   else errs=0; cp "$sd/errors.txt" "$WORK/base-errors.txt"; fi
   [ "$errs" != 0 ] && comm -23 "$sd/errors.txt" "$WORK/base-errors.txt" | head -5 | sed 's/^/     ! /' 
@@ -139,8 +120,7 @@ for sc in "${SCENARIOS[@]}"; do
   echo ">> $name: $verdict  (log $log)"
 done
 
-# ---- phase 2: install through the bridge's Import (zip / loose .rez), as the Plugins screen does ----------------
-# zip or file | scenario whose merged counts it must reproduce ("-" = none) | bundle ids to enable (manual)
+# zip or file | scenario whose counts it must match ("-" = none) | ids to enable
 IMPORTS=(
   "ARPIA2.zip|ARPIA2|"
   "Cold_Fusion_for_Nova_1.0.1.zip|Cold Fusion for Nova 1.0.1|"

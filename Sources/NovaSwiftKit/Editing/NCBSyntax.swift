@@ -1,36 +1,27 @@
 import Foundation
 
-/// Static syntax checking and reference extraction for Nova control-bit (NCB)
-/// expressions. The runtime interpreter lives in `NovaSwiftStory` (not a
-/// dependency of this module), so this is a small independent checker built
-/// from the Nova Bible and the interpreter's documented quirks: it finds what
-/// the game would silently ignore or misread, and lists the resources an
-/// expression touches (for the reference graph and renumbering).
+/// Independent of the `NovaSwiftStory` interpreter; finds what the game would ignore or misread.
 public enum NCBSyntax {
 
     public struct Issue: Sendable, Hashable {
         public enum Severity: Sendable { case error, warning }
         public let severity: Severity
         public let message: String
-        /// Character offset in the expression.
         public let offset: Int
     }
 
-    /// One resource-bearing operand, e.g. `S781` → mission 781.
+    /// e.g. `S781` → mission 781.
     public struct Operand: Sendable, Hashable {
         public let letter: Character
         public let value: Int
-        /// Offset of the first digit and digit count, for rewriting.
         public let digitStart: Int
         public let digitCount: Int
-        /// The resource it names, when the operator names one.
         public let resource: ResourceKey?
     }
 
     public static let maxBit = 9999
 
 
-    /// SET operators that name a resource, and the type they name.
     static let setResourceOps: [Character: FourCharCode] = [
         "S": NovaType.mission, "A": NovaType.mission, "F": NovaType.mission,
         "G": NovaType.outfit, "D": NovaType.outfit,
@@ -40,7 +31,7 @@ public enum NCBSyntax {
         "Y": NovaType.spob, "U": NovaType.spob,
         "P": NovaType.snd, "T": NovaType.strList,
     ]
-    /// Valid operand ranges (the interpreter ignores operands outside them).
+    /// The interpreter ignores operands outside these.
     static let setRanges: [Character: ClosedRange<Int>] = [
         "S": 128...1127, "A": 128...1127, "F": 128...1127, "G": 128...639, "D": 128...639,
         "C": 128...895, "E": 128...895, "H": 128...895, "K": 128...255, "L": 128...255,
@@ -49,8 +40,7 @@ public enum NCBSyntax {
     private static let setOpcodes = Set("!ACDEFGHKLMNPQSTUXY^")
 
 
-    /// Walks a SET expression the way the interpreter does: opcode letters arm a
-    /// command, digits accumulate, any other byte executes it.
+    /// Like the interpreter: letters arm a command, digits accumulate, any other byte executes.
     private static func scanSet(_ text: String) -> (operands: [Operand], issues: [Issue]) {
         let chars = Array(text)
         var operands: [Operand] = []
@@ -139,8 +129,7 @@ public enum NCBSyntax {
         if let first = chars.first, !"bB(!pPgGoOeE[".contains(first) {
             err("A test expression must start with b, o, e, p, g, !, ( or [; this one always evaluates to false", 0)
         }
-        // Per-group state: did the last token complete an operand, and which
-        // binary operators appeared (mixing them is order-dependent).
+        // Mixing binary operators is order-dependent.
         struct Group { var needOperand = true; var ops = Set<Character>(); var open: Character? }
         var stack = [Group()]
         var i = 0
@@ -215,8 +204,7 @@ public enum NCBSyntax {
         kind == .test ? operands(test: text) : operands(set: text)
     }
 
-    /// Rewrites the numbers of resource operands (renumbering support). `map`
-    /// returns the new id for a (type, old id), or nil to leave it.
+    /// `map` returns nil to keep an id.
     public static func rewrite(_ text: String, kind: NCBKind, map: (FourCharCode, Int) -> Int?) -> String {
         var chars = Array(text)
         let ops = operands(text, kind: kind).filter { $0.resource != nil }.sorted { $0.digitStart > $1.digitStart }

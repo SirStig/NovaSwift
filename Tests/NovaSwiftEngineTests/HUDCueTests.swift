@@ -1,7 +1,7 @@
 import XCTest
 @testable import NovaSwiftEngine
 
-/// M-1: the Red Alert edge detector of 0x0044aa70 / 0x0044d371.
+/// 0x0044aa70 / 0x0044d371.
 final class HUDCueTests: XCTestCase {
 
     func testRedAlertPlaysOnceOnTheRisingEdge() {
@@ -9,7 +9,6 @@ final class HUDCueTests: XCTestCase {
         var threat = false
         XCTAssertFalse(cue.advance(rawCalls: 120, lowVolume: false, inEscapePod: false) { threat })
         threat = true
-        // The check runs only on every 60th frame.
         var fired = 0
         for _ in 0..<200 where cue.advance(rawCalls: 1, lowVolume: false, inEscapePod: false, threat: { threat }) {
             fired += 1
@@ -22,8 +21,7 @@ final class HUDCueTests: XCTestCase {
                       "a threat that clears and returns sounds again")
     }
 
-    /// Input A / M3: E shows the panel, keys pick a group, orders go to that
-    /// group, and the panel fades a level a frame after 0x1e0 ticks.
+    /// Fades after 0x1e0 ticks.
     func testEscortCommandPanel() {
         var panel = EscortCommandPanel()
         XCTAssertEqual(panel.pressE(hasEscorts: false, now: 0), .noEscorts)

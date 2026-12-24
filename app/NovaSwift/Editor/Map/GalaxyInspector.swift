@@ -2,9 +2,6 @@
 import SwiftUI
 import NovaSwiftKit
 
-/// Right-hand inspector of the galaxy editor: the selected system (or
-/// nebula) with the fields authors reach for most. Everything writes through
-/// `EditorModel.setValue`.
 struct GalaxyInspector: View {
     @ObservedObject var model: EditorModel
     @ObservedObject var data: GalaxyMapData
@@ -17,7 +14,6 @@ struct GalaxyInspector: View {
     var onDeleteNebula: (Int) -> Void
 
     @EnvironmentObject private var app: AppModel
-    /// Stellar thumbnails for the system's stellar list (animated, HD when on).
     @StateObject private var sprites = StellarSpriteCache()
 
     var body: some View {
@@ -233,9 +229,6 @@ struct GalaxyInspector: View {
     }
 }
 
-/// A small stellar sprite for lists: every frame of an animated stellar at the spöb's own delay /
-/// bias / flags, on a modest 12 fps clock that only runs while the row is on screen and the
-/// sprite really animates. Falls back to a globe symbol while the sprite decodes (or has none).
 struct StellarThumbnail: View {
     @ObservedObject var sprites: StellarSpriteCache
     let collection: ResourceCollection

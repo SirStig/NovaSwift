@@ -1,7 +1,6 @@
 import Foundation
 import NovaSwiftKit
 
-/// What an import produced, shown to the player before the pilot is created.
 public struct EVNovaPilotImportSummary: Sendable {
     public var format: EVNovaPilotFile.Format
     public var pilotName: String
@@ -16,10 +15,9 @@ public struct EVNovaPilotImportSummary: Sendable {
     public var activeMissions: Int
     public var escorts: Int
     public var controlBits: Int
-    /// Content the data set doesn't contain (usually a missing plug-in), lossy
-    /// repairs, and ambiguities. The import still succeeds.
+    /// Missing content, lossy repairs, ambiguities; import still succeeds.
     public var warnings: [String] = []
-    /// Stored fields that NovaSwift has no counterpart for (not carried over).
+    /// Fields with no NovaSwift counterpart.
     public var unmapped: [String] = []
 }
 
@@ -28,12 +26,9 @@ public struct EVNovaPilotImportResult: Sendable {
     public var summary: EVNovaPilotImportSummary
 }
 
-/// Turns decoded original-pilot blocks into a native `PlayerState` (the "Pilot
-/// converter"). Every offset below is the Windows block layout; see
-/// `docs/reverse-engineering/PILOT_IMPORT.md` for the field-by-field mapping.
+/// Offsets are the Windows block layout; see docs/reverse-engineering/PILOT_IMPORT.md.
 public enum EVNovaPilotImporter {
 
-    /// Read and convert a pilot file in one step.
     public static func importPilot(from url: URL, game: NovaGame) throws -> EVNovaPilotImportResult {
         let blocks = try EVNovaPilotFile.load(url: url)
         return convert(blocks, pilotName: blocks.containerName, game: game)
@@ -90,8 +85,7 @@ public enum EVNovaPilotImporter {
         }
         if missingJunk > 0 { warnings.append("\(missingJunk) kind(s) of junk cargo are not in the loaded data and were dropped.") }
         p.fuel = Double(r.u16(1, 0x12))
-        // 0x10 (shield) is ignored by the original loader too: it reloads at full
-        // shield and armor. NovaSwift does the same (nil = full).
+        // 0x10 (shield) is ignored by the original too; nil = full.
 
         var missingOutfits: [Int] = []
         for i in 0..<0x200 {
@@ -215,9 +209,7 @@ public enum EVNovaPilotImporter {
         for i in 0..<0x400 {
             guard let pers = game.pers(128 + i) else { continue }
             if r.u16(2, 0x1806 + 2 * i) != 0 { grudges.insert(pers.id) }
-            // The saved flag means "alive and available"; it is also 0 for a
-            // përs whose ActiveOn doesn't hold, so only count it as a kill when
-            // the përs would otherwise be active.
+            // The flag is also 0 when ActiveOn fails, so only count a kill when the përs would be active.
             if r.u16(2, 0x1006 + 2 * i) == 0, pers.activeOn.isEmpty || engine.evaluate(test: pers.activeOn) {
                 defeated.insert(pers.id)
             }
@@ -360,8 +352,7 @@ public enum EVNovaPilotImporter {
             guard o + 4 <= b.count else { return 0 }
             return big ? EVNovaPilotFile.be32(b, o) : EVNovaPilotFile.le32(b, o)
         }
-        /// A fixed text field: a C string, or a Pascal string (classic Mac) when
-        /// the first byte is a plausible length and the text has no NUL in it.
+        /// C string, or Pascal (classic Mac) if the first byte is a plausible length and there's no NUL.
         func text(_ n: Int, _ o: Int, limit: Int) -> String {
             let b = n == 1 ? b1 : b2
             guard o + limit <= b.count else { return "" }

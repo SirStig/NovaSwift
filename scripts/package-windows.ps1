@@ -144,4 +144,4 @@ $enc = & "$Out\ffmpeg.exe" -hide_banner -encoders 2>&1 | Out-String
 if ($LASTEXITCODE -or $enc -notmatch " mjpeg ") { throw "bundled ffmpeg.exe does not run: $enc" }
 Compress-Archive -Path "$Out\*" -DestinationPath $Zip -Force
 Write-Host "OK $Zip"
-Write-Host "Next (release): scripts/release-sign.sh --version X.Y.Z --asset windows-x86_64=$Zip   (docs/UPDATER.md)"
+Write-Host "Next (release): scripts/release-sign.sh --version X.Y.Z --asset windows-x86_64=$Zip   (docs/development/RELEASING.md)"

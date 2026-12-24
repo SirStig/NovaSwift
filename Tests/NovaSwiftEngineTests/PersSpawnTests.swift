@@ -2,7 +2,6 @@ import XCTest
 @testable import NovaSwiftKit
 @testable import NovaSwiftEngine
 
-/// `pêrs` defense and weapon customization layered on a spawned hull.
 final class PersSpawnTests: XCTestCase {
 
     private func put16(_ b: inout [UInt8], _ off: Int, _ v: Int) {
@@ -10,7 +9,6 @@ final class PersSpawnTests: XCTestCase {
         b[off] = UInt8(u >> 8); b[off + 1] = UInt8(u & 0xff)
     }
 
-    /// A minimal, resolvable weapon (unguided, some damage).
     private func weapon(_ id: Int, name: String) -> Resource {
         var b = [UInt8](repeating: 0, count: 130)
         put16(&b, 0, 30); put16(&b, 2, 60); put16(&b, 4, 10); put16(&b, 6, 10)
@@ -18,7 +16,6 @@ final class PersSpawnTests: XCTestCase {
         return Resource(type: NovaType.weapon, id: id, name: name, data: Data(b))
     }
 
-    /// A 400-byte `përs` record with only the weapon-array fields set.
     private func pers(weapType: [Int], weapCount: [Int], ammoLoad: [Int] = [0, 0, 0, 0]) -> PersRes {
         var b = [UInt8](repeating: 0, count: 400)
         for i in 0..<4 { put16(&b, 12 + i * 2, weapType[i]) }
@@ -38,8 +35,6 @@ final class PersSpawnTests: XCTestCase {
         Spawner(galaxy: galaxy, table: SpawnTable())
     }
 
-    /// Exercise the public pinned-person spawn path rather than customizing a
-    /// ship directly, so both the resource decoder and live initial HP matter.
     private func spawnPerson(shieldMod: Int) throws -> Ship {
         var col = ResourceCollection()
         var hull = [UInt8](repeating: 0, count: 2000)
@@ -84,9 +79,7 @@ final class PersSpawnTests: XCTestCase {
 
     func testPersonStrengthMatchesOriginalFloat32Multiplier() throws {
         let ship = try spawnPerson(shieldMod: 130)
-        // Original loader: signed ShieldMod / 100 stored as Float32. The
-        // ordinary capacity helper multiplies in x87 without rounding the
-        // product back to Float32: 80 * 1.2999999523162842 is this exact value.
+        // Loader stores ShieldMod / 100 as Float32; x87 multiplies without rounding back.
         XCTAssertEqual(ship.maxArmor, 103.99999618530273)
         XCTAssertEqual(ship.armor, ship.maxArmor)
         XCTAssertEqual(ship.maxShield, 129.99999523162842)
@@ -110,8 +103,7 @@ final class PersSpawnTests: XCTestCase {
         XCTAssertTrue(ship.isAlive)
     }
 
-    /// AI-41: a negative ShieldMod scales nothing; the përs's shield and
-    /// armor are refilled to full every call (0x00433050).
+    /// AI-41 (0x00433050): negative ShieldMod refills every call.
     func testPersonNegativeStrengthRefillsEveryTick() throws {
         for modifier in [-1, -32768] {
             let ship = try spawnPerson(shieldMod: modifier)

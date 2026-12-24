@@ -2,20 +2,12 @@
 import SwiftUI
 import NovaSwiftKit
 
-/// Tab strip + router for the specialised inspectors. `InspectorView` wraps its normal
-/// editor (the schema form / graphic editor) in this; types without a specialised view
-/// just get the editor back, untouched.
-///
-///     shïp  → Overview | Form | HD / 3D        wëap → Overview | Form | HD / 3D
-///     oütf  → Overview | Form                  shän → Layers & Hardpoints | Form | HD / 3D
-///     spïn, rlëD, PICT, spöb, bööm, röid → Editor | HD / 3D
 struct SpecializedInspectorRouter<Fallback: View>: View {
     @ObservedObject var model: EditorModel
     let env: EditorEnv
     let key: ResourceKey
     @ViewBuilder var fallback: () -> Fallback
 
-    /// Remembered per resource type so browsing ships keeps you on the Overview.
     @State private var chosen: [UInt32: SpecTab] = [:]
 
     static func tabs(for type: NovaSwiftKit.FourCharCode) -> [SpecTab] {
@@ -58,7 +50,6 @@ struct SpecializedInspectorRouter<Fallback: View>: View {
         }
     }
 
-    /// A navigation (Changes → HD row) can ask for a specific tab; honour it if this type has it.
     private func applyRequestedTab(_ tabs: [SpecTab]) {
         guard let raw = model.requestedInspectorTab else { return }
         if let tab = SpecTab(rawValue: raw), tabs.contains(tab) { chosen[key.type.rawValue] = tab }

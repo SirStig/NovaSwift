@@ -1,22 +1,6 @@
 #!/usr/bin/env bash
-# Build the tiny, decode-only ffmpeg the Godot frontend bundles to play the original's
-# QuickTime movies (Race 1-4.mov = MPEG-4 Part 2 in .mov) and plug-in movies / ".mov" music.
-#
-#   scripts/build-mini-ffmpeg.sh [macos|linux|windows]     (default: the host platform)
-#
-# Output: godot/bin/ffmpeg/<platform>/ffmpeg[.exe] + LICENSE.txt  (git-ignored; godot/bin/*
-# is excluded from every export preset, the packaging scripts copy it beside the executable).
-#
-# Everything is disabled except what godot/Movies.gd's "frames" path needs:
-#   mov demuxer -> legacy QuickTime / MPEG video + audio decoders -> fps/scale ->
-#   mjpeg -> image2 (JPEG frame sequence)   and   pcm_s16le -> wav (audio track).
-# No Theora encoder: Movies.gd falls back to the frame cache automatically.
-#
-# LGPL-2.1 build (no --enable-gpl / --enable-nonfree, no external libs). It ships as a
-# separate executable, never linked into the game; LICENSE.txt names the exact source.
-#
-# linux / windows build inside a linux/amd64 container (same runtime as
-# package-linux-docker.sh): linux on glibc 2.35 (Steam Deck floor), windows via mingw-w64.
+# Decode-only LGPL-2.1 ffmpeg for QuickTime movies, shipped as a separate executable.
+# scripts/build-mini-ffmpeg.sh [macos|linux|windows]  (linux/windows build in a container)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -34,7 +18,6 @@ OUT="godot/bin/ffmpeg/$PLAT"
 WORK=".ffmpeg-build"          # git-ignored source + object cache
 mkdir -p "$WORK" "$OUT"
 
-# --- linux / windows from a non-Linux host: re-run this script in a container ------
 if [ "$PLAT" != "macos" ] && [ "$(uname -s)" != "Linux" ]; then
   RT=""
   for c in docker podman; do
@@ -45,7 +28,6 @@ if [ "$PLAT" != "macos" ] && [ "$(uname -s)" != "Linux" ]; then
     bash -lc "scripts/build-mini-ffmpeg.sh $PLAT"
 fi
 
-# --- source ----------------------------------------------------------------------
 TARBALL="$WORK/ffmpeg-$FF_VER.tar.xz"
 if [ ! -f "$TARBALL" ]; then
   echo "→ downloading $FF_URL"
@@ -60,11 +42,8 @@ SRC="$WORK/src-$PLAT"
 rm -rf "$SRC"; mkdir -p "$SRC"
 tar -xJf "$TARBALL" -C "$SRC" --strip-components=1
 
-# --- configure ---------------------------------------------------------------------
-# Video: every codec a classic-Mac / early-2000s QuickTime file realistically carries, plus
-# H.264/HEVC for modern plug-in movies (7.1.1 h264 also needs hevc to link: h2645_sei.o).
+# 7.1.1 h264 needs hevc to link (h2645_sei.o).
 DECODERS="mpeg4,h263,h264,hevc,mpeg1video,mpeg2video,mjpeg,cinepak,svq1,svq3,qtrle,rpza,smc,rawvideo,png,gif,msrle,msvideo1,indeo3"
-# Audio: QuickTime IMA4 / MACE / QDesign / PCM variants, MP3, AAC, ALAC.
 DECODERS="$DECODERS,adpcm_ima_qt,adpcm_ima_wav,adpcm_ms,mace3,mace6,qdm2,qdmc,mp1,mp2,mp3,aac,alac,pcm_s8,pcm_u8,pcm_s16be,pcm_s16le,pcm_s24be,pcm_s24le,pcm_s32be,pcm_f32be,pcm_alaw,pcm_mulaw"
 
 ARGS=(

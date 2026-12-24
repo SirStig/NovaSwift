@@ -4,8 +4,7 @@ import Crypto
 import FoundationNetworking
 #endif
 
-/// Downloads catalog artwork once and keeps it: in memory for the session and
-/// on disk between launches. Concurrent requests for one URL share a download.
+/// Concurrent requests for one URL share a download.
 public actor RemoteImageCache {
     public typealias Fetch = @Sendable (URL) async throws -> Data
 
@@ -15,7 +14,7 @@ public actor RemoteImageCache {
     private let fetch: Fetch
     private var memory: [URL: Data] = [:]
     private var inFlight: [URL: Task<Data, Error>] = [:]
-    /// Links that just failed, so a dead host isn't hit again by every card that scrolls by.
+    /// Recently failed links, so dead hosts aren't retried per card.
     private var failedAt: [URL: Date] = [:]
     private static let retryAfter: TimeInterval = 600
 

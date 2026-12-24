@@ -1,36 +1,10 @@
 import Foundation
 
-// Prose spec (no decompiled code is reproduced here).
-//
-// `rlë8` is the 8-bit, palette-indexed twin of `rlëD`. Ground truth from the original
-// executable (Ghidra addresses, ~/Projects/evnova-re):
-//  - 0x00474e90 Sprite_CreateFromMultiFrameResource asks the main display device for its
-//    depth (0x0047b7c0) and loads resource type 0x726c9138 ('rl' 0x91 '8', i.e. rlë8) ONLY when
-//    the depth is exactly 8; every other depth loads 0x726c9144 (rlëD). So the original never
-//    touches an rlë8 on a 16/32-bit display, and NovaSwift (always direct colour) therefore
-//    correctly ignores rlë8 in-game. This decoder exists for the editor preview / tools.
-//  - The header is shared with rlëD: width, height, bit depth, palette id, frame count (u16 each,
-//    big-endian; offsets 0/2/4/6/8), 6 reserved bytes = 16 bytes. The frame loop at 0x00474e90
-//    reads the same fields for both depths.
-//  - 0x00472190 SpriteRleCommandStream_SkipToRowCount shows the stream grammar shared by both
-//    depths: 32-bit tokens, opcode = high byte, count = low 24 bits. 0 = end of frame,
-//    1 = line start (count = byte length of that row's body, so a reader can skip the row),
-//    2 = literal pixels (count bytes inline, then padded to a 4-byte boundary),
-//    3 = transparent run (count bytes of skipped pixels). Opcode 4 (repeat of a 4-byte pattern)
-//    is handled by the rlëD loader in the same family (evnova-decomp rle_sprite_sheet.cpp).
-//  - For 8-bit, one byte is one pixel, so counts are pixel counts. Opcode 4 is read as a 4-byte
-//    pattern cycled across `count` pixels (the 8-bit analogue of the 16-bit two-pixel pattern).
-//    NOTE: opcode 4 for 8-bit and the exact palette are inferred, not observed: no rlë8 ships
-//    in Nova.rez or any available plug-in.
-//  - Palette: the original draws through the device colour table of the 8-bit screen (the
-//    Mac system palette, 'clut' 8). Index 0 is white and 255 is black in that table. The header
-//    palette id is carried but not interpreted. Callers can pass a custom 256-entry palette.
+// `rlë8`: the original loads it only on an 8-bit display (0x00474e90, 0x0047b7c0), so the game ignores it; this is for the editor.
+// 16-byte header like rlëD. Tokens (0x00472190): 0 end, 1 line, 2 literal (pad 4), 3 skip, 4 repeat. Op 4 and the 'clut' 8 palette are inferred; none ship.
 
-/// Decoder for EV Nova `rlë8` (8-bit palette-indexed RLE sprite sheets). Produces the same
-/// `SpriteSheet` (6-wide frame grid, top-left RGBA8) as `RLED.decode`.
 public enum RLE8 {
 
-    /// Header fields without decoding the body.
     public struct Header: Equatable, Sendable {
         public var width: Int, height: Int, depth: Int, paletteID: Int, frameCount: Int
     }
@@ -42,10 +16,7 @@ public enum RLE8 {
         return Header(width: i16(0), height: i16(2), depth: i16(4), paletteID: i16(6), frameCount: i16(8))
     }
 
-    /// The classic Mac OS 8-bit system colour table as 256 packed RGB triples (768 bytes):
-    /// indices 0-214 are the 6x6x6 cube from white downwards (black omitted), 215-224 reds,
-    /// 225-234 greens, 235-244 blues, 245-254 greys (each ramp EE DD BB AA 88 77 55 44 22 11)
-    /// and 255 black.
+    /// 'clut' 8: 0-214 6×6×6 cube from white (no black), 215-254 red, green, blue, grey ramps, 255 black.
     public static let macSystemPalette: [UInt8] = {
         var p = [UInt8](); p.reserveCapacity(768)
         let levels: [UInt8] = [0xFF, 0xCC, 0x99, 0x66, 0x33, 0x00]
@@ -62,8 +33,7 @@ public enum RLE8 {
         return p
     }()
 
-    /// Decode a whole `rlë8` resource. `palette` is 768 bytes of RGB (defaults to the Mac
-    /// system palette).
+    /// `palette` is 768 bytes RGB.
     public static func decode(_ data: Data, palette: [UInt8]? = nil) throws -> SpriteSheet {
         let pal = palette ?? macSystemPalette
         guard pal.count >= 768 else { throw ResourceFileError.corrupt("rlë8 palette needs 256 RGB entries") }

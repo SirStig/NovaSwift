@@ -1,5 +1,3 @@
-# Story graph canvas: missions and crons laid out by StoryGraph, edges by control bit
-# (starts / enables / disables). Click selects, double-click opens, search dims non-matches.
 extends "res://editor/EditorCanvas.gd"
 
 signal selected(type_code: String, id: int, node: Dictionary)

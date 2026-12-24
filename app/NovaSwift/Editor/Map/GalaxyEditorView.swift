@@ -3,16 +3,11 @@ import SwiftUI
 import AppKit
 import NovaSwiftKit
 
-/// Galaxy Map editor: a Canvas-based pannable/zoomable view of every `sÿst`
-/// in the effective collection, with drag-to-move, hyperlink drawing, system
-/// creation/deletion and nebula editing. All edits go through the document
-/// (one undo step per gesture). Orientation matches the in-game map: x right,
-/// y DOWN, nebulae placed by top-left + extent.
+/// x right, y down, nebulae placed by top-left + extent, as the in-game map.
 struct GalaxyEditorView: View {
     @ObservedObject var model: EditorModel
     @StateObject private var data = GalaxyMapData.shared
-    /// Hover lives in its own object (held by @State, which does NOT observe it) so a
-    /// mouse move redraws only the hover layer + coordinate readout, never this whole view.
+    /// `@State` doesn't observe it, so mouse moves redraw only the hover layer.
     @State private var hover = MapHoverState()
 
     enum GTool: Hashable { case select, link, unlink, newSystem, delete, nebula }
@@ -85,15 +80,12 @@ struct GalaxyEditorView: View {
         .preferredColorScheme(.dark)
         .tint(novaAmber)
         .onAppear {
-            // The first frame renders immediately (canvas + loading overlay); the
-            // snapshot is built off-main and `onChange(of: data.hasLoaded)` fits the view.
             data.refresh(model)
             fitInitialIfReady()
         }
         .onChange(of: data.hasLoaded) { _, loaded in if loaded { fitInitialIfReady() } }
         .onChange(of: model.revision) { _, _ in data.refresh(model) }
         .onChange(of: data.version) { _, _ in
-            // Drop selections that no longer exist once fresh geometry has landed.
             guard data.hasLoaded, !data.isBuilding else { return }
             if !selection.isEmpty {
                 let kept = selection.filter { data.system($0) != nil }
@@ -310,8 +302,7 @@ struct GalaxyEditorView: View {
                 model.setValue(.point(clampI16(s.x) + dx, clampI16(s.y) + dy), field: "position", of: ResourceKey(NovaType.syst, id))
             }
         }
-        // Optimistic: patch the moved systems into the snapshot right now so the
-        // canvas never shows the old position between the drop and the next refresh.
+        // Optimistic patch so the canvas never shows the old position.
         data.refresh(model)
     }
 
@@ -422,7 +413,6 @@ struct GalaxyEditorView: View {
     private func visibleWhenFiltered(_ s: MapSystem) -> Bool {
         guard onlyTouched else { return true }
         if s.touched { return true }
-        // Keep direct neighbours of touched systems for context.
         for l in s.links { if let n = data.system(l), n.touched { return true } }
         return false
     }
@@ -496,7 +486,6 @@ struct GalaxyEditorView: View {
         if case let .move(_, _, ids) = drag { moving = ids } else { moving = [] }
         let view = CGRect(origin: .zero, size: sz).insetBy(dx: -40, dy: -40)
 
-        // Grid while snapping.
         if snap, vp.zoom * gridStep >= 8 {
             var g = Path()
             let tl = world(.zero), br = world(CGPoint(x: sz.width, y: sz.height))
@@ -578,9 +567,7 @@ struct GalaxyEditorView: View {
             ctx.stroke(p, with: .color(novaAmber), style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
         }
 
-        // Systems: one combined Path per (government, dimmed) fill and per ring
-        // colour, so a frame costs a handful of draw calls instead of one per dot.
-        // Selected / hovered systems and their names are drawn separately.
+        // One Path per fill and ring colour to limit draw calls.
         struct FillKey: Hashable { let govt: Int; let dim: Bool }
         let r = dotRadius
         let labelZoom: CGFloat = 1.0
@@ -610,10 +597,6 @@ struct GalaxyEditorView: View {
         }
         ctx.stroke(newRing, with: .color(.green), lineWidth: 1.5)
         ctx.stroke(overrideRing, with: .color(.orange), lineWidth: 1.5)
-        // Declutter: a label that would overlap one already placed is skipped
-        // (the dot stays; hovering still names it). Width is estimated from
-        // the character count — close enough for a 10 pt system font — and a
-        // coarse grid keeps the overlap test cheap.
         let cell: CGFloat = 48
         var grid: [Int: [CGRect]] = [:]
         func cells(_ r: CGRect) -> [Int] {
@@ -632,7 +615,6 @@ struct GalaxyEditorView: View {
             ctx.draw(Text(name).font(.system(size: 10)).foregroundColor(.white.opacity(dim ? 0.26 : 0.85)),
                      at: at, anchor: .center)
         }
-        // Selection (iterates the selection set, not every system).
         for id in selection {
             guard let s = data.system(id) else { continue }
             let p = vp.toScreen(pos(s, moving: moving), sz)
@@ -799,16 +781,12 @@ struct GalaxyEditorView: View {
 }
 
 
-/// Pointer-hover state for the map editors. Held in `@State` by the owning view
-/// (which does not subscribe to it); only `GalaxyHoverLayer` / `MapCursorReadout`
-/// observe it, so mouse moves never re-evaluate the heavy parent body.
 final class MapHoverState: ObservableObject {
     @Published var screen: CGPoint?
     @Published var system: Int?
     @Published var link: MapLinkPair?
 }
 
-/// "x … y …" cursor readout for the status bar.
 struct MapCursorReadout: View {
     @ObservedObject var hover: MapHoverState
     let vp: MapViewport
@@ -825,7 +803,6 @@ struct MapCursorReadout: View {
     }
 }
 
-/// Draws just the hover ring / name / hovered hyperlink over the main canvas.
 struct GalaxyHoverLayer: View {
     @ObservedObject var hover: MapHoverState
     let data: GalaxyMapData

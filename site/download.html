@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Saira+Semi+Condensed:wght@500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Saira+Semi+Condensed:wght@500;600;700&display=swap" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=22" />
+  <link rel="stylesheet" href="styles.css?v=23" />
 </head>
 <body data-page="download">
   <div class="space-bg" aria-hidden="true"></div>
@@ -53,9 +53,8 @@
   <main id="main">
     <header class="page-hero" style="--hero-img:url(assets/launch-banner.webp)">
       <div class="wrap">
-        <span class="eyebrow">Free · Open source</span>
-        <h1>Download NOVA Swift.</h1>
-        <p class="lead">Pick your platform. Everything is free. You'll need your own copy of EV Nova; the game imports it on first launch.</p>
+        <h1>Download NOVA Swift</h1>
+        <p class="lead">Free. You supply your own copy of EV Nova.</p>
       </div>
     </header>
 
@@ -70,16 +69,16 @@
             </header>
             <span class="badge info">TestFlight beta</span>
             <ul>
-              <li>The native app, and the best choice on a Mac.</li>
-              <li>Game Center and local Wi-Fi multiplayer, public lobby list.</li>
-              <li>The full Plug-in Editor (Mac).</li>
-              <li>Pilots and imported data sync over iCloud.</li>
+              <li>Native app. Best choice on a Mac.</li>
+              <li>Game Center and Wi-Fi multiplayer.</li>
+              <li>Plug-in Editor (Mac).</li>
+              <li>iCloud sync.</li>
               <li>Apple TV needs a game controller.</li>
             </ul>
             <div class="actions">
               <a class="btn btn-primary" href="https://testflight.apple.com/join/Q7Nj7fGE" target="_blank" rel="noopener">Join the TestFlight beta</a>
             </div>
-            <p class="meta">Install TestFlight from the App Store first, then open the link on each device.</p>
+            <p class="meta">Install TestFlight first, then open the link.</p>
           </article>
 
           <article class="platform">
@@ -89,10 +88,10 @@
             </header>
             <span class="badge warn">Beta</span>
             <ul>
-              <li>Extract anywhere and run <code>NovaSwift.sh</code>.</li>
-              <li>On the Deck, add it to Steam as a non-Steam game for Game Mode.</li>
-              <li>LAN, direct-IP and community-server multiplayer.</li>
-              <li>Checks GitHub for updates in Settings.</li>
+              <li>Extract and run <code>NovaSwift.sh</code>.</li>
+              <li>Deck: add as a non-Steam game.</li>
+              <li>LAN, direct-IP and server multiplayer.</li>
+              <li>Checks for updates.</li>
             </ul>
             <div class="actions">
               <a class="btn btn-primary" data-asset="linux" href="https://github.com/SirStig/NovaSwift/releases" target="_blank" rel="noopener">Download for Linux</a>
@@ -108,10 +107,10 @@
             </header>
             <span class="badge warn">Beta</span>
             <ul>
-              <li>Extract anywhere and run <code>NovaSwift.exe</code>.</li>
-              <li>Not code-signed yet: if SmartScreen warns, choose <em>More info</em>, then <em>Run anyway</em>.</li>
-              <li>Same game and multiplayer as the Linux build; movies work out of the box.</li>
-              <li>Checks GitHub for updates in Settings.</li>
+              <li>Extract and run <code>NovaSwift.exe</code>.</li>
+              <li>SmartScreen warning: <em>More info</em>, then <em>Run anyway</em>.</li>
+              <li>LAN, direct-IP and server multiplayer.</li>
+              <li>Checks for updates.</li>
             </ul>
             <div class="actions">
               <a class="btn btn-primary" data-asset="windows" href="https://github.com/SirStig/NovaSwift/releases" target="_blank" rel="noopener">Download for Windows</a>
@@ -122,32 +121,20 @@
 
         </div>
 
-        <div class="cards two" style="margin-top:var(--s3)">
+        <div style="margin-top:var(--s3)">
           <article class="platform">
             <header>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="7" rx="1"/><rect x="3" y="14" width="18" height="7" rx="1"/><path d="M7 6.5h.01M7 17.5h.01"/></svg>
               <div><h3>Dedicated server</h3><div class="sub">Linux · Windows · macOS · Docker</div></div>
             </header>
             <span class="badge warn">New</span>
-            <p style="margin:0">Host a 24/7 multiplayer server on a spare PC, a Raspberry Pi or a cheap VPS. It doesn't need the game or any EV Nova data, and you run it from a web admin panel.</p>
-            <div class="actions">
-              <a class="btn btn-primary" href="dedicated-server.html">Server setup guide</a>
-              <a class="btn btn-ghost" data-asset="server-linux-x64" data-ready="Linux x86_64" aria-disabled="true" href="https://github.com/SirStig/NovaSwift/releases" target="_blank" rel="noopener"><span data-label>Linux</span></a>
-              <a class="btn btn-ghost" data-asset="server-linux-arm64" data-ready="Linux arm64" aria-disabled="true" href="https://github.com/SirStig/NovaSwift/releases" target="_blank" rel="noopener"><span data-label>Linux ARM</span></a>
-              <a class="btn btn-ghost" data-asset="server-windows" data-ready="Windows" aria-disabled="true" href="https://github.com/SirStig/NovaSwift/releases" target="_blank" rel="noopener"><span data-label>Windows</span></a>
-              <a class="btn btn-ghost" data-asset="server-macos" data-ready="macOS" aria-disabled="true" href="https://github.com/SirStig/NovaSwift/releases" target="_blank" rel="noopener"><span data-label>macOS</span></a>
-            </div>
-          </article>
-
-          <article class="platform">
-            <header>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/></svg>
-              <div><h3>Build from source</h3><div class="sub">Swift · Xcode · Godot</div></div>
-            </header>
-            <span class="badge">Open source</span>
-            <p style="margin:0">The Apple app builds with Xcode on a Mac. The Godot desktop packages are described in <a href="https://github.com/SirStig/NovaSwift/blob/main/docs/PACKAGING.md" target="_blank" rel="noopener">PACKAGING.md</a>. A Godot build for macOS is on the releases page for testing only (unsigned: right-click, Open the first time).</p>
-            <div class="actions">
-              <a class="btn btn-ghost" href="#source">Build instructions</a>
+            <p style="margin:0">Host an always-on server. No game data needed.</p>
+            <div class="actions" style="display:flex;flex-direction:row;flex-wrap:wrap">
+              <a class="btn btn-primary" style="width:auto" href="dedicated-server.html">Server setup guide</a>
+              <a class="btn btn-ghost" style="width:auto" data-asset="server-linux-x64" data-ready="Linux x86_64" aria-disabled="true" href="https://github.com/SirStig/NovaSwift/releases" target="_blank" rel="noopener"><span data-label>Linux</span></a>
+              <a class="btn btn-ghost" style="width:auto" data-asset="server-linux-arm64" data-ready="Linux arm64" aria-disabled="true" href="https://github.com/SirStig/NovaSwift/releases" target="_blank" rel="noopener"><span data-label>Linux ARM</span></a>
+              <a class="btn btn-ghost" style="width:auto" data-asset="server-windows" data-ready="Windows" aria-disabled="true" href="https://github.com/SirStig/NovaSwift/releases" target="_blank" rel="noopener"><span data-label>Windows</span></a>
+              <a class="btn btn-ghost" style="width:auto" data-asset="server-macos" data-ready="macOS" aria-disabled="true" href="https://github.com/SirStig/NovaSwift/releases" target="_blank" rel="noopener"><span data-label>macOS</span></a>
             </div>
           </article>
         </div>
@@ -157,23 +144,22 @@
     <section class="section alt">
       <div class="wrap">
         <div class="head">
-          <span class="eyebrow">Before you play</span>
-          <h2>What you'll need.</h2>
+          <h2>Requirements</h2>
         </div>
         <div class="cards">
           <div class="card">
             <h3>Your EV Nova data</h3>
-            <p>NOVA Swift is an engine, not a copy of the game. You need the data files from your own EV Nova install (the Windows version's files or a Mac <code>Nova Files</code> folder). The setup wizard finds and imports them.</p>
+            <p>The Windows data files or a Mac <code>Nova Files</code> folder.</p>
             <a class="more" href="guide-getting-started.html#data">Adding your data</a>
           </div>
           <div class="card">
-            <h3>A reasonable machine</h3>
-            <p>macOS 14 or later, iOS and iPadOS 17 or later, tvOS 17 or later, a 64-bit (x86_64) Linux PC or Steam Deck, or a 64-bit Windows 10/11 PC. The Linux and Windows betas are new, so expect rough edges.</p>
+            <h3>System</h3>
+            <p>macOS 14+, iOS/iPadOS 17+, tvOS 17+, x86_64 Linux or Steam Deck, or 64-bit Windows 10/11.</p>
             <a class="more" href="faq.html">FAQ</a>
           </div>
           <div class="card">
-            <h3>Optional extras</h3>
-            <p>A game controller for the couch, <code>ffmpeg</code> on Linux to play the original movies, and plug-ins from the community catalog.</p>
+            <h3>Optional</h3>
+            <p>A game controller. <code>ffmpeg</code> on Linux for the original movies.</p>
             <a class="more" href="plugins.html">Community plug-ins</a>
           </div>
         </div>
@@ -184,8 +170,7 @@
       <div class="wrap">
         <div class="head-row">
           <div class="head">
-            <span class="eyebrow">Releases</span>
-            <h2>What's new.</h2>
+            <h2>Releases</h2>
           </div>
           <a class="btn btn-ghost sm" href="https://github.com/SirStig/NovaSwift/releases" target="_blank" rel="noopener">All releases</a>
         </div>
@@ -193,13 +178,13 @@
           <article>
             <time>Oct 2026</time>
             <h3>Linux, Steam Deck &amp; Windows 1.0.0-beta.4</h3>
-            <p>Desktop builds for Linux, Steam Deck, Windows and macOS. Notes are on the release page.</p>
+            <p>Desktop builds for Linux, Steam Deck, Windows and macOS.</p>
             <a class="more" href="https://github.com/SirStig/NovaSwift/releases/tag/v1.0.0-beta.4" target="_blank" rel="noopener">Release notes →</a>
-            </article>
-            <article>
+          </article>
+          <article>
             <time>Oct 2026</time>
             <h3>Linux, Steam Deck &amp; Windows 0.7.0-beta.2</h3>
-            <p>Multiplayer arrives (LAN, direct IP and public servers), plus the first Windows build and the new dedicated server.</p>
+            <p>Multiplayer, the first Windows build and the dedicated server.</p>
             <a class="more" href="https://github.com/SirStig/NovaSwift/releases" target="_blank" rel="noopener">Release notes →</a>
           </article>
         </div>
@@ -209,11 +194,11 @@
     <section class="section alt" id="source">
       <div class="wrap split">
         <div class="split-copy">
-          <span class="eyebrow">Build it yourself</span>
-          <h2>From source.</h2>
-          <p>The Apple app needs a Mac with Xcode. Clone the repository, run the setup script, put your EV Nova data in <code>data/base/</code>, open the project and run any target: macOS, iOS, iPadOS or tvOS.</p>
-          <p>The Godot frontend and the dedicated server have their own packaging scripts for Linux, Windows and macOS.</p>
-          <p class="links"><a href="https://github.com/SirStig/NovaSwift" target="_blank" rel="noopener">Repository</a><a href="https://github.com/SirStig/NovaSwift/blob/main/docs/PACKAGING.md" target="_blank" rel="noopener">PACKAGING.md</a></p>
+          <h2>Build from source</h2>
+          <p>The Apple app needs a Mac with Xcode.</p>
+          <p>Desktop and server builds have their own packaging scripts.</p>
+          <p>The Releases page also has an unsigned macOS Godot test build (right-click, Open the first time).</p>
+          <p class="links"><a href="https://github.com/SirStig/NovaSwift" target="_blank" rel="noopener">Repository</a><a href="https://github.com/SirStig/NovaSwift/blob/main/docs/development/RELEASING.md" target="_blank" rel="noopener">Build from source</a></p>
         </div>
         <pre class="code"><code><span class="c"># clone and fetch dependencies</span>
 <span class="k">git clone</span> https://github.com/SirStig/NovaSwift.git
@@ -263,7 +248,7 @@
           <a href="https://github.com/SirStig/NovaSwift" target="_blank" rel="noopener">GitHub</a>
           <a href="https://github.com/SirStig/NovaSwift/issues" target="_blank" rel="noopener">Report a bug</a>
           <a href="https://github.com/SirStig/NovaSwift/releases" target="_blank" rel="noopener">Releases</a>
-          <a href="https://github.com/SirStig/NovaSwift/blob/main/docs/CHARTER.md" target="_blank" rel="noopener">Charter</a>
+          <a href="https://github.com/SirStig/NovaSwift/blob/main/docs/development/CONTRIBUTING.md" target="_blank" rel="noopener">Contributing</a>
         </div>
       </div>
       <p class="legal">
@@ -277,6 +262,6 @@
 
   <script src="starfield.js?v=2" defer></script>
   <script src="js/site.js?v=2" defer></script>
-  <script src="js/live.js?v=2" defer></script>
+  <script src="js/live.js?v=3" defer></script>
 </body>
 </html>

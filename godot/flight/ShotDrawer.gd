@@ -1,15 +1,6 @@
-# Shots and beams -- GameScene.syncProjectiles / syncBeams / lightningPath / beamCoronaTexture.
-#
-#   * a shot with spïn art draws it untinted (translucent 0.45 for wëap Flags3 0x0002); a many-frame
-#     sheet that does not spin is a rotation sheet indexed by the engine's heading frame, a spinning
-#     shot animates on the engine's animFrame, a single frame points along travel;
-#   * a shot with no art is the generic 9-px additive bolt;
-#   * a weapon with smoke flags or a Trail leaves a puff at the shot's tail every frame: the original's
-#     cicn smoke in Classic, soft embers in Nova Swift (and the Smoke Trails preference gates smoke);
-#   * beams have no sprite art in stock data: the authored beamColor core fading to coronaColor IS their
-#     look, baked once per colour pair into a 5-stop gradient bar and stretched muzzle to impact, additive;
-#     a weapon with its own beam art stretches that instead; LiDensity > 0 draws a jagged lightning bolt,
-#     re-seeded every frame.
+# Shots and beams (GameScene.syncProjectiles / syncBeams).
+# wëap Flags3 0x0002 = translucent 0.45. Non-spinning multi-frame sheets are rotation sheets; no art = 9 px additive bolt.
+# Beams have no stock art: beamColor to coronaColor gradient. LiDensity > 0 = lightning.
 extends RefCounted
 
 const Sprites = preload("res://flight/FlightSprites.gd")
@@ -33,7 +24,6 @@ static func _radial(d: int) -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-## Per-frame: leave trails behind shots. Called from FlightRenderer.update (not from _draw).
 func spawn_trails() -> void:
 	var xf: PackedFloat32Array = r.shot_xf
 	var ex: PackedFloat32Array = r.shot_extra
@@ -78,7 +68,6 @@ func draw_projectiles(ci: CanvasItem) -> void:
 		var tint := Color(1, 1, 1, 0.45 if translucent else 1.0)
 		var entry = r.sprites.entry(Sprites.WEAPON, spin_id) if spin_id >= 0 else null
 		if entry == null:
-			# Generic bolt is drawn in the additive pass (see draw_bolts).
 			pass
 		else:
 			var frames: int = entry["frames"]
@@ -96,8 +85,7 @@ func draw_projectiles(ci: CanvasItem) -> void:
 		n += 1
 
 
-## Murk (GameScene.applyMurk on shots): a shot with its own art mixes toward the system backdrop colour by
-## its distance from the player (`MurkFog.level / 32`); the generic additive bolt is left alone.
+## Mixes by distance, MurkFog.level / 32; generic bolt untouched.
 func _fog(entry: Dictionary, pos: Vector2, frame: int, angle: float, n: int, alpha: float) -> void:
 	if n >= r.shot_fog.size():
 		return
@@ -107,7 +95,6 @@ func _fog(entry: Dictionary, pos: Vector2, frame: int, angle: float, n: int, alp
 			level / 32.0 * alpha, angle])
 
 
-## Shots with no authored art: the generic additive bolt.
 func draw_bolts(ci: CanvasItem) -> void:
 	var xf: PackedFloat32Array = r.shot_xf
 	var style: PackedInt32Array = r.shot_style
@@ -139,8 +126,7 @@ func _corona_texture(core: Color, corona: Color, core_start: float, coreless: bo
 		return _corona_cache[key]
 	var h := 32
 	var img := Image.create(4, h, false, Image.FORMAT_RGBA8)
-	# Stops: transparent corona -> soft corona glow (half alpha, the Bible's "approximately half as bright")
-	# -> core -> glow -> transparent.
+	# Bible: corona is "approximately half as bright".
 	var clear := Color(corona.r, corona.g, corona.b, 0.0)
 	var glow := Color(corona.r, corona.g, corona.b, 0.5)
 	var mid := Color(corona.r, corona.g, corona.b, 0.5) if coreless else Color(core.r, core.g, core.b, 1.0)
@@ -162,7 +148,6 @@ func _corona_texture(core: Color, corona: Color, core_start: float, coreless: bo
 	return tex
 
 
-## Beams with their own art (normal blend) and lightning (additive); everything else is a corona bar.
 func draw_beams_normal(ci: CanvasItem) -> void:
 	var b: PackedFloat32Array = r.beams
 	var i := 0
@@ -221,7 +206,7 @@ func draw_beams_add(ci: CanvasItem) -> void:
 		n += 1
 
 
-## GameScene.lightningPath: `density` zig-zags per 100 px, each kicked up to `amplitude` px perpendicular.
+## `density` zig-zags per 100 px, up to `amplitude` px off.
 func _draw_lightning(ci: CanvasItem, a: Vector2, z: Vector2, length: float, density: int, amplitude: float,
 		color: Color, width: float, alpha: float) -> void:
 	var segments := maxi(2, int(length / 100.0 * density))

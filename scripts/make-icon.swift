@@ -1,7 +1,5 @@
 #!/usr/bin/env swift
-// Draws the app's ORIGINAL icon (a stylized interceptor banking across a
-// ringed planet) to a 1024x1024 PNG. No EV Nova artwork is used — this is
-// our own mark, safe to ship. Usage: swift scripts/make-icon.swift <out.png>
+// Draws the original app icon (no EV Nova art). Usage: swift scripts/make-icon.swift <out.png>
 import AppKit
 
 let outPath = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "icon-1024.png"
@@ -14,7 +12,6 @@ guard let ctx = CGContext(data: nil, width: size, height: size, bitsPerComponent
 }
 let s = CGFloat(size)
 
-// Flip to top-left origin so coordinates match the SwiftUI AppMark.
 ctx.translateBy(x: 0, y: s)
 ctx.scaleBy(x: 1, y: -1)
 func P(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * s, y: y * s) }
@@ -32,7 +29,6 @@ let glow = CGGradient(colorsSpace: cs, colors: [
 ctx.drawRadialGradient(glow, startCenter: P(0.58, 0.46), startRadius: 0,
                        endCenter: P(0.58, 0.46), endRadius: 0.5 * s, options: [])
 
-// Stars — crisp pinpoints, varied size/opacity.
 let stars: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
     (0.16, 0.20, 0.006, 0.9), (0.86, 0.18, 0.005, 0.7), (0.20, 0.82, 0.005, 0.8),
     (0.88, 0.62, 0.007, 0.9), (0.10, 0.55, 0.004, 0.6), (0.78, 0.86, 0.004, 0.6),
@@ -53,9 +49,7 @@ let ringRX = CGFloat(0.36) * s
 let ringRY = CGFloat(0.095) * s
 let ringTilt = CGFloat(-16) * .pi / 180
 
-// Point on the tilted ring ellipse for parameter t in [0, 1). `depth` is
-// sin(angle): positive on the near side (drawn in front of the planet),
-// negative on the far side (drawn behind it).
+// depth = sin(angle): positive is in front of the planet.
 func ringPoint(_ t: CGFloat) -> (pt: CGPoint, depth: CGFloat) {
     let a = t * 2 * .pi
     let ex = cos(a) * ringRX, ey = sin(a) * ringRY
@@ -68,8 +62,6 @@ let dimColor = (r: CGFloat(0.62), g: CGFloat(0.44), b: CGFloat(0.24))
 let brightColor = (r: CGFloat(1.0), g: CGFloat(0.76), b: CGFloat(0.38))
 func lerp(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat { a + (b - a) * t }
 
-// Draws the ring in bands, each one continuous multi-point stroke so the
-// depth gradient reads smoothly with no seam where near meets far.
 func drawRingSegments(under: Bool) {
     let bands = 20
     let subSteps = 10
@@ -101,7 +93,6 @@ func drawRingSegments(under: Bool) {
 
 drawRingSegments(under: true)
 
-// Planet — single smooth radial gradient, offset highlight for a sphere feel.
 ctx.saveGState()
 ctx.addEllipse(in: planetRect)
 ctx.clip()
@@ -127,7 +118,6 @@ ctx.rotate(by: shipAngle)
 
 func L(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * shipScale, y: y * shipScale) }
 
-// Engine glow — small, centered on the tail, mostly hidden by the hull.
 ctx.saveGState()
 let engineGlow = CGGradient(colorsSpace: cs, colors: [
     CGColor(red: 1.0, green: 0.78, blue: 0.4, alpha: 0.9),
@@ -136,8 +126,6 @@ ctx.drawRadialGradient(engineGlow, startCenter: L(0, 0.52), startRadius: 0,
                        endCenter: L(0, 0.52), endRadius: 0.16 * shipScale, options: [])
 ctx.restoreGState()
 
-// Hull: bold delta/dart silhouette (nose up), single tail notch — reads
-// cleanly at any size, unlike a shape with many fine concave details.
 var hull = CGMutablePath()
 hull.move(to: L(0, -1.05))          // nose
 hull.addLine(to: L(0.16, -0.30))    // right shoulder
@@ -149,8 +137,7 @@ hull.addLine(to: L(-0.82, 0.62))    // left wingtip
 hull.addLine(to: L(-0.16, -0.30))   // left shoulder
 hull.closeSubpath()
 
-// Crisp fill, no drop shadow (a shadow behind a concave hull bleeds an ugly
-// dark wedge onto the planet).
+// No drop shadow: behind a concave hull it bleeds onto the planet.
 ctx.saveGState()
 ctx.addPath(hull)
 ctx.clip()
@@ -160,13 +147,11 @@ let hullGrad = CGGradient(colorsSpace: cs, colors: [
 ctx.drawLinearGradient(hullGrad, start: L(0, -1.05), end: L(0, 0.62), options: [])
 ctx.restoreGState()
 
-// Thin dark edge so the ship separates cleanly from bright backgrounds.
 ctx.addPath(hull)
 ctx.setStrokeColor(CGColor(red: 0.10, green: 0.12, blue: 0.22, alpha: 0.35))
 ctx.setLineWidth(0.006 * shipScale)
 ctx.strokePath()
 
-// Centerline crease for a touch of dimensionality at large sizes.
 ctx.setStrokeColor(CGColor(red: 0.32, green: 0.40, blue: 0.58, alpha: 0.55))
 ctx.setLineWidth(0.008 * shipScale)
 ctx.beginPath()

@@ -1,23 +1,4 @@
-# NOVA Swift — NovaSwift UI kit: pilot-screen components, the Godot form of the Apple app's Pilots/
-# PilotListView.swift, PilotGroupDetailView.swift, PilotBackupsView.swift, PilotImportView.swift and
-# the modern path of NewPilotView.swift. The Classic path keeps the original DLOG/DITL dialogs
-# (screens/PilotMenu.gd draws those with ui/classic/); everything here is the NovaSwift look:
-# a NovaDialog (Chrome.dialog) with dark rows of rounded cards, amber chevrons and icon buttons.
-#
-# These are data-in / callbacks-out builders (no engine calls), fed with the dictionaries the
-# bridge returns (NovaWorld.pilot_groups / pilot_group_history / pilot_import_preview ...):
-#
-#   PilotUI.roster_row(list, group, {open, duplicate, delete, can_duplicate})   one pilot identity
-#   PilotUI.roster_empty(parent)                                                "No pilots yet."
-#   PilotUI.roster_scroll(parent, rows_count)                                   the scrolling list host
-#   PilotUI.group_header(parent, scenario, on_rename)                           scenario + Rename
-#   PilotUI.slot_row(parent, slot, {play, delete, multiple})                    one save slot
-#   PilotUI.link_button(parent, "New Save Slot (1/3)", "plus.square.on.square", cb, amber)
-#   PilotUI.backup_row(parent, row, slot_label, on_restore)                     one backup entry
-#   PilotUI.kv_row(parent, "Credits", "12,000 cr")                              import summary line
-#   PilotUI.relative_text / commas                                              formatting
-#
-# Loaded with preload() (no class_name), like Controls.gd.
+# Pilot screen builders (NovaSwift look): data in, callbacks out, no engine calls. Classic dialogs are in screens/PilotMenu.gd.
 extends RefCounted
 
 const T = preload("res://ui/novaswift/NovaTheme.gd")
@@ -39,7 +20,7 @@ static func commas(n: int) -> String:
 	return ("-" if n < 0 else "") + out
 
 
-## A row card (NovaText stack): the Button whose `content` meta takes the children.
+## `content` meta takes the children.
 static func _card(parent: Node, border: Color, radius := 6, padh := 12, padv := 9) -> Button:
 	var b := NC.card_button(parent, ROW_BG, border, radius, 0)
 	var m: MarginContainer = b.get_meta("content")
@@ -59,9 +40,7 @@ static func _text(parent: Node, text: String, size: int, color: Color, weight :=
 	return l
 
 
-## One pilot identity: [card: name + "n slots" chip / ship · system / credits · rating · updated | chevron]
-## then the duplicate and delete icon buttons (the context menu is not reachable with a pad).
-## acts: {open: Callable, duplicate: Callable, delete: Callable, can_duplicate: bool}
+## Separate buttons: a pad can't reach a context menu. acts: {open, duplicate, delete, can_duplicate}
 static func roster_row(list: Node, g: Dictionary, acts: Dictionary) -> Dictionary:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 6)
@@ -125,7 +104,7 @@ static func roster_empty(parent: Node) -> VBoxContainer:
 	return v
 
 
-## The scrolling list host: height = min(rows * 68 + 8, 320) as PilotListView.
+## Height min(rows * 68 + 8, 320).
 static func roster_scroll(parent: Node, rows: int) -> VBoxContainer:
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -151,8 +130,6 @@ static func group_header(parent: Node, scenario: String, on_rename: Callable) ->
 	return b
 
 
-## One save slot: "Slot N" bold, ship · system, credits · rating · updated; delete (when several)
-## and the amber play glyph.
 static func slot_row(parent: Node, sl: Dictionary, acts: Dictionary) -> Dictionary:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 6)
@@ -188,7 +165,6 @@ static func slot_row(parent: Node, sl: Dictionary, acts: Dictionary) -> Dictiona
 	return out
 
 
-## A caption-sized text button with a leading symbol ("New Save Slot (1/3)", "View All Backups").
 static func link_button(parent: Node, text: String, icon_name: String, cb: Callable, color := T.AMBER) -> Button:
 	var b := NC.button(text, "plain", cb, icon_name)
 	b.icon = T.icon(icon_name, 13, color)
@@ -204,7 +180,6 @@ static func caps_label(parent: Node, text: String) -> Label:
 	return _text(parent, text, 10, DIM)
 
 
-## One backup: "Slot N" bold + system, credits · date, restore glyph.
 static func backup_row(parent: Node, r: Dictionary, slot_label: String, on_restore: Callable) -> Button:
 	var card := _card(parent, SLOT_BORDER, 6, 10, 8)
 	card.pressed.connect(on_restore)
@@ -229,7 +204,6 @@ static func backup_row(parent: Node, r: Dictionary, slot_label: String, on_resto
 	return card
 
 
-## "Label:   value" (PilotImportView.row).
 static func kv_row(parent: Node, label: String, value: String) -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)

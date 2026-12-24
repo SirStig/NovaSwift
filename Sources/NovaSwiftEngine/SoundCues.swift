@@ -1,25 +1,15 @@
 import Foundation
 import NovaSwiftKit
 
-/// One sound the game wants played, before any audio backend touches it: which
-/// `snd `, at what priority, heard from where. The Apple app plays these through
-/// `GameAudio`; the Godot frontend gets them from the bridge. The event → cue
-/// table below is the original's call-site table (`GameScene.processWorldEvents`
-/// and `GameAudio`), kept free of any audio API so both frontends share it.
+/// Audio-API-free cue table shared by the Apple and Godot frontends.
 public struct SoundCue: Equatable {
-    /// Where the sound is heard from. `nil` = `nv_PlaySound`: centred at unity
-    /// volume; otherwise `NovaAudio_PlaySpatialByDistance` from this world point.
+    /// nil = `nv_PlaySound` (centred, unity); else spatial from this point.
     public var position: Vec2?
     public var soundID: Int
-    /// The call site's priority (`OriginalAudio.Priority`).
     public var priority: Int
-    /// Played only when no voice already sounds this `snd ` (wëap Flags 0x0010
-    /// weapons, Warp out, Klaxxon — `NovaAudio_CountActiveByHandle`).
+    /// wëap Flags 0x0010 weapons, Warp out, Klaxxon.
     public var onlyWhenSilent = false
-    /// Follows the interface-volume slider (beeps, escort chatter) rather than
-    /// only the effects level.
     public var interfaceVolume = false
-    /// Playback rate (the Warp up cue runs at the hull's jump multiplier).
     public var rate = 1.0
 
     public init(soundID: Int, priority: Int, position: Vec2? = nil) {
@@ -29,7 +19,6 @@ public struct SoundCue: Equatable {
     }
 }
 
-/// The original's event → sound mapping.
 public enum SoundCues {
     private typealias P = OriginalAudio.Priority
 
@@ -41,7 +30,7 @@ public enum SoundCues {
     public static let klaxxonID = 371
     public static let airlockID = 390
 
-    /// Interface beep `n` (1…5 = snd 150…154), priority 1.
+    /// snd 150-154, priority 1.
     public static func beep(_ n: Int) -> SoundCue? {
         guard (1...5).contains(n) else { return nil }
         var cue = SoundCue(soundID: 149 + n, priority: P.beep)
@@ -49,15 +38,14 @@ public enum SoundCues {
         return cue
     }
 
-    /// Warp out: only when none is sounding already (0x0044f3d0:85).
+    /// 0x0044f3d0
     public static var hyperspaceArrive: SoundCue {
         var cue = SoundCue(soundID: hyperspaceArriveID, priority: P.warpOut)
         cue.onlyWhenSilent = true
         return cue
     }
 
-    /// The Warp up voice (0x004b0740): snd 128, or snd 129 under Caps Lock 2x,
-    /// at priority 32000 and `multiplier` times faster; only when none sounds.
+    /// 0x004b0740: snd 128 (129 in 2x), priority 32000; only when none sounds.
     public static func warpUp(multiplier: Double, x2: Bool) -> SoundCue {
         var cue = SoundCue(soundID: x2 ? warpUp2xID : hyperspaceChargeID, priority: P.warpUp)
         cue.onlyWhenSilent = true
@@ -66,22 +54,17 @@ public enum SoundCues {
     }
 
     public static var redAlert: SoundCue { SoundCue(soundID: redAlertID, priority: P.redAlert) }
-    /// Klaxxon sounds only while none is already playing (0x0044b120:2856).
+    /// 0x0044b120
     public static var klaxxon: SoundCue {
         var cue = SoundCue(soundID: klaxxonID, priority: P.klaxxon)
         cue.onlyWhenSilent = true
         return cue
     }
-    /// The player set down on a spöb (and a paid assistance docking): snd 390.
     public static var docking: SoundCue { SoundCue(soundID: airlockID, priority: P.airlock) }
 
 
-    /// A weapon's fire sound as the original's call sites play it:
-    /// `Weapon_FireShipWeapons` (NPCs, priority 4, at the shooter),
-    /// `Weapon_FirePlayerWeaponBank` (the player, 5/6, at full volume), point
-    /// defense (guidance 9/10, priority 3, at the shooter) and an NPC bay
-    /// launch (guidance 99, priority 5). wëap Flags 0x0010 plays only when no
-    /// voice is already playing that sound (the bay launch ignores it).
+    /// 0x00414550 NPC priority 4; player 5/6 at full volume; PD (9/10) 3; NPC bay (99) 5.
+    /// wëap Flags 0x0010 plays only if not already sounding (bays ignore it).
     public static func weaponFire(soundID: Int, weaponID: Int, isPlayer: Bool, at: Vec2, game: NovaGame?) -> SoundCue {
         let w = game?.weapon(weaponID)
         let guidance = w?.guidanceRaw ?? -1
@@ -103,15 +86,12 @@ public enum SoundCues {
     }
 
 
-    /// The sounds a `WorldEvent` makes. Events with no sound of their own return
-    /// `[]`. (Presentation-driven sounds — the jump cue, red alert, klaxxon,
-    /// docking by a UI action — are not events; see the `SoundCues` statics.)
     public static func cues(for event: WorldEvent, game: NovaGame?) -> [SoundCue] {
         switch event {
         case let .debrisPuffSound(at):
             return [SoundCue(soundID: 372, priority: P.explosion, position: at)]
         case let .playerCloakChanged(engaging):
-            // Plain nv_PlaySound at priority 8 (0x004680d0 / 0x00468190), player only.
+            // `nv_PlaySound` priority 8 (0x004680d0 / 0x00468190), player only.
             return [SoundCue(soundID: engaging ? 381 : 380, priority: P.airlock)]
         case let .combatChatter(soundID):
             var cue = SoundCue(soundID: soundID, priority: P.klaxxon)
@@ -130,7 +110,6 @@ public enum SoundCues {
             guard let sound = boomID.flatMap({ game?.boom($0)?.soundID }) else { return [] }
             return [SoundCue(soundID: sound, priority: P.explosion, position: at)]
         case let .shipDying(_, at, boomID):
-            // The death bursts' bööm sound, heard from the player like every explosion.
             guard let sound = boomID.flatMap({ game?.boom($0)?.soundID }) else { return [] }
             return [SoundCue(soundID: sound, priority: P.explosion, position: at)]
         case let .interfaceBeep(soundID):
@@ -156,17 +135,13 @@ public enum SoundCues {
     }
 }
 
-/// The original's 16-voice list as a backend-neutral board (`GameAudioEngine`
-/// does the same on `AVAudioPlayerNode`s): a frontend owns 16 player nodes and
-/// this decides, per cue, which node starts which sound, at what gain, and which
-/// are audible (the first 8 by priority/volume). Time is passed in explicitly,
-/// so it is deterministic and testable.
+/// The original's 16-voice list; first 8 by priority/volume are audible. Time is passed in for determinism.
 public final class SoundVoiceBoard {
     public struct Command: Equatable {
         public enum Action: Int { case level = 0, start = 1, stop = 2 }
         public var node: Int
         public var soundID: Int
-        /// Linear 0…1 (voice volume / unity), before any interface-slider scale.
+        /// Linear 0-1, before interface-slider scale.
         public var gain: Float
         public var action: Action
         public var rate: Double
@@ -196,15 +171,13 @@ public final class SoundVoiceBoard {
         }
     }
 
-    /// `NovaAudio_CountActiveByHandle` (0 = every voice).
+    /// 0 = every voice.
     public func activeCount(soundID: Int, now: TimeInterval) -> Int {
         purge(now: now)
         return list.count(soundID: soundID)
     }
 
-    /// Submit a cue heard from `listener`; `duration` is the sample's length in
-    /// seconds at rate 1. Returns false if it was dropped (guarded or ranked
-    /// below all 16 voices).
+    /// `duration` in seconds at rate 1. Returns false if dropped.
     @discardableResult
     public func play(_ cue: SoundCue, listener: Vec2, duration: TimeInterval, now: TimeInterval) -> Bool {
         purge(now: now)
@@ -240,7 +213,7 @@ public final class SoundVoiceBoard {
         }
     }
 
-    /// `NovaAudio_UnregisterCallbacks`: stop every voice of `soundID` (0 = all).
+    /// 0 = all.
     public func stop(soundID: Int) {
         let gone = list.remove(where: { soundID == 0 || $0.soundID == soundID })
         for v in gone where v.payload.node >= 0 {
@@ -251,9 +224,7 @@ public final class SoundVoiceBoard {
         if !gone.isEmpty { dirty = true }
     }
 
-    /// What the frontend must apply now: stops, then — if anything changed —
-    /// the level of every live voice (a `.start` the first time it is listed;
-    /// voices past the 8th are silent). Empty when nothing changed.
+    /// Stops, then levels of live voices; voices past the 8th are silent. Empty if unchanged.
     public func commands(now: TimeInterval) -> [Command] {
         purge(now: now)
         guard dirty else { return [] }

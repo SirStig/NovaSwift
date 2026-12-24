@@ -2,8 +2,6 @@ import XCTest
 @testable import NovaSwiftKit
 @testable import NovaSwiftEngine
 
-/// Planetary domination — Demand Tribute: `spöb` field decode, the combat-rating
-/// laugh gate, defense-wave launch/relaunch, and surrender.
 final class DominationTests: XCTestCase {
 
     private func put16(_ b: inout [UInt8], _ off: Int, _ v: Int) {
@@ -31,7 +29,6 @@ final class DominationTests: XCTestCase {
         for i in 0..<4 { put16(&b, 40 + i * 2, -1) }
         return Resource(type: NovaType.govt, id: id, name: "Govt\(id)", data: Data(b))
     }
-    /// A `spöb` with just the domination fields set.
     private func spob(_ id: Int, tribute: Int, govt: Int, defenseDude: Int,
                       defenseCount: Int, techLevel: Int = 5) -> Resource {
         var b = [UInt8](repeating: 0, count: 600)
@@ -82,8 +79,7 @@ final class DominationTests: XCTestCase {
         return (world, galaxy, spobID)
     }
 
-    /// AI-15: the garrison persists across visits — leaving with 3 of 10
-    /// defenders killed and coming back finds 7.
+    /// AI-15.
     func testGarrisonSurvivorsAreCreditedBackAcrossVisits() {
         let (world, _, spobID) = makeWorld(defenseCount: 10)
         world.playerCombatRating = 20_000
@@ -94,17 +90,15 @@ final class DominationTests: XCTestCase {
         world.step(1.0 / 30.0)
         let snapshot = world.garrisonSnapshot()
         XCTAssertEqual(snapshot[spobID] ?? nil, 7)
-        // Next visit: a fresh world seeded from the save.
         let (again, _, _) = makeWorld(defenseCount: 10)
         again.playerCombatRating = 20_000
         again.stellarGarrisons = [spobID: 7]
         XCTAssertEqual(again.demandTribute(spobID: spobID), .defending(launched: 7))
-        // Release reseeds it.
         again.releaseStellar(spobID: spobID)
         XCTAssertEqual(again.garrisonSnapshot()[spobID] ?? 0, nil)
     }
 
-    /// EC-16: a flat combat-rating gate of 12,800 (0x00480030).
+    /// EC-16: 12,800 (0x00480030).
     func testDemandLaughsBelowCombatRating() {
         let (world, _, spobID) = makeWorld(defenseCount: 8)
         world.playerCombatRating = 12_799
@@ -113,7 +107,7 @@ final class DominationTests: XCTestCase {
         XCTAssertTrue(world.npcs.isEmpty, "a laughed-off demand launches no defenders")
     }
 
-    /// EC-16: a stellar with nothing to fight submits to the first demand.
+    /// EC-16.
     func testUndefendedWorldIsDominatedOnTheFirstDemand() {
         var col = ResourceCollection()
         col.add(ship(128)); col.add(govt(128))
@@ -129,9 +123,7 @@ final class DominationTests: XCTestCase {
         XCTAssertEqual(world.demandTribute(spobID: 128), .dominated)
     }
 
-    /// EC-16: every demand is a crime — a record that still meets MinStatus
-    /// drops to MinStatus − 1, then the kill penalty applies, even when the
-    /// demand is laughed off.
+    /// EC-16: drop to MinStatus − 1 then kill penalty, even if laughed off.
     func testEveryDemandCostsStanding() {
         var col = ResourceCollection()
         col.add(ship(128)); col.add(govt(128, killPenalty: 20))
@@ -171,8 +163,6 @@ final class DominationTests: XCTestCase {
         XCTAssertTrue(world.npcs.allSatisfy { $0.spobDefenderOf == spobID },
                       "launched ships are tagged as this stellar's defenders")
 
-        // Simulate the player defeating every wave; the world relaunches until
-        // the pool of 8 is spent, then the next demand wins.
         var dominated = false
         var totalDefeated = 0
         for _ in 0..<400 {
@@ -197,9 +187,6 @@ final class DominationTests: XCTestCase {
         XCTAssertEqual(world.demandTribute(spobID: spobID), .defending(launched: 2))
         XCTAssertEqual(world.liveDefenders(of: spobID), 2)
 
-        // Destroy exactly ONE defender, not the whole field. The old wave logic
-        // only refilled once the field was fully cleared; the trickle sends a
-        // single replacement the very next tick, holding the concurrent count.
         world.npcs.first { $0.spobDefenderOf == spobID && $0.isAlive }!.armor = 0
         XCTAssertEqual(world.liveDefenders(of: spobID), 1, "one down, one still up")
         world.step(1.0 / 30.0)
@@ -207,8 +194,7 @@ final class DominationTests: XCTestCase {
                        "the single loss draws exactly one replacement, back up to the wave size")
     }
 
-    /// AI-15: the original counts every defender slot still active, so a
-    /// disabled hulk keeps its place in the wave and draws no replacement.
+    /// AI-15: disabled hulks keep their slot.
     func testDisabledDefenderStillHoldsItsSlot() {
         let (world, _, spobID) = makeWorld(defenseCount: 1082)   // total 8, up to 2 at a time
         world.playerCombatRating = 12_800
@@ -221,8 +207,6 @@ final class DominationTests: XCTestCase {
         XCTAssertEqual(world.npcs.filter { $0.spobDefenderOf == spobID }.count, 2, "no replacement for a hulk")
     }
 
-    /// AI-15: with the pool spent, a field of disabled hulks still blocks the
-    /// surrender; destroying them yields the stellar.
     func testDisabledHulksBlockSurrenderUntilDestroyed() {
         let (world, _, spobID) = makeWorld(defenseCount: 8)   // total 8, all 8 at once (≤1000)
         world.playerCombatRating = 12_800
@@ -246,6 +230,5 @@ final class DominationTests: XCTestCase {
 }
 
 private extension TributeOutcome {
-    /// Test helper: the launched count if this outcome is `.defending`, else nil.
     var launchedCountForTest: Int? { if case .defending(let n) = self { return n }; return nil }
 }

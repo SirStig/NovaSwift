@@ -1,5 +1,3 @@
-# NOVA Swift -- a vector-drawn on/off switch for the debug suite (toggle Button subclass, so it
-# keeps `toggled`, `button_pressed`, `set_pressed_no_signal` and focus like any other button).
 extends Button
 
 var on_color := Color(0.35, 0.95, 0.5)

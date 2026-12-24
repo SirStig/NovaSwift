@@ -2,10 +2,7 @@
 import Foundation
 import NovaSwiftKit
 
-/// Finds, for the keys a document defines, which other enabled plug-ins define them too.
-/// Parsing a plug-in file is the expensive part, so each file's key set (not the parsed
-/// resources) is cached by path + size + modification date and reused across opens and saves.
-/// Thread-safe; call from a background task.
+/// Caches each file's key set by path + size + mtime. Thread-safe; call off main.
 final class EditorConflictScanner: @unchecked Sendable {
     private struct Entry { var size: Int; var modified: Date?; var keys: Set<ResourceKey> }
     private final class Slots: @unchecked Sendable {
@@ -19,11 +16,10 @@ final class EditorConflictScanner: @unchecked Sendable {
     private let lock = NSLock()
     private var cache: [String: Entry] = [:]
 
-    /// Editor-only bookkeeping that every editor stamps into a file; never a real clash.
+    /// Editor bookkeeping stamped into every file, never a clash.
     private static let ignored: Set<NovaSwiftKit.FourCharCode> = [PluginDocument.metadataType, NovaSwiftKit.FourCharCode("dsïg")!]
 
-    /// `files` are the other plug-ins' files in effective load order (later wins in game).
-    /// Result: key -> plug-in names that also define it, in load order, each name once.
+    /// `files` in effective load order (later wins).
     func conflicts(of layer: ResourceCollection, with files: [(name: String, url: URL)]) -> [ResourceKey: [String]] {
         guard !files.isEmpty else { return [:] }
         var mine = Set<ResourceKey>()
@@ -32,7 +28,6 @@ final class EditorConflictScanner: @unchecked Sendable {
         }
         guard !mine.isEmpty else { return [:] }
 
-        // Parse the files we haven't seen (or that changed) concurrently.
         let slots = Slots(count: files.count)
         DispatchQueue.concurrentPerform(iterations: files.count) { i in
             slots.set(i, self.keys(of: files[i].url))

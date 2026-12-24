@@ -1,37 +1,10 @@
 import Foundation
 
-// EV Nova authors every one of its dialogs as a classic Mac `DLOG` (window
-// template) plus a `DITL` (dialog item list) in `Nova.rez` — 41 of them, from
-// the Spaceport landing screen to the New Pilot sheet. The `DITL` holds the
-// *authoritative pixel rectangle* for every control on the screen.
-//
-// Those rects are ground truth. Anything that hand-copies them into Swift
-// constants drifts (and has: `PlunderView` sized its buttons 63pt wide where
-// `DITL` #1011 says 89). Decode them at runtime instead, and lay the UI out
-// from the resource.
-//
-// Byte layouts are the standard Inside Macintosh ones, verified against the
-// real resources in the shipped `Nova.rez`:
-//
-//   DITL:  int16 count-1
-//          per item: 4 bytes (nil handle placeholder)
-//                    8 bytes rect, as int16 top, left, bottom, right
-//                    1 byte  type   (high bit set ⇒ *disabled*)
-//                    1 byte  length of payload
-//                    N bytes payload, then padded to an even offset
-//
-//   DLOG:  8 bytes bounds rect (top, left, bottom, right)
-//          int16 procID, int16 visible, int16 goAway, int32 refCon,
-//          int16 itemsID (the DITL to pair with), then a Pascal title string
-//
-//   STR#:  int16 count, then `count` Pascal strings back to back
+// `DITL` rects are the authoritative layout; don't hand-copy them.
+// DITL: count-1, then 4 handle, 8 rect (t,l,b,r), type (high bit = disabled), length, payload padded even. DLOG: bounds, procID, visible, goAway, refCon, itemsID, Pascal title.
 
 
-/// What kind of control a `DITL` entry describes. EV Nova draws its own chrome,
-/// so in practice nearly every item in `Nova.rez` is a `.userItem` whose rect is
-/// the only thing that matters — the label text lives in the view, not the
-/// resource. The remaining cases are decoded for completeness (and for plug-ins,
-/// which may use the standard toolbox controls).
+/// Nearly every `Nova.rez` item is a `.userItem`; only its rect matters.
 public enum DITLItemKind: Equatable, Sendable {
     case userItem
     case button
@@ -47,7 +20,7 @@ public enum DITLItemKind: Equatable, Sendable {
         switch rawType & 0x7F {
         case 0:  self = .userItem
         case 4:  self = .button
-        // The original builds radio buttons (6) as checkboxes (0x004cef50).
+        // The original builds radio buttons as checkboxes (0x004cef50).
         case 5, 6: self = .checkbox
         case 7:  self = .resControl
         case 8:  self = .statText
@@ -58,7 +31,6 @@ public enum DITLItemKind: Equatable, Sendable {
         }
     }
 
-    /// True when the payload bytes are a Mac Roman label rather than a resource id.
     var payloadIsText: Bool {
         switch self {
         case .button, .checkbox, .statText, .editText: return true
@@ -66,7 +38,6 @@ public enum DITLItemKind: Equatable, Sendable {
         }
     }
 
-    /// True when the payload bytes are a big-endian 16-bit resource id.
     var payloadIsResourceID: Bool {
         switch self {
         case .icon, .picture, .resControl: return true
@@ -75,20 +46,14 @@ public enum DITLItemKind: Equatable, Sendable {
     }
 }
 
-/// One entry in a `DITL`: where it sits, what it is, and whatever the resource
-/// carried alongside it.
 public struct DITLItem: Equatable, Sendable {
-    /// Zero-based position in the `DITL`. This is the stable handle a view uses
-    /// to bind content to a rect — the game itself addresses items by index.
+    /// The game addresses items by index.
     public let index: Int
     public let rect: NovaRect
     public let kind: DITLItemKind
-    /// `false` when the resource's type byte had its high bit set. EV Nova uses
-    /// this to mark items it draws but never hit-tests (panels, backdrops).
+    /// false = high bit of type set: drawn but never hit-tested.
     public let isEnabled: Bool
-    /// Label text, for the kinds that carry one; empty otherwise.
     public let text: String
-    /// Referenced resource id, for icon/picture/control items; nil otherwise.
     public let resourceID: Int?
 
     public init(index: Int, rect: NovaRect, kind: DITLItemKind,
@@ -104,7 +69,6 @@ public struct DITLItem: Equatable, Sendable {
 
 // MARK: - DITL
 
-/// A decoded dialog item list — the pixel layout of one EV Nova screen.
 public struct DITLRes: Equatable, Sendable {
     public let id: Int
     public let name: String
@@ -116,23 +80,18 @@ public struct DITLRes: Equatable, Sendable {
         items = Self.decodeItems(resource.data)
     }
 
-    /// A list built in code (the stock fallback layouts).
+    /// For stock fallback layouts.
     public init(id: Int, name: String, items: [DITLItem]) {
         self.id = id
         self.name = name
         self.items = items
     }
 
-    /// Item by `DITL` index, or nil when the resource is shorter than expected.
-    /// Views bind content through this, so a truncated/absent resource degrades
-    /// to "no rect" rather than trapping.
     public subscript(index: Int) -> DITLItem? {
         items.indices.contains(index) ? items[index] : nil
     }
 
-    /// The tightest rect containing every item. Some EV Nova dialogs (notably
-    /// #1000 "Spaceport") place items past their own `DLOG` bounds, so this is
-    /// unioned into the design size rather than trusting the window rect alone.
+    /// Some dialogs (#1000) place items outside their `DLOG` bounds.
     public var itemBounds: NovaRect {
         guard let first = items.first else { return NovaRect(top: 0, left: 0, bottom: 0, right: 0) }
         return items.dropFirst().reduce(first.rect) { acc, item in
@@ -143,18 +102,7 @@ public struct DITLRes: Equatable, Sendable {
         }
     }
 
-    /// Decoded the way the original's `Dialog_ParseItemList` (0x004cef50)
-    /// walks the list, not the toolbox's generic rule:
-    /// - text kinds (button 4, checkbox 5, radio 6, static 8, edit 16) consume
-    ///   their length byte's worth of payload;
-    /// - control 7, icon 32 and picture 64 read a fixed 2-byte id and ignore
-    ///   the length byte (16 bytes per item);
-    /// - user items (0) and unknown kinds consume a fixed 14 bytes, also
-    ///   ignoring the length byte;
-    /// - unknown kinds create **no item**, so later items take their place in
-    ///   the index order the game addresses them by;
-    /// - radio buttons are built as checkboxes.
-    /// Every item then pads to an even offset.
+    /// As `Dialog_ParseItemList` (0x004cef50): text kinds consume their length byte; 7/32/64 read a 2-byte id (16 bytes per item); user and unknown kinds take 14, ignoring length. Unknown kinds create no item, shifting indices. Items pad to even.
     private static func decodeItems(_ d: Data) -> [DITLItem] {
         guard d.count >= 2 else { return [] }
         let base = d.startIndex
@@ -165,7 +113,7 @@ public struct DITLRes: Equatable, Sendable {
             return v >= 0x8000 ? v - 0x10000 : v
         }
 
-        // The count field is "number of items minus one".
+        // Count is stored minus one.
         let count = s16(0) + 1
         guard count > 0 else { return [] }
 
@@ -174,7 +122,6 @@ public struct DITLRes: Equatable, Sendable {
         var off = 2
 
         for _ in 0..<count {
-            // 4 (handle) + 8 (rect) + 1 (type) + 1 (length) must all be present.
             guard off + 14 <= d.count else { break }
             let rect = NovaRect(top: s16(off + 4), left: s16(off + 6),
                                 bottom: s16(off + 8), right: s16(off + 10))
@@ -207,9 +154,7 @@ public struct DITLRes: Equatable, Sendable {
         return items
     }
 
-    /// The item that takes keyboard focus when the dialog opens: the first
-    /// one that is not a user, static-text, icon or picture item (0x004cef50).
-    /// nil when every item is passive.
+    /// First item not user, static text, icon or picture (0x004cef50).
     public var initialFocusIndex: Int? {
         items.first { item in
             switch item.kind {
@@ -222,8 +167,6 @@ public struct DITLRes: Equatable, Sendable {
 
 // MARK: - DLOG
 
-/// A decoded dialog window template: where the window sits and which `DITL`
-/// fills it.
 public struct DLOGRes: Equatable, Sendable {
     public let id: Int
     public let name: String
@@ -232,12 +175,10 @@ public struct DLOGRes: Equatable, Sendable {
     public let isVisible: Bool
     public let hasGoAway: Bool
     public let refCon: Int
-    /// The `DITL` resource id holding this window's items.
     public let itemsID: Int
     public let title: String
 
-    /// A window built in code (the stock fallback layouts): a plain dialog
-    /// box (procID 1), no close box, created hidden like the stock DLOGs.
+    /// Stock fallback: procID 1, no close box, hidden.
     public init(id: Int, name: String, bounds: NovaRect, itemsID: Int, title: String = "") {
         self.id = id
         self.name = name
@@ -275,7 +216,7 @@ public struct DLOGRes: Equatable, Sendable {
         refCon    = s32(14)
         itemsID   = s16(18)
 
-        // Pascal string title at offset 20.
+        // Offset 20.
         var t = ""
         if d.count > 20 {
             let len = Int(d[base + 20])
@@ -288,8 +229,6 @@ public struct DLOGRes: Equatable, Sendable {
 }
 
 
-/// A `DLOG` paired with its `DITL` — everything needed to lay one EV Nova
-/// screen out at its authored size.
 public struct NovaDialogRes: Equatable, Sendable {
     public let window: DLOGRes?
     public let items: DITLRes
@@ -299,11 +238,7 @@ public struct NovaDialogRes: Equatable, Sendable {
         self.items = items
     }
 
-    /// The coordinate space to lay this dialog out in, with the origin at
-    /// (0, 0). This is the `DLOG`'s own size unioned with the bounding box of
-    /// its items, because EV Nova ships dialogs whose items overflow the window
-    /// rect — #1000 "Spaceport" is 618×517 by its `DLOG` yet places controls
-    /// down to y=579. Taking the union means nothing ever clips.
+    /// `DLOG` size unioned with item bounds; #1000 is 618×517 but places controls down to y=579.
     public var designSize: NovaSize {
         let b = items.itemBounds
         var w = max(b.right, 0)
@@ -318,8 +253,6 @@ public struct NovaDialogRes: Equatable, Sendable {
     public subscript(index: Int) -> DITLItem? { items[index] }
 }
 
-/// A width/height pair in dialog design units. (`NovaRect` already covers the
-/// rectangle case; this exists so `designSize` doesn't have to fake an origin.)
 public struct NovaSize: Equatable, Sendable {
     public let width: Int
     public let height: Int
@@ -328,22 +261,15 @@ public struct NovaSize: Equatable, Sendable {
 
 
 public extension NovaGame {
-    /// The dialog item list for `id` — the authoritative pixel layout of a screen.
     func ditl(_ id: Int) -> DITLRes? {
         resources.resource(NovaType.ditl, id).map(DITLRes.init)
     }
 
-    /// The dialog window template for `id`.
     func dlog(_ id: Int) -> DLOGRes? {
         resources.resource(NovaType.dlog, id).map(DLOGRes.init)
     }
 
-    /// A `DLOG` and the `DITL` it points at, composed for layout.
-    ///
-    /// EV Nova numbers them in lockstep (`DLOG` #1011 → `DITL` #1011), but the
-    /// `DLOG` is what actually names the item list, so follow `itemsID` rather
-    /// than assuming. When no `DLOG` exists (a few `DITL`s are used standalone),
-    /// fall back to the `DITL` of the same id so the caller still gets rects.
+    /// Follow `itemsID` rather than assuming matching ids; some `DITL`s have no `DLOG`.
     func dialog(_ id: Int) -> NovaDialogRes? {
         if let window = dlog(id), let items = ditl(window.itemsID) {
             return NovaDialogRes(window: window, items: items)
@@ -351,15 +277,11 @@ public extension NovaGame {
         if let items = ditl(id) {
             return NovaDialogRes(window: nil, items: items)
         }
-        // Data without Nova.rez (an import that missed it): the stock layout,
-        // so the native prompts still draw instead of an empty window.
+        // Stock layout when Nova.rez is missing from an import.
         return StockDialogs.dialog(id)
     }
 
-    /// True when dialog `id` loads with every DITL item index in `needed`.
-    /// A screen drawn purely from the data (the native-chrome prompts) checks
-    /// this first: data without the dialog (e.g. an import that lacks
-    /// `Nova.rez`) would otherwise get an empty window with no controls.
+    /// Data lacking the dialog would give an empty window with no controls.
     func hasDialogItems(_ id: Int, _ needed: Set<Int>) -> Bool {
         guard let items = dialog(id)?.items.items else { return false }
         return needed.isSubset(of: Set(items.map(\.index)))
@@ -368,15 +290,7 @@ public extension NovaGame {
 
 // MARK: - Layout lookup with fallback
 
-/// One screen's layout as the original builds it (`UiWindow_CreateFromDialogResource`):
-/// the window is the `DLOG` rect's **size**, centred on screen (its position is
-/// ignored, 0x008730a1), and each control sits at its `DITL` item rect, which
-/// the code addresses by index. A plug-in or TC that replaces the `DLOG`/`DITL`
-/// therefore moves, resizes and re-hit-tests the controls.
-///
-/// Views ask for every rect through here with the stock value as a fallback,
-/// so a missing resource or a short item list degrades to the shipped layout
-/// instead of collapsing.
+/// The `DLOG` position is ignored (0x008730a1): size only, centred; controls at `DITL` rects, so plug-ins can move them.
 public struct DITLLayout: Equatable, Sendable {
     public let id: Int
     public let dialog: NovaDialogRes?
@@ -386,34 +300,27 @@ public struct DITLLayout: Equatable, Sendable {
         self.dialog = dialog
     }
 
-    /// The rect of item `index` (window-relative pixels), or `fallback` when
-    /// the resource or the item is absent.
     public func rect(_ index: Int, fallback: NovaRect) -> NovaRect {
         dialog?[index]?.rect ?? fallback
     }
 
-    /// The item itself, when present.
     public func item(_ index: Int) -> DITLItem? { dialog?[index] }
 
-    /// The window size: the `DLOG` bounds' width and height, else `fallback`.
     public func windowSize(fallback: NovaSize) -> NovaSize {
         guard let w = dialog?.window, w.bounds.width > 0, w.bounds.height > 0 else { return fallback }
         return NovaSize(width: w.bounds.width, height: w.bounds.height)
     }
 
-    /// The window's top-left on a screen of `screen` size: centred, the `DLOG`'s
-    /// own position ignored (integer halves, as the original computes it).
+    /// Integer halves, as the original.
     public func windowOrigin(screen: NovaSize, fallback: NovaSize) -> (x: Int, y: Int) {
         let s = windowSize(fallback: fallback)
         return ((screen.width - s.width) / 2, (screen.height - s.height) / 2)
     }
 
-    /// The item that takes keyboard focus first (see `DITLRes.initialFocusIndex`).
     public var initialFocusIndex: Int? { dialog?.items.initialFocusIndex }
 }
 
 public extension NovaGame {
-    /// The layout of dialog `id` (`DLOG` → `DITL`), possibly empty.
     func ditlLayout(_ id: Int) -> DITLLayout {
         DITLLayout(id: id, dialog: dialog(id))
     }

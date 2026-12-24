@@ -2,7 +2,7 @@ import XCTest
 @testable import NovaSwiftKit
 @testable import NovaSwiftEngine
 
-/// Batch 1b of docs/reverse-engineering/FIDELITY_PLAN.md: the player's hyperjump,
+/// Batch 1b of docs/reverse-engineering/ENGINE_RULES.md: the player's hyperjump,
 /// travel days, jump outfits and fuel regeneration against the original. Values
 /// marked "oracle" come from running the original's functions under the Unicorn
 /// harness (`~/Projects/evnova-re/oracle`).
@@ -44,8 +44,7 @@ final class OriginalHyperjumpTests: XCTestCase {
     // MARK: FL-05 travel days
 
     func testTravelDaysMatchTheOracleTable() {
-        // Oracle: Stellar_ComputeHyperspaceTravelDays 0x00465550, read back as the
-        // caller's signed short.
+        // 0x00465550, read as signed short.
         let g = galaxy([hull(128, mass: 50), hull(129, mass: 100), hull(130, mass: 199), hull(131, mass: 200),
                         hull(132, mass: 250),
                         outfit(200, 22, 1), outfit(201, 22, 3), outfit(202, 22, -1), outfit(203, 22, -2),
@@ -76,7 +75,7 @@ final class OriginalHyperjumpTests: XCTestCase {
         XCTAssertEqual(plain.maxJumpHops, 1)
         XCTAssertTrue(try XCTUnwrap(g.loadout(shipID: 129)).instantJump, "class Flags2 0x0020")
         XCTAssertTrue(try XCTUnwrap(g.loadout(shipID: 128, extraOutfits: [200: 1])).instantJump, "ModType 37")
-        // Depth 1 + ΣModVal; the fire block crosses depth − 1 systems, at least 1.
+        // Depth 1 + ΣModVal.
         XCTAssertEqual(try XCTUnwrap(g.loadout(shipID: 128, extraOutfits: [201: 1])).maxJumpHops, 1,
                        "ModVal 1 is an ordinary jump")
         XCTAssertEqual(try XCTUnwrap(g.loadout(shipID: 128, extraOutfits: [202: 1])).maxJumpHops, 2)
@@ -88,7 +87,7 @@ final class OriginalHyperjumpTests: XCTestCase {
     // MARK: FL-07 fuel regeneration
 
     func testFuelRegenMatchesTheOracle() throws {
-        // Oracle: Ship_ComputeShipFuelRechargeRate 0x00463b30, per tick.
+        // 0x00463b30, per tick.
         let g = galaxy([hull(128, fuelRegen: 300, flags: 0x0008), hull(129, fuelRegen: 300), hull(130),
                         outfit(200, 18, 300), outfit(201, 18, -300)])
         func perTick(_ lo: Loadout, player: Bool) -> Double {
@@ -129,8 +128,7 @@ final class OriginalHyperjumpTests: XCTestCase {
         XCTAssertEqual(PlayerHyperjump.soundTicks60(of: NovaSound(sampleRate: 22050, samples: [Float](repeating: 0, count: 134_016))),
                        364.669, accuracy: 0.001, "the shipped Warp up sound")
         XCTAssertEqual(PlayerHyperjump.soundTicks60(of: nil), 0, "no sound: nothing to wait for")
-        // The sequence is always 350 ticks: the preload's file probe never
-        // recognises a Mac snd (0x004b0740), whatever snd 128 a plug-in ships.
+        // Always 350 ticks: the preload's probe never recognises a Mac snd (0x004b0740).
         XCTAssertEqual(PlayerHyperjump(bearing: 0, fastJump: false, soundTicks60: 600).cueTicks60, 350)
         XCTAssertEqual(PlayerHyperjump(bearing: 0, fastJump: false, soundTicks60: 120).cueTicks60, 350)
         XCTAssertEqual(PlayerHyperjump.durationMultiplier(hullFlags: 0), 1.3, accuracy: 1e-12)
@@ -140,7 +138,6 @@ final class OriginalHyperjumpTests: XCTestCase {
         XCTAssertEqual(PlayerHyperjump.durationMultiplier(hullFlags: 0x3), 0.91, accuracy: 1e-12, "bit 0 wins")
     }
 
-    /// Steps the world until the jump fires; returns (brake ticks, spin-up ticks).
     private func flyJump(_ world: World) -> (brake: Int, spinUp: Int) {
         var brake = 0, spinUp = 0
         for _ in 0..<5000 {
@@ -164,8 +161,7 @@ final class OriginalHyperjumpTests: XCTestCase {
         }
     }
 
-    /// D-1: a plug-in's snd 128 never changes the ramp; it only fires earlier
-    /// when the sound ends before the 350-tick cut (but not before 30 ticks).
+    /// D-1: fires at sound end if before the 350-tick cut, not before 30.
     func testJumpFiresAtTheSoundEndOrTheFixedCut() {
         for (sound, seconds) in [(600.0, 4.49), (120.0 * 1.3, 2.0), (10.0, 28.0 / 30)] {
             let world = World(player: player())
@@ -192,8 +188,7 @@ final class OriginalHyperjumpTests: XCTestCase {
         XCTAssertEqual(world.playerJump?.phase, .fired)
     }
 
-    /// Q-EC-11 (0x00401800): a contraband scan of the player is dropped once
-    /// the engaged jump is past the tunnel onset; before that it lands.
+    /// Q-EC-11 (0x00401800).
     func testScansStopOncePastTheTunnelOnset() {
         let world = World(player: player())
         world.playerJump = PlayerHyperjump(bearing: 0, fastJump: false, soundTicks60: 364, multiplier: 1.3)
@@ -214,7 +209,6 @@ final class OriginalHyperjumpTests: XCTestCase {
         while world.playerJump?.phase == .brake { world.step(tick) }
         XCTAssertLessThan(abs(ship.velocity.y / 30), 2.5)
         XCTAssertEqual(world.playerJump?.phase, .spinUp)
-        // One brake tick: 1 × thrust back, then × 0.99203847.
         let probe = player()
         probe.angle = .pi
         probe.velocity = Vec2(0, 90)
@@ -252,7 +246,6 @@ final class OriginalHyperjumpTests: XCTestCase {
             lastY = ship.position.y
         }
         XCTAssertEqual(maxStep, 50, accuracy: 1e-6, "position steps at most 50 px/tick")
-        // progress = e60 × 1.3 / 3.5 − 35/1.3 > 0 once e60 > 72.5 (≈ 1.21 s).
         XCTAssertEqual(Double(onsetTick ?? 0) / 30, 72.5 / 60, accuracy: 0.05)
         XCTAssertEqual(ship.velocity.length, 0, accuracy: 1e-9, "the tunnel moves position, not velocity")
     }

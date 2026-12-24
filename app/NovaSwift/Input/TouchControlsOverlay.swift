@@ -4,28 +4,18 @@ import NovaSwiftEngine
 import UIKit
 #endif
 
-/// Container-owned panels the mobile controls can open (these live in
-/// `GameContainerView`, not reachable through `handleDiscrete`).
 enum MobilePanel { case missions, pilotInfo }
 
-/// Button/spacing sizes from the smaller screen edge: ~0.9× on a landscape
-/// iPhone, up to 1.25× on an iPad, so controls read the same relative size
-/// everywhere. Sized to stay clear on a landscape iPhone's short (~375–430pt)
-/// edge — the whole cockpit (toggle + drive cluster) has to fit in that
-/// height alongside the open middle, so every control is deliberately
-/// compact rather than "as big as comfortably tappable." Shared with the
-/// Controls editor's Touch tab so its preview matches the game exactly.
+/// Compact enough to fit a landscape iPhone's 375-430 pt edge.
 struct TouchMetrics {
     let s: CGFloat
     init(_ size: CGSize) {
         let minEdge = min(size.width == 0 ? 430 : size.width, size.height == 0 ? 430 : size.height)
         s = min(max(minEdge / 430, 0.8), 1.25)
-        // Captions under every cap were half the clutter on a phone, where
-        // the glyphs already say it; they stay on the roomier iPad.
         captions = minEdge >= 600
     }
     let captions: Bool
-    // Visual caps; each control's hit box is 12% larger on every side.
+    // Hit box is 12% larger per side.
     var toggle: CGFloat { 40 * s }  // actions open/close
     var tile: CGFloat { 54 * s }    // action-grid tile
     var gap: CGFloat { 8 * s }
@@ -33,9 +23,7 @@ struct TouchMetrics {
 }
 
 extension TouchLayout {
-    /// Whether the flight overlay draws `c`. Hidden controls are skipped (the
-    /// Actions toggle can't be hidden — it's the only way to the grid), and
-    /// tap-to-fly steers by tapping the world, so the turn holds go away.
+    /// The Actions toggle can't be hidden; it's the only way to the grid.
     static func isShown(_ c: TouchControl, tapToFly: Bool) -> Bool {
         if c.kind == .actionsToggle { return true }
         if c.hidden { return false }
@@ -43,11 +31,7 @@ extension TouchLayout {
         return true
     }
 
-    /// How far the visible bottom-corner controls reach in from each side of
-    /// the play viewport within the lowest `band` points of it — the room the
-    /// centred pill strip and the message line must stay clear of so they
-    /// never sit under (or over) a cap. `area` is the safe-area play viewport
-    /// (sidebar already excluded), the same space `touchPlaced` lays out in.
+    /// `area` is the safe-area viewport minus sidebar.
     func bottomBandInsets(area: CGSize, metric s: CGFloat, band: CGFloat,
                           tapToFly: Bool) -> (leading: CGFloat, trailing: CGFloat) {
         let u = unit(metric: s)
@@ -63,10 +47,7 @@ extension TouchLayout {
 }
 
 extension View {
-    /// A tap for HUD chrome that floats over the SpriteKit flight view. On iOS
-    /// it goes through the UIKit `PressCatcher` (a SwiftUI gesture or `Button`
-    /// there competes with the SKView for the same touch, so taps were
-    /// sometimes lost or read as a fly-to tap); elsewhere a plain tap gesture.
+    /// On iOS a SwiftUI gesture over the SKView loses taps.
     @ViewBuilder
     func novaTouchTap(_ action: @escaping () -> Void) -> some View {
         #if os(iOS)
@@ -76,10 +57,6 @@ extension View {
         #endif
     }
 
-    /// Pin a control to a screen corner at an absolute offset (points) from it.
-    /// The frame fills the safe area but has no hit shape, so only the control
-    /// itself captures touches and the open middle stays free for steering.
-    /// `rightInset` (the HUD sidebar) only pushes trailing anchors inward.
     func touchPlaced(anchor: TouchCorner, x: CGFloat, y: CGFloat, rightInset: CGFloat) -> some View {
         padding(anchor.isTrailing ? Edge.Set.trailing : Edge.Set.leading,
                 x + (anchor.isTrailing ? rightInset : 0))
@@ -88,29 +65,6 @@ extension View {
     }
 }
 
-/// The on-screen "virtual cockpit" for touch play. Deliberately sparse: only the
-/// controls you hold constantly are always visible — **turn on the left, thrust
-/// on the right**, so one thumb steers while the other drives — with target/next/
-/// afterburner/fire-2nd and fire tucked beside thrust. Everything occasional
-/// (hail, board, missions, escorts, pilot, cloak, recall) lives behind a single
-/// expandable Actions button, so the screen stays uncluttered — except **Map**
-/// and **Jump**, which sit out beside that toggle because plot-a-course /
-/// engage-it is the loop you run all game and burying it two taps deep is a
-/// tax on every trip. The pause menu (top-left) and the amber Land pill
-/// (bottom-centre, when cleared to land) are the other always-on controls.
-///
-/// Where each control sits comes from the player's `TouchLayout` (edited in
-/// Controls → Touch); its Default preset is the arrangement described above.
-/// Controls are pinned to screen corners by absolute offsets, not stacked, so
-/// only the buttons themselves capture touches and the open middle stays free
-/// for tap/drag-to-fly steering and target taps. Every hold control has a
-/// generous rectangular hit area and recognises simultaneously with its
-/// siblings, so two thumbs register at once and a press near a button's edge
-/// still counts.
-///
-/// Sizes scale with the smaller screen edge (`TouchMetrics`) and the layout's
-/// global scale. Styling is the EV Nova HUD idiom — dark caps with a thin amber
-/// bevel, amber glyphs on the action controls, white on the neutral ones.
 struct TouchControlsOverlay: View {
     let input: InputController
     @ObservedObject var hud: GameHUDModel
@@ -125,7 +79,6 @@ struct TouchControlsOverlay: View {
 
     private var m: TouchMetrics { TouchMetrics(viewportSize) }
     private var layout: TouchLayout { model.touchLayout }
-    /// Points per layout unit: screen metric × the player's global scale.
     private var u: CGFloat { layout.unit(metric: m.s) }
 
     var body: some View {
@@ -145,8 +98,6 @@ struct TouchControlsOverlay: View {
                                          rightInset: rightInset)
                     }
                 }
-                // The open middle stays free for steering / target taps: the
-                // grid hangs off the Actions toggle, wherever it was placed.
                 if menuOpen, let t = layout.actionsToggle {
                     actionGrid
                         .transition(.scale(scale: 0.9, anchor: t.anchor.unitPoint).combined(with: .opacity))
@@ -158,13 +109,9 @@ struct TouchControlsOverlay: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // Ⓑ closes the open actions grid (same as tapping the scrim).
         .cursorCancel(menuOpen ? { withAnimation(.easeOut(duration: 0.15)) { menuOpen = false } } : nil)
     }
 
-    /// Hidden controls are skipped (the Actions toggle can't be hidden — it's
-    /// the only way to the grid), and tap-to-fly steers by tapping the world, so
-    /// the turn holds go away exactly as the old fixed turn cluster did.
     private func isShown(_ c: TouchControl) -> Bool { TouchLayout.isShown(c, tapToFly: tapToFly) }
 
     @ViewBuilder
@@ -195,7 +142,6 @@ struct TouchControlsOverlay: View {
         }
     }
 
-    /// The toggle's face follows the grid: ✕ "Close" while open, else its own.
     private func toggleControl(_ c: TouchControl) -> TouchControl {
         var t = c
         if menuOpen {
@@ -207,13 +153,6 @@ struct TouchControlsOverlay: View {
     }
 
 
-    /// The action tiles, in reading order. Kept as data so the grid can lay all
-    /// of them out at a definite height (row count derives from `.count`).
-    /// Target/Next and Menu are deliberately *not* repeated here — they're
-    /// already always-on controls (`driveCluster`, `topLeftMenuButton`), and
-    /// duplicating them just made the grid taller for no reason. Together with
-    /// the always-on caps, the contextual pills and the pause menu, this covers
-    /// every discrete command a keyboard player has in flight.
     private var actionItems: [(icon: String, label: String, run: () -> Void, enabled: Bool)] {
         [
             ("exclamationmark.triangle.fill", "Hostile", { onDiscrete(.nearestHostile) }, true),
@@ -226,9 +165,6 @@ struct TouchControlsOverlay: View {
             ("person.3.fill", "Escorts", { onDiscrete(.openEscorts) }, true),
             (hud.cloakEngaged ? "eye.slash.fill" : "eye.slash", hud.cloakEngaged ? "Uncloak" : "Cloak",
              { onDiscrete(.toggleCloak) }, hud.hasCloak),
-            // Fighters launch via the normal secondary-weapon fire control (select
-            // the bay like any other secondary, then fire) — recall is the one
-            // dedicated fighter-bay touch command left.
             ("airplane.arrival", "Recall", { onDiscrete(.recallFighters) }, hud.hasFighterBays),
             ("minus.circle", "Clear 2nd", { onDiscrete(.clearSecondary) }, hud.hasSecondary),
             ("lifepreserver", "Eject", { onDiscrete(.eject) }, hud.canEject),
@@ -243,16 +179,12 @@ struct TouchControlsOverlay: View {
         ]
     }
 
-    /// Tiles plus the one held tile (self-destruct) at the end.
     private var tileCount: Int { actionItems.count + 1 }
 
     private var actionGrid: some View {
         let spacing = 9 * m.s
         let rowH = m.tile * 0.92
-        // Cap so it can never run off the bottom of a short (landscape) screen.
         let maxH = max(rowH, viewportSize.height - m.toggle - m.edge * 2 - 40 * m.s)
-        // Pick enough columns that every row fits that height (a landscape
-        // phone is short and wide), but never more than the width allows.
         let rowsThatFit = max(1, Int((maxH + spacing) / (rowH + spacing)))
         let widthForGrid = viewportSize.width - rightInset - m.edge * 2 - 22 * m.s
         let maxColumns = max(4, Int((widthForGrid + spacing) / (m.tile + spacing)))
@@ -302,28 +234,20 @@ struct TouchControlsOverlay: View {
         .disabled(!enabled)
     }
 
-    /// Self-destruct is a *held* command in the original (Alt-−, five seconds,
-    /// let go to abort — `World.stepSelfDestruct`), so its tile is a hold, not
-    /// a tap, and the grid stays open while it's held so the countdown can be
-    /// watched and aborted by lifting the finger.
+    /// A hold (Alt-−, five seconds, release aborts).
     private var selfDestructTile: some View {
         HoldButton(size: m.tile, onChange: { down in input.touch.selfDestruct = down }) {
             tileFace("exclamationmark.octagon", "Self-Destruct", enabled: true,
                      tint: Color(red: 1, green: 0.35, blue: 0.3))
         }
         .padding(-m.tile * 0.12)   // HoldButton pads its hit box; the grid cell is fixed
-        // Closing the grid mid-hold must not leave the command latched.
+        // Don't leave it latched if the grid closes mid-hold.
         .onDisappear { input.touch.selfDestruct = false }
         .accessibilityLabel("Self-destruct (hold)")
     }
 }
 
 
-/// A cap plus its caption: the glyph disc, and (roomy screens only) a short
-/// label hung below it. The caption is an overlay, not layout, so a control's
-/// box is always cap + hit padding. Captions carry a dark shadow so they stay
-/// readable over the starfield and never absorb a press meant for the cap.
-/// Shared by the flight overlay and the Controls editor's preview.
 struct TouchControlVisual: View {
     let control: TouchControl
     let size: CGFloat
@@ -349,18 +273,10 @@ struct TouchControlVisual: View {
     }
 }
 
-/// Current secondary weapon: tap the chip to cycle forward, tap the small
-/// leading chevron to go back — the forward direction keeps the large,
-/// easy-to-hit tap target it always had; reverse is a smaller, secondary
-/// affordance next to it rather than splitting the chip itself in half.
-/// The chevron stays visible (disabled, not hidden) with zero/one
-/// secondaries fitted, since the loadout can change mid-flight (buy an
-/// outfit, get boarded) and a control that pops in and out is worse than
-/// one that's just briefly unusable.
+/// Chevron is disabled, not hidden: the loadout can change mid-flight.
 struct WeaponChipView: View {
     let name: String
     let hasSecondary: Bool
-    /// The screen metric (`TouchMetrics.s`).
     let s: CGFloat
     var onPrev: () -> Void = {}
     var onNext: () -> Void = {}
@@ -396,8 +312,6 @@ struct WeaponChipView: View {
     }
 }
 
-/// A round EV Nova control cap: a dark translucent disc with a thin amber (or
-/// white) bevel and a centred glyph.
 struct NovaControlCap: View {
     let system: String
     let size: CGFloat
@@ -421,23 +335,13 @@ struct NovaControlCap: View {
 }
 
 private extension View {
-    /// The EV Nova floating-panel look — dark translucent fill, thin amber edge.
     func novaControlPanel(corner: CGFloat) -> some View {
         background(RoundedRectangle(cornerRadius: corner).fill(Color.black.opacity(0.55)))
             .overlay(RoundedRectangle(cornerRadius: corner).strokeBorder(novaAmber.opacity(0.3)))
     }
 }
 
-/// A press-and-hold button reporting down/up as a boolean, for the flight
-/// controls. Uses a padded rectangular hit area (bigger than the visual cap) so
-/// edge presses register and two thumbs can hold two buttons at once.
-///
-/// On iOS the press is captured by a real UIKit view (`PressCatcher`) laid over
-/// the cap rather than a SwiftUI gesture: the controls sit on top of the
-/// SpriteKit `SpriteView`, and a SwiftUI `DragGesture` there competes with the
-/// SKView's own touch handling — the reason presses felt dropped. A UIView wins
-/// UIKit hit-testing above the SKView, so the hold lands on the first touch and
-/// the scene never also mistakes the press for a fly-to / target tap.
+/// On iOS uses `PressCatcher`: a SwiftUI gesture over the SKView drops presses.
 struct HoldButton<Label: View>: View {
     var size: CGFloat = 60
     let onChange: (Bool) -> Void
@@ -458,9 +362,6 @@ struct HoldButton<Label: View>: View {
     }
 }
 
-/// A momentary tap button (targeting, actions toggle) that goes through the same
-/// reliable UIKit hit path as `HoldButton`, so single taps over the SpriteKit
-/// view register on the first press instead of occasionally being swallowed.
 struct TapButton<Label: View>: View {
     var size: CGFloat = 52
     let onTap: () -> Void
@@ -478,9 +379,6 @@ struct TapButton<Label: View>: View {
     }
 }
 
-/// Wires a control's visual to the platform touch handling: a UIKit `PressCatcher`
-/// on iOS (reliable over the SpriteKit view), a plain SwiftUI gesture on macOS
-/// (where the overlay never actually appears, but the type must still compile).
 private struct PressHandling: ViewModifier {
     @Binding var pressed: Bool
     var onTap: (() -> Void)? = nil
@@ -490,8 +388,6 @@ private struct PressHandling: ViewModifier {
         #if os(iOS)
         content.overlay(PressCatcher(onPressChange: onPressChange, onTap: onTap))
         #elseif os(tvOS)
-        // No touch/drag on tvOS and the overlay never shows there (controller
-        // or remote drive flight) — the type just needs to compile.
         content
         #else
         content
@@ -505,14 +401,7 @@ private struct PressHandling: ViewModifier {
 }
 
 #if os(iOS)
-/// A transparent UIKit touch target overlaid on a control's visual cap.
-///
-/// SwiftUI gestures layered directly over the SpriteKit `SpriteView` are
-/// unreliable — the underlying `SKView` competes for the very same touch, which
-/// is why the on-screen controls felt like they "didn't register." A real UIView
-/// wins UIKit hit-testing above the SKView, so the press lands on the first tap
-/// and the scene never also treats it as a fly-to / target tap. `isMultipleTouch`
-/// + non-exclusive so two thumbs (turn + thrust) register at the same instant.
+/// A UIView wins hit-testing over the SKView. Non-exclusive multitouch so two thumbs register.
 struct PressCatcher: UIViewRepresentable {
     var onPressChange: (Bool) -> Void = { _ in }
     var onTap: (() -> Void)? = nil
@@ -545,8 +434,7 @@ struct PressCatcher: UIViewRepresentable {
         }
 
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-            // A finger that wanders well off the cap cancels a *tap*, but a held
-            // control keeps firing while the thumb stays anywhere on/near it.
+            // Sliding off cancels taps only, not holds.
             guard onTap != nil, let t = touches.first else { return }
             if !bounds.insetBy(dx: -28, dy: -28).contains(t.location(in: self)) { slidOff = true }
         }

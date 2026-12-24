@@ -1,8 +1,6 @@
 import SwiftUI
 import ImageIO
 
-/// Plays a GIF named by a `dësc` movie field (e.g. EV Classic's "EV Haikus.gif")
-/// once through, then calls `onFinish`. Frames come from ImageIO.
 struct AnimatedGIFView: View {
     let url: URL
     let onFinish: () -> Void

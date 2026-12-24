@@ -3,18 +3,16 @@ import Crypto
 
 /// How a plug-in relates to the base scenario. Drives load order and mutual
 /// exclusivity in the launcher (you play at most one total conversion at a time;
-/// small gameplay plug-ins can stack). See docs/MOBILE_AND_PLUGINS.md §3.
+/// small gameplay plug-ins can stack).
 public enum PluginKind: String, Codable, Sendable {
     case base
     case totalConversion
     case gameplay
     case patch
-    /// HD graphics only (`.nsx` packs, no game data).
+    /// `.nsx` only, no game data.
     case graphics
     case unknown
 
-    /// Display label shared by the launcher's Installed list and the plug-in
-    /// store, so both agree on wording.
     public var label: String {
         switch self {
         case .base: return "Base"
@@ -26,8 +24,7 @@ public enum PluginKind: String, Codable, Sendable {
         }
     }
 
-    /// SF Symbol used as a generic placeholder tile when a catalog entry has
-    /// no bundled screenshot.
+    /// SF Symbol placeholder.
     public var symbolName: String {
         switch self {
         case .base: return "globe"
@@ -40,7 +37,6 @@ public enum PluginKind: String, Codable, Sendable {
     }
 }
 
-/// A plug-in file the game could not read, with the reason.
 public struct PluginLoadFailure: Identifiable, Hashable, Sendable {
     public var id: String { pluginID + "|" + fileName }
     public let pluginID: String
@@ -51,7 +47,6 @@ public struct PluginLoadFailure: Identifiable, Hashable, Sendable {
     }
 }
 
-/// Collects plug-in files that failed to parse during a merge.
 public final class PluginLoadFailureSink: @unchecked Sendable {
     private let lock = NSLock()
     private var items: [PluginLoadFailure] = []
@@ -60,35 +55,24 @@ public final class PluginLoadFailureSink: @unchecked Sendable {
     public var failures: [PluginLoadFailure] { lock.lock(); defer { lock.unlock() }; return items }
 }
 
-/// One installable unit of content: the base game, a total conversion, or a
-/// gameplay plug-in. `fileURLs` are the resource containers it contributes.
 public struct PluginBundle: Identifiable, Codable, Hashable, Sendable {
     public let id: String        // stable identity (folder / file name)
     public var name: String      // display name
     public var kind: PluginKind
-    /// The plug-in files: top-level `.rez`/`.ndat` of the folder, as if they sat
-    /// directly in `Nova Plug-Ins` (for a total conversion: its own `Plug-Ins/`).
+    /// As if directly in `Nova Plug-Ins` (TC: its own `Plug-Ins/`).
     public var fileURLs: [URL]
     public var isEnabled: Bool
-    /// A total conversion's own `Nova Files/*.rez`. Non-empty marks the bundle
-    /// as a TC: it replaces the stock `Nova Files` instead of overlaying them
-    /// (the original runs a TC with its own `Nova Files` + `Plug-Ins`; only
-    /// `Nova.rez` is shared).
+    /// Non-empty marks a TC: it replaces stock `Nova Files`; only `Nova.rez` is shared.
     public var novaFilesURLs: [URL] = []
-    /// A subfolder of a plug-in folder. The original never loads subfolders,
-    /// so these are inert unless the user opts in (manual plug-in order).
+    /// The original never loads subfolders; opt-in via manual plug-in order.
     public var isOptional: Bool = false
-    /// The plug-in's folder, for a graphics-only plug-in (it has no files to
-    /// locate it by): its HD packs load only while it's switched on.
+    /// Graphics-only plug-ins have no files to locate them by.
     public var folderURL: URL?
-    /// Total conversions only: the ids of the installed plug-ins the user switched
-    /// on *for this conversion* (`TCAddOns`), in load order. They load after the
-    /// conversion's own `Plug-Ins` files, as if copied into that folder; empty by
-    /// default, so a conversion nobody customised loads exactly like the original.
+    /// `TCAddOns` in load order, after the TC's own `Plug-Ins`.
     public var addOnIDs: [String] = []
 
     public var isTotalConversion: Bool { !novaFilesURLs.isEmpty }
-    /// Every container the bundle owns (TC base files first).
+    /// TC base files first.
     public var allFileURLs: [URL] { novaFilesURLs + fileURLs }
 
     public init(id: String, name: String, kind: PluginKind = .unknown,
@@ -104,18 +88,13 @@ public struct PluginBundle: Identifiable, Codable, Hashable, Sendable {
     }
 }
 
-/// Discovers game/plug-in data on disk and merges an enabled set into a single
-/// resolved `ResourceCollection` (base first, then enabled plug-ins, later layers
-/// overriding earlier ones by `(type, id)` — the EV Nova plug-in model).
+/// Merges base then enabled plug-ins; later wins by `(type, id)`.
 public enum GameLibrary {
-    /// Extensions we recognise as resource containers. (Classic resource-fork
-    /// files with no extension are handled by the importer, which appends
-    /// `/..namedfork/rsrc`; here we key on data-fork containers.)
+    /// Classic fork files are handled by the importer via `/..namedfork/rsrc`.
     public static let resourceExtensions: Set<String> = ["rez", "ndat"]
 
 
-    /// All resource-container files under `directory`, recursively, sorted by path
-    /// (so the base "Nova Files" load order is deterministic).
+    /// Sorted by path for deterministic load order.
     public static func discoverResourceFiles(in directory: URL) -> [URL] {
         let fm = FileManager.default
         guard let e = fm.enumerator(at: directory, includingPropertiesForKeys: nil,
@@ -132,9 +111,7 @@ public enum GameLibrary {
         return sorted
     }
 
-    /// The resource containers sitting directly in `directory` (no recursion), in
-    /// the original folder scan's case-insensitive name order
-    /// (`nv_LoadFilesInFolder` 0x0046f500 skips directories).
+    /// Non-recursive, case-insensitive name order (0x0046f500 skips directories).
     public static func topLevelResourceFiles(in directory: URL) -> [URL] {
         let entries = (try? FileManager.default.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: [.isDirectoryKey],
@@ -144,7 +121,6 @@ public enum GameLibrary {
             .sorted(by: nameOrder)
     }
 
-    /// Case-insensitive file-name order, ties by raw bytes.
     static func nameOrder(_ a: URL, _ b: URL) -> Bool {
         (a.lastPathComponent.uppercased(), a.lastPathComponent) < (b.lastPathComponent.uppercased(), b.lastPathComponent)
     }
@@ -160,8 +136,7 @@ public enum GameLibrary {
         return entries.filter(isDirectory).sorted(by: nameOrder)
     }
 
-    /// A total conversion is a folder holding its own `Nova Files/` (the `.nplay`
-    /// convention: `Nova Files/`, `Plug-Ins/`, `Pilots/`). Nil when `folder` isn't one.
+    /// `.nplay` layout: `Nova Files/`, `Plug-Ins/`, `Pilots/`.
     static func totalConversion(at folder: URL, id: String) -> PluginBundle? {
         let subs = subdirectories(of: folder)
         guard let novaFiles = subs.first(where: { $0.lastPathComponent.caseInsensitiveCompare("Nova Files") == .orderedSame }) else { return nil }
@@ -181,18 +156,13 @@ public enum GameLibrary {
                             novaFilesURLs: base)
     }
 
-    /// Bundles for one plug-in folder: its top-level files are the plug-in (as
-    /// if they sat in `Nova Plug-Ins`); each subfolder with files is an opt-in
-    /// sub-item, since the original never descends. A folder holding only one
-    /// subfolder is an archive's wrapper directory and is looked through.
+    /// Subfolders are opt-in; a lone wrapper subfolder is looked through.
     private static func bundles(forFolder folder: URL, id: String, name: String) -> [PluginBundle] {
         if let tc = totalConversion(at: folder, id: id) { return [tc] }
         var files = topLevelResourceFiles(in: folder)
         let isPack = { (u: URL) in u.pathExtension.lowercased() == GraphicsPackManifest.folderExtension }
         let packs = subdirectories(of: folder).filter(isPack)
-        // A game-folder style pack (`Play X.nplay` + `Plug-Ins/` + docs, no `Nova Files/`, e.g. ARPIA2.zip):
-        // with no files of its own, its `Plug-Ins` folder IS the plug-in, as if dropped into the game's
-        // `Nova Plug-Ins`; the other subfolders stay opt-in sub-items.
+        // e.g. ARPIA2.zip: with no files of its own, `Plug-Ins` is the plug-in.
         var consumed: URL?
         if files.isEmpty, let plug = subdirectories(of: folder).first(where: {
             ["NOVA PLUG-INS", "PLUG-INS"].contains($0.lastPathComponent.uppercased()) }) {
@@ -203,9 +173,7 @@ public enum GameLibrary {
         if files.isEmpty, packs.isEmpty, subs.count == 1 {
             return bundles(forFolder: subs[0], id: id, name: name)
         }
-        // A scenario whose data sits in a folder that is not named `Nova Files`
-        // (Aftermath: "AM Data Folder", one wrapper down, beside images and a
-        // readme). Those files replace the stock scenario. Episodes stay opt-in.
+        // Scenario in a differently named folder (Aftermath "AM Data Folder") replaces stock; episodes stay opt-in.
         if files.isEmpty, let dataDir = scenarioDataDirectory(in: folder) {
             let base = topLevelResourceFiles(in: dataDir)
             if !base.isEmpty {
@@ -229,7 +197,6 @@ public enum GameLibrary {
         var out: [PluginBundle] = []
         if !files.isEmpty { out.append(PluginBundle(id: id, name: name, fileURLs: files)) }
         else if !packs.isEmpty {
-            // HD graphics only: still a plug-in, listed and switched like any other.
             var b = PluginBundle(id: id, name: packs.count == 1 ? packs[0].deletingPathExtension().lastPathComponent : name,
                                  kind: .graphics, fileURLs: [])
             b.folderURL = folder
@@ -241,8 +208,7 @@ public enum GameLibrary {
                                 name: name + " – " + sub.lastPathComponent)
             for var b in inner {
                 if b.isTotalConversion, files.isEmpty, buriedScenario == nil {
-                    // The download wrapped the scenario in an extra folder. Keep the
-                    // install folder's id, so it stays one plug-in.
+                    // Keep the install folder's id.
                     buriedScenario = PluginBundle(id: id, name: name, kind: .totalConversion,
                                                   fileURLs: b.fileURLs, novaFilesURLs: b.novaFilesURLs)
                 } else if !b.isTotalConversion {
@@ -255,8 +221,7 @@ public enum GameLibrary {
         return out
     }
 
-    /// A child folder that holds the scenario under a name other than `Nova Files`.
-    /// "AM Data Folder" qualifies; a one-file tweak, or a folder that is just called "data", does not.
+    /// "AM Data Folder" qualifies; a one-file tweak or plain "data" does not.
     private static func scenarioDataDirectory(in folder: URL) -> URL? {
         let candidates = subdirectories(of: folder).filter { dir in
             guard isScenarioDataName(dir.lastPathComponent) else { return false }
@@ -265,7 +230,6 @@ public enum GameLibrary {
         return candidates.max { topLevelResourceFiles(in: $0).count < topLevelResourceFiles(in: $1).count }
     }
 
-    /// Names like "AM Data Folder" or "Nova Data", not "Plug-Ins", "Episodes", or "Images".
     private static func isScenarioDataName(_ name: String) -> Bool {
         let n = name.lowercased()
         guard n.contains("data"), n.contains("folder") || n.contains("file") || n.hasPrefix("nova") else { return false }
@@ -273,11 +237,7 @@ public enum GameLibrary {
         return !blocked.contains { n.contains($0) }
     }
 
-    /// Each top-level item in `directory` becomes one `PluginBundle`: a folder
-    /// contributes its top-level resource files (subfolders become opt-in
-    /// sub-items, a total conversion keeps its own `Nova Files`); a loose
-    /// `.rez`/`.ndat` is its own bundle. Bundles start disabled; the launcher
-    /// persists the enabled set.
+    /// Bundles start disabled.
     public static func discoverPlugins(in directory: URL) -> [PluginBundle] {
         let fm = FileManager.default
         guard let entries = try? fm.contentsOfDirectory(
@@ -307,9 +267,7 @@ public enum GameLibrary {
     }
 
 
-    /// Guess a bundle's kind by how much world it defines. Parses its files, so
-    /// call it on demand (e.g. when the launcher first shows a plug-in), not for
-    /// every bundle up front.
+    /// Parses files, so call on demand.
     public static func classify(_ bundle: PluginBundle) -> PluginKind {
         var systems = 0, ships = 0, total = 0
         for url in bundle.allFileURLs {
@@ -328,10 +286,7 @@ public enum GameLibrary {
     }
 
 
-    /// The original's base-file precedence: `nv_WinMain` 0x004d2a80 opens
-    /// `Nova.rez` before scanning Nova Files, and a later archive wins, so
-    /// `Nova.rez` is the weakest layer. The rest follow in the folder scan's
-    /// case-insensitive order.
+    /// 0x004d2a80 opens `Nova.rez` first, so it is the weakest layer.
     public static func baseLoadOrder(_ files: [URL]) -> [URL] {
         files.sorted { a, b in
             let aRez = a.lastPathComponent.uppercased() == "NOVA.REZ"
@@ -341,15 +296,7 @@ public enum GameLibrary {
         }
     }
 
-    /// The original plug-in rule (`nv_LoadFilesInFolder` 0x0046f500): every
-    /// installed plug-in loads, in the folder's case-insensitive alphabetical
-    /// order, and a later one wins a conflict. The launcher's enable switches
-    /// and drag order are the `manualPluginOrder` enhancement.
-    ///
-    /// Two kinds are never auto-loaded: subfolder sub-items (the original never
-    /// descends into folders) and total conversions (you run one *instead of*
-    /// the stock scenario; selecting it is an explicit choice, kept from
-    /// `isEnabled`, and only one can be selected).
+    /// 0x0046f500: all plug-ins load in case-insensitive order, later wins. Enable switches and drag order are `manualPluginOrder`. Subfolders and TCs never auto-load.
     public static func originalPluginOrder(_ plugins: [PluginBundle]) -> [PluginBundle] {
         var chosenTC = false
         var out = plugins.reversed().map { p -> PluginBundle in
@@ -366,15 +313,7 @@ public enum GameLibrary {
         return out.sorted { ($0.id.uppercased(), $0.id) < ($1.id.uppercased(), $1.id) }
     }
 
-    /// What actually loads. With a total conversion selected (the last enabled
-    /// one) the stock `Nova Files` are dropped (only `Nova.rez` is shared), the
-    /// TC's own `Nova Files` take their place, its `Plug-Ins` are the only
-    /// plug-ins, and the user's global plug-ins do not apply. Otherwise the
-    /// base is all `baseFiles` and the plug-ins are the enabled ones.
-    ///
-    /// With `flat` (the original) the plug-in files of all bundles form one
-    /// list ordered by file name, case-insensitively, as if they sat in one
-    /// folder. Otherwise (manual plug-in order) bundle order is kept.
+    /// A selected TC drops stock `Nova Files` (not `Nova.rez`) and global plug-ins. `flat` orders all plug-in files by name, as the original does.
     static func resolveLayers(baseFiles: [URL], plugins: [PluginBundle], flat: Bool)
         -> (base: [URL], plugins: [(id: String, url: URL)]) {
         let enabled = plugins.filter(\.isEnabled)
@@ -394,37 +333,29 @@ public enum GameLibrary {
         var files: [(id: String, url: URL)] = []
         for p in layered { for u in p.fileURLs.sorted(by: nameOrder) { files.append((p.id, u)) } }
         if flat {
-            // Ties keep the bundle order they were gathered in.
             files = files.enumerated().sorted { a, b in
                 let ka = (a.element.url.lastPathComponent.uppercased(), a.element.url.lastPathComponent)
                 let kb = (b.element.url.lastPathComponent.uppercased(), b.element.url.lastPathComponent)
                 return ka != kb ? ka < kb : a.offset < b.offset
             }.map(\.element)
         }
-        // Per-conversion add-ons (an enhancement, empty unless the user added some): after the
-        // conversion's own Plug-Ins, in list order, each plug-in's files by name.
+        // Enhancement: after the TC's Plug-Ins.
         for p in tcAddOns { for u in p.fileURLs.sorted(by: nameOrder) { files.append((p.id, u)) } }
         return (base, files)
     }
 
 
-    /// Resolve base + enabled plug-ins into one collection. Base files load in
-    /// `baseLoadOrder`; plug-ins are applied in the given order and
-    /// `isEnabled == false` bundles are skipped. The result is normalised the
-    /// way the original loader sees it (`normalizeScenarioRecords`).
     public static func merge(baseFiles: [URL], plugins: [PluginBundle] = [],
                              flatPluginOrder: Bool = true,
                              failures: PluginLoadFailureSink? = nil) throws -> ResourceCollection {
         var collection = ResourceCollection()
         let layers = resolveLayers(baseFiles: baseFiles, plugins: plugins, flat: flatPluginOrder)
-        // Reading + parsing a container is independent per file and CPU/IO-bound,
-        // so parse them concurrently and then overlay in load order (the overlay
-        // itself must stay ordered — later layers override earlier ones).
+        // Parse concurrently; overlay stays in load order.
         for case let col? in try parseConcurrently(baseLoadOrder(layers.base), context: "base file", strict: true) {
             collection.overlay(col)
         }
         Log.data.debug("merge: base layer = \(collection.totalCount, privacy: .public) resource(s), \(collection.types.count, privacy: .public) type(s) from \(layers.base.count, privacy: .public) file(s)")
-        // Like nv_LoadFilesInFolder, a plug-in file that fails to open is logged and skipped.
+        // As the original, a bad plug-in file is logged and skipped.
         let parsed = try parseConcurrently(layers.plugins.map(\.url), context: "plug-in file", strict: false) { i, error in
             failures?.add(PluginLoadFailure(pluginID: layers.plugins[i].id,
                                             fileName: layers.plugins[i].url.lastPathComponent,
@@ -439,9 +370,7 @@ public enum GameLibrary {
         return collection
     }
 
-    /// Parse `urls` in parallel, preserving input order in the result (so the
-    /// caller's override chain is unaffected). When `strict`, throws the first parse
-    /// error; otherwise a failed file yields nil and the rest still load.
+    /// Order preserved. `strict` throws; otherwise failures yield nil.
     private static func parseConcurrently(_ urls: [URL], context: String, strict: Bool,
                                           onFailure: ((Int, Error) -> Void)? = nil) throws -> [ResourceCollection?] {
         guard !urls.isEmpty else { return [] }
@@ -463,17 +392,11 @@ public enum GameLibrary {
     }
 
 
-    /// A content hash of a plug-in's resource bytes — its *version* identity, for
-    /// verifying two players run the same plug-in in multiplayer. Unlike
-    /// `fingerprint` (which keys on size/mtime for a per-machine cache name), this
-    /// hashes the actual file contents so it's identical across devices for the
-    /// same plug-in build. Files are streamed, so a large container doesn't blow up
-    /// memory. Order-stable (files sorted by path).
+    /// Content hash for multiplayer version matching; unlike `fingerprint` it is identical across devices.
     public static func contentHash(of bundle: PluginBundle) -> String {
         var hasher = SHA256()
         for url in bundle.allFileURLs.sorted(by: { $0.path < $1.path }) {
-            // Fold the filename in too, so identical bytes under different names
-            // (e.g. load-order-significant containers) don't collide.
+            // Name is hashed too, since it affects load order.
             hasher.update(data: Data(url.lastPathComponent.utf8))
             guard let stream = InputStream(url: url) else { continue }
             stream.open()
@@ -489,15 +412,7 @@ public enum GameLibrary {
     }
 
 
-    /// A stable hash of the exact set of container files (base + enabled plug-ins)
-    /// and their size/mtime. Two launches over the same data set produce the same
-    /// fingerprint; importing new data, toggling a plug-in, reordering plug-ins
-    /// (load order changes which one wins an override — see `merge`), or a file
-    /// changing on disk produces a different one. Used to name the decoded-sprite
-    /// disk cache so a stale cache is never read (see `SpriteDiskCache`).
-    ///
-    /// `SHA256` (not `Hasher`) because `Hasher` is seeded randomly per process —
-    /// its output would differ every launch, defeating a cross-launch cache.
+    /// Keys on files, size, mtime and load order to name the sprite disk cache. SHA256 because `Hasher` is seeded per process.
     public static func fingerprint(baseFiles: [URL], plugins: [PluginBundle],
                                    flatPluginOrder: Bool = true) -> String {
         let fm = FileManager.default
@@ -507,8 +422,6 @@ public enum GameLibrary {
             let mtime = (attrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? -1
             return "\(url.lastPathComponent)|\(size)|\(Int(mtime))"
         }
-        // The resolved layers (TC replacement + plug-in order), in load order:
-        // order changes which file wins an override, so it is part of the key.
         let layers = resolveLayers(baseFiles: baseFiles, plugins: plugins, flat: flatPluginOrder)
         var parts: [String] = []
         for url in layers.base.sorted(by: { $0.path < $1.path }) { parts.append("B|" + stamp(url)) }

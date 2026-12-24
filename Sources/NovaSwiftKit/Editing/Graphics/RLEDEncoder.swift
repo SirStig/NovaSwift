@@ -1,23 +1,8 @@
 import Foundation
 
-/// Encoder for EV Nova's `rlëD` sprites (16-bit 1-5-5-5, run-length, multi-frame):
-/// the exact inverse of `RLED.decode`.
-///
-/// Input is the same representation the decoder produces: a `SpriteSheet`
-/// (top-left RGBA8, frames in a 6-wide grid). A pixel with alpha at or above
-/// `alphaThreshold` is opaque and quantised to 5 bits per channel; any other
-/// pixel is transparent. Feeding it the output of `RLED.decode` therefore
-/// round-trips pixel-identically.
-///
-/// Token stream per frame (all big-endian, 4-byte tokens `op<<24 | count`):
-/// `lineStart` per scanline, then transparent runs (skip), literal pixel
-/// runs (padded to 4 bytes) and 2-pixel-pattern repeat runs, then `eof`.
-/// Trailing transparent pixels of a line are omitted, as in the originals.
-///
-/// Only the 16-bit variant is supported (`RLED.decode` itself rejects `rlë8`).
+/// Inverse of `RLED.decode`: big-endian tokens `op<<24 | count`, literals padded to 4, trailing transparency omitted. 16-bit only.
 public enum RLEDEncoder {
 
-    /// Encode a whole sheet.
     public static func encode(_ sheet: SpriteSheet, paletteID: Int = 0,
                               alphaThreshold: UInt8 = 128) throws -> Data {
         try encode(rgba: sheet.rgba, surfaceWidth: sheet.surfaceWidth, surfaceHeight: sheet.surfaceHeight,
@@ -25,8 +10,7 @@ public enum RLEDEncoder {
                    frameCount: sheet.frameCount, paletteID: paletteID, alphaThreshold: alphaThreshold)
     }
 
-    /// Encode a raw RGBA surface laid out as the decoder's grid:
-    /// `min(6, frameCount)` columns, frame `n` at cell `(n % 6, n / 6)`.
+    /// Grid of `min(6, frameCount)` columns.
     public static func encode(rgba: [UInt8], surfaceWidth: Int, surfaceHeight: Int,
                               frameWidth fw: Int, frameHeight fh: Int, frameCount: Int,
                               paletteID: Int = 0, alphaThreshold: UInt8 = 128) throws -> Data {
@@ -90,7 +74,6 @@ public enum RLEDEncoder {
                             continue
                         }
                         while e < fw, row[e] != transparent { e += 1 }
-                        // Opaque segment [x, e): literal stretches and repeat runs.
                         var literalStart = x
                         func flushLiteral(_ upTo: Int) {
                             let n = upTo - literalStart

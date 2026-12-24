@@ -43,7 +43,7 @@ def blocks(features):
                 body.append(f'<rect x="{x}" y="{ry}" width="12" height="12" fill="{c}">{title}</rect>')
         y += 27 + 15 * ((len(f["tasks"]) - 1) // per_row)
     h = y - 27 + 19
-    # Legend: each label is followed by the next swatch, ~6.2 px per character.
+    # ~6.2 px per character.
     l1, l2, l3 = f"Done ({d})", f"Partly done ({p})", f"Planned ({n})"
     x2 = round(30 + len(l1) * 6.2 + 18)
     x3 = round(x2 + 14 + len(l2) * 6.2 + 18)

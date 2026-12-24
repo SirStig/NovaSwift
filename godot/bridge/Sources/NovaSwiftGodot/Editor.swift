@@ -1,9 +1,4 @@
-// NovaEditor — Godot façade over the shared plug-in document (PluginDocument and the
-// editing types in NovaSwiftKit). The Apple UI is SwiftUI and stays on macOS; this class
-// is the same document, undo stack, schemas, galaxy math, story graph and linter, crossed
-// as JSON and byte buffers. godot/editor/ draws it.
-//
-// `@Callable` methods live in this class body (SwiftGodot does not export extension methods).
+// Godot facade over `PluginDocument`, shared with the Apple editor. `@Callable` methods must be in the class body (SwiftGodot skips extensions).
 
 import Foundation
 import SwiftGodot
@@ -18,7 +13,6 @@ class NovaEditor: RefCounted {
     private var fileURL: URL?
     private var rootURL: URL?
     private var format: PluginFormat = .rez
-    /// Installed plug-in this document was opened from, excluded from the base merge.
     private var installedID: String = ""
     private var lastError = ""
 
@@ -35,7 +29,6 @@ class NovaEditor: RefCounted {
 
     @Callable(autoSnakeCase: true) func attach(world: NovaWorld) { self.world = world }
 
-    /// Fresh layer over the already-loaded game (or an empty base when nothing is loaded).
     @Callable(autoSnakeCase: true) func newDocument() -> String {
         doc = PluginDocument(name: "Untitled Plug-in", base: liveBase(excluding: nil))
         fileURL = nil
@@ -57,7 +50,7 @@ class NovaEditor: RefCounted {
         return status()
     }
 
-    /// Open an installed plug-in by id. Its own records are the layer, not the base.
+    /// Its own records are the layer, not the base.
     @Callable(autoSnakeCase: true) func openInstalled(id: String) -> String {
         do {
             guard let bundle = PluginRuntime.shared.plugins.first(where: { $0.id == id }) else {
@@ -104,7 +97,6 @@ class NovaEditor: RefCounted {
         return status()
     }
 
-    /// Write to `path` and make it the document's file. `asFolder` saves the multi-file plan.
     @Callable(autoSnakeCase: true) func saveAs(path: String, asFolder: Bool) -> String {
         let url = URL(fileURLWithPath: path)
         do {
@@ -134,7 +126,7 @@ class NovaEditor: RefCounted {
         return status()
     }
 
-    /// A copy at `path`. The open file and the dirty flag stay as they are.
+    /// Leaves the open file and dirty flag as they are.
     @Callable(autoSnakeCase: true) func exportCopy(path: String) -> String {
         do {
             let url = URL(fileURLWithPath: path)
@@ -148,7 +140,6 @@ class NovaEditor: RefCounted {
         return status()
     }
 
-    /// Copy a `.rez` of this plug-in into the user Plug-ins folder.
     @Callable(autoSnakeCase: true) func install() -> String {
         do {
             let safe = Self.fileName(doc.name)
@@ -310,7 +301,7 @@ class NovaEditor: RefCounted {
         return Self.json(o)
     }
 
-    /// `{uses:[{type,id,field,name}], usedBy:[…]}`. Builds the reference graph on first use.
+    /// First use builds the reference graph.
     @Callable(autoSnakeCase: true) func references(type: String, id: Int) -> String {
         guard let t = code(type) else { return "{}" }
         let key = ResourceKey(t, id)
@@ -325,7 +316,7 @@ class NovaEditor: RefCounted {
                           "usedBy": graph.usedBy(key).map { row($0, outbound: false) }] as [String: Any])
     }
 
-    /// `valueJSON` is one field value: `{"t":"int","v":1}` and the other shapes `encode` writes.
+    /// `{"t":"int","v":1}` and the other shapes `encode` writes.
     @Callable(autoSnakeCase: true) func setField(type: String, id: Int, key: String, valueJSON: String) -> String {
         guard let t = code(type), let value = decodeValue(valueJSON) else { return fail("Bad value.") }
         if doc.setValue(value, field: key, of: t, id) { dropCaches(); lastError = "" }
@@ -346,7 +337,7 @@ class NovaEditor: RefCounted {
         return status()
     }
 
-    /// Text editors. `payloadJSON` is `{strings:[…]}`, `{text}`, or `{text,picture,movie,flags}`.
+    /// {strings}, {text}, or {text,picture,movie,flags}.
     @Callable(autoSnakeCase: true) func setText(type: String, id: Int, payloadJSON: String) -> String {
         guard let t = code(type), let r = doc.resource(t, id),
               let obj = parse(payloadJSON) as? [String: Any] else { return fail("Bad text.") }
@@ -375,7 +366,7 @@ class NovaEditor: RefCounted {
         return status()
     }
 
-    /// Replace the resource bytes from a hex string (spaces ignored). Refuses past 64 KB.
+    /// Refuses past 64 KB.
     @Callable(autoSnakeCase: true) func setHex(type: String, id: Int, hex: String) -> String {
         guard let t = code(type), let r = doc.resource(t, id) else { return fail("No such resource.") }
         guard r.data.count <= 65536 else { return fail("This resource is too large to edit as hex.") }
@@ -397,7 +388,7 @@ class NovaEditor: RefCounted {
                           "columns": s.columns, "rows": s.rows] as [String: Any])
     }
 
-    /// One frame as RGBA8, or the raw PNG bytes when `graphic_info` says `png`.
+    /// RGBA8, or raw PNG when `graphic_info` says `png`.
     @Callable(autoSnakeCase: true) func graphicFrame(type: String, id: Int, frame: Int) -> PackedByteArray {
         guard let t = code(type), let r = doc.resource(t, id) else { return PackedByteArray() }
         loadSheet(t, id, r.data)
@@ -502,7 +493,7 @@ class NovaEditor: RefCounted {
         return status()
     }
 
-    /// Mission / cron graph plus a short bit index. Cached until the document changes.
+    /// Cached until the document changes.
     @Callable(autoSnakeCase: true) func story() -> String {
         if storyAt == doc.changeCount, !storyJSON.isEmpty { return Self.json(storyJSON) }
         let touched = layerKeys()
@@ -581,7 +572,6 @@ class NovaEditor: RefCounted {
         return Self.json(rows)
     }
 
-    /// Layer records whose base copy already belongs to another plug-in.
     @Callable(autoSnakeCase: true) func conflicts() -> String {
         var rows: [[String: Any]] = []
         for t in doc.layer.types {
@@ -602,7 +592,6 @@ class NovaEditor: RefCounted {
                           "path": fileURL?.path ?? rootURL?.path ?? ""] as [String: Any])
     }
 
-    /// Hand the merged view to `world` and swap in a sandbox pilot. The shell then builds the world.
     @Callable(autoSnakeCase: true) func beginTest(world: NovaWorld, baseDir: String, systemID: Int, shipType: Int) -> Bool {
         world.editorBeginTest(resources: doc.effective, baseDir: baseDir, systemID: systemID, shipType: shipType)
     }
@@ -638,7 +627,6 @@ class NovaEditor: RefCounted {
         dropCaches()
     }
 
-    /// Loaded game when the open plug-in is not part of it; otherwise a fresh merge that leaves it out.
     private func liveBase(excluding id: String?) -> ResourceCollection {
         if let id, !id.isEmpty { return PluginRuntime.shared.editorBase(excluding: id) }
         if let loaded = world?.dbgGame?.resources { return loaded }

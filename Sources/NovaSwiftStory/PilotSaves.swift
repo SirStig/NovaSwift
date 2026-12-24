@@ -2,22 +2,13 @@ import Foundation
 import NovaSwiftKit
 import NovaSwiftEngine
 
-/// The frontend-independent half of the pilot roster: creating a save from a
-/// `chär` scenario, writing the live pilot back to its `.evpilot`, and
-/// preparing a loaded save for play. Extracted from the Apple-only
-/// `PilotRoster` / `AppModel.play` / `PilotStore.migrateIfNeeded` (the way
-/// `PilotEconomy` was lifted out of `PilotStore`) so the Godot bridge writes and
-/// reads the exact same files with the exact same repair rules, instead of
-/// reimplementing them. The Apple types now call through here.
+/// Shared roster logic so Apple and Godot read and write identical files.
 public enum PilotSaves {
 
-    /// A coarse fingerprint of the loaded data set, so a save records which data
-    /// produced it (a full-parity check is a later concern).
     public static func fingerprint(for game: NovaGame) -> String {
         "ships:\(game.ships().count) syst:\(game.systems().count) char:\(game.characters().count)"
     }
 
-    /// Build (but do not write) the save for a brand-new pilot.
     public static func makeNew(name: String, isMale: Bool, strictPlay: Bool = false,
                                scenario: CharRes, game: NovaGame,
                                nickname: String = "", shipName: String? = nil) -> PilotSave {
@@ -30,10 +21,7 @@ public enum PilotSaves {
                          dataFingerprint: fingerprint(for: game))
     }
 
-    /// Write the live pilot state into the durable save `id`. Prefers to update
-    /// the on-disk save so its metadata (name, createdAt, scenario, group) is
-    /// kept; if it can't be loaded, reconstructs a fresh save under the same id
-    /// so the session's progress is never dropped. Returns whether it was written.
+    /// Keeps existing metadata; rebuilds under the same id if unreadable so progress isn't lost.
     @discardableResult
     public static func persist(archive: PilotArchive, id: UUID, state: PlayerState,
                                game: NovaGame?, backup: Bool) -> Bool {
@@ -58,10 +46,7 @@ public enum PilotSaves {
         }
     }
 
-    /// Prepare a save read from disk for play, as `AppModel.play` does: full
-    /// shield/armor with gone plug-in data pruned (UI-03), explored nebulae's
-    /// region events re-run, then `migrate`. `repaired` is true when missing
-    /// data had to be dropped (the original warns with STR# 140 #52).
+    /// `repaired` when missing data was dropped (STR# 140 #52).
     public static func prepareForPlay(_ save: PilotSave, game: NovaGame)
         -> (state: PlayerState, repaired: Bool) {
         var state = save.player
@@ -76,11 +61,6 @@ public enum PilotSaves {
         return (state, repaired)
     }
 
-    /// Bring a save written by an older build up to the current `PlayerState`
-    /// contract (see `PilotStore.migrateIfNeeded`): per-system reputation seeded
-    /// from the old legal record, hull fittings topped up into `outfits`, and the
-    /// twin-system bookkeeping the original's pilot load runs. Returns true when
-    /// anything changed (the caller then saves).
     @discardableResult
     public static func migrate(_ state: inout PlayerState, game: NovaGame) -> Bool {
         let reputationMigrated = state.migrateLegalRecordIfNeeded(game: game)
@@ -95,10 +75,7 @@ public enum PilotSaves {
         return reputationMigrated || fittingsMigrated || systemMigrated
     }
 
-    /// Write `edit` into save `id` with `archive.save` (no backup rotation, same
-    /// as a rename). A new name is copied onto the other slots of the pilot
-    /// group so the roster and every slot agree. Returns "" when the file was
-    /// written, or a sentence the pilot screen can show.
+    /// No backup rotation. A new name is copied to the group's other slots. "" = written.
     public static func write(_ edit: PilotEdit, slot id: UUID, archive: PilotArchive, game: NovaGame) -> String {
         guard var save = try? archive.load(id: id) else { return "Could not open that pilot." }
         let previousPilotName = save.player.pilotName
@@ -129,9 +106,7 @@ public enum PilotSaves {
         return ""
     }
 
-    /// Copy `edit` onto `save` and refresh the list snapshot. Does not write
-    /// the file. Returns "" when the save was changed, or a sentence when the
-    /// edit is refused. Fields this does not mention are left as they were.
+    /// "" = changed, else the refusal. Unmentioned fields are untouched.
     public static func apply(_ edit: PilotEdit, to save: inout PilotSave, game: NovaGame) -> String {
         let name = edit.name.trimmingCharacters(in: .whitespacesAndNewlines)
         let nickname = edit.nickname.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -154,10 +129,7 @@ public enum PilotSaves {
         save.player.isMale = edit.isMale
         save.player.strictPlay = edit.strictPlay
         if edit.shipType != save.player.shipType, let hull = game.ship(edit.shipType) {
-            // A hull swap is more than a type id: the same handover `PilotEconomy.buyShip`
-            // does (keep only oütf Flags 0x0004 items, grant the new hull's DefaultItems and
-            // stock armament, start full, fit the hold), without price, trade-in or the
-            // OnRetire/OnPurchase scripts.
+            // Same handover as `buyShip`, without price or scripts.
             var p = save.player
             p.shipType = hull.id
             p.outfits = p.outfits.filter { id, _ in
@@ -173,7 +145,7 @@ public enum PilotSaves {
             save.player = p
         }
         save.player.shipName = shipName
-        // The original keeps both in 32 bits; an editor value past that would overflow later arithmetic.
+        // The original keeps both in 32 bits.
         save.player.credits = min(max(0, edit.credits), Int(Int32.max))
         save.player.combatRating = min(max(0, edit.combatRating), Int(Int32.max))
         save.refreshSnapshot(game: game)
@@ -181,10 +153,7 @@ public enum PilotSaves {
     }
 }
 
-/// Fields the `.evpilot` payload already stores and a load leaves in place:
-/// the name the game prints, the hull, credits, and combat rating. Shield and
-/// armor are cleared by `normalizeForLoad`, and a hidden current system can be
-/// moved by `prepareForPlay`, so those are not edited here.
+/// Shield, armor and current system are rewritten on load, so they aren't editable here.
 public struct PilotEdit: Equatable, Sendable {
     public var name: String
     public var nickname: String
@@ -195,7 +164,6 @@ public struct PilotEdit: Equatable, Sendable {
     public var credits: Int
     public var combatRating: Int
 
-    /// The ship-name prompt refuses more than 64 UTF-8 bytes (DITL 3001).
     public static let maxShipNameUTF8 = 64
 
     public init(name: String, nickname: String, isMale: Bool, strictPlay: Bool,

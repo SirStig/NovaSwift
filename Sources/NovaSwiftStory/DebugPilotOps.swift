@@ -1,15 +1,10 @@
 import Foundation
 import NovaSwiftKit
 
-/// The pilot-state half of the dev console's cheat commands (`credits`, `ship`, `outfit`,
-/// `relation`, `bit`, `date`), as pure functions over `PlayerState` + `NovaGame`. The Godot dev
-/// console registers these (the Apple app's equivalents are inline closures in
-/// `GameContainerView.registerConsoleCommands`, which this mirrors line for line); a frontend
-/// still owns persisting the pilot and syncing any live HUD afterwards.
+/// Cheat commands as pure functions; mirrors `GameContainerView.registerConsoleCommands`. The caller persists and syncs the HUD.
 public enum DebugPilotOps {
     public typealias CommandError = DebugConsole.CommandError
 
-    /// `credits <add|set> <amount>`.
     public static func credits(_ args: [String], state: inout PlayerState) throws -> String {
         guard args.count == 2, let amount = Int(args[1]) else {
             throw CommandError(message: "Usage: credits <add|set> <amount>")
@@ -22,7 +17,6 @@ public enum DebugPilotOps {
         return "Credits: \(state.credits)"
     }
 
-    /// Resolves `ship <id|name…>` to a hull; ambiguity / no match throw with the Apple wording.
     public static func resolveShip(_ args: [String], game: NovaGame) throws -> ShipRes {
         guard !args.isEmpty else { throw CommandError(message: "Usage: ship <id|name…>") }
         let resolved: ShipRes?
@@ -43,7 +37,6 @@ public enum DebugPilotOps {
         return ship
     }
 
-    /// `outfit <add|remove> <outfitID> [count]`.
     public static func outfit(_ args: [String], state: inout PlayerState, game: NovaGame) throws -> String {
         guard args.count >= 2, let id = Int(args[1]) else {
             throw CommandError(message: "Usage: outfit <add|remove> <outfitID> [count]")
@@ -59,7 +52,6 @@ public enum DebugPilotOps {
         return "\(outfit.outfitterDisplayName): now ×\(owned) — applies on next ship rebuild."
     }
 
-    /// `relation <value>`: returns the clamped value written to the current system.
     public static func relation(_ args: [String], state: inout PlayerState) throws -> (value: Int, system: Int) {
         guard args.count == 1, let value = Int(args[0]) else {
             throw CommandError(message: "Usage: relation <value>")
@@ -70,7 +62,6 @@ public enum DebugPilotOps {
         return (clamped, system)
     }
 
-    /// `bit <set|clear|toggle|info> <n>`; `info` needs the NCB cross-reference index.
     public static func bit(_ args: [String], state: inout PlayerState, index: NCBIndex) throws -> String {
         guard args.count == 2, let n = Int(args[1]) else {
             throw CommandError(message: "Usage: bit <set|clear|toggle|info> <n>")
@@ -85,7 +76,6 @@ public enum DebugPilotOps {
         return "Bit \(n): \(state.setBits.contains(n) ? "set" : "clear")"
     }
 
-    /// `date +<days>`.
     public static func date(_ args: [String], state: inout PlayerState) throws -> String {
         guard let arg = args.first, arg.hasPrefix("+"), let days = Int(arg.dropFirst()) else {
             throw CommandError(message: "Usage: date +<days>")

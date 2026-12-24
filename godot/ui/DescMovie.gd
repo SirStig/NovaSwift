@@ -1,17 +1,12 @@
-# NOVA Swift — the movie a `dësc` record names, played the way the original's text dialogs do
-# (Ui_LoadDescAndPlayMovie 0x0049e3c0, Ui_RunTravelSelectionDialog 0x004982a0, Ui_PlayMovieFileModal
-# 0x0049db00): before the text unless the dësc Flags say 0x0001 (after it); Flags 0x0002 = double size,
-# 0x0004 = blank the whole screen first. Off with the classic "QuickTime Movies" pref, and a clip that
-# cannot be found / converted (no ffmpeg) is skipped exactly like the pref being off.
-#
-# Pure GDScript with static helpers, loaded with preload() (no class_name).
+# `dësc` movies (0x0049e3c0, 0x004982a0, 0x0049db00): before the text unless Flags 0x0001; 0x0002 double size, 0x0004 blank screen first.
+# Missing or unconvertible clips are skipped, like the pref being off.
 extends RefCounted
 
 const Movies = preload("res://Movies.gd")
 const MoviePlayer = preload("res://ui/MoviePlayer.gd")
 const Prefs = preload("res://Prefs.gd")
 
-## Clips up to this size are converted on the spot (a few hundred ms); bigger ones in the background.
+## Bigger clips convert in the background.
 const SYNC_CONVERT_BYTES := 12 * 1024 * 1024
 
 
@@ -24,16 +19,12 @@ static func _plugins() -> Object:
 	return null
 
 
-## {"info": Movies.ready() result, "after": bool, "double": bool, "fill": bool, "path": String} for the
-## movie `desc_id` names when it can play right now, else {}.
+## {info, after, double, fill, path}, or {}.
 static func lookup(desc_id: int) -> Dictionary:
 	return _lookup(desc_id, false)
 
 
-## The hypergate / wormhole entry movie for travel-target system `system_id` (Stellar_EnterHypergate
-## 0x00456480 / Stellar_EnterWormhole 0x00456ca0 -> FUN_0049e3c0(target + 0x80): the dësc whose id is
-## the target sÿst id, no text; shared Swift `GateTravelMovie`). Same result shape as `lookup`, {} when
-## there is nothing to play (no target, no such dësc, pref off, no ffmpeg / file).
+## 0x00456480 / 0x00456ca0: the dësc whose id is the target sÿst id (`GateTravelMovie`).
 static func lookup_gate(system_id: int) -> Dictionary:
 	return _lookup(system_id, true)
 
@@ -77,8 +68,7 @@ static func _lookup(desc_id: int, gate: bool) -> Dictionary:
 		"fill": bool(dm.get("fill", false)), "path": path}
 
 
-## Full-screen skippable player over `host`'s tree; `then` runs once when it ends, is skipped or fails.
-## Returns the overlay (a CanvasLayer) so callers/tests can inspect it.
+## `then` runs once on end, skip or failure.
 static func play(host: Node, clip: Dictionary, then: Callable) -> CanvasLayer:
 	var layer := CanvasLayer.new()
 	layer.layer = 120
@@ -113,8 +103,7 @@ static func play(host: Node, clip: Dictionary, then: Callable) -> CanvasLayer:
 	return layer
 
 
-## Plays the gate-entry movie for `system_id` over `host` and runs `then` afterwards; with nothing to
-## play `then` runs at once. Returns the overlay (or null).
+## With nothing to play, `then` runs at once.
 static func play_gate(host: Node, system_id: int, then: Callable) -> CanvasLayer:
 	var clip: Dictionary = lookup_gate(system_id)
 	if clip.is_empty():

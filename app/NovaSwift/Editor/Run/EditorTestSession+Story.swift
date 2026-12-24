@@ -5,35 +5,18 @@ import NovaSwiftKit
 import NovaSwiftEngine
 import NovaSwiftStory
 
-//
-// The second half of `EditorTestSession`. It mirrors what `GameContainerView` does around the
-// flight scene, over the SANDBOX pilot (`PilotStore(editorSandbox:)`, never saved) and the
-// editor's own `NovaGame`:
-//
-//   * landing  → story landing pass (deliveries, cargo, completion texts) → the real
-//     `SpaceportView` (trade / outfitter / shipyard / bar / mission BBS) is shown by
-//     `EditorTestRunView` against `session.pilot`;
-//   * take-off → escort pass + payroll + the spaceport visit's days (crön tick) → launch hook →
-//     the player's ship rebuilt from the sandbox pilot (new hull / outfits / cargo / fuel) and
-//     the system reloaded in place (`reloadForDeparture`);
-//   * jump     → `playerJumped`, travel days (crön tick), payroll, mission flight pass;
-//   * mission ships (ShipSyst / AuxShipSyst matching), goal callbacks, mission failure hooks;
-//   * hail (ship / stellar) and board (plunder) dialogs.
-//
-// Not simulated here: the landing-clearance exchange, bribes / paid assistance / tribute in
-// the comm windows, capturing from the plunder dialog (use the debug panel's Capture), the
-// escort command panels, gates and domination.
+// Mirrors `GameContainerView` over the sandbox pilot.
+// Not simulated: landing clearance, comm bribes/assistance/tribute, plunder capture, escort panels, gates, domination.
 
 extension EditorTestSession {
 
 
-    /// Point the story seam at this session (once, at start).
     func wireStoryServices() {
         let s = missionServices
         s.onLeaveStellar = { [weak self] message in
             guard let self else { return }
             if self.landedSpobID != nil {
-                // `Q`: bounced back into space; its text replaces the launch line.
+                // `Q`: bounced back into space.
                 self.stagedLaunchQuote = message
                 Task { @MainActor [weak self] in self?.takeOff() }
             } else if let message, !message.isEmpty {
@@ -45,7 +28,6 @@ extension EditorTestSession {
         s.onChangePlayerShip = { [weak self] shipID, _ in
             guard let self else { return }
             self.shipID = shipID
-            // Docked: take-off rebuilds from the pilot. In flight: rebuild the ship in place.
             if self.landedSpobID == nil { self.touch(); self.scheduleRebuild() }
         }
         s.onMovePlayer = { [weak self] systemID, keepPosition in
@@ -67,7 +49,7 @@ extension EditorTestSession {
         s.onEscortDeparted = { [weak self] escortID, _ in self?.host?.scene.despawnEscort(recordID: escortID) }
     }
 
-    /// Per-scene callbacks (a host rebuild makes a new scene). Closures hold the session weakly.
+    /// Per scene; closures hold the session weakly.
     func wireStoryCallbacks(_ host: GameHost) {
         let scene = host.scene
         scene.onMissionShipLost = { [weak self] missionID, goal in self?.missionShipLost(missionID, goal) }
@@ -108,7 +90,6 @@ extension EditorTestSession {
                 self.host?.hud.post("\(lost.name) was destroyed.")
             }
         }
-        // Every status-bar line gets the original's wildcard pass, so quotes never show raw tags.
         if let game {
             host.hud.expandText = { [weak self] text in
                 guard let self else { return text }
@@ -120,7 +101,6 @@ extension EditorTestSession {
         }
     }
 
-    /// Break the scene → session reference cycles (End Test).
     func unwireStoryCallbacks(_ scene: GameScene?) {
         guard let scene else { return }
         scene.onMissionShipLost = nil; scene.onMissionAuxShipsArrived = nil
@@ -131,16 +111,13 @@ extension EditorTestSession {
     }
 
 
-    /// A system just became current (jump, debug jump, host rebuild): nav visibility, the
-    /// active missions' special ships whose `ShipSyst` matches, and the escort wing.
     func systemEntered() {
         refreshNavVisibility()
         spawnActiveMissionShips()
         host?.scene.respawnEscorts(pilot.state.escortWing.map { (recordID: $0.id, shipType: $0.shipType) })
     }
 
-    /// Drop every active mission's special and auxiliary ships into the live world when the
-    /// player is in the matching system (`ShipSyst` / `AuxShipSyst`). Deduped by the scene.
+    /// Deduped by the scene.
     func spawnActiveMissionShips() {
         guard let scene = host?.scene, let game else { return }
         let currentSys = systemID
@@ -157,7 +134,6 @@ extension EditorTestSession {
             let shipSubtitle = engine.missionShipSubtitle(am, m)
             if goalEligible, engine.shipSystemMatches(am, currentSystem: currentSys) {
                 if m.shipStart == 1 {
-                    // A ShipStart-1 batch waits out its rearm delay, then jumps in.
                     scene.scheduleMissionArrival(missionID: m.id, dudeID: m.shipDude,
                                                  count: liveCount, goal: m.shipGoal,
                                                  behavior: m.shipBehaviorMode, auxiliary: false,
@@ -182,7 +158,6 @@ extension EditorTestSession {
         }
     }
 
-    /// Live auxiliary ships go back to their missions' budgets as the player leaves the system.
     func creditSurvivingAuxShips() {
         guard let scene = host?.scene, let game else { return }
         for (missionID, count) in scene.collectSurvivingAuxiliaryShips() {
@@ -194,7 +169,6 @@ extension EditorTestSession {
     }
 
 
-    /// Follow the pilot into `systemID`: explored, nebula events, fresh offer rolls.
     func storyArrival(in systemID: Int, via hops: [Int] = []) {
         creditSurvivingAuxShips()
         guard let game else { pilot.state.currentSystem = systemID; return }
@@ -203,7 +177,6 @@ extension EditorTestSession {
         pilot.state = engine.player
     }
 
-    /// `days` of the original's daily tick (date, crön OnStart/OnEnd, deadlines, tribute…).
     func advanceGameDays(_ days: Int) {
         guard days > 0, let game else { return }
         let engine = StoryEngine(game: game, player: pilot.state, services: missionServices)
@@ -213,7 +186,7 @@ extension EditorTestSession {
         touch()
     }
 
-    /// Escort payroll: one period per spaceport visit / travel day.
+    /// One period per spaceport visit or travel day.
     func payEscorts(periods: Int) {
         guard periods > 0, let game, !pilot.state.hiredEscorts.isEmpty else { return }
         let engine = StoryEngine(game: game, player: pilot.state, services: missionServices)
@@ -221,7 +194,6 @@ extension EditorTestSession {
         pilot.state = engine.player
     }
 
-    /// The per-tick mission pass, run where it can change anything: after a jump's days, on launch.
     func runMissionFlightPass() {
         guard let game, !pilot.state.activeMissions.isEmpty else { return }
         let engine = StoryEngine(game: game, player: pilot.state, services: missionServices)
@@ -254,15 +226,12 @@ extension EditorTestSession {
         touch()
     }
 
-    /// The active missions with their live objectives, for the debug panel's objective list.
     var missionSummaries: [StoryEngine.MissionSummary] {
         guard let game else { return [] }
         return StoryEngine(game: game, player: pilot.state).activeMissionSummaries()
     }
 
 
-    /// Fold the combat consequences played out in flight into the pilot (legal record,
-    /// ranks, stellar damage, combat rating).
     func syncCombatStanding() {
         guard let scene = host?.scene else { return }
         pilot.state.applyReputationDelta(scene.consumeReputationDelta())
@@ -284,13 +253,11 @@ extension EditorTestSession {
         }
     }
 
-    /// Spent munitions stay spent (the pilot's owned ammunition and fighters).
     func recordMunitions() {
         guard let ship = host?.scene.playerShip, ship.isAlive, let game else { return }
         Munitions.record(ship, into: &pilot.state, game: game)
     }
 
-    /// Immediately reflect a spaceport transaction (new ship, refuel, repair) in the HUD.
     func syncHUDFromPilotState() {
         guard let host, let galaxy = host.galaxy, let game = host.game else { return }
         let state = pilot.state
@@ -309,8 +276,6 @@ extension EditorTestSession {
     }
 
 
-    /// Dock at `id`: the story's landing pass runs (deliveries, pickups, completions), the
-    /// landing fee is charged and the hull repaired; the view then shows the real spaceport.
     func land(_ id: Int) {
         guard landedSpobID == nil, host != nil else { return }
         host?.scene.cancelCombatChatter()
@@ -344,9 +309,6 @@ extension EditorTestSession {
     }
 
 
-    /// Leave the spaceport: the escort pass, payroll and the visit's days run (crön tick), the
-    /// launch hook fires, the ship is rebuilt from the sandbox pilot (hull / outfits / cargo /
-    /// fuel) and the system is reloaded in place around it.
     func takeOff() {
         guard landedSpobID != nil, !departing else { return }
         guard let host, let game, let build, let spob = departedSpobID else { landedSpobID = nil; return }
@@ -374,7 +336,6 @@ extension EditorTestSession {
         shipID = pilot.state.shipType
 
         if dockedMove != nil {
-            // A story move while docked: launch into the new system with a fresh ship.
             dockedMove = nil
             let sys = pilot.state.currentSystem
             landedSpobID = nil; departedSpobID = nil
@@ -409,8 +370,6 @@ extension EditorTestSession {
         touch()
     }
 
-    /// The player's ship from the sandbox pilot: hull, outfits, hold, fuel and damage carried,
-    /// owned fighters loaded (the editor twin of `GameHost.buildPlayerShip`).
     private func departureShip(game: NovaGame, galaxy: Galaxy) -> (ship: Ship, art: GameHost.EditorShipArt, name: String)? {
         let s = pilot.state
         guard let ship = GameHost.editorShip(game: game, galaxy: galaxy, shipID: s.shipType, outfits: s.outfits) else {
@@ -430,9 +389,6 @@ extension EditorTestSession {
     }
 
 
-    /// Engage the hyperdrive along the map's armed route (the `J` key / map button). On
-    /// arrival: fuel spent, the story follows the pilot, the travel days run (crön tick),
-    /// payroll, and the mission flight pass (a deadline that ran out fails now).
     @discardableResult
     func attemptJump() -> Bool {
         guard let host, let game, let galaxy = host.galaxy, !host.scene.isJumping else { return false }
@@ -460,13 +416,11 @@ extension EditorTestSession {
             self.advanceGameDays(days)
             self.payEscorts(periods: days)
             self.runMissionFlightPass()
-            // Mission ships and escorts attach in `systemReloaded` → `systemEntered`.
         }
         return true
     }
 
 
-    /// Hail the selected ship (or `stellar`: the selected stellar) and open the comm window.
     func hailTarget(stellar: Bool = false) {
         guard let scene = host?.scene, let game, landedSpobID == nil, hail == nil, boardManifest == nil else { return }
         guard let result = scene.attemptHail(stellar: stellar) else {
@@ -511,7 +465,6 @@ extension EditorTestSession {
         else if govt?.nonTalkative == true { response = "This is \(commName). They have nothing further to say." }
         else { response = "This is \(commName). Go ahead." }
         var customPictID: Int?
-        // A named person (përs): its quote, picture and LinkMission offer.
         if let pid = personID, let pers = game.pers(pid) {
             let engine = StoryEngine(game: game, player: pilot.state, services: missionServices)
             let disabled = scene.isEntityDisabled(entityID)
@@ -563,7 +516,6 @@ extension EditorTestSession {
         hail = state
     }
 
-    /// The Greetings button.
     func hailGreetings() {
         guard var state = hail else { return }
         if case let .planet(spobID) = state.kind, let comm = state.comm, let game, let spob = game.spob(spobID) {
@@ -634,7 +586,6 @@ extension EditorTestSession {
               let m = scene.attemptBoard() else { return }
         boardManifest = m
         plunderPanic = World.PlunderPanic(rand: { Int.random(in: 0..<$0) })
-        // A përs's ItemClass loot is handed over on boarding; its LinkMission may be offered.
         let loot = scene.plunderOutfits(m.shipID)
         if !loot.isEmpty {
             for oid in loot { pilot.state.grantOutfit(oid) }
@@ -648,8 +599,7 @@ extension EditorTestSession {
         }
     }
 
-    /// Granted loot changes the loadout; rebuilding the host would drop the boarding, so the
-    /// ship is refitted when the dialog closes (see `finishBoarding`).
+    /// Rebuilding the host now would drop the boarding; refit on close.
     private func scheduleRebuildKeepingBoard() { loadoutDirtyDuringBoarding = true }
 
     private func refreshBoard(_ scene: GameScene, shipID: Int) {
@@ -740,7 +690,6 @@ extension EditorTestSession {
         host?.hud.post("Capturing from the plunder dialog isn't simulated — use Capture in the debug panel.")
     }
 
-    /// Close the plunder dialog: the hulk stays adrift, disabled.
     func finishBoarding() {
         guard let m = boardManifest else { return }
         host?.scene.finishBoardingWithoutCapture(m.shipID)

@@ -1,24 +1,17 @@
 import Foundation
 
-/// Encode/decode for the text-bearing resource types the editor treats as
-/// documents rather than field forms: `STR#` (counted list of Pascal strings),
-/// `STR ` (one Pascal string) and `dësc` (NUL-terminated text + 36-byte trailer).
-/// All text is Mac Roman; EV Nova stores line breaks as CR, so the `display`
-/// helpers translate to and from `\n` for editing.
+/// Mac Roman; line breaks are CR.
 public enum TextResourceCodec {
 
-    /// Mac Roman text with CR line breaks → Swift text with `\n`.
     public static func display(_ stored: String) -> String {
         stored.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
     }
-    /// Swift text with `\n` → stored text with CR line breaks.
     public static func stored(_ display: String) -> String {
         display.replacingOccurrences(of: "\r\n", with: "\r").replacingOccurrences(of: "\n", with: "\r")
     }
 
     // MARK: STR#
 
-    /// Longest Pascal string a `STR#` entry can hold.
     public static let maxPascalLength = 255
 
     public static func decodeStringList(_ data: Data) -> [String] {
@@ -36,8 +29,7 @@ public enum TextResourceCodec {
         return out
     }
 
-    /// Exact inverse of `decodeStringList` for well-formed lists; entries longer
-    /// than 255 Mac Roman bytes are truncated (a Pascal string cannot hold more).
+    /// Entries over 255 bytes are truncated.
     public static func encodeStringList(_ strings: [String]) -> Data {
         var d = Data()
         let n = min(strings.count, 0xFFFF)
@@ -62,13 +54,9 @@ public enum TextResourceCodec {
     }
 }
 
-/// One `dësc` record: description text plus the trailer the briefing dialogs
-/// read (PICT shown beside the text, an optional movie file and its flags).
-/// Layout verified against `DescRes` and the Bible: `text\0`, `i16 pict`,
-/// `char[32] movie`, `u16 flags`.
+/// `text\0`, `i16 pict`, `char[32] movie`, `u16 flags`.
 public struct DescRecord: Sendable, Hashable {
-    /// Trailer bytes as read, so stray bytes after the movie name's NUL (common
-    /// in shipped data) survive an edit untouched. Not part of equality.
+    /// Stray bytes after the movie name's NUL survive edits. Not part of equality.
     private var rawTrailer = Data()
 
     public static func == (a: DescRecord, b: DescRecord) -> Bool {
@@ -82,16 +70,14 @@ public struct DescRecord: Sendable, Hashable {
     public static let movieFieldSize = 32
     public static let trailerSize = 2 + movieFieldSize + 2
 
-    /// Text as stored (CR line breaks, control-bit `{b001 "a" "b"}` markup intact).
+    /// CR line breaks, `{b001 "a" "b"}` markup intact.
     public var text: String
-    /// PICT id shown with the text; 0 or -1 for none.
+    /// 0 or -1 = none.
     public var pictureID: Int
-    /// QuickTime file name in "Nova Files"/"Nova Plug-ins".
     public var movieFile: String
     public var flags: Int
-    /// Bytes after the standard trailer (older plug-ins), preserved verbatim.
     public var extra: Data
-    /// False for a record that stops after the text's NUL (very old plug-ins).
+    /// False for very old records ending at the NUL.
     public var hasTrailer: Bool
 
     public static let showMovieAfter = 0x0001

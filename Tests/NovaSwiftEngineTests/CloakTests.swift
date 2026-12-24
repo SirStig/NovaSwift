@@ -2,8 +2,6 @@ import XCTest
 @testable import NovaSwiftKit
 @testable import NovaSwiftEngine
 
-/// Cloaking (oütf ModType 17), cloak scanners (30), and interference-scaled
-/// sensor range (sÿst.Interference / ModType 24).
 final class CloakTests: XCTestCase {
 
     private func put16(_ b: inout [UInt8], _ off: Int, _ v: Int) {
@@ -36,7 +34,7 @@ final class CloakTests: XCTestCase {
     // MARK: cloak fade + fuel drain
 
     func testCloakFadesInAndDrainsFuel() {
-        // OS-04: 0.75 of 32 a tick → 42.7 ticks to full; the fuel nibble per second.
+        // OS-04: 0.75 of 32 a tick; fuel nibble is per second.
         let player = Ship(name: "P", stats: stats())
         player.cloakFlags = 0x0010          // 1 fuel/sec
         player.maxFuel = 100; player.fuel = 100
@@ -204,8 +202,7 @@ final class CloakTests: XCTestCase {
 
     // MARK: interference (OS-05)
 
-    /// Interference never shortens sensor range in the original; it only turns
-    /// some radar refreshes into static, net of anti-interference outfits.
+    /// Interference never shortens sensor range in the original, only adds radar static.
     func testInterferenceGivesRadarStaticNotShorterRange() {
         let observer = Ship(name: "O", stats: stats())
         let world = World(player: observer)
@@ -273,7 +270,7 @@ final class DebrisPuffTests: XCTestCase {
     }
 
     func testPuffCadenceMatchesOriginal() {
-        // 0x00433050: max(10, round(Armor / PodCount x 0.4)) raw calls.
+        // 0x00433050: max(10, round(Armor / PodCount × 0.4)) raw calls.
         XCTAssertEqual(World.debrisPuffPeriod(hullArmor: 1000, podCount: 4), 100)
         XCTAssertEqual(World.debrisPuffPeriod(hullArmor: 300, podCount: 5), 24)
         XCTAssertEqual(World.debrisPuffPeriod(hullArmor: 100, podCount: 10), 10)

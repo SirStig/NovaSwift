@@ -1,21 +1,12 @@
 import SwiftUI
 
-/// The action list shared by the Keyboard and Controller tabs: every
-/// `GameAction` grouped by category with its current binding chip. Unbound
-/// rows are dimmed, rows sharing a key are red, and the selected row shows the
-/// capture prompt. Tapping a row selects it (or, when a key/button is selected
-/// on the art, assigns the action to it — the parent decides).
 struct ActionListPanel<Header: View>: View {
-    /// The binding text for an action, nil when unbound.
     let bindingText: (GameAction) -> String?
-    /// Optional SF Symbol drawn before the chip (the connected pad's glyph).
     var symbol: (GameAction) -> String? = { _ in nil }
-    /// Greyed text for an action whose input is fixed hardware (the sticks) when it has no binding.
     var fixedText: (GameAction) -> String? = { _ in nil }
     let selected: GameAction?
     @Binding var hovered: GameAction?
     let conflicts: Set<GameAction>
-    /// Chip text on the selected row while waiting for input.
     let prompt: String
     var canUnbind: (GameAction) -> Bool = { _ in true }
     let onTap: (GameAction) -> Void
@@ -97,7 +88,7 @@ struct ActionListPanel<Header: View>: View {
                 .contentShape(Rectangle())
             }
             .editorHover { hovered = $0 ? action : (hovered == action ? nil : hovered) }
-            // The ✕ is its own pressable so a pad can unbind without a context menu.
+            // Separate pressable so a pad can unbind.
             if text != nil, !isSelected, canUnbind(action) {
                 CursorButton { onUnbind(action) } label: {
                     Image(systemName: "xmark.circle")

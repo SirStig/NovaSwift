@@ -1,25 +1,9 @@
 import Foundation
 import NovaSwiftKit
 
-/// Expands EV Nova's mission "wildcard" tags in `dësc` text — the `<PN>`,
-/// `<CQ>`, `<DSY>`… symbols the game substitutes at display time so a briefing
-/// written once can name the specific cargo, destination, pay and pilot for
-/// this particular offer (Nova Bible, "Whenever Nova displays a desc resource
-/// related to a mission… it replaces a few special wildcard symbols").
-///
-/// This is distinct from `NovaDescFormatter` (`NovaSwiftKit/TextFormatting.swift`),
-/// which resolves the `{bXXX …}` / `{G …}` / `{P …}` *conditionals* every desc
-/// carries. The pipeline is: raw bytes → `NovaDescFormatter.render` (conditionals
-/// + newline normalization) → `MissionText.resolve` (these `<…>` wildcards).
-///
-/// It follows the original pass (0x004444f0, MS-16): each tag is replaced in a
-/// fixed order, and a tag with nothing behind it reads `[Error]`, exactly as
-/// the original prints it.
+/// Expands `<PN>`-style mission wildcards, run after `NovaDescFormatter`. Original pass 0x004444f0: fixed order, unresolvable tags read `[Error]`.
 enum MissionText {
 
-    /// What a mission tag can name: an offer's resolved targets, or an
-    /// accepted mission's slot. `nil` fields (a mission no longer running)
-    /// leave every mission tag as `[Error]`.
     struct Fields {
         var travelSpob: Int?
         var returnSpob: Int?
@@ -27,15 +11,13 @@ enum MissionText {
         var cargoQty: Int
         var pay: Int
         var deadline: GameDate?
-        /// `<SN>`: the name rolled at accept; nil on an offer.
         var specialShipName: String?
         var accepted: Bool
     }
 
     static let errorText = "[Error]"
 
-    /// `otherShipName` is `<OSN>`: the speaking ship's përs name on a hail
-    /// quote (0x004444f0 reads it from the announcing ship), `[Error]` otherwise.
+    /// `<OSN>`: the speaking përs name on a hail quote, else `[Error]`.
     static func resolve(_ text: String, fields: Fields?, player: PlayerState, game: NovaGame,
                         otherShipName: String? = nil) -> String {
         guard text.contains("<") else { return text }
@@ -50,7 +32,6 @@ enum MissionText {
             destinationSystem = systemName(ofSpob: f.travelSpob, player, game)
             returnName = stellarName(f.returnSpob, game)
             returnSystem = systemName(ofSpob: f.returnSpob, player, game)
-            // An unresolvable destination borrows the return stellar's name.
             if destination == errorText, returnName != errorText { destination = returnName }
             if destinationSystem == errorText, returnSystem != errorText { destinationSystem = returnSystem }
             cargoName = cargoTypeName(f.cargoType, game)
@@ -79,10 +60,7 @@ enum MissionText {
             ("<PAY>", pay),
             ("<REG>", "EV Nova Community"),
         ]
-        // The per-government rank tags are found before any replacement. The
-        // original fills them crosswise: `<PRKnnn>` gets the short name of the
-        // government named by the text's `<SRKnnn>`, and `<SRKnnn>` that of the
-        // `<PRKnnn>` government, "captain" when the other tag is absent.
+        // Original quirk: `<PRKnnn>` gets the `<SRKnnn>` govt's short name and vice versa; "captain" if the other tag is absent.
         let prkGovt = firstGovtTag("<PRK", in: text)
         let srkGovt = firstGovtTag("<SRK", in: text)
         for (tag, value) in replacements { out = out.replacingOccurrences(of: tag, with: value) }
@@ -110,8 +88,7 @@ enum MissionText {
         return sys.displayName
     }
 
-    /// `<CT>`: `STR ` 9100+type over STR# 4001 entry `type + 1`, its leading `*` (a quantityless
-    /// cargo) stripped.
+    /// `STR ` 9100+type over STR# 4001 type+1; leading `*` stripped.
     private static func cargoTypeName(_ type: Int, _ game: NovaGame) -> String {
         guard (0..<256).contains(type), var name = game.cargoTypeName(type) else {
             return errorText
@@ -120,9 +97,7 @@ enum MissionText {
         return name
     }
 
-    /// `<PAY>` (0x00465c10): credits, an acceptance fee (`|PayVal| - 50000`) or
-    /// a percent of the player's credits; other codes show 0. Grouped with
-    /// commas, or `x.xxM` past a million.
+    /// 0x00465c10.
     static func payText(_ pay: Int, credits: Int) -> String {
         var shown = 0
         if pay > 0 {
@@ -142,9 +117,6 @@ enum MissionText {
         return "\(v / 1_000_000)." + String(format: "%02d", (v % 1_000_000) / 10000) + "M"
     }
 
-    /// `<DL>`: "<prefix>Month Dth, Year<suffix>" with the STR# 137 month and
-    /// ordinal strings and the scenario's date affixes. A missing date is the
-    /// zero date the original prints for a mission with no time limit.
     static func longDate(_ date: GameDate?, game: NovaGame) -> String {
         let (day, month, year) = date.map { ($0.day, $0.month, $0.year) } ?? (0, 0, 0)
         let months = game.stringList(137)
@@ -165,8 +137,7 @@ enum MissionText {
         game.stringList(2002)?.string(at: 0x155) ?? "captain"
     }
 
-    /// The highest-weighted active rank (optionally of one government) that
-    /// has the wanted name set; the lowest id wins a tie.
+    /// Lowest id wins a tie.
     private static func topRank(_ player: PlayerState, _ game: NovaGame, short: Bool, govt: Int?) -> String {
         var best: RankRes?
         for id in player.activeRanks.sorted() {
@@ -180,7 +151,6 @@ enum MissionText {
         return short ? best.shortName : best.conversationName
     }
 
-    /// The government id of the first `<PRKnnn>` / `<SRKnnn>` tag in `text`.
     private static func firstGovtTag(_ prefix: String, in text: String) -> Int? {
         var search = text[...]
         while let r = search.range(of: prefix) {

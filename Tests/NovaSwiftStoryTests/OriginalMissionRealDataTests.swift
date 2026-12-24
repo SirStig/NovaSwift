@@ -2,8 +2,6 @@ import XCTest
 import NovaSwiftKit
 @testable import NovaSwiftStory
 
-/// Batch 5 rules against the stock data. Skips when the user-supplied game
-/// data isn't present under `data/base`.
 final class OriginalMissionRealDataTests: XCTestCase {
 
     private func stockGame() throws -> NovaGame {
@@ -14,8 +12,7 @@ final class OriginalMissionRealDataTests: XCTestCase {
         return NovaGame(try GameLibrary.merge(baseFiles: files))
     }
 
-    /// mïsn 194's `L131 K132` moves the Vell-os player from the first
-    /// permanent rank to the second instead of stacking them (MS-03).
+    /// MS-03.
     func testVellosRanksReplaceEachOther() throws {
         let game = try stockGame()
         XCTAssertTrue(game.rank(131)?.permanent ?? false)
@@ -25,8 +22,7 @@ final class OriginalMissionRealDataTests: XCTestCase {
         XCTAssertEqual(eng.player.activeRanks, [132])
     }
 
-    /// crön 156 "Auroran Drop Bear Mating Season" is seasonal: its 1 Sep –
-    /// 30 Dec window applies in every year (MS-14).
+    /// MS-14.
     func testDropBearSeasonIsSeasonal() throws {
         let game = try stockGame()
         let c = try XCTUnwrap(game.cron(156))
@@ -36,16 +32,13 @@ final class OriginalMissionRealDataTests: XCTestCase {
         XCTAssertTrue(eng.dateInWindow(c))
     }
 
-    /// The generic courier missions are repeatable: nothing but AvailBits gates
-    /// them, and they come back after completion (MS-04).
+    /// MS-04.
     func testGenericMissionsComeBackAfterCompletion() throws {
         let game = try stockGame()
         let generic = game.missions().filter { $0.availBits.isEmpty && $0.availRandom > 0 && $0.availLocation == .missionComputer }
         XCTAssertGreaterThan(generic.count, 50)
     }
 
-    /// A landing resolves the offer targets for the whole stock mission set
-    /// and the BBS lists some — quickly enough to run on every dock.
     func testLandingPreparesStockOffers() throws {
         let game = try stockGame()
         let earth = 128

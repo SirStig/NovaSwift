@@ -2,7 +2,6 @@
 import SwiftUI
 import NovaSwiftKit
 
-/// Validation tool: PluginLinter results grouped by severity.
 struct LintPanelView: View {
     @ObservedObject var model: EditorModel
     @ObservedObject var lint: EditorLintModel

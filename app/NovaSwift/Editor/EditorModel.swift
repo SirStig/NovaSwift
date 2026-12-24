@@ -5,68 +5,48 @@ import NovaSwiftKit
 /// The Plugin Editor's observable state: one open `PluginDocument` plus what
 /// the UI is looking at. Every editor surface (browser, inspectors, galaxy
 /// and system editors, previews, test runs) reads and writes through this so
-/// undo, dirty state and live previews stay in step. See docs/PLUGIN_EDITOR.md.
+/// undo, dirty state and live previews stay in step.
 @MainActor
 final class EditorModel: ObservableObject {
-    /// Top-level tool shown in the main area.
     enum Tool: Hashable { case changes, resources, galaxy, system, story, lint, project, bundleFiles }
 
     /// What the open document came from on disk: the plug-in's folder, its
     /// resource files, any `.nsx` graphics packs and other bundle files, and
     /// whether it's a total conversion. Nil for a new, never-saved document.
-    /// Filled by the project store (see docs/PLUGIN_EDITOR.md, "Plug-in shapes").
+    /// Filled by the project store.
     @Published var bundle: EditorBundleInfo?
-    /// For every key the document touches, the other enabled plug-ins that
-    /// also define it, in load order (last one wins in game). Built off-main.
+    /// Other enabled plug-ins defining each key, in load order (last wins).
     @Published var conflicts: [ResourceKey: [String]] = [:]
 
     @Published private(set) var document: PluginDocument
-    /// Where the document was opened from / last saved to (nil = never saved).
     @Published var fileURL: URL?
     @Published var format: PluginFormat = .rez
 
     @Published var tool: Tool = .changes
-    /// Inspector tab a navigation wants opened on arrival (a `SpecTab` raw value, e.g. "HD / 3D").
-    /// The specialised inspector router consumes and clears it.
+    /// A `SpecTab` raw value; consumed and cleared by the inspector.
     @Published var requestedInspectorTab: String?
     @Published var selectedType: NovaSwiftKit.FourCharCode?
     @Published var selection: ResourceKey?
-    /// System the system editor is showing (sÿst id).
     @Published var focusedSystemID: Int?
 
-    /// Set by the specialised inspectors (ship "Test fly", weapon "Test on range") to ask
-    /// the shell to open an equipped test run; the shell clears it. See `EditorTestRunRequest`.
     @Published var testRunRequest: EditorTestRunRequest?
 
-    /// Extra setup a tool wants applied to the next test run's session (set bits,
-    /// start a mission). Consumed by `runSessionSetup`; see `Story/EditorModel+TestRun.swift`.
     var sessionSetup: ((EditorTestSession) -> Void)?
 
-    /// Bumped on every document change; views key refreshes and previews off it.
     @Published private(set) var revision = 0
-    /// Keys touched by the most recent change (for targeted preview reloads).
     @Published private(set) var lastChanged: Set<ResourceKey> = []
-    /// Bumped only when resource DATA changes (an edit, undo/redo, a new document) — not for
-    /// metadata/dirty-state refreshes like Save. Derived caches (lists, stats, specs, lint)
-    /// key off this so saving never recomputes them. Not `@Published`: it always moves
-    /// together with `revision`, which is what triggers view updates.
+    /// Bumps only on data changes, not Save. Not `@Published`: moves with `revision`.
     private(set) var dataRevision = 0
 
-    /// False while the open document's merged view (base ⊕ layer) is still being assembled
-    /// off the main actor. Surfaces show skeletons until it flips.
     @Published private(set) var dataReady = false
-    /// False until the reference graph ("uses · used by") has been built in the background.
     @Published private(set) var referencesReady = false
 
     private var prepareGeneration = 0
     private var refKeysSinceSnapshot: Set<ResourceKey> = []
     private var buildingReferences = false
 
-    /// The pristine base the document overlays (base game + other enabled
-    /// plug-ins, never including the document itself). Previews pass it to
-    /// `EditorGameFactory` so only changed sprites re-decode.
+    /// Base game plus other enabled plug-ins, never the document itself.
     var base: ResourceCollection { document.base }
-    /// Base ⊕ document — what the game would load with this plug-in enabled.
     var effective: ResourceCollection { document.effective }
 
     init(document: PluginDocument) {
@@ -74,7 +54,6 @@ final class EditorModel: ObservableObject {
         attach()
     }
 
-    /// Swap in another document (new / open), resetting UI state.
     func replaceDocument(_ doc: PluginDocument, url: URL?) {
         document.onChange = nil
         document = doc
@@ -83,7 +62,6 @@ final class EditorModel: ObservableObject {
         selectedType = nil
         focusedSystemID = nil
         requestedInspectorTab = nil
-        // An opened plug-in lands on "what it changes"; a blank one goes straight to editing.
         tool = doc.layer.totalCount == 0 ? .resources : .changes
         attach()
         dataRevision += 1
@@ -104,9 +82,7 @@ final class EditorModel: ObservableObject {
         prepare()
     }
 
-    /// Assemble the merged view and the reference graph off the main actor so the first
-    /// frame never waits on them. Until `dataReady`, surfaces show skeletons; edits made
-    /// meanwhile are reconciled by `PluginDocument.adoptEffective` / `adoptReferences`.
+    /// Edits made before `dataReady` are reconciled by `adoptEffective` / `adoptReferences`.
     private func prepare() {
         prepareGeneration += 1
         let gen = prepareGeneration
@@ -114,7 +90,6 @@ final class EditorModel: ObservableObject {
         buildingReferences = false
         refKeysSinceSnapshot = []
         if doc.hasEffectiveCached || doc.base.byType.isEmpty {
-            // Nothing heavy to assemble (empty base / already built): ready right now.
             dataReady = true
             referencesReady = doc.hasReferencesCached
             if !referencesReady { buildReferences(doc, gen: gen) }
@@ -167,11 +142,9 @@ final class EditorModel: ObservableObject {
     func undo() { document.undo() }
     func redo() { document.redo() }
 
-    /// Metadata (name/author/…) edits don't go through `onChange`; call this so
-    /// observers refresh (dirty dot, titles).
+    /// Metadata edits don't go through `onChange`.
     func metadataChanged() { revision += 1 }
 
-    /// Jump to a resource in the browser (clears tool to `.resources`).
     func navigate(to key: ResourceKey) {
         requestedInspectorTab = nil
         tool = .resources
@@ -182,21 +155,16 @@ final class EditorModel: ObservableObject {
 #endif
 
 #if os(macOS)
-/// The on-disk shape of an opened plug-in (see `EditorModel.bundle`).
 struct EditorBundleInfo: Equatable, Sendable {
     var name: String
-    /// The plug-in's folder (nil for a lone file opened directly).
+    /// nil for a lone file.
     var folderURL: URL?
-    /// Resource files in load order. Each resource remembers which of these it
-    /// came from (`PluginDocument` source tracking) so Save writes each back.
+    /// In load order; Save writes each resource back to its source file.
     var resourceFiles: [URL]
-    /// `.nsx` graphics-pack folders loaded into the document as NSgx/NSbl.
     var graphicsPacks: [URL]
-    /// Everything else in the folder: fonts, movies, music, pilots, `.nplay`, readmes.
     var otherFiles: [URL]
-    /// A total conversion: its own `Nova Files` are the base, its `Plug-Ins` the layer.
+    /// Total conversion: its `Nova Files` are the base, its `Plug-Ins` the layer.
     var isTotalConversion: Bool
-    /// The installed `PluginBundle.id`, when opened from the plug-in list.
     var installedID: String?
 }
 #endif

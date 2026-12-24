@@ -54,7 +54,7 @@ final class MacArchiveTests: XCTestCase {
 
     func testStuffItLZWMatchesSystemCompress() throws {
         guard FileManager.default.isExecutableFile(atPath: "/usr/bin/compress") else { throw XCTSkip("no compress") }
-        // Enough varied data to cross 9 -> 14 bit code widths and the table-full state.
+        // Enough data to cross 9 to 14 bit codes and table-full.
         var big: [UInt8] = []
         var x: UInt32 = 12345
         for i in 0..<120_000 {
@@ -82,7 +82,7 @@ final class MacArchiveTests: XCTestCase {
     private func byteBits(_ v: Int) -> [Int] { (0..<8).map { (v >> (7 - $0)) & 1 } }
 
     func testStuffItHuffman() throws {
-        // Tree: a=0, b=10, c=11 (bit 1 = leaf + 8-bit value, 0 = node; MSB-first).
+        // Tree a=0, b=10, c=11; bit 1 = leaf + 8-bit value, MSB-first.
         var bits: [Int] = [0, 1] + byteBits(0x61) + [0, 1] + byteBits(0x62) + [1] + byteBits(0x63)
         let text = Array("abcabcaabbcc".utf8)
         for c in text { bits += c == 0x61 ? [0] : c == 0x62 ? [1, 0] : [1, 1] }
@@ -125,8 +125,7 @@ final class MacArchiveTests: XCTestCase {
         XCTAssertEqual(files[2].data, Array("read me".utf8))
     }
 
-    /// Real fork payloads: method 5 from a published StuffIt fixture, method 13 from
-    /// a classic archive, method 15 from a StuffIt 5 archive. Plaintext is what unar produced.
+    /// Plaintext is what unar produced.
     func testRealStuffItMethods5_13And15() throws {
         func roundTrip(method: Int, packed: [UInt8], plain: [UInt8]) throws {
             let sit = StuffIt.buildClassic([(name: "F", rsrcMethod: 0, rsrc: [], rsrcPacked: [],
@@ -211,7 +210,7 @@ final class MacArchiveTests: XCTestCase {
         try roundTrip(method: 15, packed: arsenicPacked, plain: arsenicPlain)
     }
 
-    /// Optional: point NOVASWIFT_TEST_ARCHIVE at a real .sit/.hqx/.bin to check it unpacks.
+    /// NOVASWIFT_TEST_ARCHIVE: a real .sit/.hqx/.bin.
     func testRealArchiveFromEnvironment() throws {
         guard let path = ProcessInfo.processInfo.environment["NOVASWIFT_TEST_ARCHIVE"] else { throw XCTSkip("NOVASWIFT_TEST_ARCHIVE not set") }
         let url = URL(fileURLWithPath: path)
@@ -222,7 +221,7 @@ final class MacArchiveTests: XCTestCase {
     func testSitXAndUnsupportedMethodsFailClearly() throws {
         let sitx = Array("StuffIt!".utf8) + [UInt8](repeating: 0, count: 64)
         XCTAssertThrowsError(try MacArchive.extract(Data(sitx))) { XCTAssertEqual($0 as? MacArchiveError, .stuffItX) }
-        // Method 14 ("Installer") has no published decoder here. Method 13 is a real codec.
+        // Method 14 ("Installer") has no published decoder; 13 is real.
         let sit = StuffIt.buildClassic([(name: "X", rsrcMethod: 0, rsrc: [], rsrcPacked: [],
                                          dataMethod: 14, data: [1, 2, 3], dataPacked: [9, 9, 9])])
         XCTAssertThrowsError(try MacArchive.extract(Data(sit))) { XCTAssertEqual($0 as? MacArchiveError, .unsupportedMethod(14)) }
@@ -231,7 +230,7 @@ final class MacArchiveTests: XCTestCase {
     func testHeaderClaimingAHugeForkIsRefusedBeforeAllocating() throws {
         var sit = StuffIt.buildClassic([(name: "Bomb", rsrcMethod: 0, rsrc: [], rsrcPacked: [],
                                          dataMethod: 0, data: [1, 2, 3], dataPacked: [1, 2, 3])])
-        // First entry header starts at 22; its data-fork length is at +88. Claim 2 GB.
+        // First entry header at 22, data-fork length at +88.
         let at = 22 + 88
         sit[at] = 0x7F; sit[at + 1] = 0xFF; sit[at + 2] = 0xFF; sit[at + 3] = 0xFF
         XCTAssertThrowsError(try MacArchive.extract(Data(sit))) { error in
@@ -245,7 +244,6 @@ final class MacArchiveTests: XCTestCase {
                                          dataMethod: 0, data: [1, 2, 3], dataPacked: [1, 2, 3])])
         XCTAssertNoThrow(try StuffIt.extract(sit, budget: 5), "both forks fit exactly")
         XCTAssertThrowsError(try StuffIt.extract(sit, budget: 4), "the forks together are over budget")
-        // A wrapper's output counts against the same budget as the archive inside it.
         let hqx = BinHex.encode(MacFile(name: "A.sit", fileType: "SIT!", creator: "SIT!", data: sit), name: "A.sit")
         XCTAssertThrowsError(try BinHex.decode(hqx, budget: 16)) { error in
             guard case .corrupt(let why)? = error as? MacArchiveError else { return XCTFail("\(error)") }
@@ -254,8 +252,7 @@ final class MacArchiveTests: XCTestCase {
         XCTAssertNoThrow(try BinHex.decode(hqx))
     }
 
-    /// Archives come from the internet: every codec must either throw or return
-    /// the length asked for on garbage and truncated input, never trap or hang.
+    /// Codecs must throw or return the requested length on garbage, never trap or hang.
     func testCodecsSurviveMalformedInput() {
         var rng = SystemRandomNumberGenerator()
         let methods = [0, 1, 2, 3, 5, 13, 15]
@@ -263,7 +260,7 @@ final class MacArchiveTests: XCTestCase {
             for round in 0..<200 {
                 let n = round < 20 ? round : Int.random(in: 0...600, using: &rng)
                 var bytes = (0..<n).map { _ in UInt8.random(in: 0...255, using: &rng) }
-                // Method 13 reads a mode byte first; aim some rounds at its preset tables.
+                // Method 13 reads a mode byte first.
                 if method == 13, !bytes.isEmpty, round % 3 == 0 { bytes[0] = UInt8(0x10 * Int.random(in: 1...5, using: &rng)) }
                 let outLen = Int.random(in: 0...4096, using: &rng)
                 if let out = try? StuffItCodecs.decode(method: method, bytes[...], outLen: outLen) {

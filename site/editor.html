@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Saira+Semi+Condensed:wght@500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Saira+Semi+Condensed:wght@500;600;700&display=swap" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=22" />
+  <link rel="stylesheet" href="styles.css?v=23" />
 </head>
 <body data-page="editor">
   <div class="space-bg" aria-hidden="true"></div>
@@ -53,9 +53,8 @@
   <main id="main">
     <header class="page-hero" style="--hero-img:url(assets/screenshots/thumb/editor-galaxy.webp)">
       <div class="wrap">
-        <span class="eyebrow">Create</span>
-        <h1>A plug-in editor that runs the game.</h1>
-        <p class="lead">Edit any resource, draw the galaxy, lay out a system, then fly your plug-in without leaving the editor. Built into the Mac app, with an early desktop version in the Linux and Windows beta.</p>
+        <h1>Plug-in editor</h1>
+        <p class="lead">Edit any resource, then test fly your plug-in. On Mac, with an early version for Linux and Windows.</p>
         <div class="cta">
           <a class="btn btn-primary" href="guide-making-plugins.html">Make your first plug-in</a>
           <a class="btn btn-ghost" href="download.html">Get the Mac app</a>
@@ -68,18 +67,18 @@
         <figure class="panel">
           <img src="assets/screenshots/editor-galaxy.webp" width="1800" height="1131" loading="lazy"
                alt="The Plug-in Editor's galaxy map: 545 systems coloured by government, hyperlinks, nebulae and a government legend, with the editing tools on the left." />
-          <figcaption>The galaxy map editor: drag systems, draw hyperlinks, colour by government. One-way links are flagged in red.</figcaption>
+          <figcaption>Galaxy map. One-way links show in red.</figcaption>
         </figure>
         <div class="pair">
           <figure>
             <img src="assets/screenshots/editor-ship.webp" width="1800" height="1131" loading="lazy"
                  alt="The Fed Destroyer open in the editor: a spinning sprite preview with its layers, and flight, shield, armour and cargo stats." />
-            <figcaption>Ships show their sprite, layers and the stats the engine will actually use.</figcaption>
+            <figcaption>Ship editor with sprite and stats.</figcaption>
           </figure>
           <figure>
             <img src="assets/screenshots/editor-system.webp" width="1800" height="1131" loading="lazy"
                  alt="The Sol system in the editor: planets and stations laid out on a grid above a live game preview, with the system's traffic table on the right." />
-            <figcaption>Lay out a system and watch it run in the live preview below.</figcaption>
+            <figcaption>System layout with live preview.</figcaption>
           </figure>
         </div>
       </div>
@@ -93,9 +92,8 @@
                  aria-label="A test run: a Federation group and pirate raiders spawned from the debug panel close in around the player's Fed Destroyer."></video>
         </figure>
         <div class="split-copy">
-          <span class="eyebrow">Test Run</span>
-          <h2>Fly it before you ship it.</h2>
-          <p>Test Run starts a real game on your plug-in. Spawn fleets as friends or enemies, grant outfits, set control bits, start missions and jump anywhere, with god mode on while you look around.</p>
+          <h2>Test Run</h2>
+          <p>Play your plug-in with a debug panel: spawn fleets, grant outfits, set bits, start missions, god mode.</p>
         </div>
       </div>
     </section>
@@ -103,19 +101,15 @@
     <section class="section">
       <div class="wrap">
         <div class="head">
-          <span class="eyebrow">Toolkit</span>
-          <h2>Everything a plug-in needs.</h2>
+          <h2>Tools</h2>
         </div>
         <ul class="matrix">
-          <li><b>Every resource type</b><span>Forms for the main EV Nova types, checked byte for byte against the stock data, with a hex view for the rest.</span></li>
-          <li><b>Galaxy map</b><span>Drag systems, draw and erase hyperlinks, and set government colours and nebulae.</span></li>
-          <li><b>Star systems</b><span>Place planets and stations with their real sprites, beside a live game preview.</span></li>
-          <li><b>Test run</b><span>Start a game on your plug-in with a debug panel: spawn fleets, grant outfits, set bits, start missions.</span></li>
-          <li><b>Story tools</b><span>A control-bit index and a mission flow graph, so you can follow a storyline end to end.</span></li>
-          <li><b>Graphics and sound</b><span>Import PNG and WAV, edit ship hardpoints, attach HD art.</span></li>
-          <li><b>Only your changes</b><span>A plug-in holds just what you added or changed. The base game stays untouched.</span></li>
-          <li><b>Works in the original</b><span>Save as <code>.rez</code> or a classic resource file that EV Nova itself can load. HD art rides along as an extra layer the original ignores.</span></li>
-          <li><b>Share it</b><span>List it in the community catalog and players install it in one tap.</span></li>
+          <li><b>Resources</b><span>Forms for the main types, hex for the rest.</span></li>
+          <li><b>Galaxy map</b><span>Systems, hyperlinks, government colours, nebulae.</span></li>
+          <li><b>Star systems</b><span>Planets and stations with a live preview.</span></li>
+          <li><b>Story tools</b><span>Control-bit index and mission flow graph.</span></li>
+          <li><b>Graphics and sound</b><span>PNG, WAV, ship hardpoints, HD art.</span></li>
+          <li><b>Works in the original</b><span>Save as <code>.rez</code> or a classic resource file.</span></li>
         </ul>
       </div>
     </section>
@@ -124,15 +118,13 @@
       <div class="wrap">
         <div class="two-col">
           <div>
-            <span class="eyebrow">Mac</span>
-            <h3>In the Mac app today</h3>
-            <p>Open <b>Plugin Editor</b> next to Plug-ins on the main menu. It takes over the window with a three-pane layout: resource types and tools, a list, and an inspector with a live preview.</p>
+            <h3>Mac</h3>
+            <p>Open <b>Plugin Editor</b> on the main menu.</p>
             <p><a href="https://testflight.apple.com/join/Q7Nj7fGE" target="_blank" rel="noopener">Get it on TestFlight</a></p>
           </div>
           <div>
-            <span class="eyebrow">Linux · Windows <span class="badge warn">Early</span></span>
-            <h3>The desktop editor</h3>
-            <p>The Linux and Windows beta includes its own editor with the same idea: galaxy, system and story canvases, an inspector and previews. Open <b>Plugin Editor</b> from the main menu. It's early and has rough edges, so report anything odd.</p>
+            <h3>Linux and Windows <span class="badge warn">Early</span></h3>
+            <p>Open <b>Plugin Editor</b> on the main menu. Expect rough edges.</p>
           </div>
         </div>
       </div>
@@ -141,9 +133,9 @@
     <section class="section">
       <div class="wrap">
         <div class="cards">
-          <a class="card" href="guide-making-plugins.html"><h3>Making a plug-in</h3><p>From a blank plug-in to a new ship, a system and a mission, then sharing it.</p><span class="more">Read the guide</span></a>
-          <a class="card" href="plugins.html"><h3>Community plug-ins</h3><p>See what others have built, and what yours could sit next to.</p><span class="more">Browse the catalog</span></a>
-          <a class="card" href="https://github.com/SirStig/NovaSwift/blob/main/docs/reverse-engineering/README.md" target="_blank" rel="noopener"><h3>Resource formats</h3><p>The reverse-engineering notes document every field the engine reads.</p><span class="more">Read the notes</span></a>
+          <a class="card" href="guide-making-plugins.html"><h3>Making a plug-in</h3><p>Build, test and share.</p><span class="more">Read the guide</span></a>
+          <a class="card" href="plugins.html"><h3>Community plug-ins</h3><p>See what others built.</p><span class="more">Browse the catalog</span></a>
+          <a class="card" href="https://github.com/SirStig/NovaSwift/blob/main/docs/reverse-engineering/README.md" target="_blank" rel="noopener"><h3>Resource formats</h3><p>Every field the engine reads.</p><span class="more">Read the notes</span></a>
         </div>
       </div>
     </section>
@@ -187,7 +179,7 @@
           <a href="https://github.com/SirStig/NovaSwift" target="_blank" rel="noopener">GitHub</a>
           <a href="https://github.com/SirStig/NovaSwift/issues" target="_blank" rel="noopener">Report a bug</a>
           <a href="https://github.com/SirStig/NovaSwift/releases" target="_blank" rel="noopener">Releases</a>
-          <a href="https://github.com/SirStig/NovaSwift/blob/main/docs/CHARTER.md" target="_blank" rel="noopener">Charter</a>
+          <a href="https://github.com/SirStig/NovaSwift/blob/main/docs/development/CONTRIBUTING.md" target="_blank" rel="noopener">Contributing</a>
         </div>
       </div>
       <p class="legal">

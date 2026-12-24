@@ -1,6 +1,4 @@
-# Headless check of the new-pilot flow: intro, training offer + coach, death / killed readout, Strict
-# Play deletion, save slots + backups, frequent autosave, one-time hints.
-#   NOVA_DATA_DIR=$PWD/data/base NOVA_PILOTS_DIR=<scratch> godot --headless --path godot -s res://tests/new_pilot_flow_selfcheck.gd
+# Run: NOVA_DATA_DIR=$PWD/data/base NOVA_PILOTS_DIR=<scratch> godot --headless --path godot -s res://tests/new_pilot_flow_selfcheck.gd
 extends SceneTree
 
 const Prefs = preload("res://Prefs.gd")
@@ -36,7 +34,6 @@ func _rm_rf(path: String) -> void:
 	DirAccess.remove_absolute(path)
 
 
-## Stand-in bridge for the docked-hint test.
 class StubNova extends RefCounted:
 	var real: Object
 	var landed := true
@@ -162,7 +159,6 @@ func _init() -> void:
 	g = JSON.parse_string(nova.pilot_groups(pilots))[0]
 	_ok(slot2 != "" and g.slots.size() == 2 and int(g.slots[1].slot) == 2, "New Save Slot adds Slot 2")
 	_ok(nova.pilot_rename_group(pilots, str(g.group), "Renamed") and str(JSON.parse_string(nova.pilot_groups(pilots))[0].name) == "Renamed", "rename applies to the group")
-	# UI: group + backups screens build in both presentations
 	shell._open_pilots(false)
 	await _wait(0.2)
 	pm = shell.pilot_menu

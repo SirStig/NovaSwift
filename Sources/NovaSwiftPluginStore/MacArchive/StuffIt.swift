@@ -1,7 +1,6 @@
 import Foundation
 import NovaSwiftKit
 
-/// StuffIt archive container parsing (classic "SIT!"/"rLau" and StuffIt 5).
 enum StuffIt {
     struct Fork {
         var method: Int
@@ -17,7 +16,6 @@ enum StuffIt {
 
     enum Kind { case classic, v5, x }
 
-    /// Detects an archive at `at`.
     static func kind(_ b: [UInt8], at o: Int = 0) -> Kind? {
         guard b.count >= o + 22 else { return nil }
         let sig = String(decoding: b[o..<o + 4], as: UTF8.self)
@@ -27,7 +25,6 @@ enum StuffIt {
         return nil
     }
 
-    /// Scans for an embedded archive (self-extracting .sea).
     static func findEmbedded(_ b: [UInt8]) -> Int? {
         var i = 0
         while i + 22 <= b.count {
@@ -37,7 +34,6 @@ enum StuffIt {
         return nil
     }
 
-    /// `budget`: the most all the forks may unpack to (see `MacBytes.maxUnpackedBytes`).
     static func extract(_ all: [UInt8], at base: Int = 0, budget: Int = MacBytes.maxUnpackedBytes) throws -> [MacFile] {
         let b = base == 0 ? all : Array(all[base...])
         switch kind(b) {
@@ -49,12 +45,7 @@ enum StuffIt {
     }
 
 
-    /// `budget` is what the whole archive may still unpack to: every codec
-    /// allocates the length the header claims, so a few bytes of header could
-    /// otherwise ask for gigabytes.
-    /// `zeroCRCMeansNone`: StuffIt 5 leaves the fork CRC 0 on a lot of real archives, so there a 0 means
-    /// "not recorded". Classic archives always store it, so a 0 there is checked like any other value.
-    /// The most a compressed fork may unpack to per packed byte (past the first MiB).
+    /// Codecs allocate the header's claimed length, so `budget` bounds it. `zeroCRCMeansNone`: StuffIt 5 often leaves the CRC 0; classic archives always store it.
     static let maxExpansion = 4096
 
     private static func decodeFork(_ f: Fork, _ b: [UInt8], budget: inout Int,
@@ -63,14 +54,11 @@ enum StuffIt {
         if f.encrypted { throw MacArchiveError.encrypted }
         guard f.length > 0, f.length <= budget else { throw MacBytes.tooBig() }
         budget -= f.length
-        // A few bytes of header may claim gigabytes, and every codec commits the claimed length (method 3's
-        // one-symbol tree fills it from 2 bytes). Real StuffIt output is nowhere near this ratio over its
-        // packed size, so cap the claim instead of trusting it.
+        // A few header bytes can claim gigabytes, so cap the claim against packed size.
         if f.method != 0, f.length > f.packed * maxExpansion + (1 << 20) { throw MacBytes.tooBig() }
         guard f.offset >= 0, f.offset + f.packed <= b.count else { throw MacArchiveError.corrupt("fork runs past end of file") }
         let out = try StuffItCodecs.decode(method: f.method, b[f.offset..<f.offset + f.packed], outLen: f.length)
-        // With the CRC often 0 (below), the length is the one check every fork gets: a
-        // truncated stream must not pass as a short file.
+        // With CRC often 0, length is the one check every fork gets.
         guard out.count == f.length else { throw MacArchiveError.corrupt("fork decoded to the wrong length") }
         if !(zeroCRCMeansNone && f.crc == 0), MacBytes.crc16(out) != f.crc {
             throw MacArchiveError.corrupt("checksum mismatch")
@@ -118,8 +106,7 @@ enum StuffIt {
         var out: [MacFile] = []
         var budget = initialBudget
         var seen = Set<Int>()
-        // Members form linked lists (via the "next" offset); a folder's contents
-        // are a separate list starting at its "first entry" offset.
+        // Members are linked lists via "next"; folder contents start at "first entry".
         func walk(first: Int, count: Int, folders: [String], depth: Int) throws {
             guard depth < 32 else { throw MacArchiveError.corrupt("folders nested too deeply") }
             var pos = first, n = 0
@@ -153,7 +140,7 @@ enum StuffIt {
                     out.append(MacFile(folders: folders, name: name, isFolder: true))
                     try walk(first: firstChild, count: childCount, folders: folders + [name], depth: depth + 1)
                 } else {
-                    // Second block follows the base header: flags, Finder info, resource-fork descriptor.
+                    // Second block: flags, Finder info, resource-fork descriptor.
                     var q = pos + hdr
                     guard q + 36 <= b.count else { throw MacArchiveError.corrupt("StuffIt 5 entry truncated") }
                     let flags2 = MacBytes.u16(b, q)
@@ -182,8 +169,6 @@ enum StuffIt {
         return out
     }
 
-    /// Builds a StuffIt 5 container with stored (method 0) forks (tests):
-    /// one folder holding the given files.
     static func buildV5(folder: String, files: [(name: String, data: [UInt8], rsrc: [UInt8])]) -> [UInt8] {
         func be32(_ v: Int) -> [UInt8] { [UInt8(v >> 24 & 255), UInt8(v >> 16 & 255), UInt8(v >> 8 & 255), UInt8(v & 255)] }
         func be16(_ v: Int) -> [UInt8] { [UInt8(v >> 8 & 255), UInt8(v & 255)] }
@@ -236,7 +221,6 @@ enum StuffIt {
     }
 
 
-    /// Builds a classic archive from already-compressed forks (tests).
     static func buildClassic(_ items: [(name: String, rsrcMethod: Int, rsrc: [UInt8], rsrcPacked: [UInt8],
                                         dataMethod: Int, data: [UInt8], dataPacked: [UInt8])],
                              folderNames: [String] = []) -> [UInt8] {

@@ -23,7 +23,7 @@ final class GameSpeedRulesTests: XCTestCase {
     }
 
     func testJumpStartedAtNormalSpeedStaysNormalWhenAligned() {
-        // Caps Lock turned on mid-jump: held off only with the nose within 10 degrees and snd 128 sounding.
+        // Held off only with nose within 10 degrees and snd 128 sounding.
         XCTAssertFalse(GameSpeedRules.x2Flag(capsLockOn: true, x2CueSounding: false, normalCueSounding: true,
                                              headingWithinTenOfJump: true))
         XCTAssertTrue(GameSpeedRules.x2Flag(capsLockOn: true, x2CueSounding: false, normalCueSounding: true,
@@ -55,7 +55,6 @@ final class GameSpeedRulesTests: XCTestCase {
     func testJumpClockRunsOnTheWallClock() {
         let player = Ship(name: "P", stats: ShipStats(speed: 300, acceleration: 200, turnRate: 30))
         var jump = PlayerHyperjump(bearing: 0, fastJump: true, multiplier: 1.3)
-        // Fast jump skips the brake: the first tick enters spin-up and latches the cue.
         jump.tick(player, dt: 1.0 / 30, timeScale: 2, x2Mode: true)
         XCTAssertEqual(jump.cueX2, true)
         jump.tick(player, dt: 1.0 / 30, timeScale: 2, x2Mode: true)

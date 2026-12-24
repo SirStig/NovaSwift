@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# Build + export + verify the macOS (arm64) Godot app, ad-hoc signed.
-#   scripts/package-macos.sh [--skip-build]
-# Output: godot/export/macos/NovaSwift-macos-arm64.zip (+ unpacked app/ for testing)
-# Needs: Swift (Xcode), Godot 4.7.2 + macOS export template. No EV Nova data is included.
+# Build and export the macOS arm64 app, ad-hoc signed: scripts/package-macos.sh [--skip-build]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 GODOT="${GODOT:-godot}"
@@ -11,8 +8,7 @@ OUT=godot/export/macos
 
 [ "${1:-}" = "--skip-build" ] || scripts/build-gdextension.sh release
 
-# The official macos.zip only ships a universal binary, but our preset is arm64 and Godot then
-# looks for godot_macos_release.arm64. Thin the template once (idempotent).
+# macos.zip ships only universal; the arm64 preset needs a thinned template.
 if unzip -l "$TPL/macos.zip" | grep -q "godot_macos_release.universal"; then
   echo "→ thinning macOS export template to arm64"
   W="$(mktemp -d)"; ( cd "$W" && unzip -q "$TPL/macos.zip" && cd macos_template.app/Contents/MacOS &&
@@ -54,11 +50,7 @@ fi
 restore_presets
 ditto -x -k "$OUT/NovaSwift.zip" "$OUT/app"
 APP="$(ls -d "$OUT"/app/*.app)"
-# Godot embeds dylibs in Contents/Frameworks and signs the bundle ad hoc itself (entitlements from the
-# preset). Do NOT re-sign with a custom entitlement set: that hung the app at startup.
-# Bundled decode-only ffmpeg for the original movies (scripts/build-mini-ffmpeg.sh macos), beside the
-# executable where Movies.gd looks first. Adding it breaks the bundle seal, so re-seal ad hoc while
-# PRESERVING Godot's entitlements/flags (a custom entitlement set is what hung the app before).
+# Do NOT re-sign with custom entitlements: that hung the app at startup. Adding ffmpeg breaks the seal, so re-seal preserving Godot's.
 [ -x godot/bin/ffmpeg/macos/ffmpeg ] || scripts/build-mini-ffmpeg.sh macos
 cp godot/bin/ffmpeg/macos/ffmpeg "$APP/Contents/MacOS/ffmpeg"
 cp godot/bin/ffmpeg/macos/LICENSE.txt "$APP/Contents/Resources/FFMPEG-LICENSE.txt"
@@ -67,14 +59,13 @@ codesign --force --sign - --preserve-metadata=entitlements,flags,runtime "$APP"
 codesign --verify --deep --strict "$APP"
 for l in libNovaSwiftGodot libSwiftGodot; do [ -f "$APP/Contents/Frameworks/$l.dylib" ] || { echo "error: $l.dylib not embedded" >&2; exit 1; }; done
 
-# Strip debug symbols from the GDExtension dylibs (keep the Godot host as exported).
 echo "→ stripping Frameworks dylibs"
 for dylib in "$APP/Contents/Frameworks/"*.dylib; do
   [ -f "$dylib" ] || continue
   strip -x "$dylib" 2>/dev/null || true
   codesign --force --sign - "$dylib"   # strip breaks the dylib's own signature: re-sign it before sealing the app
 done
-# Re-seal after strip (ffmpeg was already signed above).
+# Re-seal after strip.
 codesign --force --sign - --preserve-metadata=entitlements,flags,runtime "$APP"
 codesign --verify --deep --strict "$APP"
 

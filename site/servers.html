@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Saira+Semi+Condensed:wght@500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Saira+Semi+Condensed:wght@500;600;700&display=swap" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=22" />
+  <link rel="stylesheet" href="styles.css?v=23" />
 </head>
 <body data-page="servers">
   <div class="space-bg" aria-hidden="true"></div>
@@ -55,7 +55,7 @@
       <div class="wrap">
         <span class="eyebrow">Multiplayer</span>
         <h1>Public servers.</h1>
-        <p class="lead">Community-run servers anyone can join. Copy an address and paste it into Join in the game, or find the same list in the game's server browser.</p>
+        <p class="lead">Community servers. Copy an address, or use the in-game browser.</p>
         <div class="stats" style="max-width:560px;margin-top:var(--s4)">
           <div><b data-count="servers">–</b><span>servers listed</span></div>
         </div>
@@ -91,22 +91,22 @@
         <div class="cards">
           <div class="card">
             <h3>Joining a server</h3>
-            <p>Linux and Steam Deck: open Multiplayer, find the server in the browser (or Quick Connect with the address), and join. You need the same game version and the same gameplay plug-ins; the game tells you what's missing.</p>
+            <p>Open Multiplayer and pick a server, or Quick Connect with its address. Game version and gameplay plug-ins must match.</p>
             <a class="more" href="guide-multiplayer.html">Join &amp; host guide</a>
           </div>
           <div class="card">
             <h3>Apple devices</h3>
-            <p>The Apple app plays over Game Center and local Wi-Fi, with its own public lobby list. Joining these community servers from the Apple app (cross-play) is supported: use the Apple app's server browser or Quick Connect.</p>
-            <a class="more" href="multiplayer.html#crossplay">Cross-play status</a>
+            <p>The Apple app joins these servers from its server browser or Quick Connect.</p>
+            <a class="more" href="multiplayer.html#crossplay">Cross-play</a>
           </div>
           <div class="card">
             <h3>List your server</h3>
-            <p>Run the dedicated server, open <b>Public listing</b> in its admin panel and press the pull-request button: it prepares the <code>servers.json</code> entry for you.</p>
+            <p>In your server's admin panel, open <b>Public listing</b>.</p>
             <a class="more" href="dedicated-server.html#list">How to get listed</a>
           </div>
         </div>
         <div class="callout" style="margin-top:var(--s4)">
-          <p><b>How status works.</b> The list is a file on GitHub, so anyone can read it and nothing here runs a server. Every 15 minutes a GitHub workflow asks each server for its status (the same UDP query the game uses) and the page shows that result. In the game, the browser pings each server live and shows your own latency. Rules labels are set by each server's owner: <b>Safe</b> means PvP losses aren't real, <b>Full stakes</b> means they are.</p>
+          <p><b>Status</b> updates every 15 minutes. <b>Safe</b>: PvP losses aren't real. <b>Full stakes</b>: they are.</p>
         </div>
       </div>
     </section>
@@ -150,7 +150,7 @@
           <a href="https://github.com/SirStig/NovaSwift" target="_blank" rel="noopener">GitHub</a>
           <a href="https://github.com/SirStig/NovaSwift/issues" target="_blank" rel="noopener">Report a bug</a>
           <a href="https://github.com/SirStig/NovaSwift/releases" target="_blank" rel="noopener">Releases</a>
-          <a href="https://github.com/SirStig/NovaSwift/blob/main/docs/CHARTER.md" target="_blank" rel="noopener">Charter</a>
+          <a href="https://github.com/SirStig/NovaSwift/blob/main/docs/development/CONTRIBUTING.md" target="_blank" rel="noopener">Contributing</a>
         </div>
       </div>
       <p class="legal">
@@ -164,6 +164,6 @@
 
   <script src="starfield.js?v=2" defer></script>
   <script src="js/site.js?v=2" defer></script>
-  <script src="js/live.js?v=2" defer></script>
+  <script src="js/live.js?v=3" defer></script>
 </body>
 </html>

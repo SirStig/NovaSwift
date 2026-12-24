@@ -1,11 +1,8 @@
 import Foundation
 
-/// `Ship_UpdateShipAiState` (0x00405590): each state picks this frame's
-/// control mode, and a few states finish themselves (arrivals, gate entry,
-/// fuel transfer, scans).
+/// 0x00405590: each state picks a control mode.
 extension OriginalAI {
 
-    /// The ship's class turn in degrees per tick (`Maneuver × 0.1`).
     static func turnDeg(_ ship: Ship) -> Double {
         ship.effectiveTurnRate * 180 / .pi / OriginalClock.ticksPerSecond
     }
@@ -14,13 +11,11 @@ extension OriginalAI {
         ship.velocity * (1 / OriginalClock.ticksPerSecond)
     }
 
-    /// Both velocity axes under 0.35 px/tick.
     static func stopped(_ ship: Ship) -> Bool {
         let v = velocityPerTick(ship)
         return abs(v.x) < 0.35 && abs(v.y) < 0.35
     }
 
-    /// Within 1000 px of the system centre (0, 0).
     static func nearCentre(_ ship: Ship) -> Bool {
         ship.position.x * ship.position.x + ship.position.y * ship.position.y <= 1_000_000
     }
@@ -46,7 +41,6 @@ extension OriginalAI {
             }
         }
 
-        // A positive maneuver timer suspends every state but 0x0a and 0x0e.
         if rec.maneuverTimer > 0, rec.state != S.escortStation, rec.state != S.coast { return }
 
         if let pid = rec.primary, !(host.ship(pid)?.isAlive ?? false) { rec.primary = nil }
@@ -66,7 +60,7 @@ extension OriginalAI {
             rec.secondary = leader(of: ship).map(OriginalAIRef.ship) ?? .none
         }
 
-        // Mission ShipBehav 0: always attack the player once under way.
+        // Mission ShipBehav 0.
         if host.isMissionAttacker(ship), ![S.squadJump, S.arrival, S.gateEmerge].contains(rec.state) {
             if !host.player.disabled || host.hasLethalWeapon(ship) {
                 if canEngage(host.player, by: ship, host: host) { setHostileToPlayer(rec, ship: ship, host: host) }
@@ -75,8 +69,7 @@ extension OriginalAI {
             }
         }
 
-        // A target hidden by its cloak: warships wait with bounded patience,
-        // traders leave.
+        // Warships wait with bounded patience; traders leave.
         if let pid = rec.primary, rec.state == S.attack || rec.state == S.board, let target = host.ship(pid) {
             if !canEngage(target, by: ship, host: host) {
                 if rec.behavior > 2 {
@@ -102,8 +95,7 @@ extension OriginalAI {
             rec.patience = -1
         }
 
-        // 0x01 · Travel: fly to the stellar, damp × 0.98 to a stop, then
-        // coast 300–499 ticks (100–174 for Flags3 0x0002) before the next leg.
+        // 0x01 Travel: stop (damp 0.98), coast 300-499 ticks (100-174 for Flags3 0x0002).
         if rec.state == S.travel, rec.secondary != .none {
             let stellar = rec.secondary.stellarID.flatMap { id in host.stellars.first { $0.id == id } }
             if stellar == nil || stellar!.isGate {
@@ -111,7 +103,6 @@ extension OriginalAI {
             } else if let stellar {
                 rec.jumpTimer = 0
                 let range = (9 - min(Self.turnDeg(ship), 8)) * 8 + 32
-                // 0x00405590: inside the stop box a folding hull starts folding.
                 if Self.inBox(ship.position, stellar.position, range) { ship.fold.foldAtStellar() }
                 if !Self.inBox(ship.position, stellar.position, range) {
                     rec.mode = M.travel
@@ -130,8 +121,7 @@ extension OriginalAI {
             }
         }
 
-        // 0x14 · Gate entry: approach, then a 16-tick fade and the transfer.
-        // Followers go through the gate with their leader.
+        // 0x14 Gate entry: 16-tick fade then transfer; followers go with their leader.
         if rec.state == S.gateEntry, let gateID = rec.secondary.stellarID {
             let gate = host.stellars.first { $0.id == gateID }
             rec.jumpTimer = 0
@@ -165,7 +155,7 @@ extension OriginalAI {
             return
         }
 
-        // 0x15 · Gate emergence: after the 60-tick hold, fall into the arrival.
+        // 0x15 Gate emergence: 60-tick hold, then arrival.
         if rec.state == S.gateEmerge {
             rec.mode = M.idle
             rec.primary = nil
@@ -175,8 +165,7 @@ extension OriginalAI {
             rec.secondary = .none
         }
 
-        // 0x02 · Departure: brake, thrust out of the 1000 px centre, then spin
-        // up in place.
+        // 0x02 Departure: brake, leave the 1000 px centre, spin up.
         if rec.state == S.departJump {
             if Self.nearCentre(ship) {
                 rec.mode = M.departCentre
@@ -189,7 +178,6 @@ extension OriginalAI {
             return
         }
 
-        // 0x0B · Squad jump: hold formation through the leader's spin-up.
         if rec.state == S.squadJump {
             if let leaderID = leader(of: ship) {
                 if leaderID == World.playerEntityID {
@@ -201,8 +189,7 @@ extension OriginalAI {
                         rec.mode = M.squadJumpHold
                     }
                 } else if let l = records[leaderID] {
-                    // The original stages the leader into departure before
-                    // testing it, so only its control mode can divert the escort.
+                    // The original stages the leader into departure before testing, so only control mode can divert the escort.
                     l.state = S.departJump
                     if l.mode == M.brake || l.mode == M.jumpSpinUp {
                         rec.secondary = l.secondary
@@ -223,7 +210,7 @@ extension OriginalAI {
             return
         }
 
-        // 0x0E · Coast after boarding: slides 0.7 px/tick along the nose.
+        // 0x0E Coast: 0.7 px/tick along the nose.
         if rec.state == S.coast {
             rec.primary = nil
             rec.secondary = .none
@@ -233,7 +220,6 @@ extension OriginalAI {
             return
         }
 
-        // 0x05 · A fighter returning to its carrier.
         if rec.state == S.returnToLeader, let leaderID = leader(of: ship), rec.defenseHome == nil,
            let leaderShip = host.ship(leaderID) {
             rec.secondary = .ship(leaderID)
@@ -244,8 +230,7 @@ extension OriginalAI {
             return
         }
 
-        // 0x0A · Escort station: velocity-match inside 300 px, formation
-        // approach to 600 px, pursuit beyond.
+        // 0x0A Escort station: match velocity within 300 px, formation to 600 px, pursue beyond.
         if rec.state == S.escortStation, let leaderID = leader(of: ship), rec.defenseHome == nil,
            let leaderShip = host.ship(leaderID) {
             rec.secondary = .ship(leaderID)
@@ -269,7 +254,7 @@ extension OriginalAI {
             return
         }
 
-        // 0x07 · Scan approach: within 100 px per axis the scan completes.
+        // 0x07 Scan: completes within 100 px per axis.
         if rec.state == S.scanApproach {
             guard let pid = rec.primary, rec.maneuverTimer <= 0 else {
                 rec.state = S.idle
@@ -289,15 +274,14 @@ extension OriginalAI {
             return
         }
 
-        // 0x08 · Arrival: hold the sentinel; the movement override ends it.
+        // 0x08 Arrival: the movement override ends it.
         if rec.state == S.arrival {
             rec.jumpTimer = -999
             rec.mode = M.arrivalSlowdown
             return
         }
 
-        // 0x09 · Fuel transfer: hold at trunc((10 − turn) × 15) px, stop, then
-        // feed 1 unit a tick until the customer passes 100.
+        // 0x09 Fuel transfer: hold at trunc((10 - turn) × 15) px, feed 1 unit/tick until past 100.
         if rec.state == S.refuel {
             guard let pid = rec.primary, let target = host.ship(pid) else { return }
             let keep = ((10 - Self.turnDeg(ship)) * 15).rounded(.towardZero)
@@ -310,8 +294,7 @@ extension OriginalAI {
                 ship.velocity = Vec2()
                 ship.throttleSpeed = 0
                 if target.fuel > 100 {
-                    // "<class>:  Fuel transfer complete, <ship>." when the
-                    // customer is the player (0x00405590: #3, 0xf0, snd 151).
+                    // 0x00405590: #3, 0xf0, snd 151.
                     if target === host.player, let world = (host as? WorldAIHost)?.world {
                         world.emit(.assistanceDelivered(entityID: ship.entityID, refuel: true))
                     }
@@ -323,8 +306,7 @@ extension OriginalAI {
             return
         }
 
-        // 0x0F · Repair a disabled target: approach, match, then the mode-0xf
-        // arm repairs it.
+        // 0x0F Repair
         if rec.state == S.repair, let pid = rec.primary {
             guard let target = host.ship(pid), target.isAlive, target.disabled else {
                 rec.standDown()
@@ -362,7 +344,6 @@ extension OriginalAI {
             return
         }
 
-        // 0x0C · Holding near the player.
         if rec.state == S.playerStation {
             rec.jumpTimer = 0
             rec.primary = nil
@@ -390,7 +371,6 @@ extension OriginalAI {
         if rec.state == S.idle { rec.mode = M.idle }
     }
 
-    /// States 3 (retreat) and 4 (attack).
     private func updateCombatState(_ rec: OriginalAIShipState, ship: Ship, host: OriginalAIHost) {
         let S = OriginalAIState.self, M = OriginalAIMode.self
         let entry = rec.state
@@ -415,7 +395,6 @@ extension OriginalAI {
                     rec.mode = M.jumpSpinUp
                 }
             } else if dx < 251 && dy < 251 && rec.mode != M.jumpSpinUp {
-                // Too close to jump: head away from the attacker.
                 rec.mode = M.strafeAway
                 if sameSide {
                     rec.standDown()
@@ -437,7 +416,6 @@ extension OriginalAI {
             rec.mode = M.idle
             return
         }
-        // A ship never attacks its own squad.
         if let leaderID = leader(of: ship) {
             let targetLeader = leader(of: target)
             let grand = targetLeader.flatMap { host.ship($0) }.flatMap { leader(of: $0) }
@@ -470,8 +448,7 @@ extension OriginalAI {
                     rec.mode = M.strafe
                 }
             } else {
-                // Standoff hulls (Flags2 0x0002) hold 0.85 × their longest
-                // reach, halved against a disabled target.
+                // Flags2 0x0002 standoff hulls hold 0.85 × reach, halved vs disabled.
                 let reach = Int(Int16(truncatingIfNeeded: Int(min(host.maxWeaponRange(ship), 0x7fff))))
                 var hold = Int(Double(reach) * 0.85)
                 if target.disabled { hold = Int(Double(hold) * 0.5) }
@@ -482,12 +459,10 @@ extension OriginalAI {
         } else {
             rec.mode = M.strafeAway
         }
-        // Carrier launches run in `World.updateFighterBays` for any NPC
-        // carrier with a target.
+        // Carrier launches happen in `World.updateFighterBays`.
         if !ship.disabled { host.tryAssistanceEncounter(ship, odds: rec.odds) }
     }
 
-    /// State 0x0D: closing on a disabled ship to board it.
     private func updateBoardingState(_ rec: OriginalAIShipState, ship: Ship, host: OriginalAIHost) {
         let S = OriginalAIState.self, M = OriginalAIMode.self
         rec.jumpTimer = 0

@@ -1,7 +1,7 @@
 import XCTest
 @testable import NovaSwiftKit
 
-/// Pins the generic dësc dialog rules of `Ui_RunTravelSelectionDialog` 0x004982a0.
+/// 0x004982a0.
 final class DescDialogLayoutTests: XCTestCase {
 
     func testPictureSelection() {
@@ -10,15 +10,14 @@ final class DescDialogLayoutTests: XCTestCase {
         XCTAssertTrue(DescDialogLayout.usesPicture(graphicID: 128))
     }
 
-    /// DITL 3003's text item is 262 px tall.
+    /// DITL 3003 text item is 262 px.
     func testShrink() {
-        // Short text is treated as at least 0x30 px tall.
+        // Short text counts as at least 0x30 px.
         XCTAssertEqual(DescDialogLayout.shrink(textHeight: 20, textItemHeight: 262), 262 - 48 - 16)
         XCTAssertEqual(DescDialogLayout.shrink(textHeight: 100, textItemHeight: 262), 146)
-        // Text that fills the item: no change.
         XCTAssertEqual(DescDialogLayout.shrink(textHeight: 262, textItemHeight: 262), 0)
         XCTAssertEqual(DescDialogLayout.shrink(textHeight: 400, textItemHeight: 262), 0)
-        // Within 16 px of the item: the original's formula grows the dialog.
+        // The original's formula grows the dialog within 16 px.
         XCTAssertEqual(DescDialogLayout.shrink(textHeight: 255, textItemHeight: 262), -9)
     }
 }

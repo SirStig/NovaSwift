@@ -1,14 +1,5 @@
-# NOVA Swift updater -- the signed release manifest (update.json): parsing, signature check, asset check.
-#
-#   {"schema": 1, "version": "1.2.0", "min_updater": 1, "published": "2026-10-20T12:00:00Z",
-#    "platforms": {"linux-x86_64":   {"asset": "NovaSwift-linux-x86_64.tar.gz", "size": 123, "sha256": "<64 hex>",
-#                                     "launcher": "NovaSwift.sh",
-#                                     "required": ["NovaSwift.sh", "NovaSwift.x86_64", "NovaSwift.pck"]},
-#                  "windows-x86_64": {"asset": "NovaSwift-windows-x86_64.zip", ...}}}
-#
-# update.json.sig is the RAW RSA signature (PKCS#1 v1.5, SHA-256) over the exact bytes of update.json,
-# produced by scripts/release-sign.sh. Nothing in the manifest is trusted before verify_signature() passes.
-# Loaded with preload() (no class_name).
+# update.json.sig is the raw RSA PKCS#1 v1.5 SHA-256 signature over its exact bytes (scripts/release-sign.sh).
+# Trust nothing before verify_signature() passes.
 extends RefCounted
 
 const Semver = preload("res://updater/Semver.gd")
@@ -16,7 +7,6 @@ const Semver = preload("res://updater/Semver.gd")
 const MAX_MANIFEST_BYTES := 262144
 
 
-## True iff `signature` is a valid RSA / SHA-256 signature of `data` under the PEM public key.
 static func verify_signature(data: PackedByteArray, signature: PackedByteArray, pem: String) -> bool:
 	if data.is_empty() or signature.is_empty() or pem == "":
 		return false
@@ -31,7 +21,6 @@ static func verify_signature(data: PackedByteArray, signature: PackedByteArray, 
 	return crypto.verify(HashingContext.HASH_SHA256, digest, signature, key)
 
 
-## A relative path that stays inside its folder: no "..", no absolute / drive / backslash forms.
 static func safe_rel(path: String) -> bool:
 	if path == "" or path.begins_with("/") or path.contains("\\") or path.contains(":"):
 		return false
@@ -62,7 +51,7 @@ static func _asset_name_ok(s: String) -> bool:
 	return not s.begins_with(".")
 
 
-## Parse manifest bytes (call AFTER verify_signature). {ok, error, manifest}.
+## Call only after verify_signature.
 static func parse(data: PackedByteArray) -> Dictionary:
 	if data.size() > MAX_MANIFEST_BYTES:
 		return {"ok": false, "error": "The update manifest is too large."}
@@ -81,8 +70,7 @@ static func parse(data: PackedByteArray) -> Dictionary:
 	return {"ok": true, "error": "", "manifest": m}
 
 
-## The validated entry of `manifest` for `platform` ("linux-x86_64"), or {} (also when malformed).
-## Normalised: {asset, size:int, sha256, launcher, required:Array[String]}.
+## {asset, size, sha256, launcher, required}, or {}.
 static func platform_entry(manifest: Dictionary, platform: String) -> Dictionary:
 	var plats: Variant = manifest.get("platforms")
 	if not (plats is Dictionary) or not (plats as Dictionary).has(platform):
@@ -110,7 +98,6 @@ static func platform_entry(manifest: Dictionary, platform: String) -> Dictionary
 	return {"asset": asset, "size": size, "sha256": sha, "launcher": launcher, "required": required}
 
 
-## Size + SHA-256 of a downloaded file against a platform entry. {ok, error}.
 static func check_file(path: String, entry: Dictionary) -> Dictionary:
 	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
 	if f == null:
@@ -125,6 +112,5 @@ static func check_file(path: String, entry: Dictionary) -> Dictionary:
 	return {"ok": true, "error": ""}
 
 
-## The signed channel ("stable" | "experimental") or `fallback` when the manifest names none.
 static func channel_of(manifest: Dictionary, fallback: String) -> String:
 	return str(manifest["channel"]) if manifest.has("channel") else fallback

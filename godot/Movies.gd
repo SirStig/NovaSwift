@@ -1,25 +1,9 @@
-# NOVA Swift — original-game movies (QuickTime .mov) for the Godot frontend.
-#
-# Godot can't decode QuickTime, so each clip is transcoded ONCE with ffmpeg — the bundled
-# decode-only build (scripts/build-mini-ffmpeg.sh, no Theora) or else one on PATH — into a
-# cache under user://movies/ and played from there:
-#   * "ogv"    — Ogg Theora (VideoStreamTheora), used when ffmpeg has the libtheora
-#                encoder (most Linux / Windows builds do);
-#   * "frames" — a JPEG frame sequence + movie.json (+ optional audio.wav), used when
-#                ffmpeg lacks libtheora (Homebrew's ffmpeg, for one). ui/MoviePlayer.gd
-#                plays either kind identically.
-# ffmpeg stays OPTIONAL at runtime. Without it (or if conversion fails) every
-# call here returns an empty result and callers skip the movie exactly as the original
-# does with its "QuickTime Movies" preference off (Ui_PlayMovieFileModal 0x0049db00
-# returns at once) — nothing blocks and nothing is reported as an error.
-#
-# Pure GDScript, loaded with preload() (no class_name). All entry points are static.
+# Godot can't decode QuickTime, so clips are transcoded once with ffmpeg to Theora, or JPEG frames without libtheora.
+# ffmpeg is optional; without it movies are skipped silently (0x0049db00).
 extends RefCounted
 
-## "" = auto-detect; MISSING forces "no ffmpeg" (headless self-check); else a path.
 const MISSING := "<missing>"
 static var ffmpeg_override: String = ""
-## Cache root; tests point this at a scratch dir.
 static var cache_root: String = "user://movies"
 
 static var _ffmpeg_cached: String = ""
@@ -37,8 +21,6 @@ static func find_ffmpeg() -> String:
 		return _ffmpeg_cached
 	_ffmpeg_probed = true
 	var names: PackedStringArray = ["ffmpeg.exe", "ffmpeg"] if OS.get_name() == "Windows" else ["ffmpeg"]
-	# The bundled decode-only build (scripts/build-mini-ffmpeg.sh) wins: beside the exported
-	# executable, then the dev-tree copy under res://bin/ffmpeg/<platform>/ (editor runs).
 	var dirs: PackedStringArray = [OS.get_executable_path().get_base_dir()]
 	var plat: String = {"macOS": "macos", "Linux": "linux", "Windows": "windows"}.get(OS.get_name(), "")
 	if plat != "":
@@ -74,9 +56,6 @@ static func has_theora(ff: String) -> bool:
 	return _theora == 1
 
 
-## A clip by filename, case-insensitively, the way the Apple app does: plug-in folders
-## first, then the base data (direct hit in a folder, then nested). `roots` are the
-## directories to search in priority order (see search_roots).
 static func find_movie(name: String, roots: PackedStringArray) -> String:
 	if name == "":
 		return ""
@@ -101,11 +80,9 @@ static func _find_in(dir: String, name: String, depth: int) -> String:
 	return ""
 
 
-## Plug-in folders (a `plugins/` sibling of the base data dir) then the base dir itself.
 static func search_roots(data_dir: String) -> PackedStringArray:
 	var out := PackedStringArray()
-	# The active plug-in set first (a total conversion's own Nova Files, enabled plug-in folders), then the
-	# base data -- Ui_PlayMovieFileModal looks in "Nova Plug-ins" before "Nova Files".
+	# The original looks in "Nova Plug-ins" before "Nova Files".
 	if ClassDB.class_exists("NovaPlugins"):
 		var pl: Object = ClassDB.instantiate("NovaPlugins")
 		if pl != null and pl.has_method("media_dirs"):
@@ -131,7 +108,7 @@ static func cache_dir() -> String:
 	return d
 
 
-## `<name>_<hash of path+size+mtime>` so an edited/replaced source re-converts.
+## Keyed on path, size and mtime so a replaced source re-converts.
 static func cache_key(src: String) -> String:
 	var stem: String = src.get_file().get_basename().validate_filename().replace(" ", "_")
 	var sig: String = "%s|%d|%d" % [src, _size(src), FileAccess.get_modified_time(src)]
@@ -147,8 +124,7 @@ static func _size(src: String) -> int:
 	return n
 
 
-## The cached conversion of `src`, or {} when none exists yet. Never converts.
-## {"kind":"ogv","path"} or {"kind":"frames","dir","fps","count","audio"}.
+## {"kind":"ogv","path"} or {"kind":"frames","dir","fps","count","audio"}; never converts.
 static func ready(src: String) -> Dictionary:
 	if src == "" or not FileAccess.file_exists(src):
 		return {}
@@ -176,7 +152,7 @@ static func is_pending(src: String) -> bool:
 	return true
 
 
-## Convert now (blocking, a few hundred ms for a race clip). Returns ready(src) or {}.
+## Blocks, a few hundred ms for a race clip.
 static func transcode(src: String) -> Dictionary:
 	var hit: Dictionary = ready(src)
 	if not hit.is_empty():
@@ -222,7 +198,6 @@ static func _to_frames(ff: String, src: String, base: String) -> bool:
 	if count == 0:
 		_rm_rf(tmp)
 		return false
-	# Optional audio track; absence or failure is fine.
 	OS.execute(ff, PackedStringArray(["-y", "-v", "error", "-i", src, "-map", "0:a:0", "-ac", "2",
 		"-ar", "44100", tmp.path_join("audio.wav")]), [], true)
 	var f := FileAccess.open(tmp.path_join("movie.json"), FileAccess.WRITE)
@@ -243,7 +218,6 @@ static func _rm_rf(dir: String) -> void:
 	DirAccess.remove_absolute(dir)
 
 
-## Convert in the background (no-op if cached, in flight, or ffmpeg is unavailable).
 static func convert_async(src: String) -> void:
 	if src == "" or find_ffmpeg() == "" or not ready(src).is_empty() or is_pending(src):
 		return
@@ -251,15 +225,12 @@ static func convert_async(src: String) -> void:
 	_jobs[key] = WorkerThreadPool.add_task(func(): transcode(src))
 
 
-# Apple plays the STR# 130 #2 track through AVFoundation, which decodes a QuickTime file's audio
-# track. Godot can't, so the audio track is pulled out once into a cached 16-bit WAV
-# (AudioStreamWAV.load_from_file) and played like an mp3. No ffmpeg / no audio track = silence.
+# Godot can't decode a QuickTime audio track, so it is extracted once to a cached 16-bit WAV.
 
 static func audio_key(src: String) -> String:
 	return "a_" + cache_key(src)
 
 
-## The cached audio WAV for `src`, or "". Never converts.
 static func audio_ready(src: String) -> String:
 	if src == "" or not FileAccess.file_exists(src):
 		return ""
@@ -267,7 +238,6 @@ static func audio_ready(src: String) -> String:
 	return p if FileAccess.file_exists(p) else ""
 
 
-## Extract now (blocking). Returns audio_ready(src) or "".
 static func transcode_audio(src: String) -> String:
 	var hit: String = audio_ready(src)
 	if hit != "":
@@ -297,14 +267,13 @@ static func audio_pending(src: String) -> bool:
 	return true
 
 
-## Extract in the background (no-op if cached, in flight, or ffmpeg is unavailable).
 static func convert_audio_async(src: String) -> void:
 	if src == "" or find_ffmpeg() == "" or audio_ready(src) != "" or audio_pending(src):
 		return
 	_jobs[audio_key(src)] = WorkerThreadPool.add_task(func(): transcode_audio(src))
 
 
-## Block until a background extraction of `src` finishes (tests only).
+## Tests only.
 static func wait_audio(src: String) -> void:
 	var key: String = audio_key(src)
 	if _jobs.has(key):
@@ -312,7 +281,7 @@ static func wait_audio(src: String) -> void:
 		_jobs.erase(key)
 
 
-## Block until a background conversion of `src` finishes (tests only).
+## Tests only.
 static func wait(src: String) -> void:
 	var key: String = cache_key(src)
 	if _jobs.has(key):
@@ -320,8 +289,6 @@ static func wait(src: String) -> void:
 		_jobs.erase(key)
 
 
-## Start background conversion of every clip the game ships that we know of
-## (the four race clips); callers can add more via convert_async.
 static func prewarm_race(data_dir: String) -> void:
 	var roots: PackedStringArray = search_roots(data_dir)
 	for i in range(1, 5):

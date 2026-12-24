@@ -1,7 +1,4 @@
-# Headless security check of the multiplayer layer: name / chat / BBCode sanitising, the NSQ1 v2 anti-amplification
-# helpers (request, guard, reply cap), NSB1 decode clamping, garbage-packet fuzzing, and a real ENet loopback server
-# exercising the chat limiter, K_REPORT kicks, reserved names and malformed packets.
-#   NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/net_security_selfcheck.gd
+# Run: NOVA_DATA_DIR=$PWD/data/base godot --headless --path godot -s res://tests/net_security_selfcheck.gd
 extends SceneTree
 
 const Proto = preload("res://net/NetProto.gd")
@@ -268,7 +265,6 @@ func _test_enet() -> void:
 	var b: RefCounted = cl[1][0]
 	var c3: RefCounted = cl[2][0]
 	var d4: RefCounted = cl[3][0]
-	# chat limiter: a raw flood of 12 distinct lines reaches the room at most ~burst + a little
 	var seen: Array = []
 	b.connect("event", func(e: Dictionary) -> void:
 		if e["type"] == "chat":
@@ -277,13 +273,11 @@ func _test_enet() -> void:
 		a._send_control(1, Proto.K_CHAT, {"text": "line %d" % i})
 	await _pump(all, 0.6)
 	_ok(seen.size() >= 3 and seen.size() <= 6, "server chat limiter: 12-line flood delivers %d (<= burst 4 + refill)" % seen.size())
-	# the client-side limiter refuses too
 	var sent: int = 0
 	for i in 10:
 		if b.send_chat("hello %d" % i):
 			sent += 1
 	_ok(sent >= 3 and sent <= 5, "client chat limiter: %d of 10 sent" % sent)
-	# control chars and a command are not relayed as chat
 	var cmd_seen: int = 0
 	b.connect("event", func(e: Dictionary) -> void:
 		if e["type"] == "chat" and str(e["text"]).begins_with("/"):
@@ -292,14 +286,13 @@ func _test_enet() -> void:
 	c3._send_control(1, Proto.K_CHAT, {"text": "/votekick Ann"})
 	await _pump(all, 0.4)
 	_ok(cmd_seen == 0 and sevs.any(func(e: Dictionary) -> bool: return e["type"] == "command"), "chat commands are logged, never broadcast")
-	# malformed packets are dropped without a crash and counted
 	for i in 30:
 		a._send_raw(1, PackedByteArray([Proto.K_HELLO, 0x7B, 0xFF]), true)
 		a._send_raw(1, PackedByteArray([0xEE, 1, 2, 3]), true)
 		a._send_raw(1, PackedByteArray([Proto.K_CHAT]) + PackedByteArray("x".repeat(2000).to_utf8_buffer()), true)
 	await _pump(all, 0.5)
 	_ok(srv.ready_count() >= 3, "malformed / oversize packets do not crash the server")
-	# reports: three distinct reporters kick Ann (cl[0]) and temp-ban (loopback is exempt from the ban itself)
+	# Loopback is exempt from the ban itself.
 	var aid: int = a.local_id
 	var kicked: Array = []
 	a.connect("event", func(e: Dictionary) -> void:
@@ -314,7 +307,6 @@ func _test_enet() -> void:
 	_ok(gone and sevs.any(func(e: Dictionary) -> bool: return e["type"] == "report"), "3 distinct reporters kick the target")
 	await _pump(all, 0.5)
 	_ok(kicked.size() == 1, "the target is told it was removed")
-	# a client ignores forged oversize / unknown packets from the server side too (decoders already fuzzed above)
 	srv.close("", false)
 
 

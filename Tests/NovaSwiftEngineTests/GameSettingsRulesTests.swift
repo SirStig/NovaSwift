@@ -38,11 +38,9 @@ final class GameSettingsRulesTests: XCTestCase {
         XCTAssertEqual(forgiving.speedLimit, 130)
         XCTAssertEqual(original.reach(radius: 40), PlayerLanding.reach(radius: 40))
         XCTAssertEqual(forgiving.reach(radius: 40), 110)
-        // 100 px out, moving at 60 px/s: the original refuses (too fast, no clearance), forgiving lands.
         let d = Vec2(100, 0), v = Vec2(60, 0)
         XCTAssertFalse(original.canLand(offset: d, radius: 40, velocity: v, cleared: true, cloaked: false))
         XCTAssertTrue(forgiving.canLand(offset: d, radius: 40, velocity: v, cleared: false, cloaked: true))
-        // Slow, inside, cleared: the original lands; uncleared or cloaked it does not.
         let slow = Vec2(5, 5)
         XCTAssertTrue(original.canLand(offset: Vec2(50, 50), radius: 40, velocity: slow, cleared: true, cloaked: false))
         XCTAssertFalse(original.canLand(offset: Vec2(50, 50), radius: 40, velocity: slow, cleared: false, cloaked: false))
@@ -53,16 +51,13 @@ final class GameSettingsRulesTests: XCTestCase {
         let ship = Ship(name: "P", stats: ShipStats(speed: 300, acceleration: 300, turnRate: 100), position: Vec2(0, 0))
         let body = StellarBody(id: 130, position: Vec2(0, 2000), radius: 40, canLand: true)
         let rules = LandingRules(forgiving: false)
-        // Pointed at it (heading 0 = +y) and far away: thrust on.
         guard case .fly(let i) = AutoLandPilot.step(player: ship, body: body, rules: rules, cleared: true) else {
             return XCTFail("should still be flying")
         }
         XCTAssertTrue(i.thrust)
         XCTAssertEqual(i.desiredHeading ?? 99, 0, accuracy: 1e-9)
-        // Parked on it, cleared: arrived.
         ship.position = body.position
         XCTAssertEqual(AutoLandPilot.step(player: ship, body: body, rules: rules, cleared: true), .arrived)
-        // Too fast on approach: brakes toward retrograde.
         ship.position = Vec2(0, 1900); ship.velocity = Vec2(0, 300)
         guard case .fly(let b) = AutoLandPilot.step(player: ship, body: body, rules: rules, cleared: true) else {
             return XCTFail("should be braking")

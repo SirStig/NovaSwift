@@ -1,26 +1,22 @@
 # NOVA Swift -- multiplayer wire constants and pure helpers (no state, no scene access).
 #
 # Shared by NetTransport (ENet), LanDiscovery (UDP beacons), ServerMain (dedicated server) and the
-# multiplayer screens, and unit-tested headless by tests/net_ui_selfcheck.gd. See docs/MULTIPLAYER.md
+# multiplayer screens, and unit-tested headless by tests/net_ui_selfcheck.gd. See docs/development/MULTIPLAYER.md
 # "Playing online on Linux / Steam Deck / Windows".
 #
 # Loaded with preload() (no class_name), like Controls.gd.
 extends RefCounted
 
-## The network PROTOCOL version (mirrors Swift `CrossPlayProtocol.wireProtocol`): bumped only when the handshake, the
-## packet framing or the NetSession wire format changes incompatibly. Different app versions with the same PROTO
-## connect fine; the game version is informational (a "different version" note), not a gate.
+## Mirrors Swift `CrossPlayProtocol.wireProtocol`; bump only for incompatible handshake, framing or wire changes.
 const PROTO := 1
 const DEFAULT_PORT := 53735
-## UDP port LAN beacons are broadcast to / listened on (and the query port of a default-port server).
 const LAN_PORT := 53736
 const MAX_NAME := 24
-## Server names can be longer than pilot names (the public directory allows 40).
+## The public directory allows 40.
 const MAX_SERVER_NAME := 40
-## The online hosting guide (the players' "how do I host" link; there is no site page for it yet).
-const HOSTING_URL := "https://github.com/SirStig/NovaSwift/blob/main/docs/MULTIPLAYER.md#host-a-public-server-in-5-minutes"
+const HOSTING_URL := "https://github.com/SirStig/NovaSwift/blob/main/docs/development/MULTIPLAYER.md#host-a-public-server-in-5-minutes"
 
-# Packet kinds (first byte). Control kinds carry a UTF-8 JSON body; DATA carries [int32 peer id][bridge bytes].
+# First byte; control bodies are JSON, DATA is [int32 peer id][bytes].
 const K_HELLO := 0x01      # client -> server: {proto, version, name, pw, manifest}
 const K_WELCOME := 0x02    # server -> client: {your_id, server_name, rules, peers:[{id,name}], max}
 const K_REJECT := 0x03     # server -> client: {code, message, detail}
@@ -33,7 +29,7 @@ const K_CHAT := 0x09       # fallback chat (used only when the bridge has no net
 const K_REPORT := 0x0A     # client -> server: {id: int (0 = auto-detected invalid data), reason: "invalid"|"abuse"|"cheat"|"spam", detail: string <= 120}
 const K_DATA := 0x10       # game bytes (bridge net_outgoing / net_receive)
 
-## Packet size limits (bytes, whole packet including the kind byte). Anything bigger is dropped unread.
+## Whole packet incl. kind byte; bigger is dropped unread.
 const MAX_PKT_DATA := 65536
 const MAX_PKT_HELLO := 32768
 const MAX_PKT_SMALL := 1024   # CHAT / PING / REPORT
@@ -46,7 +42,6 @@ const REPORT_REASONS: Array = ["invalid", "abuse", "cheat", "spam"]
 const CH_RELIABLE := 0
 const CH_UNRELIABLE := 1
 
-## Reject codes (K_REJECT.code); the UI maps them to titles.
 const REJECT_VERSION := "version"
 const REJECT_PROTO := "proto"
 const REJECT_PASSWORD := "password"
@@ -63,8 +58,7 @@ static func game_version() -> String:
 	return str(ProjectSettings.get_setting("application/config/version", "0"))
 
 
-## "host", "host:port", "1.2.3.4:5", "[::1]:5" -> {ok, host, port, error}. A bare IPv6 literal (two or more
-## colons, no brackets) is taken whole with the default port.
+## A bare IPv6 literal takes the default port.
 static func parse_address(text: String, default_port: int = DEFAULT_PORT) -> Dictionary:
 	var s: String = text.strip_edges()
 	for scheme in ["nova://", "novaswift://", "udp://"]:
@@ -116,8 +110,6 @@ static func format_address(host: String, port: int) -> String:
 	return h if port == DEFAULT_PORT else "%s:%d" % [h, port]
 
 
-## True for characters that never belong in a name / chat line: control characters (< 32, 127, 0x80-0x9F) and
-## zero-width / bidi / format / variation-selector / tag characters.
 static func is_invisible(c: int) -> bool:
 	if c < 32 or c == 127 or (c >= 0x80 and c <= 0x9F):
 		return true
@@ -129,13 +121,11 @@ static func is_invisible(c: int) -> bool:
 		or (c >= 0xFFF9 and c <= 0xFFFB) or (c >= 0xE0000 and c <= 0xE007F))
 
 
-## Unicode space separators that are folded to one plain space (NBSP, en/em spaces, ideographic space...).
 static func _is_exotic_space(c: int) -> bool:
 	return c == 0xA0 or c == 0x1680 or (c >= 0x2000 and c <= 0x200A) or c == 0x202F or c == 0x205F or c == 0x3000
 
 
-## Strip invisible/control characters, fold exotic spaces, collapse whitespace runs to one space, trim, cap the length.
-## Never empty (returns `fallback`). Mirrors Swift CrossPlayProtocol.cleanName.
+## Never empty. Mirrors Swift CrossPlayProtocol.cleanName.
 static func clean_name(raw: String, fallback: String = "Pilot", max_len: int = MAX_NAME) -> String:
 	var out: String = _clean_text(raw, max_len, true)
 	return out if out != "" else fallback
@@ -163,8 +153,6 @@ static func _clean_text(raw: String, max_len: int, collapse: bool) -> String:
 	return s
 
 
-## Free text from the wire (descriptions, reasons, plug-in names): invisible chars stripped, spaces collapsed, capped.
-## May be empty.
 static func clean_text(raw: Variant, max_len: int = 120) -> String:
 	if not (raw is String or raw is StringName):
 		return ""
@@ -178,7 +166,7 @@ const _LEET: Dictionary = {"0": "o", "1": "l", "3": "e", "4": "a", "5": "s", "7"
 	"\u0456": "i", "\u0455": "s", "\u04CF": "l", "\u0501": "d", "\u051B": "q", "\u0261": "g", "\u0131": "i"}
 
 
-## Lowercase, look-alike digits/symbols mapped to letters, everything but a-z0-9 dropped: "Adm1n", "S3rv3r" -> "admin", "server".
+## Look-alikes mapped: "Adm1n" -> "admin".
 static func normalize_name(s: String) -> String:
 	var out: String = ""
 	var low: String = s.to_lower()
@@ -195,7 +183,7 @@ static func normalize_name(s: String) -> String:
 static func is_reserved_name(s: String) -> bool:
 	if RESERVED_NAMES.has(normalize_name(s)) or RESERVED_NAMES.has(normalize_name(s.replace("1", "i").replace("!", "i").replace("|", "i"))):
 		return true
-	# "server2", "Admin007": the unmapped letters+digits with trailing digits removed.
+	# Unmapped, trailing digits removed: "Admin007".
 	var plain: String = ""
 	var low: String = s.to_lower()
 	for i in mini(low.length(), 256):
@@ -207,8 +195,7 @@ static func is_reserved_name(s: String) -> bool:
 	return plain == "server" or plain == "admin"
 
 
-## A pilot name from the wire (HELLO / PEER_JOIN / WELCOME / chat sender): clean_name + no '[' / ']' + reserved and
-## look-alike staff names ("Server", "Adm1n", ...) are replaced by `fallback`.
+## Also strips [ ] and replaces staff look-alike names.
 static func clean_player_name(raw: Variant, fallback: String = "Pilot") -> String:
 	if not (raw is String or raw is StringName):
 		return fallback
@@ -219,13 +206,10 @@ static func clean_player_name(raw: Variant, fallback: String = "Pilot") -> Strin
 	return out
 
 
-## '[' -> '[lb]' so remote text can't open a BBCode tag in a RichTextLabel (']' stays as is).
 static func escape_bbcode(s: String) -> String:
 	return s.replace("[", "[lb]")
 
 
-## A chat line from the wire or the keyboard: control/format characters removed (a normal space stays; other Unicode
-## spaces become one), trimmed, at most MAX_CHAT characters. "" when nothing is left.
 static func clean_chat(raw: Variant) -> String:
 	if not (raw is String or raw is StringName):
 		return ""
@@ -236,14 +220,13 @@ static func hash_password(pw: String) -> String:
 	return "" if pw == "" else ("novaswift:" + pw).sha256_text()
 
 
-## SessionRules (the bridge's lenient snake_case keys) for a preset. "safe" = sparring, "full" = real stakes.
+## "safe" = sparring, "full" = real stakes.
 static func rules_for_preset(preset: String) -> Dictionary:
 	var full: bool = preset == "full"
 	return {"pvp_damage_real": full, "death_real": full, "friendly_fire": full, "allow_pvp": true,
 		"allow_trade": true, "carry_encounter": full, "game_speed_multiplier": 1.0}
 
 
-## Which preset a rules dictionary equals: "safe", "full" or "custom".
 static func preset_of(rules: Dictionary) -> String:
 	for p in ["safe", "full"]:
 		var r: Dictionary = rules_for_preset(p)
@@ -258,15 +241,14 @@ static func preset_of(rules: Dictionary) -> String:
 	return "custom"
 
 
-## A canonical string for comparing two PluginManifest JSONs (key order and whitespace do not matter). Entries and
-## field lengths are capped; a set of more than MAX_LIST plug-ins is compared through a hash of the whole sorted list.
+## Order-independent; past MAX_LIST the sorted list is hashed.
 static func manifest_signature(json_text: String) -> String:
 	var t: String = json_text.strip_edges()
 	if t == "" or t.length() > MAX_PKT_CONTROL:
 		return ""
 	var v: Variant = parse_json(t)
 	if v is Dictionary and (v as Dictionary).get("plugins") is Array:
-		# Only the GAMEPLAY plug-ins' id + content hash decide compatibility (cosmetic ones ride along, never compared).
+		# Only gameplay plug-ins decide compatibility.
 		var rows: Array = []
 		for p in ((v as Dictionary)["plugins"] as Array):
 			if rows.size() >= 512:
@@ -283,7 +265,7 @@ static func manifest_signature(json_text: String) -> String:
 	return t
 
 
-## Largest whole packet accepted for a kind (0 = unknown kind: ignore). `from_server` = the receiver is a client.
+## 0 = unknown kind, ignore.
 static func packet_limit(kind: int, from_server: bool = false) -> int:
 	match kind:
 		K_HELLO: return MAX_PKT_HELLO
@@ -295,8 +277,7 @@ static func packet_limit(kind: int, from_server: bool = false) -> int:
 	return 0
 
 
-## JSON text -> Variant, or null on any error. Unlike JSON.parse_string this never logs, so a stream of garbage
-## packets can't flood the log.
+## Never logs, so garbage packets can't flood the log.
 static func parse_json(text: String) -> Variant:
 	if text.contains("\\u0000"):
 		return null   # an escaped NUL makes the engine log an error per packet
@@ -306,8 +287,7 @@ static func parse_json(text: String) -> Variant:
 	return js.data
 
 
-## Bytes -> String without the engine's "Unicode parsing error" log lines: ASCII is decoded natively, anything with high
-## bytes is validated as strict UTF-8 first ("" when invalid, so garbage can't flood the log).
+## Validates UTF-8 first to avoid engine error spam.
 static func safe_utf8(b: PackedByteArray) -> String:
 	if b.size() > MAX_PKT_CONTROL or b.find(0) != -1:
 		return ""
@@ -359,7 +339,6 @@ static func pack_control(kind: int, body: Dictionary) -> PackedByteArray:
 	return b
 
 
-## Control packet -> its JSON body, or {} when too short / too long for its kind / not a JSON object.
 static func unpack_control(pkt: PackedByteArray) -> Dictionary:
 	if pkt.size() < 2 or pkt.size() > MAX_PKT_CONTROL:
 		return {}
@@ -370,7 +349,6 @@ static func unpack_control(pkt: PackedByteArray) -> Dictionary:
 	return v if v is Dictionary else {}
 
 
-## Safe field readers for decoded JSON: wrong type -> default, numbers clamped, strings capped and cleaned.
 static func num_int(v: Variant, lo: int, hi: int, dflt: int = 0) -> int:
 	if v is int:
 		return clampi(int(v), lo, hi)
@@ -406,15 +384,13 @@ static func pack_data(peer_id: int, payload: PackedByteArray) -> PackedByteArray
 	return b
 
 
-## -> {id, data} or {} when too short / too long.
 static func unpack_data(pkt: PackedByteArray) -> Dictionary:
 	if pkt.size() < 5 or pkt.size() > MAX_PKT_DATA or pkt[0] != K_DATA:
 		return {}
 	return {"id": pkt.decode_s32(1), "data": pkt.slice(5)}
 
 
-## {name, players, max, ver, pw, port, rules, dedicated} -> "NSB1" + JSON. `with_cert` adds the DTLS certificate and
-## (unless `with_list` is false) the plug-in list + add-ons: those only go in unicast status replies.
+## Cert and plug-in list only go in unicast replies.
 static func encode_beacon(info: Dictionary, with_cert: bool = false, with_list: bool = true) -> PackedByteArray:
 	var d: Dictionary = {
 		"name": clean_name(str(info.get("name", "NovaSwift")), "NovaSwift", MAX_SERVER_NAME),
@@ -434,8 +410,6 @@ static func encode_beacon(info: Dictionary, with_cert: bool = false, with_list: 
 		d["fp"] = str(info.get("fp", ""))
 		if with_cert:   # only in unicast status replies (a certificate is too big for the LAN broadcast)
 			d["cert"] = str(info.get("cert", ""))
-	# Plug-in requirements (net/NetPlugins.gd plugin_wire): signature + count + total conversion always, the list
-	# only in unicast status replies (with_cert), where the size limit is looser than a LAN broadcast's.
 	var pw: Variant = info.get("plugin_wire")
 	if pw is Dictionary:
 		d["sig"] = str((pw as Dictionary).get("sig", ""))
@@ -449,8 +423,7 @@ static func encode_beacon(info: Dictionary, with_cert: bool = false, with_list: 
 	return b
 
 
-## A status reply that fits `cap` bytes: the full NSB1 JSON, else without the plug-in list (sig, pcount, tc only),
-## else also without the DTLS certificate. Empty only when even the smallest form does not fit.
+## Drops the plug-in list, then the cert, to fit `cap`.
 static func encode_status_reply(info: Dictionary, cap: int) -> PackedByteArray:
 	var full: PackedByteArray = encode_beacon(info, true, true)
 	if full.size() <= cap:
@@ -464,7 +437,7 @@ static func encode_status_reply(info: Dictionary, cap: int) -> PackedByteArray:
 	return tiny if tiny.size() <= cap else PackedByteArray()
 
 
-## Back to the info dictionary, or {} when it is not a beacon / is malformed. Every field is type-checked and clamped.
+## Every field is type-checked and clamped.
 static func decode_beacon(pkt: PackedByteArray) -> Dictionary:
 	if pkt.size() < 6 or pkt.size() > 6144:
 		return {}
@@ -509,15 +482,8 @@ static func decode_beacon(pkt: PackedByteArray) -> Dictionary:
 		"tc": str_field(d.get("tc", ""), 64), "plugins": plugins, "addons": addons}
 
 
-# --- NSQ1 status query (anti-amplification) -----------------------------------------------------------
-#
-# Request v2: "NSQ1" + 0x02 + 3 random bytes + zero padding, exactly QUERY_V2_SIZE (1200) bytes: a spoofed-source
-# request therefore costs the attacker as much bandwidth as the reply costs the victim. Responders:
-#   * ignore anything shorter than QUERY_MIN (512) bytes or longer than QUERY_MAX (1500), except the legacy bare
-#     4-byte "NSQ1", which only gets the compact beacon (no plug-in list / cert), at most 1 per source IP per 5 s and
-#     QUERY_LEGACY_PER_SEC (20) per second globally;
-#   * never send more than min(request length, QUERY_REPLY_MAX = 1200) bytes (encode_status_reply);
-#   * apply a per-source-IP token bucket (burst 5, 2/s refill; at most 4096 tracked IPs) -> QueryGuard.
+# NSQ1 anti-amplification: v2 request = "NSQ1" 0x02 + padding, exactly 1200 bytes.
+# Ignore < 512 or > 1500 except bare "NSQ1" (compact, 1/IP/5 s, 20/s); never reply longer than min(request, 1200); per-IP bucket burst 5, 2/s.
 
 const QUERY_V2_SIZE := 1200
 const QUERY_MIN := 512
@@ -531,20 +497,15 @@ const QUERY_MAX_IPS := 4096
 const Q_DROP := 0
 const Q_LEGACY := 1
 const Q_V2 := 2
-## Godot-only extension (version byte 3, QUERY_CERT_SIZE bytes): asks an encrypted server for its DTLS certificate, which
-## does not fit the 1200-byte reply budget next to the status fields. Other implementations just drop it.
+## Godot-only (version byte 3): fetches the DTLS cert. Others drop it.
 const Q_CERT := 3
-## 1450 bytes: a reply may never exceed its request (anti-amplification), and a reply carrying an RSA-2048 certificate
-## is about 1,280 bytes before any server name. The original 1300 left room for a name of only about 10 characters.
-## Still one packet on a 1500-byte MTU (1472 bytes of UDP payload).
+## A reply with an RSA-2048 cert is about 1,280 bytes; 1450 fits one packet at 1500 MTU.
 const QUERY_CERT_SIZE := 1450
 const CERT_REPLY_MAX := 1450
-## Retry size when the 1450-byte query (or its reply) gets no answer: links with a smaller MTU (VPNs, some tunnels)
-## drop the big packets. The name-less reply still fits for an RSA-2048 certificate.
+## Retry size for smaller-MTU links (VPNs, tunnels).
 const QUERY_CERT_SMALL_SIZE := 1300
 
 
-## The 1200-byte v2 request every client sends.
 static func build_query() -> PackedByteArray:
 	var b: PackedByteArray = PackedByteArray()
 	b.resize(QUERY_V2_SIZE)
@@ -560,7 +521,7 @@ static func build_query() -> PackedByteArray:
 	return b
 
 
-## 0 = not a query we answer, 1 = legacy bare "NSQ1", 2 = valid v2 (512..1500 bytes, version byte 2).
+## 0 = ignore, 1 = legacy, 2 = v2.
 static func query_kind(pkt: PackedByteArray) -> int:
 	var n: int = pkt.size()
 	if n == 4:
@@ -574,7 +535,6 @@ static func query_kind(pkt: PackedByteArray) -> int:
 	return Q_CERT if pkt[4] == 0x03 else Q_DROP
 
 
-## The DTLS-certificate request (see Q_CERT).
 static func build_cert_query(size: int = QUERY_CERT_SIZE) -> PackedByteArray:
 	var b: PackedByteArray = build_query()
 	b.resize(size)
@@ -582,8 +542,6 @@ static func build_cert_query(size: int = QUERY_CERT_SIZE) -> PackedByteArray:
 	return b
 
 
-## NSB1 reply carrying only what a client needs to pin the key: {port, proto, dtls, fp, cert}. No name: the client
-## already has it from the status reply, and the bytes are needed for the certificate.
 static func encode_cert_reply(info: Dictionary, cap: int) -> PackedByteArray:
 	if not bool(info.get("dtls", false)):
 		return PackedByteArray()
@@ -594,12 +552,10 @@ static func encode_cert_reply(info: Dictionary, cap: int) -> PackedByteArray:
 	return b if b.size() <= cap else PackedByteArray()
 
 
-## The only answer a bare 4-byte "NSQ1" gets now: "update your client".
 static func legacy_reply() -> PackedByteArray:
 	return (BEACON_MAGIC + "{\"proto\":" + str(PROTO) + ",\"upgrade\":true}").to_utf8_buffer()
 
 
-## Largest reply (bytes) allowed for a request of this length.
 static func query_reply_cap(request_len: int) -> int:
 	return mini(request_len, QUERY_REPLY_MAX)
 
@@ -608,12 +564,11 @@ static func is_query(pkt: PackedByteArray) -> bool:
 	return query_kind(pkt) != Q_DROP
 
 
-## Kept for old call sites: now the v2 request.
 static func query_packet() -> PackedByteArray:
 	return build_query()
 
 
-## Per-source rate limiting for NSQ1 responders. `admit(ip, pkt, now)` -> Q_DROP / Q_LEGACY / Q_V2.
+## `admit` returns Q_DROP / Q_LEGACY / Q_V2.
 class QueryGuard extends RefCounted:
 	var buckets: Dictionary = {}       # ip -> [tokens, last_time]
 	var legacy_last: Dictionary = {}   # ip -> last legacy answer time
@@ -622,7 +577,7 @@ class QueryGuard extends RefCounted:
 	var _pruned_at: float = -100.0
 	var _lpruned_at: float = -100.0
 
-	## Same rule as NetProto.query_kind (an inner class can't call the outer script's statics).
+	## Duplicate: an inner class can't call the outer script's statics.
 	static func _kind(pkt: PackedByteArray) -> int:
 		var n: int = pkt.size()
 		if n == 4:
@@ -643,7 +598,6 @@ class QueryGuard extends RefCounted:
 			return 0
 		if kind >= 2:
 			return kind
-		# legacy: 1 per IP per 5 s, 20/s globally
 		if legacy_last.has(ip) and now - float(legacy_last[ip]) < 5.0:
 			return 0
 		var sec: int = int(floor(now))
@@ -678,7 +632,6 @@ class QueryGuard extends RefCounted:
 		row[0] = tokens - 1.0
 		return true
 
-	## Drop buckets that have fully refilled (idle >= 2.5 s): they are equivalent to absent. At most twice a second.
 	func _prune(now: float) -> void:
 		if now - _pruned_at < 0.5 and now >= _pruned_at:
 			return

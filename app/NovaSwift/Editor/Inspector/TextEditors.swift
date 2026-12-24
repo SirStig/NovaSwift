@@ -2,7 +2,6 @@
 import SwiftUI
 import NovaSwiftKit
 
-/// STR# — counted list of Pascal strings.
 struct StringListEditor: View {
     let key: ResourceKey
     let data: Data
@@ -48,7 +47,6 @@ struct StringListEditor: View {
     }
 }
 
-/// STR — one Pascal string.
 struct SingleStringEditor: View {
     let key: ResourceKey
     let data: Data
@@ -69,7 +67,6 @@ struct SingleStringEditor: View {
     }
 }
 
-/// JSON-ish text (HD graphics descriptors).
 struct RawTextEditor: View {
     let key: ResourceKey
     let data: Data
@@ -90,7 +87,6 @@ struct RawTextEditor: View {
     }
 }
 
-/// dësc — description text plus picture / movie / flags trailer.
 struct DescEditor: View {
     let key: ResourceKey
     let data: Data
@@ -158,7 +154,6 @@ struct DescEditor: View {
         model.writeData(r.encode(), for: key, label: label, coalesce: coalesce)
     }
 
-    /// Compiled once (not per keystroke / body pass).
     private static let codeRegex = try? NSRegularExpression(pattern: #"\^[A-Za-z0-9]{1,3}|\{[^}]*\}|<[^>\n]{1,40}>"#)
 
     private func preview(_ text: String) -> AttributedString {

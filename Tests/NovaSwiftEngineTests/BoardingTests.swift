@@ -2,9 +2,6 @@ import XCTest
 @testable import NovaSwiftKit
 @testable import NovaSwiftEngine
 
-/// EV Nova boarding & capture: the crew/marines/strength capture-odds formula
-/// (replacing the old invented toughness math) and the marines (ModType 25)
-/// loadout consumption that feeds it.
 final class BoardingTests: XCTestCase {
 
     private func put16(_ b: inout [UInt8], _ off: Int, _ v: Int) {
@@ -33,7 +30,7 @@ final class BoardingTests: XCTestCase {
         player.crew = 50; player.combatStrength = 10
         let world = World(player: player)
         let target = disabledTarget(crew: 20, strength: 10, in: world)
-        // (50 / (20×10)) × 100 = 25%. Strength 10 is not > 5×10=50, so no bonus.
+        // (50 / (20×10)) × 100; strength not > 5×10, no bonus.
         XCTAssertEqual(world.captureChance(of: target), 25)
     }
 
@@ -42,7 +39,7 @@ final class BoardingTests: XCTestCase {
         player.crew = 50; player.combatStrength = 100
         let world = World(player: player)
         let target = disabledTarget(crew: 20, strength: 10, in: world)
-        // 25% + 10 (strength 100 > 5×10=50) = 35%.
+        // +10 strength bonus.
         XCTAssertEqual(world.captureChance(of: target), 35)
     }
 
@@ -51,16 +48,13 @@ final class BoardingTests: XCTestCase {
         player.crew = 30; player.marineCrew = 10; player.captureOddsBonus = 5
         player.combatStrength = 1
         let world = World(player: player)
-        // An escort with 10 crew, allied to the player.
         let escort = Ship(name: "E", stats: stats())
         escort.crew = 10
         escort.brain = AIBrain(aiType: .warship, govt: player.government)
         escort.brain?.leaderID = World.playerEntityID
         _ = world.addNPC(escort)
         let target = disabledTarget(crew: 20, strength: 100, in: world)
-        // EC-18: an escort adds a tenth of its crew. attackerCrew = 30 + 1
-        // escort + 10 marines = 41 → trunc(41/200 × 100) = 20, + 5 odds bonus
-        // = 25. Strength 1 not > 5×100, no strength bonus.
+        // EC-18: escort adds a tenth of its crew. (30 + 1 + 10)/200 → 20, +5 = 25; no strength bonus.
         XCTAssertEqual(world.playerBoardingCrew, 41)
         XCTAssertEqual(world.captureChance(of: target), 25)
     }
@@ -100,15 +94,13 @@ final class BoardingTests: XCTestCase {
 
     // MARK: fuel plunder ("Energy" button)
 
-    /// A hull with `holds` tons and `fuel` units, for the loot rolls.
     private func lootHull(_ id: Int, holds: Int, fuel: Int) -> Resource {
         var b = [UInt8](repeating: 0, count: 2000)
         put16(&b, 0, holds); put16(&b, 10, fuel); put16(&b, 14, 100)
         return Resource(type: NovaType.ship, id: id, name: "Hull", data: Data(b))
     }
 
-    /// EC-18: the fuel option is `rand(fuel / 10) × 10` of the hull's
-    /// capacity, cut to the player's room, and spent once taken.
+    /// EC-18: `rand(fuel / 10) × 10`.
     func testPlunderFuelIsARollOfTheHullsCapacity() {
         var col = ResourceCollection()
         col.add(lootHull(128, holds: 0, fuel: 500))
@@ -128,9 +120,7 @@ final class BoardingTests: XCTestCase {
         XCTAssertEqual(world.takePlunderFuel(from: hulk.entityID), 0, "spent")
     }
 
-    /// EC-18: the cargo option is one Booty commodity in
-    /// `rand(holds/2) + holds/2` tons, whatever the hold carries; no Booty
-    /// commodity bit, no cargo.
+    /// EC-18: `rand(holds/2) + holds/2` tons of one Booty commodity.
     func testPlunderCargoIsRolledFromTheBooty() {
         var col = ResourceCollection()
         col.add(lootHull(128, holds: 40, fuel: 0))
@@ -159,7 +149,6 @@ final class BoardingTests: XCTestCase {
         let player = Ship(name: "P", stats: stats())
         player.maxFuel = 400; player.fuel = 0
         let world = World(player: player)
-        // An alive, *not* disabled ship can't be boarded/siphoned.
         let live = Ship(name: "Live", stats: stats())
         live.maxFuel = 500; live.fuel = 500
         _ = world.addNPC(live)
@@ -170,14 +159,13 @@ final class BoardingTests: XCTestCase {
 
     // MARK: ammo plunder ("Ammo" button)
 
-    /// An ammo outfit (ModType 3 naming weapon `weaponID`) with the given Mass and Max.
     private func ammoOutfit(_ id: Int, weaponID: Int, mass: Int, max: Int) -> Resource {
         var b = [UInt8](repeating: 0, count: 60)
         put16(&b, 2, mass); put16(&b, 10, max)
         put16(&b, 6, 3); put16(&b, 8, weaponID)
         return Resource(type: NovaType.outfit, id: id, name: "Missile", data: Data(b))
     }
-    /// A weapon drawing from AmmoType pool `type` (the ammo outfit names 128 + type).
+    /// The ammo outfit names 128 + type.
     private func ammoSpec(_ id: Int, type: Int) -> WeaponSpec {
         WeaponSpec(id: id, name: "Missile", shieldDamage: 10, armorDamage: 10,
                    reloadSeconds: 1, projectileSpeed: 500, range: 500,
@@ -185,8 +173,7 @@ final class BoardingTests: XCTestCase {
                    blastRadius: 0, ammoPerShot: 1, ammoTypeRaw: type)
     }
 
-    /// B-11: one bank's rounds, matched by AmmoType pool, limited by the ammo
-    /// outfit's Max and the player's free mass.
+    /// B-11.
     func testPlunderAmmoToppsUpMatchingWeapons() {
         var col = ResourceCollection()
         col.add(ammoOutfit(300, weaponID: 140, mass: 1, max: 10))
@@ -225,7 +212,6 @@ final class BoardingTests: XCTestCase {
         XCTAssertEqual(hulk.weapons[0].ammo, 9)
     }
 
-    /// Two qualifying hulk banks: one boarding offers only one of them.
     func testPlunderAmmoOffersOneBank() {
         var col = ResourceCollection()
         col.add(ammoOutfit(300, weaponID: 140, mass: 1, max: 10))
@@ -260,10 +246,10 @@ final class BoardingTests: XCTestCase {
     // MARK: an NPC boarding (AI-29)
 
     func testNPCBoardingRatioIsClampedAndCrewScaled() {
-        // 40 crew vs 10: trunc(4000 / 20) = 200, + 10 − 0 → clamped to 100.
+        // trunc(4000 / 20) + 10, clamped to 100.
         XCTAssertEqual(World.npcBoardingRatio(boarderCrew: 40, boarderOddsBonus: 0, victimCrew: 10,
                                               victimOddsBonus: 0) { _ in 0 }, 100)
-        // 4 vs 10: 20, + 10 − 20 = 10; a victim with no crew counts as 1.
+        // A victim with no crew counts as 1.
         XCTAssertEqual(World.npcBoardingRatio(boarderCrew: 4, boarderOddsBonus: 0, victimCrew: 10,
                                               victimOddsBonus: 0) { _ in 20 }, 10)
         XCTAssertEqual(World.npcBoardingRatio(boarderCrew: 0, boarderOddsBonus: 25, victimCrew: 0,
@@ -293,9 +279,7 @@ final class BoardingTests: XCTestCase {
         XCTAssertEqual(victim.plunderCredits, 0)
     }
 
-    /// AI-29's capture arm: a strong boarding party (ratio ≥ 41) takes the hulk
-    /// into its wing about ratio/2 % of the time; a captured player escort is
-    /// announced and leaves the roster.
+    /// AI-29: ratio ≥ 41 captures about ratio/2 % of the time.
     func testNPCBoarderSometimesCapturesThePlayersEscort() {
         var captured = 0, trials = 0, stolen = 0
         for seed in 1...300 {
@@ -325,7 +309,6 @@ final class BoardingTests: XCTestCase {
             }
         }
         XCTAssertEqual(captured, stolen, "every captured escort is announced")
-        // Ratio 100 (capped): Rand(101) ≤ 50 → about half.
         XCTAssertTrue((100...200).contains(captured), "\(captured) of \(trials)")
     }
 }

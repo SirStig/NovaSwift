@@ -2,24 +2,16 @@ import SwiftUI
 import NovaSwiftKit
 import NovaSwiftStory
 
-/// The "New Pilot" flow, presented as an authentic EV Nova dialog over the title
-/// backdrop. Like the real game: when the data defines a single scenario it goes
-/// straight to name entry; when a plug-in adds more, a scenario-select step comes
-/// first. On start the pilot is created from the chosen `chär`, the story intro
-/// plays, then the game begins.
 struct NewPilotView: View {
     @EnvironmentObject private var model: AppModel
-    /// Closes this dialog. Injected by the presenter (the menu shows dialogs as
-    /// full-screen overlays, not macOS sheets, so there's no `@Environment(\.dismiss)`
-    /// to lean on) — see `AuthenticMainMenuView.dialogOverlay`.
+    /// Menu dialogs are overlays, not sheets, so `\.dismiss` doesn't work.
     var onClose: () -> Void = {}
 
     private enum Step { case scenario, name, shipName }
     @State private var step: Step = .scenario
     @State private var name = ""
-    /// The second name field, `<PNN>` (0x0048a7e0).
+    /// `<PNN>` (0x0048a7e0).
     @State private var nickname = ""
-    /// The ship name asked for after the dialog (0x00489d70), `<PSN>`.
     @State private var shipName = ""
     @State private var defaultsFilled = false
     @State private var isMale = true
@@ -47,14 +39,12 @@ struct NewPilotView: View {
         }
     }
 
-    // With one scenario there's no picker — jump to the name step (real behavior).
-    // In the original, several scenarios are a pop-up inside the pilot dialog
-    // (DITL 3101), not a separate step.
+    // `<PSN>`, asked after the dialog (0x00489d70).
     private var effectiveStep: Step {
         (scenarios.count <= 1 || classicChrome) && step == .scenario ? .name : step
     }
 
-    /// The fields open prefilled from STR# 128 (0x00489d70).
+    /// In the original, multiple scenarios are a pop-up in the pilot dialog (DITL 3101).
     private func fillDefaults() {
         guard !defaultsFilled, let game = model.data.game else { return }
         defaultsFilled = true
@@ -83,39 +73,24 @@ struct NewPilotView: View {
     }
 
 
-    // Real layout ground truth: DITL #3102 "new New Pilot" (the single-scenario
-    // variant — item 12's "character popup" sits off-canvas at top=277 against a
-    // 213-tall window, i.e. unused here; #3101 is the multi-scenario twin with
-    // that popup on-canvas instead). #3102's live items are internally consistent
-    // with its DLOG bounds (326x213), unlike #3100 "New Pilot"'s stale DLOG rect
-    // and its resControl pointing at a CNTL 128 that doesn't exist anywhere in the
-    // data — #3100 reads as vestigial, #3102 as the real shipped dialog. Its title
-    // is content, not a window title (DLOG title=""): statText item 11,
-    // "Create a new pilot:". Item 4 "Full Name:" (84w) sits beside its editText
-    // (item 7) on the same row (both top=36) rather than stacked above it, and
-    // CNTL 500 "gender popup" (item 10, 200x20) is its own row below.
+    // STR# 128 (0x00489d70).
     private var nameDialog: some View {
         if classicChrome { return AnyView(classicNameDialog) }
         return AnyView(modernNameDialog)
     }
 
-    /// The native DLOG/DITL 3101/3102 pilot dialog — only when the data has it.
-    /// Without it (an import missing `Nova.rez`) the dialog would be an empty
-    /// white window, so the flow uses the in-app dialogs (and scenario step).
+    /// DITL 3102 is the single-scenario dialog (3101 has the scenario popup on canvas); 3100 is vestigial.
     private var classicChrome: Bool {
         guard !model.settings.modernDialogs, let game = model.data.game else { return false }
         let multi = scenarios.count > 1
         return game.hasDialogItems(multi ? 3101 : 3102, multi ? [0, 1, 3, 7, 8, 10, 12] : [0, 1, 3, 7, 8, 10])
     }
 
-    /// The native DLOG/DITL 3001 ship-name prompt, when the data has it.
+    /// False without the DITLs (import missing `Nova.rez`), which would draw an empty window.
     private var classicShipNameChrome: Bool {
         !model.settings.modernDialogs && model.data.game?.hasDialogItems(3001, [0, 2, 4, 5]) == true
     }
 
-    /// DLOG/DITL 3102 in the native window: OK (0), Cancel (1), Strict Play
-    /// (3), "Full Name:"/"Nickname:" (4/5) with their edit fields (7/8) and
-    /// the gender pop-up (10).
     private var classicNameDialog: some View {
         ClassicDITLDialog(
             game: model.data.game, graphics: model.uiGraphics, id: scenarios.count > 1 ? 3101 : 3102,
@@ -135,7 +110,7 @@ struct NewPilotView: View {
     }
 
     private func confirmName() {
-        // A name or nickname over 24 characters beeps and is refused.
+        // DITL 3102 items: OK 0, Cancel 1, Strict Play 3, names 4/5 with fields 7/8, gender 10.
         guard name.count <= PilotFactory.maxNameLength,
               nickname.count <= PilotFactory.maxNameLength else {
             model.audio.play(.uiError)
@@ -152,7 +127,7 @@ struct NewPilotView: View {
                 if scenarios.count > 1 { step = .scenario } else { onClose() }
             },
             NovaDialogButton(title: "Create", isDefault: true, enabled: true) {
-                // A name or nickname over 24 characters beeps and is refused.
+                // Over 24 characters beeps and is refused, as in the original.
                 guard name.count <= PilotFactory.maxNameLength,
                       nickname.count <= PilotFactory.maxNameLength else {
                     model.audio.play(.uiError)
@@ -167,7 +142,6 @@ struct NewPilotView: View {
                     NovaText("Full Name:", size: 13, width: 84)
                     NovaTextField(placeholder: "Captain", text: $name,
                                   padSuggestions: { PilotNames.suggestions() })
-                    // Rather not type (especially with a controller)? Roll one.
                     CursorButton {
                         model.audio.play(.uiSelect)
                         name = PilotNames.random()
@@ -195,25 +169,19 @@ struct NewPilotView: View {
                     }
                     .frame(width: 200)
                 }
-                // The original's "Strict Play" checkbox (DITL control 4), off by
-                // default: no speed bonus, and death without a pod is permanent.
                 Toggle("Strict Play", isOn: $strictPlay)
                     .toggleStyle(NovaToggleStyle())
                     .frame(width: 200)
-                // A one-line reminder of what this scenario starts you with.
                 NovaText(summary(scenario), size: 11, color: .secondary)
             }
         }
     }
 
-    /// The ship-name prompt after the pilot dialog (0x00489d70): STR# 2002
-    /// #121 and the hull's name. Cancelling abandons the new pilot.
     private var shipNameDialog: some View {
         classicShipNameChrome ? AnyView(classicShipNameDialog) : AnyView(modernShipNameDialog)
     }
 
-    /// DLOG/DITL 3001 "Text Input": the prompt (2), the name field (4, 64
-    /// characters at most — longer input beeps), OK (0) and Cancel (5).
+    /// 0x00489d70: STR# 2002 #121 plus the hull name. Cancel abandons the pilot.
     private var classicShipNameDialog: some View {
         let scenario = scenarios[min(scenarioIndex, scenarios.count - 1)]
         let prompt = model.data.game.map { PilotFactory.shipNamePrompt(scenario: scenario, game: $0) } ?? ""
@@ -253,18 +221,15 @@ struct NewPilotView: View {
 
 
     private func start(_ scenario: CharRes) {
-        // DLOG 3001: more than 64 bytes beeps and stays open. A leading "the "
-        // is dropped before the name is stored (0x004665f0).
+        // DITL 3001 items: prompt 2, field 4 (64 max), OK 0, Cancel 5.
         guard shipName.utf8.count <= 64 else { model.audio.play(.uiError); return }
         _ = model.createPilot(name: name, isMale: isMale, strictPlay: strictPlay, scenario: scenario,
                               nickname: nickname, shipName: classicPromptAnswer(shipName))
         onClose()
         if scenario.introSlides.isEmpty && scenario.introTextID == nil {
-            // No intro to play — go straight to the flight-training offer.
+            // A leading "the " is dropped before storing (0x004665f0).
             model.offerTutorialAfterNewPilot()
         } else {
-            // Presented full-screen at the RootView level, outside this dialog's
-            // sheet frame — see AppModel.pendingIntro.
             model.pendingIntro = scenario
         }
     }

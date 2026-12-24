@@ -27,76 +27,53 @@ import Foundation
 
 // MARK: përs — a named AI personality the player can encounter
 
-/// A `përs` resource: a specific named individual who can appear flying a
-/// particular ship, and — the part this port cares about first — what outfit
-/// "loot" they hand over when the player boards their disabled ship (the
-/// `ItemClass` grant mechanic). The broader përs system (hail quotes, link
-/// missions, grudges) is not modeled here yet; this decodes the identity +
-/// spawn-gating + boarding-grant fields.
-///
-/// Offsets confirmed empirically against the 516 shipped `përs` records:
-/// `ShipType@10` is a valid `shïp` id in all 516; `Govt@2`/`AIType@4` match the
-/// Bible's field order; `GrantClass@308` carries the one real `ItemClass` value
-/// in the data (25, "Dr Ralph"). The two words after it are count then
-/// probability — the reverse of the Bible's listing: the original's loader
-/// (0x004bd3c0) clamps @312 to 0–100 and @310 to ≥ 0.
+/// përs. Offsets checked against all 516 shipped records. GrantCount@310 and GrantProb@312 are the reverse of the Bible's order (0x004bd3c0).
 public struct PersRes {
     public let id: Int
     public let name: String
-    /// `LinkSyst` (Bible): where the person can appear. -1 = anywhere; 128-2175 a
-    /// specific system; 9999-10255 any system of that govt; 15000-15255 an ally's;
-    /// 20000-20255 any but that govt; 25000-25255 an enemy's. @0.
+    /// @0: -1 anywhere; 128-2175 system; 9999-10255 govt; 15000-15255 ally; 20000-20255 not govt; 25000-25255 enemy.
     public let linkSyst: Int
-    /// `Govt`: the person's government (-1 = independent). @2.
+    /// @2, -1 = independent.
     public let govt: Int
-    /// `AIType` (1 wimpy trader … 4 interceptor). @4.
+    /// @4: 1 wimpy trader ... 4 interceptor.
     public let aiType: Int
-    /// `Aggress`: how close ships get before the person attacks (1 close … 3 far). @6.
+    /// @6: 1 close ... 3 far.
     public let aggression: Int
-    /// `Aggress` as the loader stores it: 1 and 2 kept, 3 or more read as 4,
-    /// anything below 1 as 1 (AI-21 consumes it).
+    /// As the loader stores it: 1 and 2 kept, 3+ becomes 4, below 1 becomes 1.
     public var aggressionLevel: Int { aggression >= 3 ? 4 : max(1, aggression) }
-    /// `Coward`: percent of shields at which the person flees a fight. @8.
+    /// @8: flee at this shield percent.
     public let coward: Int
-    /// `ShipType`: the `shïp` class the person flies. @10.
+    /// @10: shïp id.
     public let shipType: Int
-    /// `WeapType`/`WeapCount`/`AmmoLoad` (4 slots each): extra weapons layered on
-    /// top of the hull's stock fit at spawn. @12-19 / @20-27 / @28-35.
+    /// Extra weapons on top of the hull's stock fit. @12-19 / @20-27 / @28-35.
     public let weapType: [Int]
     public let weapCount: [Int]
     public let ammoLoad: [Int]
-    /// `Credits`: credits the person carries (±25%), for boarding plunder. @36 (int32).
+    /// @36 (int32), ±25%.
     public let credits: Int
-    /// `ShieldMod`: percent shield scale (100 = stock, 130 = +30%, <0 = invincible). @40.
-    /// In the original a positive value also scales armor capacity, despite the Bible only mentioning shields.
+    /// @40: percent (100 = stock, <0 = invincible). In the original a positive value also scales armor.
     public let shieldMod: Int
-    /// `HailPict`: `PICT` shown in the comms dialog instead of the ship's default. @42.
+    /// @42: PICT for the comms dialog.
     public let hailPict: Int
-    /// `CommQuote`: 1-based index into `STR#` 7100, shown in the comms dialog. @44.
+    /// @44: 1-based index into STR# 7100.
     public let commQuote: Int
-    /// `HailQuote`: 1-based index into `STR#` 7101, shown over the radio (bottom
-    /// of screen), gated by the flag conditions below. @46.
+    /// @46: 1-based index into STR# 7101, radio message gated by flags.
     public let hailQuote: Int
-    /// `LinkMission`: `mïsn` id offered when this ship is hailed or boarded. @48.
+    /// @48: mïsn id offered on hail or board.
     public let linkMission: Int
-    /// `Flags`: behaviour bits (grudge, quote conditions, mission handling). @50.
+    /// @50.
     public let flags: UInt16
-    /// `Flags2` (payload +0x17e, runtime +0x16): 0x0001 spawns the ship with
-    /// no fuel (`Pers_SpawnShipFromPersDef` 0x004235c0).
+    /// Payload +0x17e, runtime +0x16: 0x0001 spawns with no fuel (0x004235c0).
     public let flags2: UInt16
-    /// `ActiveOn`: NCB test expression gating whether this person can appear. @52.
+    /// @52: NCB test.
     public let activeOn: String
-    /// `GrantClass` (Bible): "The class of outfit item given out by this person's
-    /// ship when boarded by the player" — an `oütf.ItemClass` value. 0/-1 =
-    /// nothing. @308.
+    /// @308: oütf ItemClass, 0/-1 = none.
     public let grantClass: Int
-    /// `GrantProb`: percent chance (0-100) of granting any items when boarded. @312.
+    /// @312, percent.
     public let grantProb: Int
-    /// `GrantCount`: max items given; the actual count is between
-    /// `GrantCount/2` and `GrantCount` (Bible). @310.
+    /// @310: actual count is GrantCount/2...GrantCount.
     public let grantCount: Int
-    /// `Color` @378: the ship's 15-bit 0RRRRRGGGGGBBBBB tint; 0 means none
-    /// (the original's ship tint resolver 0x0046e470 then uses neutral).
+    /// @378: 15-bit RGB tint; 0 = neutral (0x0046e470).
     public let color: Int
 
     public init(_ r: Resource) {
@@ -120,7 +97,7 @@ public struct PersRes {
         linkMission = pi16(d, 48)
         flags = pu16(d, 50)
         activeOn = pcstr(d, 52, 255)
-        // A class below 1 voids the whole grant, as the original's loader does.
+        // The original's loader voids the whole grant for a class below 1.
         let itemClass = pi16(d, 308)
         grantClass = itemClass < 1 ? -1 : itemClass
         grantCount = itemClass < 1 ? 0 : max(0, pi16(d, 310))
@@ -129,37 +106,21 @@ public struct PersRes {
         color = Int(pu16(d, 378))
     }
 
-    /// True if boarding this person can yield outfit loot (`GrantClass` set and a
-    /// nonzero grant chance).
     public var grantsLoot: Bool { grantClass > 0 && grantProb > 0 && grantCount > 0 }
 
-    // Flags (Bible përs.Flags @50):
-    /// 0x0001 — holds a grudge if attacked; then attacks the player everywhere.
     public var holdsGrudge: Bool { flags & 0x0001 != 0 }
-    /// 0x0002 — uses an escape pod & has an afterburner.
     public var usesEscapePod: Bool { flags & 0x0002 != 0 }
-    /// 0x0004 — only show HailQuote when the ship has a grudge against the player.
     public var hailQuoteWhenGrudge: Bool { flags & 0x0004 != 0 }
-    /// 0x0008 — only show HailQuote when the ship likes the player.
     public var hailQuoteWhenLikes: Bool { flags & 0x0008 != 0 }
-    /// 0x0010 — only show HailQuote when the ship begins to attack the player.
     public var hailQuoteWhenAttacking: Bool { flags & 0x0010 != 0 }
-    /// 0x0020 — only show HailQuote when the ship is disabled.
     public var hailQuoteWhenDisabled: Bool { flags & 0x0020 != 0 }
-    /// 0x0040 — accepting its LinkMission replaces this ship with the
-    /// mission's special ship (when the mission has one), at the same spot.
+    /// Swapped for the mission's special ship, at the same spot.
     public var replacedByMissionShip: Bool { flags & 0x0040 != 0 }
-    /// 0x0080 — only show the quote once.
     public var quoteOnce: Bool { flags & 0x0080 != 0 }
-    /// 0x0100 — deactivate the person after accepting its LinkMission.
     public var deactivateAfterMission: Bool { flags & 0x0100 != 0 }
-    /// 0x0200 — offer LinkMission when boarding rather than hailing.
     public var offerMissionOnBoard: Bool { flags & 0x0200 != 0 }
-    /// 0x0400 — don't show the quote when the LinkMission isn't available.
     public var noQuoteWithoutMission: Bool { flags & 0x0400 != 0 }
-    /// 0x0800 — the ship leaves after its LinkMission is accepted.
     public var leaveAfterMission: Bool { flags & 0x0800 != 0 }
-    /// 0x8000 — show disaster info when hailed.
     public var showsDisasterInfo: Bool { flags & 0x8000 != 0 }
 }
 
@@ -167,18 +128,11 @@ extension NovaGame {
     public func pers(_ id: Int) -> PersRes? { resources.resource(NovaType.pers, id).map(PersRes.init) }
     public func perses() -> [PersRes] { resources.resources(of: NovaType.pers).map(PersRes.init) }
 
-    /// The outfit ids classified `itemClass` (`oütf.ItemClass`) — the pool a
-    /// `përs` grant draws from. Sorted for determinism.
     public func outfits(ofClass itemClass: Int) -> [Int] {
         guard itemClass > 0 else { return [] }
         return outfits().filter { $0.itemClass == itemClass }.map(\.id).sorted()
     }
 
-    /// Resolve a `përs` boarding grant deterministically from `seed`: returns the
-    /// list of outfit ids the person hands over. Empty if the roll fails, the
-    /// person grants no loot, or its class has no matching outfits. Per the Bible:
-    /// grant with `GrantProb`% chance, then between `GrantCount/2` and
-    /// `GrantCount` random outfits of `GrantClass`.
     public func personBoardingGrant(_ pers: PersRes, seed: UInt64) -> [Int] {
         guard pers.grantsLoot else { return [] }
         let pool = outfits(ofClass: pers.grantClass)

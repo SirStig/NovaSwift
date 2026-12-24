@@ -2,7 +2,7 @@ import XCTest
 import Foundation
 @testable import NovaSwiftNet
 
-/// A transport whose peer "1" is the relay server (like ENet) and that lets a test inject packets "from" any peer.
+/// Peer "1" is the relay server, as in ENet.
 final class FakeRelayTransport: Transport {
     let localPeerID: PeerID
     var connectedPeers: [PeerID] = ["1"]
@@ -31,11 +31,9 @@ final class SessionSecurityTests: XCTestCase {
         s.onMisbehavior = { p, w, _ in reports.append((p, w)) }
         t.inject(.presence(PlayerPresence(playerID: "2000", name: "Eve", currentSystemID: 5)), from: "2000")
         XCTAssertEqual(s.presence["2000"]?.name, "Eve")
-        // Eve claims Bob is in her system: refused.
         t.inject(.presence(PlayerPresence(playerID: "3000", name: "Bob", currentSystemID: 5)), from: "2000")
         XCTAssertNil(s.presence["3000"])
         XCTAssertEqual(reports.first?.0, "2000")
-        // Out-of-range system ids and BBCode names are rejected / neutralised.
         t.inject(.presence(PlayerPresence(playerID: "2000", name: "Eve", currentSystemID: -7)), from: "2000")
         XCTAssertEqual(s.presence["2000"]?.currentSystemID, 5)
         t.inject(.presence(PlayerPresence(playerID: "2000", name: "[color=red]Eve[/color]\u{202E}", currentSystemID: 5)), from: "2000")
@@ -47,10 +45,8 @@ final class SessionSecurityTests: XCTestCase {
         var got: [ChatMessage] = []
         s.onChat = { got.append($0) }
         t.inject(.presence(PlayerPresence(playerID: "2000", name: "Eve", currentSystemID: 9)), from: "2000")
-        // Forged sender id: dropped.
         t.inject(.chat(ChatMessage(playerID: "3000", senderName: "Bob", text: "hi")), from: "2000")
         XCTAssertTrue(got.isEmpty)
-        // A lying name is replaced by the presence name; control characters go; length is capped.
         t.inject(.chat(ChatMessage(playerID: "2000", senderName: "[Server]", text: "hello\u{202E}\n" + String(repeating: "z", count: 500))), from: "2000")
         XCTAssertEqual(got.count, 1)
         XCTAssertEqual(got[0].senderName, "Eve")
@@ -111,7 +107,6 @@ final class SessionSecurityTests: XCTestCase {
         XCTAssertEqual(s.sessionRules, .fullStakes)
         t.inject(.kick("1000"), from: "1")
         XCTAssertTrue(kicked)
-        // Absurd game speeds are refused even from the host.
         var bad = SessionRules.safe; bad.gameSpeedMultiplier = 100
         t.inject(.sessionRules(bad), from: "1")
         XCTAssertEqual(s.sessionRules, .fullStakes)
@@ -121,15 +116,13 @@ final class SessionSecurityTests: XCTestCase {
         let (s, t) = make()   // we are 1000 in system 5
         var received: [[Int]] = []
         s.onNCB = { bits, _ in received.append(bits) }
-        // (ids compare as strings) 2000 > 1000, so WE are the authority: nobody may push bits at us.
+        // Ids compare as strings, so "2000" > "1000": we are authority.
         t.inject(.presence(PlayerPresence(playerID: "2000", name: "Eve", currentSystemID: 5)), from: "2000")
         t.inject(.ncb(NCBUpdate(setBits: [1, 2])), from: "2000")
         XCTAssertTrue(received.isEmpty)
-        // 100 joins with a smaller id: it is the authority now.
         t.inject(.presence(PlayerPresence(playerID: "100", name: "Cap", currentSystemID: 5)), from: "100")
         t.inject(.ncb(NCBUpdate(setBits: [1, -4, 100_000, 7, 7])), from: "100")
         XCTAssertEqual(received, [[1, 7]])
-        // A player in another system can't either.
         t.inject(.presence(PlayerPresence(playerID: "60", name: "Far", currentSystemID: 77)), from: "60")
         t.inject(.ncb(NCBUpdate(setBits: [3])), from: "60")
         XCTAssertEqual(received.count, 1)
@@ -205,7 +198,6 @@ final class SessionSecurityTests: XCTestCase {
             }
             t.injectRaw(Data(bytes), from: ["2000", "3000", "1"][i % 3])
         }
-        // Still functional afterwards.
         t.inject(.presence(PlayerPresence(playerID: "4000", name: "Zed", currentSystemID: 1)), from: "4000")
         XCTAssertEqual(s.presence["4000"]?.name, "Zed")
     }

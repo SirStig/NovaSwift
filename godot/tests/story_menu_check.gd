@@ -1,7 +1,4 @@
-# Headless drive of the story screens' focus navigation and input handling: the
-# landing mission offer (modal, owns input), the Mission BBS (list focus, stepping
-# presents a listing, accept action, reopen), the Bar + Holovid, and the Player /
-# Mission Info window. Run like story_selfcheck.gd. Prints STORY MENU CHECK: PASS / FAIL.
+# Run like story_selfcheck.gd.
 extends SceneTree
 
 const Spaceport = preload("res://screens/Spaceport.gd")
@@ -37,7 +34,6 @@ func _focus_text() -> String:
 	return "" if f == null else (f.text if "text" in f else str(f))
 
 
-# Read every pending story text, as a player pressing OK.
 func _clear_texts(ss) -> int:
 	var n := 0
 	while nova.story_text_pending() or ss._modal != null:
@@ -79,7 +75,6 @@ func _init() -> void:
 	sp.open()   # the landing roll offers the main spaceport's next mission
 	await _frames()
 
-	# --- landing offer: a modal that owns input
 	if ss._modal != null:
 		_check("offer dialog: a button has focus", root.gui_get_focus_owner() is BaseButton, _focus_text())
 		var before := launches
@@ -101,7 +96,6 @@ func _init() -> void:
 	_check("hub focuses a service button", sp._screen == "hub" and root.gui_get_focus_owner() is BaseButton, _focus_text())
 	_check("no launch yet", launches == 0)
 
-	# --- Mission BBS
 	sp._open_bbs()
 	await _frames()
 	_check("BBS opens", sp._screen == "bbs")
@@ -130,7 +124,6 @@ func _init() -> void:
 		await _frames()
 	_check("BBS: ui_cancel -> landing screen", sp._screen == "hub")
 
-	# --- Bar and Holovid
 	sp._show_bar()
 	await _frames()
 	_check("bar: a button has focus", root.gui_get_focus_owner() is BaseButton, _focus_text())
@@ -151,7 +144,6 @@ func _init() -> void:
 	await _frames()
 	_check("bar: ui_cancel -> landing screen", sp._screen == "hub" and launches == 0)
 
-	# --- Player Info / Mission Info
 	ss.open_info("missions")
 	await _frames()
 	_check("info window opens with a focused button", ss._info != null and root.gui_get_focus_owner() is BaseButton, _focus_text())
@@ -166,7 +158,6 @@ func _init() -> void:
 	_check("info: general tab builds", ss._info != null)
 	ss.close_info()
 
-	# --- finally B on the landing screen launches
 	_key("ui_cancel")
 	await _frames()
 	_check("landing screen: ui_cancel (B) requests launch", launches == 1)

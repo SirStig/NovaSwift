@@ -3,17 +3,9 @@ import NovaSwiftStory
 import SpriteKit
 import Combine
 
-/// A full-screen, self-contained flight-training session. It reuses the real
-/// flight simulation (`GameScene`) through a throwaway `GameHost` sandbox — so
-/// the controls are exactly the ones the player will use in the game and honour
-/// their control scheme / key bindings — but wires none of the pilot-save hooks,
-/// makes the trainee invulnerable, and never persists anything. A coaching
-/// overlay walks through flying, turning, targeting, firing, switching weapons
-/// and landing, advancing as it observes each action in the live scene.
+/// Flight training in a throwaway `GameHost` sandbox: invulnerable, no save hooks, nothing persisted.
 struct TutorialContainerView: View {
     @EnvironmentObject private var model: AppModel
-    /// Label for the final "you're done" button and what happens after (set by
-    /// the presenter — begin play for a new pilot, or return to the menu).
     var finishLabel: String = "Done"
     var onFinish: () -> Void
 
@@ -21,13 +13,10 @@ struct TutorialContainerView: View {
     @StateObject private var run = TutorialRun()
     @FocusState private var focused: Bool
 
-    // Per-step baselines for the goals measured relative to where a step began.
     @State private var distanceSinceBaseline: Double = 0
     @State private var baselineHeading: Double = 0
     @State private var lastSampledPos: CGPoint?
 
-    /// Polls the sandbox scene for objective completion. 5 Hz is plenty for
-    /// "did they move / turn / lock a target" and costs almost nothing.
     private let ticker = Timer.publish(every: 0.2, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -69,8 +58,7 @@ struct TutorialContainerView: View {
             let built = GameHost.makeTrainingHost(model: model)
             host = built
             guard let built else { return }
-            // Capture the run object (not `self`) so the scene's stored closure
-            // can't form a retain cycle through `@State host` and leak the sandbox.
+            // Capture `run`, not `self`, or the scene's closure retains the sandbox via `@State host`.
             let tutorialRun = run
             built.scene.onPlayerFired = { tutorialRun.complete(.fire) }
             built.scene.tapToFlyEnabled = (model.settings.controlScheme == .tapToTurn)
@@ -131,8 +119,7 @@ struct TutorialContainerView: View {
         model.settings.modernHUD ? nil : host?.hudStyle
     }
 
-    /// The width the authentic status bar reserves on the right, matching
-    /// `GameContainerView.sidebarWidth` so the play viewport lines up.
+    /// Matches `GameContainerView.sidebarWidth`.
     private func sidebarWidth(_ size: CGSize, _ style: AuthenticHUDStyle?) -> CGFloat {
         guard let style, style.nativeSize.height > 0 else { return 0 }
         let scale = size.height / style.nativeSize.height
@@ -140,7 +127,6 @@ struct TutorialContainerView: View {
     }
 
 
-    /// A trimmed subset of the flight container's input.
     private func handleDiscrete(_ action: GameAction) {
         guard let scene = host?.scene else { return }
         switch action {
@@ -159,17 +145,13 @@ struct TutorialContainerView: View {
         case .selectSecondaryPrev:
             if scene.cycleSecondaryWeapon(forward: false) != nil { run.complete(.changeWeapon) }
         default:
-            // Map / jump / hail / board and friends are intentionally inert in the
-            // sandbox — the tutorial keeps the player on flying, fighting and
-            // landing, and never leaves the training system.
             break
         }
     }
 
     private func landAttempt() {
         guard let scene = host?.scene else { return }
-        // The sandbox skips the request/clearance exchange: a press inside the
-        // 250 px arm counts as already cleared.
+        // The sandbox skips clearance: a press within 250 px counts as cleared.
         if let sel = scene.selectNearestLandableIfNoneSelected(), scene.isWithinClearanceRange(sel) {
             scene.requestLandingClearance(sel, clearedNow: true)
         }
@@ -180,7 +162,6 @@ struct TutorialContainerView: View {
     }
 
 
-    /// Sampled at 5 Hz: accumulates travel and checks the current step's goal.
     private func sample() {
         guard let ship = host?.scene.playerShip, !run.finished else { return }
         let pos = CGPoint(x: ship.position.x, y: ship.position.y)
@@ -206,9 +187,7 @@ struct TutorialContainerView: View {
         }
     }
 
-    /// Claim keyboard focus for the flight scene (macOS), retrying a few times —
-    /// a single deferred set can lose the race before the focusable scene view has
-    /// entered the hierarchy, which would leave the ship unflyable by keyboard.
+    /// Retries: one deferred focus set can run before the scene view is in the hierarchy, leaving keyboard flight dead.
     private func grabFocus(attempt: Int = 0) {
         DispatchQueue.main.async {
             focused = true
@@ -225,7 +204,7 @@ struct TutorialContainerView: View {
         lastSampledPos = ship.map { CGPoint(x: $0.position.x, y: $0.position.y) }
     }
 
-    /// Shortest signed angular difference `a - b`, wrapped to (-π, π].
+    /// `a - b` wrapped to (-π, π].
     private func angleDelta(_ a: Double, _ b: Double) -> Double {
         var d = (a - b).truncatingRemainder(dividingBy: 2 * .pi)
         if d > .pi { d -= 2 * .pi }

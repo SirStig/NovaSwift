@@ -1,18 +1,5 @@
-# NOVA Swift — NovaSwift UI kit: vector glyphs standing in for the Apple app's SF Symbols.
-#
-# Godot has no SF Symbols, so every symbol the Apple screens use is redrawn here as a few strokes
-# and fills on a 24 x 24 grid and rasterised (4x supersampled) into an ImageTexture of any size and
-# colour. Textures work with Button.icon / TextureRect, so they also compose in the headless
-# preview (tests/UiCompose.gd), unlike custom _draw.
-#
-#   Icons.texture("trash", 16, Color.RED)      -> ImageTexture
-#   Icons.image("checkmark.bold", 16, Color.BLACK) -> Image
-#   Icons.has("trash")
-#
-# Ops (24-grid coordinates):  ["L", width, [x, y, x, y, ...]] round-capped polyline ·
-# ["P", [x, y, ...]] filled polygon · ["C", cx, cy, r, width] ring (width 0 = disc) ·
-# ["R", x, y, w, h, radius, width] rounded rectangle (width 0 = filled) ·
-# ["A", cx, cy, r, from_deg, to_deg, width] arc. An op name starting with "-" erases instead.
+# Stand-ins for SF Symbols on a 24x24 grid.
+# Ops: L polyline, P polygon, C ring (width 0 = disc), R rounded rect, A arc; "-" prefix erases.
 extends RefCounted
 
 const SVG = preload("res://ui/novaswift/NovaSVG.gd")
@@ -108,8 +95,7 @@ static func texture(name: String, px := 16, color := Color.WHITE) -> Texture2D:
 	return ImageTexture.create_from_image(image(name, px, color))
 
 
-## The glyph rasterised at `px` x `px`: the SVG version (NovaSVG.gd) when one exists, else the
-## stroke ops below (4x supersampled). Unknown names draw a small square.
+## SVG version if it exists, else stroke ops; unknown names draw a square.
 static func image(name: String, px := 16, color := Color.WHITE) -> Image:
 	if SVG.has(name):
 		return SVG.image(name, px, color)

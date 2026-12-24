@@ -6,27 +6,15 @@ import Foundation
 /// real, whether PvP and trade are allowed, and whether outcomes inside an
 /// authority's system carry back to a visitor's own galaxy.
 ///
-/// See `docs/MULTIPLAYER.md` → "Stakes / SessionRules".
+/// See `docs/development/MULTIPLAYER.md`.
 public struct SessionRules: Codable, Equatable, Sendable {
-    /// Damage from another player actually hurts your ship.
     public var pvpDamageReal: Bool
-    /// Being destroyed by / near another player is real death in your own game.
     public var deathReal: Bool
-    /// Co-op partners can hit each other.
     public var friendlyFire: Bool
-    /// Players may fire on one another at all.
     public var allowPvP: Bool
-    /// Players may trade credits / cargo / outfits.
     public var allowTrade: Bool
-    /// Outcomes in an authority's system (kills, loot) carry back to a visitor's
-    /// own galaxy.
     public var carryEncounter: Bool
-    /// The host's `GameSettings.gameSpeed.multiplier` (physics-timestep scale),
-    /// pushed to every guest so the whole lobby's ships, weapons and regen run
-    /// on one shared clock. Each device previously applied its own local
-    /// setting, which let two sims silently drift apart (see
-    /// `SystemSyncCoordinator.reconcileOwnShip`) whenever players had picked
-    /// different speeds — this makes speed a session-wide rule like the others.
+    /// Host's `GameSettings.gameSpeed.multiplier`, pushed to all guests; differing speeds make sims drift.
     public var gameSpeedMultiplier: Double
 
     public init(pvpDamageReal: Bool, deathReal: Bool, friendlyFire: Bool,
@@ -41,13 +29,10 @@ public struct SessionRules: Codable, Equatable, Sendable {
         self.gameSpeedMultiplier = gameSpeedMultiplier
     }
 
-    /// Sparring / safe: players can fight but nothing hurts for real.
     public static let safe = SessionRules(
         pvpDamageReal: false, deathReal: false, friendlyFire: false,
         allowPvP: true, allowTrade: true, carryEncounter: false)
 
-    /// Full stakes: your ship is your real ship — damage and death count, and
-    /// encounter outcomes carry back.
     public static let fullStakes = SessionRules(
         pvpDamageReal: true, deathReal: true, friendlyFire: true,
         allowPvP: true, allowTrade: true, carryEncounter: true)

@@ -4,7 +4,7 @@ import NovaSwiftKit
 import NovaSwiftEngine
 @testable import NovaSwiftStory
 
-/// Batch 4 of FIDELITY_PLAN.md: the original's trade center, landing gates,
+/// Batch 4 of ENGINE_RULES.md: the original's trade center, landing gates,
 /// shipyard pricing, outfit resale, escort cap, refuelling, bribes, the bar's
 /// racing bet and the tribble cadence. Expected numbers come from the plan's
 /// exe readings; the shipyard rounding table was run through the original
@@ -97,7 +97,7 @@ final class EconomyFidelityTests: XCTestCase {
     // MARK: EC-09 · shipyard price
 
     func testScaledPurchasePriceMatchesTheOriginal() {
-        // (price, rank scale, item tech, stellar tech) → 0x0049d640 under the oracle.
+        // (price, rank scale, item tech, stellar tech) → 0x0049d640.
         let table: [(Int, Float, Int, Int, Int)] = [
             (14000, 1.0, 3, 5, 13100), (14000, 1.0, 5, 3, 14000), (14000, 0.9, 1, 1, 12500),
             (14000, 0.81, 1, 1, 11300), (99, 1.0, 1, 5, 99), (100, 1.0, 1, 5, 88),
@@ -154,7 +154,6 @@ final class EconomyFidelityTests: XCTestCase {
     private func tradeGame(extra: [Resource] = []) -> NovaGame {
         var strings: [UInt8] = [0, 6]
         for s in ["75", "350", "750", "900", "200", "550"] { strings.append(UInt8(s.utf8.count)); strings += Array(s.utf8) }
-        // Medical (index 2) Low at 130, High at 131; flags: exchange + nibbles.
         let medicalLow: UInt32 = 0x02 | (1 << 20)
         let medicalHigh: UInt32 = 0x02 | (4 << 20)
         return makeGame([
@@ -362,8 +361,6 @@ final class EconomyFidelityTests: XCTestCase {
     func testHiringRedrawsTheClassForTheDay() {
         let game = makeGame([pricedShip(128, cost: 1000, tech: 1, hireRandom: 50)])
         let ship = game.ship(128)!
-        // Find a day the class is on offer, hire it, and check the redraw is
-        // what decides the rest of that day.
         guard let day = (0..<200).first(where: { NovaGame.hireable(ship, day: $0) }) else { return XCTFail() }
         var state = PlayerState(credits: 10_000)
         XCTAssertTrue(PilotEconomy.hireEscort(&state, ship, day: day))
@@ -374,9 +371,7 @@ final class EconomyFidelityTests: XCTestCase {
 
     // MARK: EC-10 · crime revokes ranks
 
-    /// 0x00466fc0: a crime against an allied government revokes its
-    /// non-permanent ranks with Flags 0x0040, and those with 0x0004 only for a
-    /// disable or a kill; a permanent rank and an unrelated government's stay.
+    /// 0x00466fc0.
     func testCrimeRevokesCrimeSensitiveAlliedRanks() {
         let game = makeGame([govtResource(id: 128, classes: [1], allies: [2]),
                              govtResource(id: 129, classes: [2]),
@@ -409,8 +404,7 @@ final class EconomyFidelityTests: XCTestCase {
         XCTAssertEqual(PilotEconomy.cargoCapacity(state, galaxy: Galaxy(game: game)), 60)
     }
 
-    /// A departing freighter takes `trunc(tons × holds / fleet)` of each
-    /// non-mission stack (0x00469810); mission cargo stays.
+    /// 0x00469810.
     func testDepartingFreighterTakesItsShareOfTheCargo() {
         let game = makeGame([pricedShip(128, cost: 1, tech: 1, cargo: 50),
                              pricedShip(129, cost: 1, tech: 1, cargo: 30, inherentAI: 1),
@@ -419,7 +413,6 @@ final class EconomyFidelityTests: XCTestCase {
         state.registerEscort(shipType: 129, name: "A", origin: .hired)
         state.registerEscort(shipType: 130, name: "B", origin: .hired)
         state.cargo = [0: 45, 3: 9, 1001: 3]
-        // Fleet 50 + 30 + 20 = 100; the 30 t freighter leaves: ratio 0.3.
         PilotEconomy.transferCargoToEscort(&state, recipientHolds: 30, missionCargo: [3: 4],
                                           galaxy: Galaxy(game: game))
         XCTAssertEqual(state.cargo[0], 45 - 13)
@@ -427,8 +420,7 @@ final class EconomyFidelityTests: XCTestCase {
         XCTAssertEqual(state.cargo[1001], 3, "trunc(3 × 0.3) = 0")
     }
 
-    /// An unpaid freighter defects with its share of the hold, and one dialog
-    /// (STR# 2002 #302) says so.
+    /// STR# 2002 #302.
     func testDefectingFreighterTakesCargo() {
         var strs = [String](repeating: "", count: 303)
         strs[301] = "Due to lack of pay, one of your escorts has defected."
@@ -457,9 +449,7 @@ final class EconomyFidelityTests: XCTestCase {
         return Resource(type: r.type, id: r.id, name: r.name, data: Data(b))
     }
 
-    /// Sale and upgrade are exclusive marks processed when leaving a shipyard
-    /// stellar (0x004229d0): sales first, then affordable upgrades; an
-    /// unaffordable upgrade stays marked; two transactions cost one day.
+    /// 0x004229d0.
     func testEscortMarksAreProcessedAtAShipyard() {
         var strs = [String](repeating: "", count: 301)
         strs[31] = "credit"; strs[32] = "credits"
@@ -546,8 +536,6 @@ final class EconomyFidelityTests: XCTestCase {
         let first = bet.race(pick: 2, wager: 1000) { _ in rolls.removeFirst() }
         XCTAssertEqual(first.winner, 2)
         XCTAssertEqual(first.payout, 4000, "a win pays four times the wager")
-        // The first roll repeats last race's winner: the re-roll can match
-        // neither it nor the pick, so the bet is lost.
         rolls = [2, 2, 1, 3]
         let second = bet.race(pick: 1, wager: 1000) { _ in rolls.removeFirst() }
         XCTAssertEqual(second.winner, 3)
@@ -678,7 +666,7 @@ final class EconomyFidelityTests: XCTestCase {
         XCTAssertFalse(panic.rollsSelfDestruct { _ in 0 }, "one roll per loot action")
     }
 
-    /// D-12: price nibbles decode by bit priority 1 → 2 → 4 (0x00469d30).
+    /// D-12: bit priority 1, 2, 4 (0x00469d30).
     func testPriceNibbleDecodesByBitPriority() {
         XCTAssertEqual(PriceLevel(nibble: 1), .low)
         XCTAssertEqual(PriceLevel(nibble: 3), .low)

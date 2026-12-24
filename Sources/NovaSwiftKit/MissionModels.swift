@@ -4,7 +4,7 @@ import Foundation
 // ränk, dësc, STR#. Field offsets are the on-disk byte layout (big-endian),
 // VERIFIED empirically against the real EV Nova data (791 mïsn / 125 crön /
 // 31 ränk) and cross-checked against the ResForge NovaTools TMPL definitions.
-// See docs/DATA_FORMAT.md and docs/MISSIONS.md.
+// See docs/reverse-engineering/RESOURCE_FIELDS.md.
 //
 // All multi-byte fields are big-endian (classic Mac / QuickDraw). The bit
 // expression strings (AvailBits, OnAccept, …) are NUL-terminated Mac Roman
@@ -33,7 +33,6 @@ import Foundation
     return Int(Int32(bitPattern: v))
 }
 
-/// Read an 8-byte big-endian bitmask (QB64 `Contribute`/`Require` fields).
 @inline(__always) private func mu64(_ d: Data, _ off: Int) -> UInt64 {
     guard off >= 0, off + 8 <= d.count else { return 0 }
     let base = d.startIndex + off
@@ -42,8 +41,6 @@ import Foundation
     return v
 }
 
-/// Read a NUL-terminated Mac Roman C-string from a fixed-size field at `off`,
-/// reading at most `maxLen` bytes. Trailing garbage after the NUL is ignored.
 @inline(__always) private func cstr(_ d: Data, _ off: Int, _ maxLen: Int) -> String {
     guard off >= 0, off < d.count else { return "" }
     let start = d.startIndex + off
@@ -61,7 +58,6 @@ import Foundation
 
 // MARK: mïsn — mission
 
-/// Where a mission's special ships should try to accomplish their goal.
 public enum MissionShipGoal: Int, Sendable {
     case none = -1
     case destroy = 0
@@ -74,8 +70,8 @@ public enum MissionShipGoal: Int, Sendable {
 }
 
 /// `mïsn.ShipBehav`: an AI override applied to a mission's special ships that
-/// replaces their normal `düde`/hull disposition (Nova Bible; see
-/// docs/AI_GROUND_TRUTH.md §6 item 12). Distinct from `MissionShipGoal`, which
+/// replaces their normal `düde`/hull disposition (Nova Bible).
+/// Distinct from `MissionShipGoal`, which
 /// says what the *player* must do to those ships — this says how the ships
 /// themselves behave.
 public enum MissionShipBehavior: Int, Sendable {
@@ -87,7 +83,6 @@ public enum MissionShipBehavior: Int, Sendable {
     public init(raw: Int) { self = MissionShipBehavior(rawValue: raw) ?? .standard }
 }
 
-/// Where the cargo (if any) is picked up.
 public enum MissionCargoPickup: Int, Sendable {
     case none = -1
     case atStart = 0
@@ -95,14 +90,12 @@ public enum MissionCargoPickup: Int, Sendable {
     case onSpecialShip = 2
 }
 
-/// Where the cargo (if any) is dropped off.
 public enum MissionCargoDropoff: Int, Sendable {
     case none = -1
     case atTravelStellar = 0
     case atReturnStellar = 1
 }
 
-/// Where a mission is offered from.
 public enum MissionOfferLocation: Int, Sendable {
     case missionComputer = 0
     case bar = 1
@@ -114,20 +107,10 @@ public enum MissionOfferLocation: Int, Sendable {
     case unknown = -1
 }
 
-/// A decoded `mïsn` resource — one mission definition.
-///
-/// This is the *static* definition. Runtime progress (accepted? objective met?)
-/// lives in `NovaSwiftStory.ActiveMission`, keyed by this mission's `id`.
-///
-/// Field layout verified against the real game's 791 missions (each 1970 bytes):
-/// a fixed 92-byte header, then seven 255-byte NCB strings, an 8-byte Require
-/// mask + 2-byte date-increment wedged between OnAbort and OnShipDone, then the
-/// button texts and display weight.
+/// 1970 bytes: 92-byte header, seven 255-byte NCB strings, Require(8) + date increment(2) between OnAbort and OnShipDone, then button texts and weight.
 public struct MissionRes: Sendable {
     public let id: Int
     public let name: String
-    /// Which plug-in contributed this mission's currently-active definition
-    /// (`""` = base game). See `Resource.pluginID`.
     public let sourcePlugin: String
 
     public let availStellar: Int      // spob/special code where offered (-1 = any inhabited)
@@ -150,7 +133,6 @@ public struct MissionRes: Sendable {
     public let compRewardGovt: Int    // govt whose standing improves on completion
     public let compLegalReward: Int   // legal-record change on completion
 
-    // Special ships (the mission's "target"/escort ships)
     public let shipCount: Int
     public let shipSystem: Int
     public let shipDude: Int
@@ -162,7 +144,6 @@ public struct MissionRes: Sendable {
     public let auxShipDude: Int
     public let auxShipSystem: Int
 
-    // Text (dësc / STR# resource ids; -1 = none)
     public let shipSubtitleStrID: Int
     public let briefText: Int
     public let quickBriefText: Int
@@ -179,7 +160,6 @@ public struct MissionRes: Sendable {
     public let flags2: Int
     public let datePostIncrement: Int // days the galaxy clock advances on completion
 
-    // Control-bit side effects (NCB set expressions)
     public let onAccept: String
     public let onRefuse: String
     public let onSuccess: String
@@ -191,48 +171,36 @@ public struct MissionRes: Sendable {
     /// cron `Contribute` fields) for this mission to be available at all — a gate
     /// distinct from, and additional to, `availBits`'s NCB test. Verified against
     /// the `mïsn` TMPL (#510): `Require@1622` sits between `OnAbort` (ending at
-    /// 1367+255=1622) and `DatePostIncrement@1630`. See docs/reverse-engineering/GOVERNMENT.md §4.4.
+    /// 1367+255=1622) and `DatePostIncrement@1630`.
     public let require: UInt64
 
     public let acceptButton: String
     public let refuseButton: String
     public let displayWeight: Int
 
-    // Named flag bits (subset that matters to the runtime).
     public var autoAbortWhenStarted: Bool { flags1 & 0x0001 != 0 }
-    /// Boarding this mission's ship takes the original's stand-down branch
-    /// (0x0045a3d0): Flags 0x0001 and a single special ship.
+    /// 0x0045a3d0
     public var boardingStandsDown: Bool   { autoAbortWhenStarted && shipCount == 1 }
-    /// Flags 0x0008: the mission costs a jump of fuel — handed to the ship
-    /// the player boards ("Fuel transfer complete", 0x0045a3d0) and drained
-    /// when the auto-abort resolves (0x00447d90).
+    /// Flags 0x0008: a jump of fuel goes to the boarded ship, drained on auto-abort (0x00447d90).
     public var costsJumpOfFuel: Bool      { flags1 & 0x0008 != 0 }
     public var cannotBeRefused: Bool      { flags1 & 0x0004 != 0 }
-    /// Flags 0x0010: auxiliary ships come back every visit, without limit
-    /// (the original never spends the aux budget, 0x0041d6e0).
+    /// Flags 0x0010: the aux budget is never spent (0x0041d6e0).
     public var infiniteAuxShips: Bool     { flags1 & 0x0010 != 0 }
     public var failIfScanned: Bool        { flags1 & 0x0020 != 0 }
     public var invisible: Bool            { flags1 & 0x0400 != 0 }
     public var requiresCargoSpace: Bool   { flags2 & 0x0001 != 0 }
     public var failIfPlayerDisabled: Bool { flags2 & 0x0004 != 0 }
 
-    /// True if this mission actually moves cargo. Bible: `CargoType -1` = no
-    /// special cargo and `CargoQty -1` = no cargo, so neither may become a
-    /// phantom ton via `abs(-1)`. `1000` (random standard commodity) and the
-    /// `<= -2` random tonnage codes both count as real cargo.
+    /// -1 means none for both; don't `abs(-1)` into a ton. 1000 and <= -2 are real cargo.
     public var carriesCargo: Bool { cargoType >= 0 && cargoQty != -1 && cargoQty != 0 }
 
-    /// The conventional "offer text" `dësc` id EV Nova shows in the mission
-    /// listing: 3872 + the mission id (verified: mïsn 128 → dësc 4000).
+    /// 3872 + mission id (mïsn 128 → dësc 4000).
     public var offerTextID: Int { 3872 + id }
 
-    /// True if this mission has a special-ship objective the player must fulfil
-    /// in space (destroy/board/escort/…), as opposed to a pure cargo run.
     public var hasShipObjective: Bool {
         shipCount > 0 && shipGoal != MissionShipGoal.none
     }
 
-    /// The AI override to apply to this mission's special ships (`ShipBehav`).
     public var shipBehaviorMode: MissionShipBehavior { MissionShipBehavior(raw: shipBehavior) }
 
     public init(_ r: Resource) {
@@ -242,7 +210,6 @@ public struct MissionRes: Sendable {
         let d = r.data
 
         availStellar   = mi16(d, 0)
-        // 2: unused
         availLocation  = MissionOfferLocation(rawValue: mi16(d, 4)) ?? .unknown
         availRecord    = mi16(d, 6)
         availRating    = mi16(d, 8)
@@ -254,7 +221,6 @@ public struct MissionRes: Sendable {
         cargoPickup    = MissionCargoPickup(rawValue: mi16(d, 20)) ?? .none
         cargoDropoff   = MissionCargoDropoff(rawValue: mi16(d, 22)) ?? .none
         scanMask       = mu16(d, 24)
-        // 26: unused
         pay            = mi32(d, 28)
         shipCount      = mi16(d, 32)
         shipSystem     = mi16(d, 34)
@@ -275,22 +241,16 @@ public struct MissionRes: Sendable {
         timeLimit      = mi16(d, 64)
         canAbort       = mi16(d, 66) != 0
         shipDoneText   = mi16(d, 68)
-        // 70: unused
         auxShipCount   = mi16(d, 72)
         auxShipDude    = mi16(d, 74)
         auxShipSystem  = mi16(d, 76)
-        // 78: unused. Flags/Flags2/RefuseText/AvailShipType offsets match the
-        // original's mïsn reader (Flags @0x50, Flags2 @0x52, RefuseText @0x58,
-        // AvailShipType @0x5A); reading them two bytes early left Flags as zero
-        // in all 791 stock missions and put Flags into flags2.
+        // Offsets match the original's reader (Flags @0x50, Flags2 @0x52, RefuseText @0x58, AvailShipType @0x5A).
         flags1         = mu16(d, 80)
         flags2         = mu16(d, 82)
-        // 84,86: unused
         refuseText     = mi16(d, 88)
         availShipType  = mi16(d, 90)
 
-        // Seven 255-byte NCB strings; Require(8) + datePostIncrement(2) sit
-        // between OnAbort and OnShipDone.
+        // Require(8) and datePostIncrement(2) sit between OnAbort and OnShipDone.
         availBits  = cstr(d, 92,   255)
         onAccept   = cstr(d, 347,  255)
         onRefuse   = cstr(d, 602,  255)
@@ -321,12 +281,10 @@ public struct MissionRes: Sendable {
 /// "Wraith Change" (`swift run novaswift-extract raw "data/EV Nova" crön 128`):
 /// 822 bytes total, `newsGovts[0] == 130` (a real govt id) and
 /// `govtNewsStrs[0] == 15000` (a real `STR#` id) at their predicted offsets.
-/// See docs/reverse-engineering/EVENTS.md §5.
 public struct CronRes: Sendable {
     public let id: Int
     public let name: String
 
-    // Active window (0 = "any" / wildcard for that component).
     public let firstDay: Int, firstMonth: Int, firstYear: Int
     public let lastDay: Int, lastMonth: Int, lastYear: Int
     public let random: Int          // % chance per eligible day
@@ -342,17 +300,12 @@ public struct CronRes: Sendable {
 
     /// @790, 8 bytes: bits this event contributes (while active) toward other
     /// resources' `Require` gates (`oütf.Require`, `mïsn.Require`, `gövt.Require`).
-    /// See docs/reverse-engineering/GOVERNMENT.md §4.4.
     public let contribute: UInt64
-    /// @798, 8 bytes: bits that must be met (via the player's ship/outfit/rank
-    /// `Contribute` fields) for this cron to be allowed to activate at all —
-    /// a capability gate distinct from `enableOn`'s control-bit test.
+    /// @798, 8 bytes; separate from `enableOn`.
     public let require: UInt64
-    /// @806, 4×2 bytes: `NewsGovt1-4` — up to four government ids that each get
-    /// their own "local news" feed while this event is active.
+    /// @806, 4×2 bytes.
     public let newsGovts: [Int]
-    /// @814, 4×2 bytes: `GovtNewsStr1-4` — the `STR#` id to randomly pick local
-    /// news text from, one per corresponding `newsGovts` slot.
+    /// @814, 4×2 bytes.
     public let govtNewsStrs: [Int]
 
     public var loopStartUntilFalse: Bool { flags & 0x0001 != 0 }
@@ -386,9 +339,7 @@ public struct CronRes: Sendable {
 
 // MARK: ränk — player standing with a government
 
-/// A decoded `ränk` resource: a title the player can hold with a government,
-/// carrying salary and privileges. Layout verified against the real game
-/// (31 ranks): Contribute(8) + Flags(2) sit between SalaryCap and the names.
+/// Contribute(8) + Flags(2) sit between SalaryCap and the names.
 public struct RankRes: Sendable {
     public let id: Int
     public let name: String
@@ -401,7 +352,6 @@ public struct RankRes: Sendable {
     /// @14, 8 bytes: bits this rank contributes (while active) toward other
     /// resources' `Require` gates — "prevent the player from buying certain
     /// items or doing certain missions until achieving a certain rank."
-    /// See docs/reverse-engineering/GOVERNMENT.md §4.4.
     public let contribute: UInt64
     public let flags: Int
     public let conversationName: String
@@ -430,32 +380,16 @@ public struct RankRes: Sendable {
 
 // MARK: dësc — description text
 
-/// A decoded `dësc` resource: a block of narrative text with an optional
-/// picture / movie. The description string is a leading NUL-terminated C-string
-/// at offset 0, followed by a fixed 36-byte trailer: a big-endian `u16` PICT
-/// resource id (0 = none) then an up-to-34-byte NUL-terminated Mac Roman movie
-/// filename (e.g. "Race 1.mov", zero-padded when absent or shorter). Verified
-/// against the base game's `dësc` records — e.g. #6094/#6309 ("Summer Bloom" /
-/// "Armor Repair Droids") are real referenced PICTs, and #32760-32763's trailers
-/// spell out "Race 1.mov".."Race 4.mov", the gambling holovid clips `GamblingView`
-/// already plays by that exact filename convention.
+/// Leading C string, then 36-byte trailer: u16 PICT (0 = none) and movie filename (up to 34 bytes).
 public struct DescRes: Sendable {
     public let id: Int
     public let text: String
-    /// The PICT resource id to show alongside this text in an offer/briefing
-    /// dialog, or `nil` when this description has no picture.
     public let pictureID: Int?
-    /// The movie filename (e.g. "Race 1.mov") this description points to, or
-    /// `nil` when it has none. Movie playback itself is out of scope here.
     public let movieFilename: String?
-    /// The dësc Flags short after the 32-byte MovieFile: 0x0001 plays the
-    /// movie after the text instead of before it. 0 when absent.
+    /// After the 32-byte MovieFile; 0 if absent.
     public let flags: Int
-    /// The movie plays after the text is dismissed (Flags 0x0001).
     public var moviePlaysAfterText: Bool { flags & 0x0001 != 0 }
-    /// Flags 0x0002: the movie plays at double size (`Ui_PlayMovieFileModal` 0x0049db00 `param_2`).
     public var movieDoubleSize: Bool { flags & 0x0002 != 0 }
-    /// Flags 0x0004: the movie blanks the whole screen first (`param_3`).
     public var movieFillsScreen: Bool { flags & 0x0004 != 0 }
 
     public init(_ r: Resource) {
@@ -475,15 +409,13 @@ public struct DescRes: Sendable {
         let movieStart = trailerStart + 2
         let name = cstr(d, d.distance(from: d.startIndex, to: movieStart),
                         min(32, d.distance(from: movieStart, to: d.endIndex)))
-        // A name of only control bytes / blanks (a few dësc records have a stray 0x01 here) names no file.
+        // Some records have a stray 0x01 here; treat as no file.
         movieFilename = name.trimmingCharacters(in: .controlCharacters.union(.whitespaces)).isEmpty ? nil : name
     }
 }
 
 // MARK: STR# — indexed string list
 
-/// A decoded `STR#` resource: a count-prefixed list of Pascal strings. Used for
-/// ship names, cargo types, comm/hail quotes, button labels, etc.
 public struct StringListRes: Sendable {
     public let id: Int
     public let name: String
@@ -493,8 +425,6 @@ public struct StringListRes: Sendable {
         self.id = id; self.name = name; self.strings = strings
     }
 
-    /// 1-based lookup (EV Nova indexes STR# entries from 1); returns nil if out
-    /// of range.
     public func string(at index1: Int) -> String? {
         let i = index1 - 1
         guard i >= 0, i < strings.count else { return nil }

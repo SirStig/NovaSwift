@@ -3,7 +3,6 @@ import NovaSwiftKit
 import NovaSwiftNet
 import NovaSwiftENet
 
-/// Who can join a hosted game (the Host form's single choice, instead of four separate screens).
 enum HostAudience: String, CaseIterable, Identifiable {
     case friends = "Friends"        // Game Center invite
     case publicLobby = "Online"     // Game Center + listed in the public CloudKit lobby list
@@ -20,7 +19,6 @@ enum HostAudience: String, CaseIterable, Identifiable {
     }
 }
 
-/// Everything the Host form collects.
 struct HostRequest {
     var audience: HostAudience
     var name: String
@@ -31,19 +29,10 @@ struct HostRequest {
     var announceOnLAN: Bool
 }
 
-/// Configure a lobby before it opens: its name and the session rules (stakes).
-/// Presented when you tap "Host a Lobby". Responsive — a scrolling stack that
-/// fits an iPhone and centres on larger screens.
 struct HostSetupView: View {
     @Environment(\.dismiss) private var dismiss
-    /// Offer the public-listing choice. Online only — a local lobby is already
-    /// only visible to the Wi-Fi network it's on, so there's nothing to opt into.
     var showsPublicListing = false
-    /// (lobbyName, rules, listPublicly) — start hosting. `listPublicly` is always
-    /// false unless `showsPublicListing`.
     var onHost: (String, SessionRules, Bool) -> Void
-    /// Non-empty: show the "Who can join" choice (and, for Direct / IP, port / password / players). The Host
-    /// button then calls `onHostRequest` instead of `onHost`.
     var audiences: [HostAudience] = []
     var onHostRequest: ((HostRequest) -> Void)? = nil
 
@@ -53,8 +42,7 @@ struct HostSetupView: View {
     @State private var maxPlayers = 4
     @State private var announceOnLAN = true
     @State private var lobbyName = ""
-    /// Off by default: publishing puts your pilot name and lobby name in a list
-    /// every player can read, and that should be a decision, not a surprise.
+    /// Off by default: publishing exposes pilot and lobby names to everyone.
     @State private var listPublicly = false
     @State private var preset: Preset = .fullStakes
     @State private var allowPvP = true
@@ -83,8 +71,6 @@ struct HostSetupView: View {
 
                     field(title: "Lobby Name") {
                         #if os(tvOS)
-                        // Cursor-clickable stand-in for the fullscreen
-                        // keyboard (see TVTextEntry.swift).
                         TVCursorTextField(placeholder: "e.g. \"Ares Rescue\"", text: $lobbyName)
                         #else
                         TextField("e.g. \"Ares Rescue\"", text: $lobbyName)
@@ -99,7 +85,6 @@ struct HostSetupView: View {
                     field(title: "Stakes") {
                         NovaSegmentedPicker(selection: $preset, options: Array(Preset.allCases)) { $0.rawValue }
                         .onChange(of: preset) { _, new in
-                            // Apply the preset's defaults, still tweakable below.
                             let r: SessionRules = new == .safe ? .safe : .fullStakes
                             allowPvP = r.allowPvP
                             friendlyFire = r.friendlyFire
@@ -204,7 +189,6 @@ struct HostSetupView: View {
             #endif
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
-        // Toolbar items are system chrome the cursor can't press: Ⓑ cancels instead.
         .cursorCancel { dismiss() }
         .novaResponsive()
         .preferredColorScheme(.dark)
@@ -234,9 +218,6 @@ struct HostSetupView: View {
     }
 }
 
-/// The in-session lobby roster: who's here, host moderation (kick / ban), the
-/// active rules, and Leave. Reached from the Multiplayer hub while a session is
-/// live. Responsive scrolling list.
 struct LobbyRosterView: View {
     @EnvironmentObject private var model: AppModel
     var onEnterFlight: () -> Void
@@ -331,7 +312,6 @@ struct LobbyRosterView: View {
         }
         .cursorScrollable()
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", action: onClose) } }
-        // Toolbar items are system chrome the cursor can't press: Ⓑ closes instead.
         .cursorCancel(onClose)
     }
 
@@ -356,10 +336,7 @@ struct LobbyRosterView: View {
 }
 
 #if canImport(CloudKit) && canImport(GameKit)
-/// Knocks from the public lobby list, and the gate itself: nobody advertised-to
-/// gets in until the host taps Accept here, which sends the Game Center invite
-/// that actually forms the connection. Only ever populated while hosting a lobby
-/// the player chose to list publicly.
+/// Accept sends the Game Center invite; only populated while publicly listed.
 private struct JoinRequestsCard: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var directory: OnlineLobbyDirectory
@@ -462,7 +439,7 @@ private struct PlayerRosterRow: View {
                 .buttonStyle(.novaPlain)
             }
             if canModerate {
-                // Two plain buttons, not a `Menu`: the cursor can't open a popup.
+                // The cursor can't open a `Menu`.
                 CursorButton(action: onKick) {
                     Image(systemName: "boot").font(.title3).foregroundStyle(.red.opacity(0.85))
                 }

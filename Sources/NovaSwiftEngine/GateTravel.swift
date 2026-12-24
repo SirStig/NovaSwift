@@ -2,10 +2,7 @@ import Foundation
 import NovaSwiftKit
 
 extension World {
-    /// Place the player where a gate transport puts them (`NovaTravel_CompleteRestrictedTravel`,
-    /// OS-06): at the destination gate's own position, facing its emergence angle
-    /// (else a random whole degree), at half the effective top speed. Returns the
-    /// heading used.
+    /// OS-06: at the gate, facing its emergence angle (else random), half top speed. Returns the heading.
     @discardableResult
     public func placePlayerEmergingFromGate(_ gate: StellarBody) -> Double {
         let ang = gate.gateEmergeAngle ?? Double(rng.range(360)) * .pi / 180

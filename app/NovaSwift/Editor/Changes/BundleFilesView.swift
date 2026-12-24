@@ -4,9 +4,6 @@ import AppKit
 import QuickLookUI
 import NovaSwiftKit
 
-/// Everything in the plug-in's folder that isn't resource data: fonts, movies, music, pilots,
-/// launchers, docs, images and `.nsx` graphics packs. Sizes are measured off the main actor;
-/// "Add File" copies into the folder, "Remove" moves to the Trash after confirmation.
 struct BundleFilesView: View {
     @ObservedObject var model: EditorModel
 
@@ -52,7 +49,6 @@ struct BundleFilesView: View {
         let group: Group
         let size: Int64
         let isDirectory: Bool
-        /// Resource files and `.nsx` packs are loaded into the document; they can be shown, not removed here.
         let removable: Bool
         var id: URL { url }
     }
@@ -265,7 +261,6 @@ struct BundleFilesView: View {
     }
 }
 
-/// Quick Look for bundle files via the shared preview panel.
 final class BundleQuickLook: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
     static let shared = BundleQuickLook()
     private var urls: [URL] = []

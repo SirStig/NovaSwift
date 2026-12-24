@@ -3,30 +3,17 @@ import NovaSwiftKit
 import NovaSwiftEngine
 import NovaSwiftStory
 
-// The spaceport sub-screens, each drawn on its own EV Nova frame PICT: the Trade
-// Center (8510), Outfitter (8502), Shipyard (8501) and Bar (8503). Item lists,
-// prices and descriptions all come from the player's own data.
-
-/// Default tons transacted per Buy/Sell tap. EV Nova buys one per click (and
-/// more while held); we default to a handful so trading a full hold isn't a
-/// hundred taps — but it's just the starting value for `TradeCenterView`'s
-/// quantity control, which the player can edit to an exact tonnage (real
-/// DITL #1003 "qty", the game's own type-an-amount prompt).
+/// Default tons per Buy/Sell tap; the original buys one per click.
 private let tradeStep = 10
 
-/// Outfitter/Shipyard item-grid metrics, verified against the vendored NovaJS
-/// reference (`nova/src/spaceport/item_grid.ts`: `TILE_SIZE = [83, 54]`,
-/// `BOX_COUNT = [4, 5]`) — a fixed 4×5 grid of 83×54 tiles that scrolls one
-/// ROW at a time (like the real game's up/down arrows), not page-by-page.
-/// The grid's own rect is DITL #1002/#1004 item 4: (9,8)-(342,279), 333×271.
+/// Fixed 4x5 grid of 83x54 tiles scrolling by row; DITL #1002/#1004 item 4: (9,8)-(342,279).
 private let gridTileSize = CGSize(width: 83, height: 54)
 private let gridCols = 4
 private let gridRows = 5
 private let gridSlotCount = gridCols * gridRows
 private let gridHeight = gridTileSize.height * CGFloat(gridRows)
 
-/// Arrow-key movement over the 4-wide shop grid (0x004903c0 / 0x00493fc0):
-/// returns the new index, or nil when the key is not an arrow.
+/// Arrow keys on the 4-wide shop grid (0x004903c0 / 0x00493fc0); nil if not an arrow.
 private func gridMove(_ key: KeyEquivalent, from index: Int, count: Int) -> Int? {
     let target: Int
     switch key {
@@ -40,19 +27,14 @@ private func gridMove(_ key: KeyEquivalent, from index: Int, count: Int) -> Int?
 }
 
 
-/// One row in the Trade dialog: a standard `Commodity` at its Low/Med/High
-/// price, or one of the two junk rows (a junk this stellar buys, priced high;
-/// one it sells, priced low). Both trade in either direction, as in the
-/// original (0x0048c730). Stored in `state.cargo` keyed by `cargoID` (0-5
-/// standard, 128+ junk).
+/// A commodity row or one of up to two junk rows, tradeable both ways (0x0048c730). `cargoID` keys `state.cargo`: 0-5 standard, 128+ junk.
 private struct TradeRow: Identifiable {
     let cargoID: Int
     let name: String
     let level: PriceLevel
     let price: Int
     var disaster = false
-    /// The two junk rows can name the same junk, so rows are keyed by
-    /// commodity and level.
+    /// Both junk rows can name the same junk, so key by commodity and level.
     var id: Int { cargoID * 8 + level.rawValue }
 }
 
@@ -61,25 +43,17 @@ struct TradeCenterView: View {
     let spob: SpobRes
     @ObservedObject var pilot: PilotStore
     let galaxy: Galaxy
-    /// Push a purchase/sale into the live HUD immediately (see
-    /// `SpaceportView.onLiveSync`) — cargo bought here changes `cargoFree`,
-    /// which the HUD's cargo readout needs to reflect right away.
     var onLiveSync: () -> Void = {}
     var onDone: () -> Void
     @Environment(\.novaTheme) private var theme
 
     @State private var selected = 0
-    /// Which of Buy/Sell the Alt-click quantity prompt (DLOG 1003) was opened
-    /// for. The prompt performs one transaction; a plain click always moves
-    /// `tradeStep` tons (0x0049e8e0 / 0x0048c730).
+    /// The quantity prompt (DLOG 1003) does one transaction; a plain click moves `tradeStep` tons (0x0049e8e0).
     @State private var qtyMode: TradeQtyMode?
     private enum TradeQtyMode { case buy, sell }
     @FocusState private var keysFocused: Bool
     private var game: NovaGame { graphics.game }
-    /// The trade center's rows (`LandedServices.tradeRows`): the price scale
-    /// follows the system reputation and domination, an active disaster
-    /// replaces a price, and at most one junk row each way. Rank `PriceMod`
-    /// never reaches commodities.
+    /// Prices follow reputation and domination; disasters override; rank `PriceMod` never applies to commodities.
     private var market: [TradeRow] {
         LandedServices.tradeRows(at: spob, state: pilot.state, game: game).map { row in
             let name = Commodity.standard(cargoID: row.cargoID).map(game.commodityName)
@@ -88,30 +62,15 @@ struct TradeCenterView: View {
         }
     }
 
-    // Layout straight from DLOG/DITL #1001 "Trade" against the real 426×252
-    // frame (PICT 8510; DLOG bounds agree exactly — centre 213,126):
-    //   item 2      (38,9)-(390,26)     — column header strip
-    //   items 3–10  (38,25)-(390,125)   — eight 352×13 commodity rows
-    //   item 14     (41,190)-(387,214)  — the narrow status strip between the
-    //                                     list panel and the button strip
-    //   items 12/13/0 (60/166/272,221) 99×25 — Buy / Sell / Done, all INSIDE
-    //                                     the frame's bottom grey strip
-    // (Items 1/15/16 sit at y≥299, past the 252px frame — the stale-bounds
-    // junk this dialog family carries; the previous layout had used invented
-    // positions that pushed the whole control row below the artwork.)
+    // DITL #1001 on PICT 8510 (426x252). Items 1/15/16 lie below the frame and are unused.
     var body: some View {
         Group {
             if let frame = graphics.frame(.trade) {
-                // Rects resolve through DITL #1001 (stock rects as fallback).
                 let d = DITLPlacement(graphics.game, 1001, frame: frame)
                 NovaMenu(frame: frame, overlay: true) { space in
                     let header = d.rect(2, top: 9, left: 38, bottom: 26, right: 390)
                     list.frame(width: header.width, alignment: .top).ditlPlace(space, d, header)
                     statusLine.ditlPlace(space, d, d.rect(14, top: 190, left: 41, bottom: 214, right: 387))
-                    // Option-click (real EV Nova's Alt-click) / long-press is an
-                    // alternate route to the same quantity prompt the "×N per
-                    // tap" label above already opens — the game's own documented
-                    // shortcut, alongside the tap-to-edit affordance this port added.
                     let buyRect = d.rect(12, top: 221, left: 60, bottom: 246, right: 159)
                     NovaButton(graphics: graphics, title: graphics.buttonLabel(SpaceportLabel.buy, fallback: "Buy"),
                                ditl: buyRect, enabled: canBuy,
@@ -131,12 +90,11 @@ struct TradeCenterView: View {
                 fallback
             }
         }
-        // Return and Escape both close (tradeKey below), so Menu / Ⓑ do too.
         .cursorDefault(onDone)
         .cursorCancel(onDone)
         .sheet(isPresented: Binding(get: { qtyMode != nil }, set: { if !$0 { qtyMode = nil } })) {
             if let mode = qtyMode {
-                // Prefilled with the maximum; one transaction on OK.
+                // Prefilled with the maximum.
                 let upper = qtyUpperBound(mode)
                 TradeQuantityPrompt(title: misc(371, "Enter quantity:"), range: 1...max(1, upper), initial: upper,
                                     onConfirm: { qty in
@@ -154,9 +112,7 @@ struct TradeCenterView: View {
         .onKeyPress(phases: .down) { press in tradeKey(press) }
     }
 
-    /// Keyboard control (0x0048d5a0 / 0x0048c730): Tab, Shift-Tab and the up
-    /// and down arrows cycle the rows (wrapping), `b` buys, `s` sells, Return
-    /// or Escape closes.
+    /// Keys (0x0048d5a0 / 0x0048c730): Tab, Shift-Tab, up/down cycle rows; b buys, s sells, Return/Escape closes.
     private func tradeKey(_ press: KeyPress) -> KeyPress.Result {
         let n = market.count
         switch press.key {
@@ -176,8 +132,7 @@ struct TradeCenterView: View {
         }
     }
 
-    /// The prompt's ceiling: buy `min(fleet free, credits / price, 32000)`,
-    /// sell `min(held, 32000)`.
+    /// Buy `min(fleet free, credits / price, 32000)`, sell `min(held, 32000)`.
     private func qtyUpperBound(_ mode: TradeQtyMode) -> Int {
         guard let c = current else { return 1 }
         switch mode {
@@ -189,14 +144,10 @@ struct TradeCenterView: View {
         }
     }
 
-    // Column widths sum to the DITL rows' 352px; Geneva 10 fits the 13px row
-    // pitch the DITL prescribes (the previous 11px text + 4px padding made
-    // ~23px rows that overran the list panel).
+    // Column widths sum to the DITL rows' 352px; rows are 13px.
     private var list: some View {
         VStack(spacing: 0) {
-            // Column headers from STR# 2002 (0x0048d6f0): #197, the price
-            // level #200, and the hold — #198 when the fleet carries more than
-            // the ship, else #199.
+            // STR# 2002 headers (0x0048d6f0): #197, level #200, hold #198 (fleet larger than ship) else #199.
             HStack(spacing: 0) {
                 NovaText(misc(197, "Commodity"), size: 10, color: .gray, width: 160)
                 NovaText(misc(200, "Price"), size: 10, color: .gray, width: 62, align: .center)
@@ -217,18 +168,12 @@ struct TradeCenterView: View {
                 .background(i == selected ? theme.listHilite : theme.listBkgnd)
                 .contentShape(Rectangle())
                 .onTapGesture { selected = i }
-                // Tap alone left the commodity rows unselectable by the
-                // controller cursor — on tvOS, where the cursor is the only
-                // pointer, the Trade Center could not be used at all.
                 .cursorClickable { selected = i }
             }
         }
     }
 
-    /// DITL #1001 item 14 — the narrow strip between list and buttons: the
-    /// original's status text (0x0048d6f0) — mission and junk cargo aboard,
-    /// the ship's free space and, with freighter escorts, theirs — and the
-    /// first active disaster's sentence.
+    /// DITL #1001 item 14, original status text (0x0048d6f0): mission/junk cargo, free space (ship and freighter escorts), first disaster.
     private var statusLine: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 2) {
@@ -293,7 +238,6 @@ struct TradeCenterView: View {
             onLiveSync()
         }
     }
-    /// Middle "level" column text for a row: Low/Med/High.
     private func rowLabel(_ row: TradeRow) -> String {
         if row.disaster, let up = LandedServices.disasterRaised(cargoID: row.cargoID, at: spob.id, state: pilot.state, game: game) {
             return misc(up ? 204 : 205, row.level.label)
@@ -320,8 +264,6 @@ struct TradeCenterView: View {
     }
 }
 
-/// A visible, cursor-pressable button for the text-only fallbacks that stand
-/// in when the game's own button art isn't loaded.
 struct PadFallbackButton: View {
     let title: String
     let action: () -> Void
@@ -350,9 +292,6 @@ struct OutfitterView: View {
     @ObservedObject var pilot: PilotStore
     let galaxy: Galaxy
     var showHints: Bool = false
-    /// Push a purchase/sale into the live HUD immediately (see
-    /// `SpaceportView.onLiveSync`) — every outfit needs to *apply* the instant
-    /// it's bought, not just look right in this dialog's own numbers.
     var onLiveSync: () -> Void = {}
     var onDone: () -> Void
     @EnvironmentObject private var appModel: AppModel
@@ -361,30 +300,21 @@ struct OutfitterView: View {
     @State private var topRow = 0
     @State private var hintDismissed = false
     @FocusState private var gridFocused: Bool
-    /// Non-nil while the quantity prompt is open — which of Buy/Sell opened it
-    /// decides which transaction `transact(_:_:_:)` runs on confirm.
     @State private var qtyPromptMode: QtyPromptMode?
     private enum QtyPromptMode { case buy, sell }
     private var game: NovaGame { graphics.game }
     private var diplomacy: Diplomacy { galaxy.makeDiplomacy() }
-    /// What the player owned when this outfitter opened: units beyond it were
-    /// bought this visit and sell back at full price, the rest at half (EC-07).
+    /// Units beyond this were bought this visit and sell back at full price, the rest at half (EC-07).
     @State private var ownedAtOpen: [Int: Int]?
-    /// The outfitter's list as 0x0046a220 builds it: tech-eligible,
-    /// `BuyRandom`-rolled stock for today, with Availability / Require hiding
-    /// (Flags 0x4000 / 0x0100) applied only to what the player doesn't own,
-    /// owned outfits the port buys back merged in (spöb Flags2 0x0400, oütf
-    /// Flags 0x0800), then Flags 0x1000 suppression and the DispWeight sort.
+    /// As 0x0046a220: tech and daily `BuyRandom`; Availability/Require (Flags 0x4000/0x0100) hide only unowned; owned buy-backs merged (spöb Flags2 0x0400, oütf Flags 0x0800); then Flags 0x1000 suppression and DispWeight sort.
     private var stock: [OutfRes] { outfitList(owned: pilot.state.outfits) }
 
     private func outfitList(owned: [Int: Int]) -> [OutfRes] {
         SpaceportShops.outfitList(game: game, spob: spob, state: pilot.state, diplomacy: diplomacy, owned: owned)
     }
 
-    /// Units of `o` owned when the outfitter opened.
     private func ownedAtOpen(_ o: OutfRes) -> Int? { ownedAtOpen.map { $0[o.id] ?? 0 } }
 
-    /// Outfits listed for sell-back only — they can be sold here but never bought.
     private var sellOnlyIDs: Set<Int> {
         SpaceportShops.outfitSellOnlyIDs(game: game, spob: spob, state: pilot.state, diplomacy: diplomacy)
     }
@@ -404,7 +334,7 @@ struct OutfitterView: View {
                 }
             }
             .onDisappear {
-                // EC-28: Flags 0x0010 items (and charts) are zeroed on the way out.
+                // EC-28: Flags 0x0010 items and charts are zeroed on exit.
                 let before = pilot.state.outfits
                 PilotEconomy.closeOutfitter(&pilot.state, game: game)
                 if pilot.state.outfits != before { pilot.save() }
@@ -434,9 +364,6 @@ struct OutfitterView: View {
             }
     }
 
-    /// Advisory max for the quantity prompt's field — buy is capped by
-    /// afford/mass/installed-cap headroom (checked properly, one unit at a
-    /// time, by `buyOutfit(_:count:...)` itself); sell by how many are owned.
     private func qtyUpperBound(_ mode: QtyPromptMode, _ o: OutfRes) -> Int {
         switch mode {
         case .buy:
@@ -465,8 +392,6 @@ struct OutfitterView: View {
 
     @ViewBuilder private var outfitterBody: some View {
         if let frame = graphics.frame(.outfit) {
-            // Every item follows DITL #1002 from the loaded data (stock
-            // positions below, shifted by however far a plug-in moves them).
             let d = DITLPlacement(graphics.game, 1002, frame: frame)
             let pane = d.delta(5, stock: CGRect(x: 354, y: 10, width: 192, height: 267))
             let pict = d.delta(7, stock: CGRect(x: 557, y: 8, width: 200, height: 200))
@@ -474,22 +399,14 @@ struct OutfitterView: View {
                 grid.frame(width: gridTileSize.width * CGFloat(gridCols), height: gridHeight)
                     .clipped()
                     .ditlPlace(space, d, 4, stock: CGRect(x: 9, y: 8, width: 333, height: 271), at: -373.5, -152.5)
-                // DITL #1002 items 9/10: the real 25×25 up/down scroll-arrow
-                // buttons at (148,288)/(178,288) — one row per tap.
                 NovaIconButton(graphics: graphics, systemName: "arrowtriangle.up.fill",
                                enabled: currentTopRow > 0) { scroll(-1) }
                     .ditlPlace(space, d, 9, stock: CGRect(x: 148, y: 288, width: 25, height: 25), at: -234.5, 127.5)
                 NovaIconButton(graphics: graphics, systemName: "arrowtriangle.down.fill",
                                enabled: currentTopRow < maxTopRow) { scroll(1) }
                     .ditlPlace(space, d, 10, stock: CGRect(x: 178, y: 288, width: 25, height: 25), at: -204.5, 127.5)
-                // Description pane — DITL #1002 item 5 (354,10)-(546,277),
-                // 192×267 (was clipped to 185 tall, so long text was cut off).
                 detail.frame(width: 190 + pane.dw, height: 265 + pane.dh, alignment: .topLeading)
                     .clipped().novaPlace(space, -28.5 + pane.dx, -150.5 + pane.dy)
-                // Item picture — DITL #1002 item 7 (557,8)-(757,208), the full
-                // 200×200 box. The art is a 200×200 canvas, so `.fill` makes it
-                // fill the box edge-to-edge (was 190×185 with `.fit`, which
-                // letterboxed the square art and left a black margin).
                 if let o = selected, let pic = graphics.outfitPicture(o) {
                     Image(decorative: pic, scale: 1).interpolation(.high).resizable()
                         .aspectRatio(contentMode: .fill)
@@ -508,7 +425,6 @@ struct OutfitterView: View {
     private var maxTopRow: Int { max(0, rowCount - gridRows) }
     private var currentTopRow: Int { min(topRow, maxTopRow) }
     private func scroll(_ delta: Int) { topRow = min(max(currentTopRow + delta, 0), maxTopRow) }
-    /// The visible 4×5 window starting at `currentTopRow` (nil-padded).
     private var visibleItems: [OutfRes?] {
         let start = currentTopRow * gridCols
         let end = min(start + gridSlotCount, stock.count)
@@ -526,16 +442,12 @@ struct OutfitterView: View {
                              selected: (selectedID ?? stock.first?.id) == o.id,
                              locked: lockState(for: o) == .locked)
                         .onTapGesture { selectedID = o.id }
-                        // Same gap as the trade rows: without this the cursor
-                        // could press Buy/Sell but never choose *which* outfit.
                         .cursorClickable { selectedID = o.id }
                 } else {
                     Color.clear.frame(width: gridTileSize.width, height: gridTileSize.height)
                 }
             }
         }
-        // Mouse wheel / trackpad, touch drag, arrow keys and controller all
-        // scroll by single rows (GridPagingModifier steps of 1 == one row).
         .gridPaging(currentPage: currentTopRow, pageCount: maxTopRow + 1) { topRow = $0 }
     }
 
@@ -552,27 +464,15 @@ struct OutfitterView: View {
 
     private func info(_ space: NovaSpace, _ d: DITLPlacement) -> some View {
         let o = selected
-        // "You Have" is the player's credit balance (matching the Shipyard's
-        // info panel and the real game, e.g. "You Have: 2.34M cr") — NOT the
-        // owned-quantity of the selected item, which is instead shown as the
-        // small badge on the item's grid tile.
+        // "You Have" is the credit balance, not the owned count (that is the tile badge).
         return VStack(alignment: .leading, spacing: 8) {
             infoRow("Item Price:", o.map { pilot.effectiveCost($0, galaxy: galaxy).creditsAbbreviated } ?? "—")
             infoRow("You Have:", pilot.state.credits.creditsAbbreviated)
             infoRow("Item Mass:", o.map { "\($0.mass) tons" } ?? "—")
             infoRow("Free Mass:", "\(pilot.freeMass(galaxy: galaxy)) tons")
-            // Not in the real DITL #1002 layout (that dialog only ever showed free
-            // *mass*, never cargo tons) — added so a Cargo Expansion's actual
-            // effect (and a Mass Expansion freeing room to buy one) is visible the
-            // instant it's bought, right here, instead of only in the Trade Center
-            // or after the next takeoff. Reads live off `pilot` (`@ObservedObject`),
-            // so it updates the moment `buyOutfit`/`sellOutfit` mutate `state`.
             infoRow("Cargo:", "\(pilot.cargoUsed())/\(pilot.cargoCapacity(galaxy: galaxy)) tons")
         }
         .frame(width: 150, alignment: .leading)
-        // DITL #1002 item 8 (618,214)-(753,314) against the real 765×321 Outfit
-        // frame (PICT 8502 — matches DLOG #1002's own bounds exactly): cx =
-        // 618 − 382.5 ≈ 235, cy = 214 − 160.5 ≈ 53.
         .ditlPlace(space, d, 8, stock: CGRect(x: 618, y: 214, width: 135, height: 100), at: 235, 53)
     }
 
@@ -583,19 +483,8 @@ struct OutfitterView: View {
         }
     }
 
-    // Buy/Sell/Done are each placed independently rather than as one offset
-    // HStack group (which had drifted the whole row ~150px to the right of
-    // its authentic position). Positions re-derived directly from DITL #1002
-    // items 6/3/0 — (288,289), (394,289), (500,289), all 99×25 — against the
-    // real 765×321 Outfit frame (PICT 8502, confirmed via `novaswift-extract
-    // pict`/`dlog`): cy = 289 − 160.5 ≈ 128 for the row; cx = itemLeft − 382.5.
-    // (This lands within a couple px of the vendored NovaJS reference's
-    // buy@(-100,126)/sell@(0,126)/done@(100,126) — that fix was already close;
-    // this just anchors it to the game's own real dialog layout instead.)
     @ViewBuilder private func buttons(_ space: NovaSpace, _ d: DITLPlacement) -> some View {
         let o = selected
-        // A sell-only listing (this port buys anything, but doesn't stock this
-        // item) can never be bought here, however affordable it is.
         let sellOnly = sellOnlyIDs
         let canBuy = o.map {
             SpaceportShops.canBuyOutfit($0, game: game, galaxy: galaxy, spob: spob, state: pilot.state,
@@ -628,8 +517,7 @@ struct OutfitterView: View {
                 Log.spaceport.debug("Sold outfit \(o.id, privacy: .public) (\(o.name, privacy: .public)) at spöb \(spob.id, privacy: .public) for \(o.cost, privacy: .public)cr")
                 onLiveSync()
             } else {
-                // NovaUi_RunOutfitterInteractionLoop 0x0048ea70: a sale that would
-                // leave free mass negative sounds snd 153.
+                // 0x0048ea70: a sale that would leave free mass negative sounds snd 153.
                 appModel.audio.play(.beep4)
                 Log.spaceport.notice("Outfitter sell no-op at spöb \(spob.id, privacy: .public): outfit=\(o.id, privacy: .public) — none owned, unsellable, or free mass would go negative")
             }
@@ -651,31 +539,24 @@ struct ShipyardView: View {
     let spob: SpobRes
     @ObservedObject var pilot: PilotStore
     let galaxy: Galaxy
-    /// Push the purchase into the live HUD immediately (see `SpaceportView.onLiveSync`).
     var onLiveSync: () -> Void = {}
     var onDone: () -> Void
     @EnvironmentObject private var appModel: AppModel
 
     @State private var selectedID: Int?
     @State private var topRow = 0
-    /// The full Ship Info card, opened by tapping the large preview picture.
     @State private var showInfo = false
-    /// The purchase christening prompt (0x00492f30, DLOG 3001). Cancel leaves
-    /// the old hull; the class's shipyard roll was already redrawn.
+    /// Christening prompt (0x00492f30, DLOG 3001). Cancel keeps the old hull, but the class roll is still redrawn.
     @State private var namingShip: ShipRes?
     @State private var showNamePrompt = false
     @State private var nameDraft = ""
     @FocusState private var gridFocused: Bool
     private var game: NovaGame { graphics.game }
-    /// Tech-level-eligible stock on today's galaxy-wide `BuyRandom` roll (a
-    /// purchase redraws its class), with any hulls that opt into full hiding
-    /// (Bible `shïp.Flags3` 0x0100/0x0200) dropped when the player doesn't
-    /// meet their Availability/Require and don't already fly one.
+    /// `shïp.Flags3` 0x0100/0x0200 hulls are hidden when Availability/Require fail and you don't fly one.
     private var stock: [ShipRes] {
         SpaceportShops.shipyardList(game: game, spob: spob, state: pilot.state)
     }
-    /// The net price of `s` here: its price after the tech markdown, rank
-    /// scale and rounding, less the trade-in (EC-09).
+    /// After tech markdown, rank scale and rounding, less trade-in (EC-09).
     private func netPrice(_ s: ShipRes) -> Int { pilot.netPrice(of: s, at: spob, galaxy: galaxy) }
     private var selected: ShipRes? { stock.first { $0.id == selectedID } ?? stock.first }
     private func lockState(for s: ShipRes) -> LockState {
@@ -685,8 +566,6 @@ struct ShipyardView: View {
     var body: some View {
         ZStack {
             shipyardMenu
-            // Full Ship Info card over the shipyard (its own dimmed dialog, the
-            // Bar sub-panel pattern) — tap-out or Done to dismiss.
             if showInfo {
                 ZStack {
                     Color.black.opacity(0.6).ignoresSafeArea()
@@ -700,7 +579,6 @@ struct ShipyardView: View {
                                  onDone: { showInfo = false })
                         .transition(.opacity)
                 }
-                // Covers the shipyard: only the card is live, Ⓑ closes it.
                 .cursorCancel { showInfo = false }
                 .cursorModal()
             }
@@ -714,7 +592,6 @@ struct ShipyardView: View {
                                guard let s = namingShip else { return }
                                namingShip = nil
                                let price = netPrice(s)
-                               // buyShip redraws the class's roll whether or not it goes through.
                                if pilot.buyShip(s, at: spob, galaxy: galaxy, shipName: answer) {
                                    Log.spaceport.debug("Bought ship \(s.id, privacy: .public) (\(s.name, privacy: .public)) at spöb \(spob.id, privacy: .public) for \(price, privacy: .public)cr")
                                    onLiveSync()
@@ -723,8 +600,7 @@ struct ShipyardView: View {
                                }
                            },
                            onCancel: {
-                               // 0x00492f30 redraws the class's roll after the
-                               // prompt closes, Cancel included (EC-11).
+                               // 0x00492f30 redraws the class roll after the prompt closes, Cancel included (EC-11).
                                if let s = namingShip { pilot.beginShipPurchase(s) }
                                namingShip = nil
                            })
@@ -743,8 +619,6 @@ struct ShipyardView: View {
 
     @ViewBuilder private var shipyardMenu: some View {
         if let frame = graphics.frame(.shipyard) {
-            // Every item follows DITL #1004 from the loaded data (stock
-            // positions below, shifted by however far a plug-in moves them).
             let d = DITLPlacement(graphics.game, 1004, frame: frame)
             let pane = d.delta(5, stock: CGRect(x: 354, y: 10, width: 192, height: 267))
             let pict = d.delta(7, stock: CGRect(x: 557, y: 8, width: 200, height: 200))
@@ -752,19 +626,14 @@ struct ShipyardView: View {
                 grid.frame(width: gridTileSize.width * CGFloat(gridCols), height: gridHeight)
                     .clipped()
                     .ditlPlace(space, d, 4, stock: CGRect(x: 9, y: 8, width: 333, height: 271), at: -373.5, -152.5)
-                // DITL #1004 items 11/12: the real 25×25 up/down scroll-arrow
-                // buttons at (141,288)/(171,288) — one row per tap.
                 NovaIconButton(graphics: graphics, systemName: "arrowtriangle.up.fill",
                                enabled: currentTopRow > 0) { scroll(-1) }
                     .ditlPlace(space, d, 11, stock: CGRect(x: 141, y: 288, width: 25, height: 25), at: -241.5, 126.5)
                 NovaIconButton(graphics: graphics, systemName: "arrowtriangle.down.fill",
                                enabled: currentTopRow < maxTopRow) { scroll(1) }
                     .ditlPlace(space, d, 12, stock: CGRect(x: 171, y: 288, width: 25, height: 25), at: -211.5, 126.5)
-                // Description pane — DITL #1004 item 5 (354,10)-(546,277),
-                // 192×267 (was clipped to 185 tall, cutting the class blurb).
                 detail.frame(width: 190 + pane.dw, height: 265 + pane.dh, alignment: .topLeading)
                     .clipped().novaPlace(space, -28.5 + pane.dx, -150.5 + pane.dy)
-                // Ship picture — DITL #1004 item 7 (557,8)-(757,208), 200×200.
                 if let s = selected, let picture = shipPicture(s) {
                     ShipyardPictureView(picture: picture)
                         .frame(width: 200 + pict.dw, height: 200 + pict.dh).clipped()
@@ -795,10 +664,6 @@ struct ShipyardView: View {
             ForEach(Array(visibleItems.enumerated()), id: \.offset) { _, s in
                 if let s {
                     let picture = shipPicture(s)
-                    // No quantity badge for ships — unlike outfits, you can't
-                    // own more than one of a hull, so a numeric "1" badge on
-                    // your current ship's tile is meaningless noise (the real
-                    // Shipyard grid doesn't show one at all).
                     ItemTile(name: s.displayName, image: picture?.image,
                              pixelated: picture?.isDedicated == false,
                              selected: (selectedID ?? stock.first?.id) == s.id,
@@ -810,7 +675,7 @@ struct ShipyardView: View {
                 }
             }
         }
-        // Arrow keys move the selection (0x008722b0); Space is item 10, Info.
+        // Arrows move selection (0x008722b0); Space is item 10, Info.
         .gridPaging(currentPage: currentTopRow, pageCount: maxTopRow + 1,
                     keyboard: GridKeyboardSelection(
                         selectedIndex: stock.firstIndex { $0.id == (selectedID ?? stock.first?.id) },
@@ -819,11 +684,6 @@ struct ShipyardView: View {
                         onSpace: { if selected != nil { showInfo = true } })) { topRow = $0 }
     }
 
-    /// The shipyard's dedicated display picture for a hull, falling back to the
-    /// small in-flight sprite only if a plug-in ship doesn't define one.
-    /// `isDedicated` distinguishes the two so callers can render the (tiny,
-    /// pixel-art) fallback sprite crisply instead of blurring it to fill a box
-    /// sized for the real, much larger shipyard art.
     private func shipPicture(_ s: ShipRes) -> (image: CGImage, isDedicated: Bool)? {
         if let pic = graphics.shipPicture(s) { return (pic, true) }
         if let frame = graphics.shipFallbackPicture(s) { return (frame, false) }
@@ -831,17 +691,11 @@ struct ShipyardView: View {
         return nil
     }
 
-    /// Ship class descriptions live at `dësc` 13000–13767, one per hull, indexed
-    /// from the first ship id. This is where the second-hand hulls explain
-    /// themselves ("…not far from being consigned to the junk heap"), which is
-    /// why the tile only ever shows the plain class name.
+    /// `dësc` 13000-13767, one per hull from ship 128.
     private func classDescription(_ s: ShipRes) -> String {
         SpaceportShops.classDescription(s, game: game)
     }
 
-    // Wrapped in a ScrollView (like the Outfitter's) so the class description —
-    // which for second-hand hulls runs several lines — scrolls instead of
-    // clipping at the panel's bottom edge.
     private var detail: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 3) {
@@ -871,9 +725,6 @@ struct ShipyardView: View {
             infoRow("Trade-in:", pilot.tradeInValue(at: spob, galaxy: galaxy).creditsAbbreviated)
             infoRow("You Have:", pilot.state.credits.creditsAbbreviated)
         }
-        // DITL #1004 item 8 (614,214)-(757,314) against the real 765×323
-        // Shipyard frame (PICT 8501 — matches DLOG #1004's own bounds
-        // exactly): cx = 614 − 382.5 ≈ 232, cy = 214 − 161.5 ≈ 52.
         .ditlPlace(space, d, 8, stock: CGRect(x: 614, y: 214, width: 143, height: 100), at: 232, 52)
     }
 
@@ -884,36 +735,22 @@ struct ShipyardView: View {
         }
     }
 
-    // Buy/Done placed independently rather than as one offset HStack group
-    // (which had drifted the whole row ~110-150px to the right of its
-    // authentic position). Positions re-derived directly from DITL #1004
-    // items 0/6 — (365,289) and (480,289), both 109×25 — against the real
-    // 765×323 Shipyard frame: cy = 289 − 161.5 ≈ 128; cx = itemLeft − 382.5.
-    // (Within a couple px of the vendored NovaJS reference's buy@(-20,126)/
-    // done@(100,126) — that fix was already close; this anchors it to the
-    // game's own real dialog layout instead.)
     @ViewBuilder private func buttons(_ space: NovaSpace, _ d: DITLPlacement) -> some View {
         let s = selected
         let canBuy = s.map {
             SpaceportShops.canBuyShip($0, game: game, galaxy: galaxy, spob: spob, state: pilot.state)
         } ?? false
-        // DITL #1004 item 9 (253,289)-(342,314), 89×25 — the "Info" button (STR#
-        // 150 index 48), which the original shipyard sits left of Buy Ship/Done to
-        // open the detailed ship-info dialog. cx = 253 − 382.5 = −129.5.
         NovaButton(graphics: graphics, title: graphics.buttonLabel(SpaceportLabel.info, fallback: "Info"),
                    width: 63, enabled: s != nil) { showInfo = true }
             .ditlPlace(space, d, 9, stock: CGRect(x: 253, y: 289, width: 89, height: 25), at: -129.5, 128)
         NovaButton(graphics: graphics, title: graphics.buttonLabel(SpaceportLabel.buyShip, fallback: "Buy Ship"),
                    width: 83, enabled: canBuy,
-                   // NovaUi_RunShipyardPurchaseLoop 0x00492f30: Buy with nothing
-                   // selected, or a hull that cannot be bought, sounds snd 153.
+                   // 0x00492f30: Buy with nothing selected or an unbuyable hull sounds snd 153.
                    onRefused: { appModel.audio.play(.beep4) }) {
             guard let s else {
                 Log.spaceport.error("Shipyard buy tapped with no ship selected at spöb \(spob.id, privacy: .public) — no-op")
                 return
             }
-            // The confirm is the naming prompt (0x00492f30). The class's roll
-            // redraws only once it closes, so the hull stays listed meanwhile.
             nameDraft = PilotFactory.purchaseSuggestedName(s)
             namingShip = s
             showNamePrompt = true
@@ -940,48 +777,29 @@ struct BarView: View {
     @EnvironmentObject private var appModel: AppModel
 
     @State private var showGambling = false
-    /// The previous race winner: reset whenever the bar window opens (EC-26).
+    /// Previous race winner, reset whenever the bar opens (EC-26).
     @State private var raceBet = LandedServices.RaceBet()
-    /// Gamble with no credits: the original (0x0047c8e0) raises STR# 2002 #361 instead.
+    /// With no credits the original (0x0047c8e0) shows STR# 2002 #361.
     @State private var showBrokeAlert = false
     @State private var showHire = false
     @State private var showHolovid = false
     @StateObject private var services = AppGameServices()
     @State private var engine: StoryEngine?
-    /// Bumped to schedule the next bar offer (see `offerPatrons`).
     @State private var nextOffer = 0
     @State private var showStoryGuide = false
     @State private var storyGuideFocusKey: String?
     private var game: NovaGame { graphics.game }
-    /// EV Nova's bar description lives at `dësc` (spöb id + 9872).
     private var barText: String {
         let t = game.descText(spob.id + 9872)
         return t.isEmpty ? "The spaceport bar is quiet tonight." : t
     }
 
-    // Layout straight from DLOG/DITL #1013 "Bar" against the real 263×185
-    // frame (PICT 8503 — centre 131.5,92.5):
-    //   item 6  (16,10)-(246,116)   — the bar description, in the top black panel
-    //   item 4  (6,125)  146×26     — wide button, grey strip top-left
-    //   item 2  (6,154)  146×26     — wide button, grey strip bottom-left
-    //   item 1  (156,125) 99×26     — button, grey strip top-right
-    //   item 0  (156,154) 99×26     — button, grey strip bottom-right
-    // (Items 3/5/7-9 sit at y≥214, past the 185px frame — stale-bounds junk;
-    // the previous layout had used those, floating Gamble/Leave below the
-    // artwork over the hub text, which also exposed the button art's baked
-    // grey bezel against a black background.)
-    //
-    // Bar missions are NOT a browsable list (that's the Mission BBS). As in
-    // the original (0x00448670 and the bar loop), every eligible bar mission
-    // is offered in turn, highest DispWeight first, in the authentic Single
-    // Mission dialog (DITL #1016) over the bar: the first a quarter second
-    // after walking in, each next one 0.5–1 s after the last closes.
-    // Accept/refuse run the real engine flow, so all mission bits fire.
+    // DITL #1013 on PICT 8503 (263x185); items 3/5/7-9 lie below the frame and are unused.
+    // As the original (0x00448670), eligible bar missions are offered in turn by DispWeight: first after 0.25 s, then 0.5-1 s apart.
     var body: some View {
         ZStack {
             Group {
                 if let frame = graphics.frame(.bar) {
-                    // Rects resolve through DITL #1013 (stock rects as fallback).
                     let d = DITLPlacement(graphics.game, 1013, frame: frame)
                     NovaMenu(frame: frame, overlay: true) { space in
                         let text = d.rect(6, top: 10, left: 16, bottom: 116, right: 246)
@@ -991,8 +809,6 @@ struct BarView: View {
                         .cursorScrollable()
                         .frame(width: text.width, height: text.height)
                         .ditlPlace(space, d, text)
-                        // Escorts are hired from the port's shipyard stock, so the
-                        // option is only live where there's a shipyard to hire from.
                         let hire = d.rect(4, top: 125, left: 6, bottom: 151, right: 152)
                         NovaButton(graphics: graphics, title: graphics.buttonLabel(SpaceportLabel.hireEscort, fallback: "Hire Escort"),
                                    ditl: hire, enabled: pilot.canAddEscort()) { showHire = true }
@@ -1031,7 +847,6 @@ struct BarView: View {
                                         onOpenStoryline: storylineTag(for: offer.mission.id).map { t in { openStoryline(t.key) } },
                                         mapPreselect: engine?.offerHighlightSystem(for: offer.mission))
                 }
-                // Covers the bar: only the offer is live, Ⓑ declines it.
                 .cursorCancel { decline(offer) }
                 .cursorModal()
             }
@@ -1071,7 +886,6 @@ struct BarView: View {
                 .cursorModal()
             }
         }
-        // Ⓑ = Leave the bar (the sub-panels above take it first while open).
         .cursorCancel(onDone)
         .overlay { StoryTextOverlay(services: services) }
         .onAppear { services.onCloseSpaceportScreen = onDone }   // a `Q` from an accept leaves the bar
@@ -1086,9 +900,7 @@ struct BarView: View {
         if pilot.state.credits < 1 { showBrokeAlert = true } else { showGambling = true }
     }
 
-    /// The bar's offer timer (60 Hz ticks): wait, then let the next patron in
-    /// the lane make their pitch (0x00448670). Accept and decline arm the next
-    /// wait; an empty lane ends the round until the player comes back in.
+    /// Ticks are 60 Hz (0x00448670).
     private func offerPatron(after ticks: Int) async {
         try? await Task.sleep(nanoseconds: UInt64(ticks) * 1_000_000_000 / 60)
         guard !Task.isCancelled, services.pendingOffer == nil else { return }
@@ -1103,7 +915,7 @@ struct BarView: View {
         }
         Log.spaceport.debug("Bar patron offers mission \(mission.id, privacy: .public) at spöb \(spob.id, privacy: .public)")
         if !e.present(mission) {
-            // A can't-refuse offer with no text activated silently.
+            // A can't-refuse offer with no text activates silently.
             pilot.state = e.player
             pilot.save()
             nextOffer += 1
@@ -1128,8 +940,6 @@ struct BarView: View {
         nextOffer += 1
     }
 
-    /// From the table prewarmed once per data set at load time
-    /// (`GameDataController.prewarm()`) — no per-call rescan.
     private func storylineTag(for missionID: Int) -> MissionStorylineTag? {
         guard appModel.settings.showMissionStorylineTags else { return nil }
         return appModel.data.storylineTags[missionID]
@@ -1142,13 +952,6 @@ struct BarView: View {
 }
 
 
-/// The bar's **Holovid** screen — EV Nova's spaceport news broadcast. The beta
-/// history calls this the "holovid dialog," where generic, disaster, and crön
-/// news are shown; a `gövt` can supply a custom `NewsPic` backdrop, otherwise
-/// the generic PICT 9000 is used. News is read here on demand (the original
-/// never force-popped it on every landing) and comes from the same feed the day
-/// clock drives, `StoryEngine.stationNews(forGovt:)`, resolved for this
-/// station's government (local news, with the independent pool as fallback).
 struct HolovidView: View {
     let graphics: SpaceportGraphics
     let spob: SpobRes
@@ -1158,28 +961,21 @@ struct HolovidView: View {
 
     private var game: NovaGame { graphics.game }
 
-    /// NovaUi_RunTravelNewsWindow 0x0047d180: the news window opens with snd 151
-    /// and closes with snd 152.
+    /// 0x0047d180: opens with snd 151, closes with snd 152.
     private func leave() {
         appModel.audio.play(.beep3)
         onDone()
     }
 
-    /// The station government's own news id (≥128), used both to pick its custom
-    /// backdrop and to resolve which local news applies.
     private var stationGovt: Int? { spob.government >= 128 ? spob.government : nil }
 
-    /// Custom `gövt.NewsPic` backdrop, falling back to the generic news PICT 9000
-    /// (Bible: `NewsPic < 128` ⇒ generic).
+    /// `NewsPic < 128` means the generic PICT 9000.
     private var newsPictID: Int {
         if let g = stationGovt.flatMap({ game.govt($0) }), g.newsPic >= 128 { return g.newsPic }
         return 9000
     }
 
-    /// This station's live news feed, read on demand. Empty when nothing in the
-    /// galaxy is currently generating news.
-    /// The one news body the original shows (MS-20): this station's crön
-    /// news if any, else a generic item from STR# 8101.
+    /// The original shows one item (MS-20): local crön news, else generic STR# 8101.
     private var headline: String {
         StoryEngine(game: game, player: pilot.state,
                     seed: StoryEngine.landingSeed(player: pilot.state, spobID: spob.id) &+ 1).newsHeadline()
@@ -1219,7 +1015,6 @@ struct HolovidView: View {
                     .novaPlace(space, -48, fh / 2 - 40)
             }
         } else {
-            // No news backdrop art in the data — plain framed panel.
             VStack(spacing: 12) {
                 NovaText("Galactic News Network", size: 14, weight: .bold)
                 ScrollView(showsIndicators: false) {
@@ -1241,19 +1036,11 @@ struct HolovidView: View {
     }
 }
 
-/// The shipyard's large ship-preview picture. Dedicated shipyard art (large,
-/// meant to fill the panel) scales smoothly to fit as before; the small
-/// in-flight sprite fallback is instead capped to a modest integer upscale
-/// and drawn with crisp, pixel-art (nearest-neighbor) sampling so a 24×24
-/// sprite reads as a small crisp ship icon instead of a blurry, blown-up smear.
 struct ShipyardPictureView: View {
     let picture: (image: CGImage, isDedicated: Bool)
 
     var body: some View {
         if picture.isDedicated {
-            // The dedicated shipyard art is a full 200×200 canvas (ship on its
-            // own backdrop), so fill the box edge-to-edge rather than fitting it
-            // (which left a margin around the near-square art).
             Image(decorative: picture.image, scale: 1)
                 .interpolation(.high).resizable().aspectRatio(contentMode: .fill)
         } else {
@@ -1268,27 +1055,16 @@ struct ShipyardPictureView: View {
 }
 
 
-/// One tile in an outfitter/shipyard grid: the item's picture (or a placeholder),
-/// its name, and an owned-quantity badge.
 struct ItemTile: View {
     let name: String
     let image: CGImage?
-    /// True when `image` is a small in-flight sprite standing in for missing
-    /// dedicated art (see `ShipyardView.shipPicture`) — sampled with crisp
-    /// nearest-neighbor scaling instead of the blur smooth interpolation gives
-    /// a tiny sprite stretched to fill this tile.
     var pixelated: Bool = false
     var quantity: Int = 0
     var selected: Bool = false
-    /// Mission/story-gated: still shown (Bible default), but can't be bought
-    /// right now. Dimmed the way the Bible's `cölr.GridDim` describes.
     var locked: Bool = false
     @Environment(\.novaTheme) private var theme
 
-    // Tile chrome matches the vendored NovaJS reference (`item_grid.ts`
-    // `ItemTile.draw()`): a black-filled 83×54 cell with a thin border — the
-    // theme's grid colours (cölr.gridDim unselected / gridBright selected;
-    // 0x404040 / 0xFF0000 in the base game) — not a translucent white overlay.
+    // `cölr.gridDim`/`gridBright` borders (0x404040 / 0xFF0000 in stock).
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Color.black

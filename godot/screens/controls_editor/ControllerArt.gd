@@ -1,25 +1,10 @@
-# NOVA Swift — Controls Editor controller art. Four original layouts (offset sticks, symmetric sticks,
-# swapped face letters, wide handheld) in MILLIMETRES. Origin = the pad's centre, +y down. The shells
-# are the same material: a darker chassis, a lighter top case, triggers and bumpers as their own parts.
-# Face caps use one neutral letter (A bottom, B right, X left, Y top; the swapped layout exchanges
-# them) so the picture matches the pad in the player's hands without vendor marks or coloured jewels.
-# Bodies are cubic béziers sampled to polygons. Vector paths only, no bitmaps.
-#
-# layout(style) -> {"body": Rect2, "extent": Rect2, "controls": [ {id, name, kind, c, outline, bbox,
-#                   bindable, role, side} ]}   (all mm; id = JoyButton int or a String)
-# draw(ci, style, states, px, texts) draws the art in mm space (the caller maps mm -> screen with
-#   draw_set_transform); `states` = id -> {tint, live, pulse, sel, focus, hover}; `px` = mm per screen
-#   pixel (so strokes stay a constant pixel width); glyph jobs go into `texts` (drawn by the caller at
-#   screen scale so text stays crisp).
-#
-# Loaded with preload() (no class_name), like Controls.gd.
+# Controller art: four original layouts in mm, origin at centre, +y down; no vendor marks.
+# draw() works in mm space; `px` = mm per screen pixel; text goes into `texts` for screen-scale drawing.
 extends RefCounted
 
 const T = preload("res://ui/novaswift/NovaTheme.gd")
 
-# Right half of each body outline: start point, then cubic segments (c1, c2, end) top-centre -> bottom-centre.
-# Right half, top-centre to bottom-centre: start, then cubic segments (c1, c2, end).
-# A flat shoulder, a tight horn, a grip that flares and tucks back to a higher centre valley.
+# Right half of each body outline: start, then cubic segments (c1, c2, end), top-centre to bottom-centre.
 const HALF := {
 	"xbox": [Vector2(0, -40),
 		Vector2(22, -40.5), Vector2(46, -42), Vector2(62, -40),
@@ -55,7 +40,7 @@ const HALF := {
 		Vector2(6, 51.5), Vector2(2, 52), Vector2(0, 52)],
 }
 
-# Control placements (mm from the pad centre) and sizes. Bumper / trigger x ranges are |x|.
+# mm from the pad centre; bumper/trigger x ranges are |x|.
 const SPEC := {
 	"xbox": {"ls": Vector2(-41, -14), "rs": Vector2(19, 11), "dpad": Vector2(-19, 11), "face": Vector2(41, -14), "fo": 10.5, "fr": 6.0,
 		"back": Vector2(-12.5, -14), "start": Vector2(12.5, -14), "guide": Vector2(0, -28), "stick": 10.0, "well": 13.0, "cross": 25.0,
@@ -77,7 +62,6 @@ const FIXED_ROLES := {
 	"Galaxy map": {"lt": "", "rt": "", "ls": "Cursor", "rs": "Pan"},
 }
 
-## Every JoyButton the editor can bind (same on all styles).
 const BINDABLE := [JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_X, JOY_BUTTON_Y, JOY_BUTTON_LEFT_SHOULDER,
 	JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_LEFT_STICK, JOY_BUTTON_RIGHT_STICK, JOY_BUTTON_BACK, JOY_BUTTON_START,
 	JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]
@@ -105,7 +89,6 @@ static func button_name(style: String, id: int) -> String:
 	return "Button %d" % id
 
 
-## Letter printed on a face cap. South/east/west/north, with the swapped layout exchanged.
 static func face_mark(style: String, id: int) -> String:
 	var swap := style == "switch"
 	match id:
@@ -123,7 +106,6 @@ static func trigger_name(style: String, left: bool) -> String:
 	return "L2" if left else "R2"
 
 
-## A fixed analog input of an action (Controls axes pair) named for the style: "Left stick up", "RT"...
 static func axis_name(style: String, axis: int, sign_v: float) -> String:
 	match axis:
 		JOY_AXIS_TRIGGER_RIGHT: return trigger_name(style, false)
@@ -153,7 +135,7 @@ static func _sample_half(half: Array) -> Array:
 	return out
 
 
-## The closed body outline polygon (mm), clockwise from the top centre.
+## mm, clockwise from the top centre.
 static func ring(style: String) -> PackedVector2Array:
 	if _rings.has(style):
 		return _rings[style]
@@ -168,7 +150,6 @@ static func ring(style: String) -> PackedVector2Array:
 	return pts
 
 
-## y of the body's top edge at x (the smallest y the outline reaches there).
 static func top_y(rg: PackedVector2Array, x: float) -> float:
 	var best := 1e9
 	var n := rg.size()
@@ -183,7 +164,7 @@ static func top_y(rg: PackedVector2Array, x: float) -> float:
 	return best
 
 
-## Stadium (capsule) centred at `center`, long axis `angle` radians, outer length and thickness in mm.
+## `angle` radians; mm.
 static func _stadium(center: Vector2, length: float, thick: float, angle: float) -> PackedVector2Array:
 	var dir := Vector2(cos(angle), sin(angle))
 	var cap_r := thick * 0.5
@@ -201,17 +182,14 @@ static func _stadium(center: Vector2, length: float, thick: float, angle: float)
 	return out
 
 
-## Trigger or bumper: a stadium along the shoulder, outer end lifted. `above` is how far the
-## stadium's centre sits over the body edge; the bumper covers the trigger's lower half.
+## `above` = centre height over the body edge.
 static func _shoulder_poly(rg: PackedVector2Array, x0: float, x1: float, sgn: float, above: float, thick: float, tilt: float) -> PackedVector2Array:
 	var mid := (x0 + x1) * 0.5 * sgn
 	var angle := -tilt if sgn > 0.0 else PI + tilt
 	return _stadium(Vector2(mid, top_y(rg, mid) - above), absf(x1 - x0), thick, angle)
 
 
-## Shrink the outline toward a point a little above its centre. A normal-miter inset
-## crosses itself in the grip valley, and Godot will not fill that polygon. Scaling
-## keeps the silhouette and stays a simple polygon.
+## A miter inset self-intersects in the grip valley and Godot won't fill it, so scale toward a point.
 static func _inset(poly: PackedVector2Array, dist: float) -> PackedVector2Array:
 	var bb := _bbox(poly)
 	var c := bb.get_center() + Vector2(0, -bb.size.y * 0.05)
@@ -272,11 +250,9 @@ static func layout(style: String) -> Dictionary:
 	var rg := ring(style)
 	var body := _bbox(rg)
 	var list: Array = []
-	# Triggers sit behind the bumpers; both are their own parts, not a smear along the outline.
 	var bump: Vector2 = sp.bump
 	var trig: Vector2 = sp.trig
 	var tilt := 0.04 if style == "deck" else 0.1
-	# Bumpers overlap the top edge; triggers sit just behind them so only the top half shows.
 	list.append(_ctl("lt", trigger_name(style, true), _shoulder_poly(rg, trig.x, trig.y, -1.0, 6.2, 12.0, tilt), false, "lt"))
 	list.append(_ctl("rt", trigger_name(style, false), _shoulder_poly(rg, trig.x, trig.y, 1.0, 6.2, 12.0, tilt), false, "rt"))
 	list.append(_ctl(JOY_BUTTON_LEFT_SHOULDER, button_name(style, JOY_BUTTON_LEFT_SHOULDER), _shoulder_poly(rg, bump.x, bump.y, -1.0, -0.4, 8.2, tilt)))
@@ -284,7 +260,6 @@ static func layout(style: String) -> Dictionary:
 	var sr: float = sp.stick
 	list.append(_ctl(JOY_BUTTON_LEFT_STICK, "L3", _circle_pts(sp.ls, sr), true, "ls", "circle"))
 	list.append(_ctl(JOY_BUTTON_RIGHT_STICK, "R3", _circle_pts(sp.rs, sr), true, "rs", "circle"))
-	# d-pad arms (the cross itself is drawn once; each arm tints inside it)
 	var dc: Vector2 = sp.dpad
 	var cs: float = sp.cross
 	var w: float = cs * 0.34
@@ -335,7 +310,6 @@ static func _fill(base: Color, s: Dictionary) -> Color:
 	return col
 
 
-## Edge strokes on a control's own outline: category tint, selection, focus, hover.
 static func _edges(ci: CanvasItem, outline: PackedVector2Array, s: Dictionary, px: float) -> void:
 	var cl := _closed(outline)
 	if s.has("tint"):
@@ -370,7 +344,6 @@ static func _scaled(poly: PackedVector2Array, c: Vector2, k: float, off: Vector2
 	return out
 
 
-## Chassis (darker, dropped a few mm) plus a lighter top case inset from the outline.
 static func _body(ci: CanvasItem, rg: PackedVector2Array, top: Color, bottom: Color, px: float) -> void:
 	var bb := _bbox(rg)
 	var c := bb.get_center()
@@ -385,7 +358,6 @@ static func _body(ci: CanvasItem, rg: PackedVector2Array, top: Color, bottom: Co
 	ci.draw_polyline(_closed(_inset(rg, 1.15)), Color(1, 1, 1, 0.16), maxf(0.45, 1.1 * px), true)
 
 
-## Domed cap. The highlight sits up-left; a crescent on the lower-right lip sells the curve.
 static func _cap(ci: CanvasItem, c: Vector2, r: float, base: Color, px: float) -> void:
 	ci.draw_circle(c, r, base.darkened(0.2))
 	for i in 6:
@@ -470,7 +442,7 @@ static func _shoulder(ci: CanvasItem, poly: PackedVector2Array, top: Color, bott
 	_edges(ci, poly, s, px)
 
 
-## The art. `ci` already maps mm to the screen (draw_set_transform); `px` = mm per screen pixel.
+## `px` = mm per screen pixel.
 static func draw(ci: CanvasItem, style: String, states: Dictionary, px: float, texts: Array) -> void:
 	var lay := layout(style)
 	var sp: Dictionary = SPEC[style]
@@ -501,7 +473,6 @@ static func draw(ci: CanvasItem, style: String, states: Dictionary, px: float, t
 		var bc: Color = Color(0.1, 0.08, 0.04) if bs.get("live", false) else ink
 		texts.append({"pos": cs[id2].c, "text": cs[id2].name, "size": 3.3, "col": bc})
 	_body(ci, rg, shell_top, shell_bot, px)
-	# A shallow dish under each cluster, so the caps sit in the shell instead of on it.
 	ci.draw_circle(sp.face, sp.fo + sp.fr + 2.4, Color(0, 0, 0, 0.16 if light else 0.22))
 	ci.draw_circle(sp.dpad, sp.cross * 0.62, Color(0, 0, 0, 0.1))
 	match style:

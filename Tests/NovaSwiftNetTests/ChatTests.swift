@@ -1,9 +1,6 @@
 import XCTest
 @testable import NovaSwiftNet
 
-/// Session-wide chat: delivered to every peer over the reliable channel,
-/// independent of co-location, with a retained history that renders the sender's
-/// name even after they leave.
 final class ChatTests: XCTestCase {
 
     private func makeSessions(_ ids: [String]) -> [NetSession] {
@@ -27,9 +24,7 @@ final class ChatTests: XCTestCase {
 
         s[0].sendChat("hello everyone")
 
-        // Sender sees it in its own log immediately...
         XCTAssertEqual(s[0].chatLog.map(\.text), ["hello everyone"])
-        // ...and it reaches peers in different systems (session-wide, not local).
         XCTAssertEqual(s[1].chatLog.count, 1)
         XCTAssertEqual(s[2].chatLog.count, 1)
         XCTAssertEqual(s[1].chatLog.first?.senderName, "Ari")
@@ -86,7 +81,6 @@ final class ChatTests: XCTestCase {
         sA.sendChat("bye")
         tA.disconnect()
 
-        // A's presence is gone, but the message still renders "Ari".
         XCTAssertNil(sB.presence["A"])
         XCTAssertEqual(sB.chatLog.first?.senderName, "Ari")
         XCTAssertEqual(sB.chatLog.first?.text, "bye")
@@ -94,7 +88,6 @@ final class ChatTests: XCTestCase {
 
     func testLocalDisplayNameFallsBackToID() {
         let s = makeSessions(["A", "B"])
-        // A never announced presence → name defaults to its id in chat.
         s[0].sendChat("no presence yet")
         XCTAssertEqual(s[1].chatLog.first?.senderName, "A")
     }

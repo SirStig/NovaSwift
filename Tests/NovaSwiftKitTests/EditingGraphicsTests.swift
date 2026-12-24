@@ -6,7 +6,6 @@ final class EditingGraphicsTests: XCTestCase {
 
     // MARK: helpers
 
-    /// data/EV Nova/Nova Files relative to the repo root; nil (skip) when absent.
     static func realRez(_ names: [String]) -> ResourceCollection? {
         var url = URL(fileURLWithPath: #filePath)
         for _ in 0..<3 { url.deleteLastPathComponent() }
@@ -19,12 +18,9 @@ final class EditingGraphicsTests: XCTestCase {
         return any ? all : nil
     }
 
-    /// Deterministic xorshift.
     struct RNG { var s: UInt64 = 0x9E3779B97F4A7C15
         mutating func next() -> UInt64 { s ^= s << 13; s ^= s >> 7; s ^= s << 17; return s } }
 
-    /// Frames with runs, odd-length literals, transparent edges, an empty row, a fully
-    /// opaque row and noise; already normalised to what rlëD can hold.
     func makeSheet(fw: Int, fh: Int, frames: Int) throws -> SpriteSheet {
         var rng = RNG()
         var imgs: [RGBAImage] = []
@@ -160,7 +156,6 @@ final class EditingGraphicsTests: XCTestCase {
             break
         }
         let opcode = try XCTUnwrap(at)
-        // PnPat, type 1, eight pattern bytes, then the same DirectBitsRect.
         data.insert(contentsOf: [0x00, 0x12, 0x00, 0x01] + [UInt8](repeating: 0, count: 8), at: opcode)
         let back = try PICT.decode(Data(data))
         XCTAssertEqual(back.rgba, px)
@@ -198,7 +193,6 @@ final class EditingGraphicsTests: XCTestCase {
         let img = try PICT.decode(pair.image), mask = try PICT.decode(pair.mask)
         let cut = try PICTSpriteSheet.slice(image: img, mask: mask, frameWidth: 20, frameHeight: 18,
                                             frameCount: pair.tilesAcross * pair.tilesDown)
-        // slice repacks 12 cells; the 8 real frames must match, extras are empty.
         for f in 0..<8 {
             XCTAssertTrue(cut.singleFrame(f)!.rgba == sheet.singleFrame(f)!.rgba, "frame \(f)")
         }
@@ -276,7 +270,6 @@ final class EditingGraphicsTests: XCTestCase {
     // MARK: sprite import
 
     func testGridAndFrameImportAgree() throws {
-        // 2x2 grid of 4x4 frames, distinct colours.
         var px = [UInt8](repeating: 0, count: 8 * 8 * 4)
         let cols: [(UInt8, UInt8, UInt8)] = [(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0)]
         for y in 0..<8 { for x in 0..<8 {
@@ -302,7 +295,6 @@ final class EditingGraphicsTests: XCTestCase {
     }
 
     func testRotationConvention() throws {
-        // A 9x9 image with an opaque 3x3 blob at the top centre (the "nose").
         var px = [UInt8](repeating: 0, count: 9 * 9 * 4)
         for y in 0..<3 { for x in 3..<6 { let i = (y * 9 + x) * 4; px[i] = 255; px[i + 3] = 255 } }
         let s = try SpriteImport.rotated(RGBAImage(width: 9, height: 9, rgba: px), frames: 36, frameSize: 21)
@@ -317,7 +309,6 @@ final class EditingGraphicsTests: XCTestCase {
         XCTAssertGreaterThan(f9.0, 2); XCTAssertEqual(f9.1, 0, accuracy: 0.6)    // 90 deg clockwise: right
         XCTAssertGreaterThan(f18.1, 2)                                            // down
         XCTAssertLessThan(f27.0, -2)                                              // left
-        // And it encodes.
         assertSame(s, try RLED.decode(RLEDEncoder.encode(s)))
     }
 
@@ -368,7 +359,6 @@ final class EditingGraphicsTests: XCTestCase {
     }
 
     func testWAVImportResamplesAndDownmixes() throws {
-        // stereo 16-bit 44100 Hz WAV, 4410 frames of L=+0.5, R=-0.5 plus a DC L=R=0.25 section
         var wav = [UInt8]()
         func u32(_ v: Int) { wav += [UInt8(v & 255), UInt8(v >> 8 & 255), UInt8(v >> 16 & 255), UInt8(v >> 24 & 255)] }
         func u16(_ v: Int) { wav += [UInt8(v & 255), UInt8(v >> 8 & 255)] }
@@ -443,13 +433,11 @@ final class EditingGraphicsTests: XCTestCase {
         XCTAssertEqual(list[0].kind, .model); XCTAssertEqual(list[0].descriptor.bake?.yaw, 180)
         XCTAssertEqual(list[1].descriptor.scale, 4); XCTAssertEqual(list[1].descriptor.frameCount, 36)
 
-        // The game's own resolver sees them.
         var cat = GraphicsEnhancementCatalog(); cat.addInFile(from: c)
         XCTAssertEqual(cat[2300]?.descriptor.kind, .sprite)
         XCTAssertEqual(cat[1010]?.source.loadData(), usdz)
         XCTAssertTrue(cat.problems.isEmpty)
 
-        // Replacing drops the orphaned blob; shared blob survives removal of one user.
         _ = try HDPackAuthoring.attachSprite(png: Data([0x89, 0x50, 0x4E, 0x47, 7]), spriteID: 2301, to: &c)
         XCTAssertEqual(c.resources(of: GraphicsEnhancementType.blob).count, 3)
         XCTAssertTrue(HDPackAuthoring.remove(spriteID: 2301, from: &c))

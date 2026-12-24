@@ -1,7 +1,4 @@
-// Plain-Swift state for the bridge's `// MARK: Game data import` callables (NovaWorld.swift).
-// Same split as PilotFiles.swift: `@Godot` registers only what is declared in the class body, so
-// the callables are one-liners in NovaWorld and the logic is `NovaSwiftPluginStore.GameDataImport`
-// (shared Swift core). The bridge only plumbs: inspect / start / status / cancel.
+// Logic is the shared `GameDataImport`; the bridge only plumbs.
 
 import Foundation
 import NovaSwiftPluginStore
@@ -24,8 +21,7 @@ final class DataImportBridge: @unchecked Sendable {
         (try? String(data: encoder.encode(v), encoding: .utf8)) ?? "{}"
     }
 
-    /// Synchronous inspection. `deep` parses every container (seconds on a full install): use
-    /// `inspectStart` from the UI.
+    /// `deep` parses every container (seconds); use `inspectStart` from UI.
     func inspect(path: String, deep: Bool) -> String {
         let ins = GameDataImport.inspect(URL(fileURLWithPath: path), deep: deep)
         return Self.json(ins)
@@ -44,7 +40,6 @@ final class DataImportBridge: @unchecked Sendable {
         return true
     }
 
-    /// `{running, done, result: Inspection}`.
     func inspectStatus() -> String {
         lock.lock(); defer { lock.unlock() }
         struct S: Encodable { var running: Bool; var done: Bool; var result: GameDataImport.Inspection? }
