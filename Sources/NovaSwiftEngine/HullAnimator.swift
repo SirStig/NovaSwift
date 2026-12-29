@@ -83,14 +83,7 @@ public struct HullAnimConfig: Sendable {
         let t = clock * 30.0
         switch blinkMode {
         case 1:
-            let a = Double(max(1, blink.a)), b = Double(max(0, blink.b))
-            let c = Double(max(1, blink.c)), d = Double(max(0, blink.d))
-            let blinkLen = a + b
-            let groupLen = c * blinkLen + d
-            guard groupLen > 0 else { return 1 }
-            let phase = t.truncatingRemainder(dividingBy: groupLen)
-            if phase >= c * blinkLen { return 0 }
-            return phase.truncatingRemainder(dividingBy: blinkLen) < a ? 1 : 0
+            return OriginalRendering.squareBlinkIsLit(ticks: t, blink: blink) ? 1 : 0
         case 2:
             let mn = Double(max(1, min(blink.a, blink.c)))
             let mx = Double(max(mn + 1, Double(max(blink.a, blink.c))))
@@ -122,35 +115,18 @@ public struct HullAnimConfig: Sendable {
     }
 }
 
-public func hullTurnSign(fromAngle last: Double, toAngle now: Double, dt: Double) -> Int {
-    guard dt > 0, last.isFinite else { return 0 }
-    var delta = (now - last).truncatingRemainder(dividingBy: 2 * .pi)
-    if delta > .pi { delta -= 2 * .pi }
-    if delta < -.pi { delta += 2 * .pi }
-    let rate = delta / dt
-    if rate > 0.2 { return 1 }
-    if rate < -0.2 { return -1 }
-    return 0
-}
-
-/// Held across display frames because the sim turns at a fixed 30 Hz.
-public struct HullBankTracker: Sendable {
-    private var lastAngle: Double = .nan
-    private var age: Double = 0
-    private var sign = 0
-    private static let holdSeconds = 0.05
-    public init() {}
-
-    public mutating func update(angle: Double, dt: Double) -> Int {
-        age += dt
-        if angle != lastAngle {
-            if lastAngle.isFinite { sign = hullTurnSign(fromAngle: lastAngle, toAngle: angle, dt: age) }
-            lastAngle = angle
-            age = 0
-        } else if age > Self.holdSeconds {
-            sign = 0
+extension OriginalRendering {
+    /// BlinkMode 1 (0x0042a50b): C blinks of B on and A off, then D dark. The Bible has A and B swapped.
+    /// Each state lasts whole 21 ms calls: until its timer is below 0, plus the call that switches it.
+    public static func squareBlinkIsLit(ticks: Double, blink: (a: Int, b: Int, c: Int, d: Int)) -> Bool {
+        guard blink.c > 0 else { return false }
+        func calls(_ value: Int) -> Int {
+            Int(Double(max(0, min(value, max(blink.b, blink.d)))) / OriginalClock.rawCallTickScale) + 2
         }
-        return sign
+        let on = calls(blink.b), blinkLength = on + calls(blink.a)
+        let group = blink.c * blinkLength
+        let call = Int(max(0, ticks) / OriginalClock.rawCallTickScale) % (group + calls(blink.d))
+        return call < group && call % blinkLength < on
     }
 }
 
@@ -171,7 +147,6 @@ public enum ShieldFlare {
 }
 
 public struct ShipLayerState: Sendable {
-    public var bank = HullBankTracker()
     public var animClock = 0.0
     public var altClock = 0.0
     public var blinkClock = 0.0
@@ -190,6 +165,8 @@ public struct HullFoldConfig: Sendable, Equatable {
     public var setCount = 1
     /// 1/30 s ticks per fold step.
     public var delayTicks: Double = 0
+    /// 0x0001.
+    public var banks = false
     /// Both 0x0001 and 0x0002 (0x0044cb7f).
     public var glowsInTurns = false
 
@@ -202,6 +179,7 @@ public struct HullFoldConfig: Sendable, Equatable {
         folds = shan.extraFrameFlags & 0x0002 != 0 && sets > 1
         weaponsFold = shan.extraFrameFlags & 0x0080 != 0
         delayTicks = Double(shan.animDelay)
+        banks = shan.extraFrameFlags & 0x0001 != 0
         glowsInTurns = shan.extraFrameFlags & 0x0003 == 0x0003
     }
 }

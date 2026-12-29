@@ -73,6 +73,7 @@ final class EngineGlowTests: XCTestCase {
         w.intent.turnRight = true
         run(w, 60)
         XCTAssertEqual(w.player.engineGlow.level, 0)
+        w.player.fold.config.banks = true
         w.player.fold.config.glowsInTurns = true
         w.player.fold.configResolved = true
         run(w, 3)

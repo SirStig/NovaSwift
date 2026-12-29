@@ -87,15 +87,8 @@ struct HullAnim {
     func lightIntensity(clock: Double) -> CGFloat {
         let t = clock * 30.0
         switch blinkMode {
-        case 1:   // square wave: on A, off B, C blinks per group, D gap between groups
-            let a = Double(max(1, blink.a)), b = Double(max(0, blink.b))
-            let c = Double(max(1, blink.c)), d = Double(max(0, blink.d))
-            let blinkLen = a + b
-            let groupLen = c * blinkLen + d
-            guard groupLen > 0 else { return 1 }
-            let phase = t.truncatingRemainder(dividingBy: groupLen)
-            if phase >= c * blinkLen { return 0 }             // in the between-groups gap
-            return phase.truncatingRemainder(dividingBy: blinkLen) < a ? 1 : 0
+        case 1:
+            return OriginalRendering.squareBlinkIsLit(ticks: t, blink: blink) ? 1 : 0
         case 2:   // triangle pulse between min(A) and max(C), rise B/100 & fall D/100 per tick
             let mn = Double(max(1, min(blink.a, blink.c)))
             let mx = Double(max(mn + 1, Double(max(blink.a, blink.c))))
@@ -125,40 +118,6 @@ struct HullAnim {
         let perTick = Double(max(0, weapDecay)) * 0.333 / 32.0
         return CGFloat(max(0.0, Double(flare) - perTick * dt * 30.0))
     }
-}
-
-/// The sim turns at 30 Hz and the scene draws faster, so time each angle change since the last one, or banking strobes.
-struct BankTracker {
-    private var lastAngle: Double = .nan
-    private var age: TimeInterval = 0
-    private var sign = 0
-
-    /// Just over one 30 Hz tick.
-    private static let holdSeconds: TimeInterval = 0.05
-
-    mutating func update(angle: Double, dt: TimeInterval) -> Int {
-        age += dt
-        if angle != lastAngle {
-            if lastAngle.isFinite { sign = turnSign(fromAngle: lastAngle, toAngle: angle, dt: age) }
-            lastAngle = angle
-            age = 0
-        } else if age > Self.holdSeconds {
-            sign = 0
-        }
-        return sign
-    }
-}
-
-/// +1 = left (CCW), -1 = right, 0 = straight.
-func turnSign(fromAngle last: Double, toAngle now: Double, dt: TimeInterval) -> Int {
-    guard dt > 0, last.isFinite else { return 0 }
-    var delta = (now - last).truncatingRemainder(dividingBy: 2 * .pi)
-    if delta > .pi { delta -= 2 * .pi }
-    if delta < -.pi { delta += 2 * .pi }
-    let rate = delta / dt                     // rad/s
-    if rate > 0.2 { return 1 }
-    if rate < -0.2 { return -1 }
-    return 0
 }
 
 extension SpriteTextures {

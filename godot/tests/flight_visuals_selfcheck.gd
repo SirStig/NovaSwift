@@ -65,8 +65,8 @@ func _run() -> void:
 	for i in 20:
 		nova.set_intent(true, false, false, false, false, false, false)
 		nova.step(1.0 / 30.0)
-		bank = maxf(bank, absf(_col(0, 9)))
-	_check("turning reports a bank direction", bank == 1.0)
+		bank = _col(0, 9)
+	_check("a held left turn banks left", bank == 1.0)
 	nova.set_intent(false, false, false, false, false, false, false)
 
 	var lights_seen := false

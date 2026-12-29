@@ -47,4 +47,15 @@ final class HullAnimatorTests: XCTestCase {
         for _ in 0..<8 { frames.append(a.step(ticks: 1, engaged: false) { _ in 0 }) }
         XCTAssertEqual(Set(frames), [0, 1, 2, 3])
     }
+
+    /// Stock values (Shuttle): two short blips, then a pause.
+    func testSquareBlinkUsesBForOnAndAForOff() {
+        var c = HullAnimConfig()
+        c.blinkMode = 1
+        c.blink = (a: 4, b: 1, c: 2, d: 20)
+        let lit = (0..<55).map { c.lightIntensity(clock: (Double($0) + 0.5) * 0.63 / 30) > 0 }
+        let on = lit.indices.filter { lit[$0] }
+        XCTAssertEqual(on, [0, 1, 2, 11, 12, 13], "3 calls on, 8 off, twice, then 33 dark")
+        XCTAssertTrue(c.lightIntensity(clock: 55.5 * 0.63 / 30) > 0, "repeats")
+    }
 }

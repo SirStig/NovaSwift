@@ -151,10 +151,16 @@ final class PluginRuntime: @unchecked Sendable {
         // `merge` never throws on an empty list, so reject an empty base here.
         guard !base.isEmpty else { return nil }
         let sink = PluginLoadFailureSink()
-        guard let merged = try? GameLibrary.merge(baseFiles: base, plugins: r.plugins,
-                                                  flatPluginOrder: !r.manual, failures: sink) else { return nil }
+        guard let result = try? GameLibrary.mergePlayable(baseFiles: base, plugins: r.plugins,
+                                                          flatPluginOrder: !r.manual, failures: sink) else { return nil }
+        if result.droppedTC != nil {
+            lock.lock()
+            for i in plugins.indices where plugins[i].isTotalConversion { plugins[i].isEnabled = false }
+            saveState()
+            lock.unlock()
+        }
         recordLoad(failures: sink.failures)
-        return merged
+        return result.merged
     }
 
     /// In-file `NSgx` plus `.nsx` packs beside enabled plug-ins.
@@ -319,8 +325,13 @@ final class PluginRuntime: @unchecked Sendable {
             }
             id = src.lastPathComponent
             let target = dest.appendingPathComponent(id, isDirectory: isDir.boolValue)
+            // Staged on the same volume, so an interrupted copy can't leave a partial plug-in.
+            let staging = dest.deletingLastPathComponent()
+                .appendingPathComponent(".import-\(UUID().uuidString)", isDirectory: isDir.boolValue)
+            defer { try? fm.removeItem(at: staging) }
+            try fm.copyItem(at: src, to: staging)
             if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
-            try fm.copyItem(at: src, to: target)
+            try fm.moveItem(at: staging, to: target)
         }
         markDirty()
         return id

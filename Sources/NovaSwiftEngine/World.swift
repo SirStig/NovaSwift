@@ -329,6 +329,10 @@ public final class Ship {
     public var afterburner: Afterburner?
     public private(set) var afterburnerActive = false
     public internal(set) var engineGlow = EngineGlow()
+    /// Turn made in the last step: +1 right, -1 left, 0 when aligned within one step.
+    var turnDirection = 0
+    var turnAssisted = false
+    var lastTurnAngle: Double?
 
     // Commodity id → tons.
     public var cargoCapacity: Int = 0
@@ -760,11 +764,15 @@ public final class Ship {
                 turnKeysLive = false
             }
         }
+        turnDirection = 0
+        turnAssisted = false
         if controllable, turnKeysLive, intent.turnLeft || intent.turnRight {
-            if intent.turnLeft { angle -= turnStep }
-            if intent.turnRight { angle += turnStep }
+            if intent.turnLeft { angle -= turnStep; turnDirection -= 1 }
+            if intent.turnRight { angle += turnStep; turnDirection += 1 }
         } else if controllable, let target = autoHeading {
             let delta = angleDelta(from: angle, to: target)
+            turnAssisted = manual
+            if abs(delta) > turnStep { turnDirection = delta > 0 ? 1 : -1 }
             if quantized {
                 // Stops within one step, without snapping.
                 if abs(delta) > turnStep { angle += delta > 0 ? turnStep : -turnStep }
@@ -867,10 +875,10 @@ public final class Ship {
             }
         }
         position += velocity * dt
+        inferNetworkTurn(dt)
         if manual {
-            let turn = glowTurnSign()
             engineGlow.tickPlayer(calls: rawCalls, thrust: intent.thrust, inertialessTarget: inertialessGlowTarget,
-                                  disabled: disabled, afterburner: playerBurn, turn: turn)
+                                  disabled: disabled, afterburner: playerBurn, turn: bankInput)
         }
         guardFiniteMotion()
     }

@@ -99,7 +99,7 @@ final class FlightVisuals {
             if cfg.animClockAdvances(disabled: disabled) { st.animClock += dt }
             if cfg.altUpdates(disabled: disabled) { st.altClock += dt }
             st.blinkClock += dt
-            let turn = st.bank.update(angle: ship.angle, dt: dt)
+            let turn = ship.bankSign
             let heading = cfg.heading(forAngle: angle)
             let set = cfg.baseSet(turnSign: turn, animClock: st.animClock, disabled: disabled,
                                   carriesKeyShip: ship.carriesKeyShip, foldSet: ship.fold.currentSet)

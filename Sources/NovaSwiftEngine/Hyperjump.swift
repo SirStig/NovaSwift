@@ -80,10 +80,12 @@ public struct PlayerHyperjump: Sendable {
         let thrust = player.effectiveAcceleration
         var burning = false, ramping = false
         let spinUp = phase == .spinUp
+        player.turnDirection = 0
+        player.turnAssisted = true
         defer {
-            let turn = player.glowTurnSign()
             player.engineGlow.tickJump(calls: rawCalls, burning: burning, spinUp: spinUp, ramping: ramping,
-                                       inertialessTarget: player.inertialessGlowTarget, turn: turn)
+                                       inertialessTarget: player.inertialessGlowTarget, turn: player.bankInput,
+                                       resetsBank: spinUp && timer > 30)
         }
 
         if player.disabled, phase == .brake || phase == .spinUp {
@@ -155,7 +157,10 @@ public struct PlayerHyperjump: Sendable {
     private func turn(_ player: Ship, toward target: Double, stepDeg: Double) {
         let step = stepDeg * .pi / 180
         let delta = angleDelta(from: player.angle, to: target)
-        if abs(delta) > step { player.angle += delta > 0 ? step : -step }
+        if abs(delta) > step {
+            player.angle += delta > 0 ? step : -step
+            player.turnDirection = delta > 0 ? 1 : -1
+        }
     }
 
     /// 0x0043b020: at most 4 × thrust per tick per axis.

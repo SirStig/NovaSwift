@@ -594,9 +594,8 @@ extension OriginalAI {
         }
 
         if rec.maneuverTimer > 0 { rec.maneuverTimer = max(0, rec.maneuverTimer - ticks) }
-        let turn = ship.glowTurnSign()
         ship.engineGlow.tickNPC(calls: host.rawCalls, thrustCommand: rec.thrustCommand, effectiveThrust: f.thrust,
-                                holdsCourse: holdsCourse, jumping: jumping, turn: turn)
+                                holdsCourse: holdsCourse, jumping: jumping, turn: ship.bankInput)
         return intent
     }
 

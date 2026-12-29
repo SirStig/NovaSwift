@@ -226,7 +226,6 @@ final class GameScene: SKScene {
     private var hullAnim = HullAnim()
     private var animClock: Double = 0
     private var blinkClock: Double = 0
-    private var playerBank = BankTracker()
     /// Cached for `syncNPCs`, which takes no dt.
     private var frameDT: TimeInterval = 1.0 / 60.0
     private var shipRadius: CGFloat = 16
@@ -773,7 +772,6 @@ final class GameScene: SKScene {
         /// Holds while disabled with shän Flags 0x0020.
         var altClock: Double = 0
         var blinkClock: Double = 0
-        var bank = BankTracker()
         var shieldFill: SKSpriteNode?
         var shieldRow: SKNode?
         var armorFill: SKSpriteNode?
@@ -837,7 +835,6 @@ final class GameScene: SKScene {
         self.weaponGlowFlare = 0
         self.animClock = 0
         self.blinkClock = 0
-        self.playerBank = BankTracker()
         self.settings = settings
         self.input = input
         self.controllerInput = controller
@@ -1407,9 +1404,8 @@ final class GameScene: SKScene {
         shipNode.position = scenePos
         lap("overlays")
 
-        // Bank reads the true sim angle, not the interpolated one.
         let heading = hullAnim.heading(forAngle: renderHeading(p))
-        let turn = playerBank.update(angle: p.angle, dt: dt)
+        let turn = p.bankSign
         animClock += dt
         blinkClock += dt
         let baseSet = hullAnim.baseSet(turnSign: turn, animClock: animClock, disabled: false,
@@ -1749,7 +1745,6 @@ final class GameScene: SKScene {
             ?? game.shan(id).flatMap { HDGraphics.shared.shieldFrames(baseSpriteID: $0.baseSpriteID) } ?? []
         hullAnim = game.shan(id).map(HullAnim.init) ?? HullAnim()
         lastPlayerShield = -1
-        playerBank = BankTracker()
         shipNode?.removeFromParent()
         buildShip()
         shipNode.position = CGPoint(x: p.position.x, y: p.position.y)
@@ -3295,7 +3290,7 @@ final class GameScene: SKScene {
             if node.hullAnim.animClockAdvances(disabled: npc.disabled) { node.animClock += frameDT }
             if node.hullAnim.altUpdates(disabled: npc.disabled) { node.altClock += frameDT }
             node.blinkClock += frameDT
-            let turn = node.bank.update(angle: npc.angle, dt: frameDT)
+            let turn = npc.bankSign
             // Off-screen: advance only stateful values.
             if !visible.contains(node.container.position) {
                 node.weaponGlowFlare = node.hullAnim.weaponGlowAfter(node.weaponGlowFlare, dt: frameDT)
@@ -3950,7 +3945,6 @@ final class GameScene: SKScene {
         self.weaponGlowFlare = 0
         self.animClock = 0
         self.blinkClock = 0
-        self.playerBank = BankTracker()
         shipNode?.removeFromParent()
         buildShip()
         self.planetVisuals = makePlanetVisuals(systemID: systemID, game: game)
