@@ -85,8 +85,13 @@ foreach ($n in @(
   'swiftCore.dll','swiftCRT.dll','swiftWinSDK.dll','swiftDispatch.dll','dispatch.dll','BlocksRuntime.dll',
   'swift_Concurrency.dll','swift_StringProcessing.dll','swift_RegexParser.dll',
   'Foundation.dll','FoundationInternationalization.dll','FoundationNetworking.dll','FoundationXML.dll',
-  '_FoundationICU.dll'
-)) { [void]$needed.Add($n) }
+  '_FoundationICU.dll', 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll'
+)) {
+  [void]$needed.Add($n)
+  # Walk these too: swiftCore and ICU import msvcp140, which the bridge does not.
+  $candidate = Join-Path $rtBin $n
+  if (Test-Path $candidate) { $queue.Enqueue($candidate) }
+}
 while ($queue.Count -gt 0) {
   $dll = $queue.Dequeue()
   foreach ($dep in Get-DllDependents $dll) {
@@ -105,6 +110,8 @@ foreach ($n in $needed) {
   $src = Join-Path $rtBin $n
   if (Test-Path $src) { Copy-Item $src $Out -Force; $copied++ }
 }
+# This PC has the VC++ runtime installed, so the smoke test can't notice these missing.
+foreach ($n in "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll") { if (-not (Test-Path "$Out\$n")) { throw "$n missing from the package" } }
 Write-Host "Swift runtime DLLs copied: $copied (from dependency walk + core set)"
 # Strip debug info from bridge + Swift DLLs when llvm-strip / strip is available.
 $strip = @(Get-Command llvm-strip.exe, strip.exe -ErrorAction SilentlyContinue | Select-Object -First 1)
