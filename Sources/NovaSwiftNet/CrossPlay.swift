@@ -9,7 +9,7 @@ public enum CrossPlayProtocol {
     /// Bump only on a wire-incompatible change; keep equal to `PROTO` in `godot/net/NetProto.gd`.
     public static let version = 1
     /// Informational only, never gates a join. A unit test keeps it equal to `godot/project.godot` `config/version`.
-    public static let appVersion = "1.0.0-beta.4"
+    public static let appVersion = "1.0.0-beta.5"
     public static let wireProtocol = version
     public static let defaultPort = 53735
     /// UDP: LAN beacons, and the query port of a default-port server.
