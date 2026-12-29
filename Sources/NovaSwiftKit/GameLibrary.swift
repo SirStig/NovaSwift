@@ -370,6 +370,22 @@ public enum GameLibrary {
         return collection
     }
 
+    /// `merge`, but a total conversion that lacks essentials the base has (e.g. a half-copied folder) is left out. `droppedTC` is its id.
+    public static func mergePlayable(baseFiles: [URL], plugins: [PluginBundle], flatPluginOrder: Bool = true,
+                                     failures: PluginLoadFailureSink? = nil) throws -> (merged: ResourceCollection, droppedTC: String?) {
+        let first = Result { try merge(baseFiles: baseFiles, plugins: plugins, flatPluginOrder: flatPluginOrder, failures: failures) }
+        if case let .success(m) = first, GameFileDiscovery.missingEssentials(in: m).isEmpty { return (m, nil) }
+        guard let tc = plugins.last(where: { $0.isEnabled && $0.isTotalConversion }) else { return (try first.get(), nil) }
+        var rest = plugins
+        for i in rest.indices where rest[i].isTotalConversion { rest[i].isEnabled = false }
+        guard let m = try? merge(baseFiles: baseFiles, plugins: rest, flatPluginOrder: flatPluginOrder, failures: failures),
+              GameFileDiscovery.missingEssentials(in: m).isEmpty else { return (try first.get(), nil) }
+        Log.data.error("merge: total conversion \(tc.id, privacy: .public) is incomplete — loaded the stock game instead")
+        failures?.add(PluginLoadFailure(pluginID: tc.id, fileName: "Nova Files",
+                                        message: "Incomplete total conversion, switched off. Delete it or import it again."))
+        return (m, tc.id)
+    }
+
     /// Order preserved. `strict` throws; otherwise failures yield nil.
     private static func parseConcurrently(_ urls: [URL], context: String, strict: Bool,
                                           onFailure: ((Int, Error) -> Void)? = nil) throws -> [ResourceCollection?] {

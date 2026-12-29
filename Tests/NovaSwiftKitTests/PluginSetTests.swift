@@ -37,4 +37,35 @@ final class PluginSetTests: XCTestCase {
         XCTAssertEqual(p.map(\.id), ["b", "a", "tc"])
         XCTAssertFalse(PluginSet.move(&p, id: "a", by: 1, manual: false))
     }
+
+    /// A half-copied game folder under Plugins reads as a total conversion and would hide a complete base.
+    func testIncompleteTotalConversionFallsBackToStock() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("data/EV Nova")
+        let base = GameLibrary.discoverResourceFiles(in: root)
+        guard !base.isEmpty else { throw XCTSkip("No stock data under data/EV Nova") }
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: dir) }
+        let nova = dir.appendingPathComponent("EV Nova/Nova Files")
+        try fm.createDirectory(at: nova, withIntermediateDirectories: true)
+        try fm.copyItem(at: root.appendingPathComponent("Nova Files/Nova Titles 4.rez"),
+                        to: nova.appendingPathComponent("Nova Titles 4.rez"))
+        var plugins = GameLibrary.discoverPlugins(in: dir)
+        XCTAssertEqual(plugins.map(\.isTotalConversion), [true])
+        plugins[0].isEnabled = true
+
+        let broken = try GameLibrary.merge(baseFiles: base, plugins: plugins)
+        XCTAssertFalse(GameFileDiscovery.missingEssentials(in: broken).isEmpty)
+
+        let sink = PluginLoadFailureSink()
+        let fixed = try GameLibrary.mergePlayable(baseFiles: base, plugins: plugins, failures: sink)
+        XCTAssertEqual(fixed.droppedTC, "EV Nova")
+        XCTAssertEqual(GameFileDiscovery.missingEssentials(in: fixed.merged), [])
+        XCTAssertEqual(sink.failures.map(\.pluginID), ["EV Nova"])
+
+        // An incomplete base is not the conversion's fault.
+        let partial = try GameLibrary.mergePlayable(baseFiles: [base[0]], plugins: plugins)
+        XCTAssertNil(partial.droppedTC)
+    }
 }

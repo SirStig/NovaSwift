@@ -233,10 +233,11 @@ final class GameDataController: ObservableObject {
         guard let (baseDir, baseFiles) = prepareReload() else { return }
         do {
             let sink = PluginLoadFailureSink()
-            let merged = try GameLibrary.merge(baseFiles: baseFiles, plugins: plugins,
-                                               flatPluginOrder: !pluginsAreManual, failures: sink)
+            let (merged, dropped) = try Self.mergeData(baseFiles: baseFiles, plugins: plugins, flat: !pluginsAreManual,
+                                                       fallback: sessionPluginOverride == nil, failures: sink)
             failedPluginFiles = sink.failures
-            applyMerged(merged, baseDir: baseDir, baseFiles: baseFiles)
+            switchOffIncompleteTC(dropped)
+            applyMerged(merged, baseDir: baseDir, baseFiles: baseFiles, droppedTC: dropped)
         } catch {
             applyMergeFailure(String(describing: error), baseDir: baseDir)
         }
@@ -246,18 +247,38 @@ final class GameDataController: ObservableObject {
         guard let (baseDir, baseFiles) = prepareReload() else { return }
         let pluginsSnapshot = plugins
         let flat = !pluginsAreManual
+        let fallback = sessionPluginOverride == nil
         let sink = PluginLoadFailureSink()
-        let (merged, errorText): (ResourceCollection?, String?) =
+        let (merged, dropped, errorText): (ResourceCollection?, String?, String?) =
             await Task.detached(priority: .userInitiated) {
-                do { return (try GameLibrary.merge(baseFiles: baseFiles, plugins: pluginsSnapshot, flatPluginOrder: flat, failures: sink), nil) }
-                catch { return (nil, String(describing: error)) }
+                do {
+                    let r = try Self.mergeData(baseFiles: baseFiles, plugins: pluginsSnapshot, flat: flat,
+                                               fallback: fallback, failures: sink)
+                    return (r.merged, r.droppedTC, nil)
+                } catch { return (nil, nil, String(describing: error)) }
             }.value
         failedPluginFiles = sink.failures
         if let merged {
-            applyMerged(merged, baseDir: baseDir, baseFiles: baseFiles)
+            switchOffIncompleteTC(dropped)
+            applyMerged(merged, baseDir: baseDir, baseFiles: baseFiles, droppedTC: dropped)
         } else {
             applyMergeFailure(errorText ?? "unknown error", baseDir: baseDir)
         }
+    }
+
+    /// No fallback during a server's borrowed plug-in set, which must match exactly.
+    private nonisolated static func mergeData(baseFiles: [URL], plugins: [PluginBundle], flat: Bool, fallback: Bool,
+                                              failures: PluginLoadFailureSink) throws -> (merged: ResourceCollection, droppedTC: String?) {
+        guard fallback else {
+            return (try GameLibrary.merge(baseFiles: baseFiles, plugins: plugins, flatPluginOrder: flat, failures: failures), nil)
+        }
+        return try GameLibrary.mergePlayable(baseFiles: baseFiles, plugins: plugins, flatPluginOrder: flat, failures: failures)
+    }
+
+    private func switchOffIncompleteTC(_ id: String?) {
+        guard id != nil else { return }
+        for i in plugins.indices where plugins[i].isTotalConversion { plugins[i].isEnabled = false }
+        Self.savePluginState(plugins)
     }
 
     private func prepareReload() -> (baseDir: URL, baseFiles: [URL])? {
@@ -315,7 +336,7 @@ final class GameDataController: ObservableObject {
         return [:]
     }
 
-    private func applyMerged(_ merged: ResourceCollection, baseDir: URL, baseFiles: [URL]) {
+    private func applyMerged(_ merged: ResourceCollection, baseDir: URL, baseFiles: [URL], droppedTC: String? = nil) {
         let fingerprint = GameLibrary.fingerprint(baseFiles: baseFiles, plugins: plugins, flatPluginOrder: !pluginsAreManual)
         let spriteCache = SpriteDiskCache(fingerprint: fingerprint)
         var newGame = NovaGame(merged, spriteCache: spriteCache)
@@ -336,6 +357,9 @@ final class GameDataController: ObservableObject {
         dataStamp = UUID()
         missingEssentials = Self.findMissingEssentials(in: merged)
         status = "Loaded \(merged.totalCount) resources from base + \(plugins.filter(\.isEnabled).count) plug-in(s)."
+        if let droppedTC {
+            status += " \u{201C}\(droppedTC)\u{201D} is an incomplete total conversion, so it was switched off."
+        }
         if !missingEssentials.isEmpty {
             status += " Still missing: \(missingEssentials.joined(separator: ", ")) — add the rest of your Nova Files."
         }
@@ -511,8 +535,12 @@ final class GameDataController: ObservableObject {
             id = looksLikeResourceFile
                 ? src.deletingPathExtension().lastPathComponent + ".rez" : src.lastPathComponent
             let dest = importedPluginsDir.appendingPathComponent(id, isDirectory: isDir.boolValue)
+            // Staged, so an interrupted copy (iCloud) can't leave a partial plug-in.
+            let staging = fm.temporaryDirectory.appendingPathComponent("plugin-\(UUID().uuidString)", isDirectory: isDir.boolValue)
+            defer { try? fm.removeItem(at: staging) }
+            try fm.copyItem(at: src, to: staging)
             if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
-            try fm.copyItem(at: src, to: dest)
+            try fm.moveItem(at: staging, to: dest)
         }
         reload()
         return id
