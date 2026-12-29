@@ -475,7 +475,7 @@ private struct EditorPerfReadout: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(String(format: "%.0f fps · %.1f ms (worst %.1f)", debug.fps, debug.frameMsAvg, debug.frameMsMax))
                 .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                .foregroundStyle(debug.fps >= 50 ? novaAmber : .orange)
+                .foregroundStyle(debug.fps * debug.frameBudgetMs >= 850 ? novaAmber : .orange)
             Text(String(format: "CPU %.1f ms · render %.1f ms · %.0f MB", debug.cpuMsAvg, debug.renderMsAvg, debug.memoryMB))
                 .font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary)
             Text("\(debug.shipCount) ships · \(debug.projectileCount) shots · \(debug.asteroidCount) roids · \(debug.nodeCount) nodes")

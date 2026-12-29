@@ -328,6 +328,7 @@ public final class Ship {
     public var fuelRegenPerSec: Double = 0
     public var afterburner: Afterburner?
     public private(set) var afterburnerActive = false
+    public internal(set) var engineGlow = EngineGlow()
 
     // Commodity id → tons.
     public var cargoCapacity: Int = 0
@@ -866,6 +867,11 @@ public final class Ship {
             }
         }
         position += velocity * dt
+        if manual {
+            let turn = glowTurnSign()
+            engineGlow.tickPlayer(calls: rawCalls, thrust: intent.thrust, inertialessTarget: inertialessGlowTarget,
+                                  disabled: disabled, afterburner: playerBurn, turn: turn)
+        }
         guardFiniteMotion()
     }
 
@@ -1069,6 +1075,7 @@ public final class World {
         nextEntityID += 1
         ship.slot = lowestFreeShipSlot()
         resolveFoldConfig(ship)
+        ship.engineGlow.level = isDerelictGovernment(ship.government) ? 0 : EngineGlow.full
         npcs.append(ship)
         switch arrival {
         case .populate:
@@ -1788,13 +1795,14 @@ public final class World {
             }
             if escapePodTicksLeft != nil {
                 stepEscapePod(dt)
+                player.fadeEngineGlow(calls: rawCalls)
             } else if escapePodLanded {
                 player.velocity = Vec2()   // waiting for the host's respawn
             } else if player.isAlive, var jump = playerJump {
                 player.fold.foldForPlayerJump()   // 0x0044c4e9: a folding hull folds as the jump engages
                 // 0x00422340: synced to escorts before the timer advances.
                 if jump.phase == .spinUp { originalAI.syncSquadJump(world: self, leaderTimer: max(1, jump.timer)) }
-                jump.tick(player, dt: dt, timeScale: timeScale, x2Mode: x2Mode)
+                jump.tick(player, dt: dt, timeScale: timeScale, x2Mode: x2Mode, rawCalls: rawCalls)
                 playerJump = jump
             } else if player.isAlive, player.disabled {
                 // WP-03: disabled keeps only face-target; drifts × 0.995 per raw call (0x0044b240).
@@ -1829,6 +1837,7 @@ public final class World {
                     npc.velocity = npc.velocity * damp
                     npc.throttleSpeed *= damp
                     npc.position += npc.velocity * dt
+                    npc.fadeEngineGlow(calls: rawCalls)
                     tickRepairSystem(npc, dt: dt)
                     continue
                 }
@@ -1848,6 +1857,7 @@ public final class World {
                 fireWeapons(from: npc, intent: npcIntent)
                 updateBeamLock(npc, dt: dt)
                 npc.step(dt, intent: npcIntent, tuning: tuning, rawCalls: rawCalls)
+                if npc.brain == nil, !npc.isPlayerControlled { npc.inferEngineGlow(calls: rawCalls) }
             }
         }
 

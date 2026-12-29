@@ -73,11 +73,18 @@ public struct PlayerHyperjump: Sendable {
     public var warpUpCut: Bool { elapsed60 > cueTicks60 / multiplier }
 
     /// The caller skips the player's normal flight model while this runs.
-    mutating func tick(_ player: Ship, dt: Double, timeScale scale: Double = 1, x2Mode: Bool = false) {
+    mutating func tick(_ player: Ship, dt: Double, timeScale scale: Double = 1, x2Mode: Bool = false, rawCalls: Int = 1) {
         timeScale = max(scale, GameSpeedRules.minimumMultiplier)
         let ticks = dt * OriginalClock.ticksPerSecond
         let turnDeg = Double(max(1, player.stats.playerTurnDegPerTick))
         let thrust = player.effectiveAcceleration
+        var burning = false, ramping = false
+        let spinUp = phase == .spinUp
+        defer {
+            let turn = player.glowTurnSign()
+            player.engineGlow.tickJump(calls: rawCalls, burning: burning, spinUp: spinUp, ramping: ramping,
+                                       inertialessTarget: player.inertialessGlowTarget, turn: turn)
+        }
 
         if player.disabled, phase == .brake || phase == .spinUp {
             // STR# 2002 #35.
@@ -111,6 +118,7 @@ public struct PlayerHyperjump: Sendable {
                 let off = abs(angleDelta(from: player.angle, to: reverse)) * 180 / .pi
                 if off < max(turnDeg + 1, 20) {
                     player.velocity += Vec2.heading(player.angle) * (thrust * dt)
+                    burning = true
                 }
                 player.velocity = player.velocity * pow(Self.turnaroundDamp, ticks)
             }
@@ -134,6 +142,7 @@ public struct PlayerHyperjump: Sendable {
             // Direct position step, not thrust.
             let off = abs(angleDelta(from: player.angle, to: bearing)) * 180 / .pi
             if off <= max(turnDeg, 30), progress > 0 {
+                ramping = true
                 player.position += Vec2.heading(player.angle) * (min(progress, Self.tunnelStepCap) * ticks)
             }
 

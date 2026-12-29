@@ -363,7 +363,7 @@ func _refresh_chip() -> void:
 		t += " · TEST"
 	_chip_label.text = t
 	var fps := float(snapshot.get("fps", 0))
-	var c := DevUI.GREEN if fps >= 55.0 else (DevUI.AMBER if fps >= 30.0 else DevUI.RED)
+	var c := DevUI.fps_color(fps)
 	DevUI.style_chip(_chip_label, c, 14, Vector2(10, 4))
 	if _metrics_label != null:
 		_metrics_label.text = "%.0f fps · %.1f ms · %d ships" % [fps, float(snapshot.get("frameMsAvg", 0)), int(snapshot.get("ships", 0))]

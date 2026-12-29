@@ -39,6 +39,8 @@ protocol OriginalAIHost {
     var player: Ship { get }
     func ship(_ id: Int) -> Ship?
     func random(_ n: Int) -> Int
+    /// 21 ms calls in this step.
+    var rawCalls: Int { get }
     var stellars: [OriginalAIStellar] { get }
     func hull(of ship: Ship) -> OriginalAIHull
     func govt(_ id: Int) -> GovtRes?
@@ -114,6 +116,7 @@ struct WorldAIHost: OriginalAIHost {
     var player: Ship { world.player }
     func ship(_ id: Int) -> Ship? { world.ship(id: id) }
     func random(_ n: Int) -> Int { world.rng.range(n) }
+    var rawCalls: Int { world.rawCallsThisStep }
     var stellars: [OriginalAIStellar] { ai.stellars(of: world) }
     func stellarAttackable(_ id: Int) -> Bool {
         guard let body = world.systemContext.bodies.first(where: { $0.id == id }), body.isDestroyable else { return false }

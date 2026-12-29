@@ -261,13 +261,7 @@ private struct ConsoleHeaderMetrics: View {
         .background(Capsule().fill(.white.opacity(0.06)))
     }
 
-    private var fpsColor: Color {
-        switch debug.fps {
-        case 55...: return devConsoleGreen
-        case 30..<55: return devConsoleOrange
-        default: return devConsoleRed
-        }
-    }
+    private var fpsColor: Color { debug.fpsColor }
 }
 
 

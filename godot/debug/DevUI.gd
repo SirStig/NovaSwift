@@ -23,6 +23,17 @@ static var _mono: Font
 static var _registered := false
 
 
+## The FPS cap, with 60 or faster counting as 60.
+static func good_fps() -> float:
+	return minf(Engine.max_fps, 60.0) if Engine.max_fps > 0 else 60.0
+
+
+## Judged against the cap, so a steady 30 on a 30 FPS cap is green.
+static func fps_color(fps: float) -> Color:
+	var share := fps / good_fps()
+	return GREEN if share >= 0.9 else (AMBER if share >= 0.5 else RED)
+
+
 static func mono() -> Font:
 	if _mono == null:
 		var f := SystemFont.new()

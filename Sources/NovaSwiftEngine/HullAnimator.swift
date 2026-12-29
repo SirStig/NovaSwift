@@ -178,7 +178,6 @@ public struct ShipLayerState: Sendable {
     public var weaponGlowFlare = 0.0
     public var shieldFlare = 0.0
     public var lastShield = -1.0
-    public var thrusterAlpha = 0.7
     public init() {}
 }
 
@@ -191,6 +190,8 @@ public struct HullFoldConfig: Sendable, Equatable {
     public var setCount = 1
     /// 1/30 s ticks per fold step.
     public var delayTicks: Double = 0
+    /// Both 0x0001 and 0x0002 (0x0044cb7f).
+    public var glowsInTurns = false
 
     public static let none = HullFoldConfig()
     public init() {}
@@ -201,6 +202,7 @@ public struct HullFoldConfig: Sendable, Equatable {
         folds = shan.extraFrameFlags & 0x0002 != 0 && sets > 1
         weaponsFold = shan.extraFrameFlags & 0x0080 != 0
         delayTicks = Double(shan.animDelay)
+        glowsInTurns = shan.extraFrameFlags & 0x0003 == 0x0003
     }
 }
 

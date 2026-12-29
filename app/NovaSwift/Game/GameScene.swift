@@ -207,7 +207,6 @@ final class GameScene: SKScene {
     private var rotationTextures: [SKTexture] = []
     private var placeholder: SKShapeNode?
     private var thruster: SKNode!
-    private var thrusterAlpha: CGFloat = 0.85
     private var thrusterFlameScale: CGFloat = 1.0
     /// shän engine layer; synthetic `thruster` when absent.
     private var engineGlowTextures: [SKTexture] = []
@@ -708,7 +707,8 @@ final class GameScene: SKScene {
     private let profiler = FrameProfiler()
     // Flushed at ~2 Hz to avoid churning `@Published` per hitch.
     private var windowWorstSpike: (frameMs: Double, phases: [PerfPhase])?
-    private let perfSpikeThresholdMs: Double = 33
+    /// Twice the frame budget, so a 30 FPS cap isn't all spikes.
+    private var perfSpikeThresholdMs: Double { 2000 / Double(min(settings.frameRateCap.fps ?? 60, 60)) }
 
     private let aiDebugLayer = SKNode()
     private var aiTargetLines: SKShapeNode?
@@ -784,7 +784,6 @@ final class GameScene: SKScene {
         /// Separate from `lastShield`, which the flare updates on its own schedule.
         var lastBarShield: Double = -1
         var lastBarArmor: Double = -1
-        var thrusterAlpha: CGFloat = 0.8
         var thrusterFlameScale: CGFloat = 1.0
     }
 
@@ -1252,7 +1251,7 @@ final class GameScene: SKScene {
         let dt = lastUpdate == 0 ? 1.0 / 60.0 : min(currentTime - lastUpdate, 1.0 / 20.0)
         lastUpdate = currentTime
         if debug != nil { samplePerformance(rawFrame: rawFrame, dt: dt) }
-        PerfMonitor.shared.frame(seconds: rawFrame, at: currentTime)
+        PerfMonitor.shared.frame(seconds: rawFrame, at: currentTime, cap: settings.frameRateCap.fps)
         if livePresentationOn {
             liveBudget.frame(seconds: rawFrame, target: settings.frameRateCap.fps.map { 1 / Double($0) },
                              inUse: liveInUse)
@@ -1455,7 +1454,7 @@ final class GameScene: SKScene {
         }
         lastPlayerShield = p.shield
 
-        updateThruster(active: intent.thrust || p.afterburnerActive, angle: renderHeading(p),
+        updateThruster(brightness: p.engineGlow.brightness(steady: settings.reduceFlashing), angle: renderHeading(p),
                        boosted: p.afterburnerActive)
         lap("player.sprite")
 
@@ -2651,7 +2650,8 @@ final class GameScene: SKScene {
         node.alpha = flare * Self.shieldFlareMaxAlpha
     }
 
-    private func updateThruster(active: Bool, angle: Double, boosted: Bool = false) {
+    private func updateThruster(brightness: Double, angle: Double, boosted: Bool = false) {
+        let active = brightness > 0
         guard settings.engineGlow else {
             engineGlowSprite?.isHidden = true
             thruster.isHidden = true
@@ -2659,12 +2659,7 @@ final class GameScene: SKScene {
         }
         if let glow = engineGlowSprite {
             glow.isHidden = !active
-            if active {
-                let targetAlpha: CGFloat = settings.reduceFlashing ? (boosted ? 0.95 : 0.75)
-                    : (boosted ? .random(in: 0.85...1.0) : .random(in: 0.6...0.85))
-                thrusterAlpha = thrusterAlpha * 0.85 + targetAlpha * 0.15
-                glow.alpha = thrusterAlpha
-            }
+            if active { glow.alpha = CGFloat(brightness) }
             thruster.isHidden = true
             return
         }
@@ -2678,9 +2673,7 @@ final class GameScene: SKScene {
         let boostMul: CGFloat = boosted ? 1.5 : 1.0
         thrusterFlameScale = thrusterFlameScale * 0.85 + CGFloat.random(in: 0.85...1.15) * 0.15
         thruster.setScale(boostMul * thrusterFlameScale)
-        let targetAlpha: CGFloat = boosted ? .random(in: 0.9...1.0) : .random(in: 0.75...1.0)
-        thrusterAlpha = thrusterAlpha * 0.85 + targetAlpha * 0.15
-        thruster.alpha = thrusterAlpha
+        thruster.alpha = CGFloat(min(1, brightness * 1.25))
     }
 
     /// 32 debris-puff slots (0x0043b170), fading over the last 32 ticks.
@@ -3387,9 +3380,8 @@ final class GameScene: SKScene {
             }
             node.lastShield = npc.shield
             if npc.disabled {
-                // The original doesn't dim or tint a disabled hull.
-                node.thruster?.isHidden = true
-                node.engineGlow?.isHidden = true
+                // The original doesn't dim or tint a disabled hull; its glow fades out.
+                updateNPCThruster(node, npc: npc)
                 node.healthBar?.isHidden = true
             } else {
                 updateNPCThruster(node, npc: npc)
@@ -4169,20 +4161,16 @@ final class GameScene: SKScene {
     }
 
     private func updateNPCThruster(_ n: NPCNode, npc: Ship) {
-        // NPC intent isn't visible, so infer thrust from forward speed.
-        let heading = (sin(npc.angle), cos(npc.angle))
-        let forward = npc.velocity.x * heading.0 + npc.velocity.y * heading.1
-        let active = npc.velocity.length > npc.stats.maxSpeed * 0.25 && forward > 0
+        let brightness = settings.engineGlow ? CGFloat(npc.engineGlow.brightness(steady: settings.reduceFlashing)) : 0
+        let active = brightness > 0
 
         if let glow = n.engineGlow {
             glow.isHidden = !active
             if active {
-                let target: CGFloat = .random(in: 0.55...0.8)
-                n.thrusterAlpha = n.thrusterAlpha * 0.85 + target * 0.15
                 // 0x00428340.
                 let fog = npcHullFog(n)
                 let cap = CGFloat(Int(32 - Double(fog) * 1.5)) / 32
-                glow.alpha = max(0, min(n.thrusterAlpha, cap)) * (1 - CGFloat(fog) / 32)
+                glow.alpha = max(0, min(brightness, cap)) * (1 - CGFloat(fog) / 32)
             }
             n.thruster?.isHidden = true
             return
@@ -4194,9 +4182,7 @@ final class GameScene: SKScene {
                            y: cos(npc.angle) * -Double(n.radius) * 0.7)
         thruster.position = tail
         thruster.zRotation = -CGFloat(npc.angle)
-        let target: CGFloat = .random(in: 0.6...0.9)
-        n.thrusterAlpha = n.thrusterAlpha * 0.85 + target * 0.15
-        thruster.alpha = n.thrusterAlpha
+        thruster.alpha = min(1, brightness * 1.25)
     }
 
     private func updateNPCHealth(_ n: NPCNode, npc: Ship) {
@@ -5284,6 +5270,7 @@ final class GameScene: SKScene {
         let renderMs = max(0, frameMsAvg - cpuMs)
         let memMB = residentMemoryMB()
 
+        debug?.targetFPS = Double(settings.frameRateCap.fps ?? 60)
         debug?.report(fps: fps, frameMsAvg: frameMsAvg, frameMsMax: perfWorstFrame * 1000,
                       cpuMsAvg: cpuMs, renderMsAvg: renderMs, memoryMB: memMB,
                       ships: world.npcs.count, projectiles: world.projectiles.count,

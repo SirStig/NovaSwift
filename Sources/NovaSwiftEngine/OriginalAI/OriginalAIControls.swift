@@ -144,7 +144,7 @@ extension OriginalAI {
 
         case M.strafeAway:
             guard !disabled, let target else { break }
-            if rec.swarmMate != nil { moveTowardFormationOffset(rec, ship: ship, ticks: ticks) }
+            if rec.swarmMate != nil { holdFormation(rec, ship: ship, host: host, ticks: ticks) }
             // The original swaps the bearing arguments: the ship heads away.
             rec.desiredHeadingDeg = Int(Self.bearingDeg(target.position, ship.position))
             if delta() < f.turnDeg + 20 { thrust() }
@@ -174,7 +174,7 @@ extension OriginalAI {
             rec.thrustCommand = f.thrust * 2.75
             rec.desiredSpeed = f.maxSpeed * 1.8
             rec.desiredHeadingDeg = Int(Self.bearingDeg(ship.position, target.position))
-            if rec.swarmMate != nil { moveTowardFormationOffset(rec, ship: ship, ticks: ticks) }
+            if rec.swarmMate != nil { holdFormation(rec, ship: ship, host: host, ticks: ticks) }
             let close = Self.inBox(ship.position, target.position, 164.999)
             if close {
                 rec.fire.insert(.turret)
@@ -186,7 +186,7 @@ extension OriginalAI {
 
         case M.strafe:
             guard !disabled, let target else { break }
-            if rec.swarmMate != nil { moveTowardFormationOffset(rec, ship: ship, ticks: ticks) }
+            if rec.swarmMate != nil { holdFormation(rec, ship: ship, host: host, ticks: ticks) }
             let bearing = Self.bearingDeg(ship.position, target.position)
             // AI-02
             rec.desiredHeadingDeg = Int(host.leadBearingDeg(ship, target: target, bank: rec.activeBank))
@@ -208,7 +208,7 @@ extension OriginalAI {
             guard !disabled else { break }
             guard let id = rec.primary ?? rec.secondary.shipID, let goal = host.ship(id) else { break }
             if rec.mode == M.formationHold, rec.swarmMate != nil {
-                moveTowardFormationOffset(rec, ship: ship, ticks: ticks)
+                holdFormation(rec, ship: ship, host: host, ticks: ticks)
             }
             let bearing = Self.bearingDeg(ship.position, goal.position)
             if !Self.inBox(ship.position, goal.position, 200) {
@@ -413,6 +413,7 @@ extension OriginalAI {
                 let signed = remainder(goalHeading.rounded(.towardZero) - current.rounded(.towardZero), 360)
                 rec.desiredHeadingDeg = Self.wrapDeg(Int(current) + (signed < 0 ? -1 : 1))
             }
+            ship.engineGlow.level = goal.engineGlow.level   // 0x00408150
             if rec.state == OriginalAIState.scanApproach {
                 let anchor = goal.position + Vec2.heading((goalHeading + 135) * .pi / 180) * 48
                 let step = f.thrust * 10 * ticks
@@ -512,7 +513,8 @@ extension OriginalAI {
             }
         } else {
             ship.velocity = leaderShip.velocity
-            if rec.swarmMate != nil { moveTowardFormationOffset(rec, ship: ship, ticks: ticks) }
+            ship.engineGlow.level = leaderShip.engineGlow.level
+            if rec.swarmMate != nil { holdFormation(rec, ship: ship, host: host, ticks: ticks) }
         }
     }
 
@@ -521,6 +523,7 @@ extension OriginalAI {
         var intent = ControlIntent()
         let f = Flight(ship)
         let holdsCourse = rec.maneuverTimer > 0 && rec.state != OriginalAIState.yield
+        var jumping = false
         if !holdsCourse {
             intent.desiredHeading = Double(rec.desiredHeadingDeg) * .pi / 180
         }
@@ -585,12 +588,22 @@ extension OriginalAI {
                                                                         followsPlayer: followsPlayer)
                 let progress = (clock60 - rec.modeStart60) * speedScale * mult / (host.jumpCueTicks60 * 0.01) - offset / mult
                 let stepPx = min(max(progress, 0), 50)
+                jumping = stepPx > 0
                 if stepPx > 0 { ship.position += Vec2.heading(ship.angle) * (stepPx * ticks) }
             }
         }
 
         if rec.maneuverTimer > 0 { rec.maneuverTimer = max(0, rec.maneuverTimer - ticks) }
+        let turn = ship.glowTurnSign()
+        ship.engineGlow.tickNPC(calls: host.rawCalls, thrustCommand: rec.thrustCommand, effectiveThrust: f.thrust,
+                                holdsCourse: holdsCourse, jumping: jumping, turn: turn)
         return intent
+    }
+
+    /// Wing ships copy the glow of the ship they key on (0x00408150).
+    private func holdFormation(_ rec: OriginalAIShipState, ship: Ship, host: OriginalAIHost, ticks: Double) {
+        moveTowardFormationOffset(rec, ship: ship, ticks: ticks)
+        if let mate = rec.swarmMate, let lead = host.ship(mate) { ship.engineGlow.level = lead.engineGlow.level }
     }
 
     /// `Math_AddPolarVelocityWithClamp`, or scalar speed if inertialess.

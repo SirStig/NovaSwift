@@ -8,6 +8,18 @@ final class DebugController: ObservableObject {
 
     @Published var fps: Double = 0
     @Published var frameMsAvg: Double = 0
+    /// Frame rate cap. Not `@Published`: set just before `report`.
+    var targetFPS: Double = 60
+    private var goodFPS: Double { min(targetFPS, 60) }
+    var frameBudgetMs: Double { 1000 / goodFPS }
+    /// Judged against the cap, so a steady 30 on a 30 FPS cap is green.
+    var fpsColor: Color {
+        switch fps / goodFPS {
+        case 0.9...: return devConsoleGreen
+        case 0.5..<0.9: return devConsoleOrange
+        default: return devConsoleRed
+        }
+    }
     @Published var frameMsMax: Double = 0
 
     @Published var shipCount: Int = 0

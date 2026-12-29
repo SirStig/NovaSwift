@@ -1670,7 +1670,7 @@ class NovaWorld: Node2D {
     }
 
 
-    /// [cloak, ionize, thrusting] per ship. Cloaked ships are only faded; `canDetect` culling is still open. NPC thrust = afterburner.
+    /// [cloak, ionize, thrusting] per ship. Cloaked ships are only faded; `canDetect` culling is still open.
     @Callable(autoSnakeCase: true) func shipVisuals() -> PackedFloat32Array {
         guard let world = self.world else { return PackedFloat32Array() }
         var flat: [Float] = []
@@ -1681,9 +1681,9 @@ class NovaWorld: Node2D {
                                      thrusting ? 1 : 0])
         }
 
-        push(world.player, thrusting: intent.thrust || world.player.afterburnerActive)
+        push(world.player, thrusting: world.player.engineGlow.level > 0)
         for npc in world.npcs where npc.isAlive {
-            push(npc, thrusting: npc.afterburnerActive)
+            push(npc, thrusting: npc.engineGlow.level > 0)
         }
         return PackedFloat32Array(flat)
     }
@@ -3893,7 +3893,7 @@ class NovaWorld: Node2D {
 
     private func advanceFlightVisuals(dt: Double) {
         guard let world = self.world else { return }
-        flightVisuals.advance(world: world, game: game, dt: dt, playerThrusting: intent.thrust,
+        flightVisuals.advance(world: world, game: game, dt: dt,
                               renderAngle: { self.renderAngle(of: $0) }, renderPosition: { self.renderPosition(of: $0) })
         flightVisuals.advanceStellars(world: world, game: game, systemID: currentSystemID, dt: dt,
                                       destroyed: pilot.destroyedStellars ?? [])

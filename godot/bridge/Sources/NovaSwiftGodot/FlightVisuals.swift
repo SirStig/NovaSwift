@@ -71,7 +71,7 @@ final class FlightVisuals {
     }
 
 
-    func advance(world: World, game: NovaGame?, dt: Double, playerThrusting: Bool,
+    func advance(world: World, game: NovaGame?, dt: Double,
                  renderAngle: (Ship) -> Double, renderPosition: (Ship) -> Vec2) {
         let dt = max(0, min(dt, 0.1))
         world.shipAnimations = shipAnimations   // folding hulls read the same preference (no-op when unchanged)
@@ -133,30 +133,12 @@ final class FlightVisuals {
             st.lastShield = ship.shield
             let shieldAlpha = st.shieldFlare <= 0.02 ? 0 : st.shieldFlare * ShieldFlare.maxAlpha
 
-            var thrust = 0.0   // 0 none, 1 thrust, 2 afterburner
-            if isPlayer {
-                if playerThrusting || ship.afterburnerActive { thrust = ship.afterburnerActive ? 2 : 1 }
-            } else if !disabled {
-                let fwd = ship.velocity.x * sin(ship.angle) + ship.velocity.y * cos(ship.angle)
-                if ship.velocity.length > ship.stats.maxSpeed * 0.25 && fwd > 0 { thrust = ship.afterburnerActive ? 2 : 1 }
-            }
-            var glowAlpha = 0.0
-            if thrust > 0 {
-                let boosted = thrust == 2
-                let target: Double
-                if isPlayer {
-                    target = reduceFlashing ? (boosted ? 0.95 : 0.75)
-                        : (boosted ? Double.random(in: 0.85...1.0) : Double.random(in: 0.6...0.85))
-                } else {
-                    target = Double.random(in: 0.55...0.8)
-                }
-                st.thrusterAlpha = st.thrusterAlpha * 0.85 + target * 0.15
-                glowAlpha = st.thrusterAlpha
-                if !isPlayer {
-                    // Murk caps NPC glow at trunc(32 - fog*1.5)/32.
-                    let cap = Double(Int(32 - Double(fog) * 1.5)) / 32
-                    glowAlpha = max(0, min(glowAlpha, cap)) * (1 - Double(fog) / 32)
-                }
+            var glowAlpha = ship.engineGlow.brightness(steady: reduceFlashing)
+            let thrust = glowAlpha <= 0 ? 0.0 : (ship.afterburnerActive ? 2 : 1)   // 0 none, 1 lit, 2 afterburner
+            if !isPlayer {
+                // Murk caps NPC glow at trunc(32 - fog*1.5)/32.
+                let cap = Double(Int(32 - Double(fog) * 1.5)) / 32
+                glowAlpha = max(0, min(glowAlpha, cap)) * (1 - Double(fog) / 32)
             }
 
             // 0x0046e470: player gets only the oütf paint, NPC its përs colour.

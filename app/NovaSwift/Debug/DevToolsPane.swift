@@ -377,21 +377,15 @@ struct DevToolsPane: View {
     }
 
     private var cpuColor: Color {
-        // Over ~13 ms CPU alone risks missing a 60fps frame.
-        debug.cpuMsAvg > 13 ? devConsoleOrange : .white
+        // Over ~80% of the budget, CPU alone risks missing a frame.
+        debug.cpuMsAvg > debug.frameBudgetMs * 0.8 ? devConsoleOrange : .white
     }
 
-    private var fpsColor: Color {
-        switch debug.fps {
-        case 55...: return devConsoleGreen
-        case 30..<55: return devConsoleOrange
-        default: return devConsoleRed
-        }
-    }
+    private var fpsColor: Color { debug.fpsColor }
 
     private var worstColor: Color {
-        // Over ~33 ms is a visible hitch.
-        debug.frameMsMax > 33 ? devConsoleRed : .white
+        // Two frames' worth is a visible hitch.
+        debug.frameMsMax > debug.frameBudgetMs * 2 ? devConsoleRed : .white
     }
 }
 
@@ -421,13 +415,7 @@ struct DebugMetricsChip: View {
         }
     }
 
-    private var fpsColor: Color {
-        switch debug.fps {
-        case 55...: return devConsoleGreen
-        case 30..<55: return devConsoleOrange
-        default: return devConsoleRed
-        }
-    }
+    private var fpsColor: Color { debug.fpsColor }
 }
 
 struct DevContextMenu: View {

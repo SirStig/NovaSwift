@@ -205,17 +205,17 @@ func _refresh_metrics() -> void:
 	if s.is_empty():
 		return
 	var fps := float(s.get("fps", 0))
-	_set_metric("fps", "%.0f" % fps, DevUI.GREEN if fps >= 55 else (DevUI.AMBER if fps >= 30 else DevUI.RED))
+	_set_metric("fps", "%.0f" % fps, DevUI.fps_color(fps))
 	_set_metric("frame", "%.1f" % float(s.get("frameMsAvg", 0)), Color.WHITE)
-	_set_metric("worst", "%.1f" % float(s.get("frameMsMax", 0)), DevUI.RED if float(s.get("frameMsMax", 0)) > 33 else Color.WHITE)
-	_set_metric("cpu", "%.1f" % float(s.get("cpuMs", 0)), DevUI.AMBER if float(s.get("cpuMs", 0)) > 13 else Color.WHITE)
+	_set_metric("worst", "%.1f" % float(s.get("frameMsMax", 0)), DevUI.RED if float(s.get("frameMsMax", 0)) > 2000.0 / DevUI.good_fps() else Color.WHITE)
+	_set_metric("cpu", "%.1f" % float(s.get("cpuMs", 0)), DevUI.AMBER if float(s.get("cpuMs", 0)) > 800.0 / DevUI.good_fps() else Color.WHITE)
 	_set_metric("render", "%.1f" % float(s.get("renderMs", 0)), Color.WHITE)
 	_set_metric("mem", "%.0f" % float(s.get("memoryMb", 0)), Color.WHITE)
 	_set_metric("ships", str(int(s.get("ships", 0))), Color.WHITE)
 	_set_metric("shots", str(int(s.get("shots", 0))), Color.WHITE)
 	_set_metric("nodes", str(int(s.get("nodes", 0))), Color.WHITE)
 	if _sparks.has("fps"):
-		_sparks["fps"].color = DevUI.GREEN if fps >= 55 else (DevUI.AMBER if fps >= 30 else DevUI.RED)
+		_sparks["fps"].color = DevUI.fps_color(fps)
 		_sparks["fps"].push(fps)
 		_sparks["frame"].push(float(s.get("frameMsAvg", 0)))
 		_sparks["cpu"].push(float(s.get("cpuMs", 0)))

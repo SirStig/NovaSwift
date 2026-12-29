@@ -6,7 +6,8 @@ final class PerfMonitor: @unchecked Sendable {
     static let shared = PerfMonitor()
     static let signposter = OSSignposter(subsystem: Log.subsystem, category: .pointsOfInterest)
 
-    static let hitchMs = 25.0
+    /// 1.5 frames at the cap; 60 FPS or faster counts as 60.
+    private var hitchMs = 25.0
     private static let window: TimeInterval = 5
 
     private let lock = NSLock()
@@ -21,7 +22,7 @@ final class PerfMonitor: @unchecked Sendable {
     private var workMs: [Double] = []
     private var evictions: [String] = []
 
-    func frame(seconds raw: TimeInterval, at now: TimeInterval) {
+    func frame(seconds raw: TimeInterval, at now: TimeInterval, cap: Int?) {
         guard raw > 0 else { return }   // first frame after a (re)start or resume
         guard raw < 2 else {
             // Too long to average, but logged; scene pauses reset the clock, so this is a real stall or a return from background.
@@ -35,7 +36,8 @@ final class PerfMonitor: @unchecked Sendable {
         lock.lock()
         if windowStart == 0 { windowStart = now }
         frames += 1; totalMs += ms; worstMs = max(worstMs, ms)
-        if ms > Self.hitchMs { hitches += 1 }
+        hitchMs = 1500 / Double(min(cap ?? 60, 60))
+        if ms > hitchMs { hitches += 1 }
         let due = now - windowStart >= Self.window
         lock.unlock()
         if due { flush(now: now) }
@@ -61,7 +63,7 @@ final class PerfMonitor: @unchecked Sendable {
 
     private func flush(now: TimeInterval) {
         lock.lock()
-        let n = frames, avg = frames > 0 ? totalMs / Double(frames) : 0, worst = worstMs, h = hitches
+        let n = frames, avg = frames > 0 ? totalMs / Double(frames) : 0, worst = worstMs, h = hitches, hitchMs = self.hitchMs
         let span = now - windowStart
         let pops = onDemand, evicted = evictions, work = workMs.sorted()
         windowStart = now; frames = 0; totalMs = 0; worstMs = 0; hitches = 0; onDemand = []; evictions = []; workMs = []
@@ -70,7 +72,7 @@ final class PerfMonitor: @unchecked Sendable {
         let fps = span > 0 ? Double(n) / span : 0
         let hd = HDGraphics.shared.stats()
         var line = String(format: "%.1f fps, avg %.1f ms, worst %.1f ms, %d hitch(es) >%.0f ms | mem %d MB, %d threads",
-                          fps, avg, worst, h, Self.hitchMs, Self.footprintMB(), Self.threadCount())
+                          fps, avg, worst, h, hitchMs, Self.footprintMB(), Self.threadCount())
         if !work.isEmpty {
             let mean = work.reduce(0, +) / Double(work.count)
             let p99 = work[min(work.count - 1, Int(Double(work.count) * 0.99))]
