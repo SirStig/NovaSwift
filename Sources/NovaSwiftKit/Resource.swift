@@ -18,6 +18,16 @@ public struct Resource: Hashable, Sendable {
     }
 }
 
+/// Many map entries can point at one blob, so a small file could unpack to gigabytes.
+struct ResourceCopyBudget {
+    private var left: Int
+    init(fileSize: Int) { left = fileSize * 4 + (64 << 20) }
+    mutating func spend(_ bytes: Int) throws {
+        left -= bytes + 256
+        if left < 0 { throw ResourceFileError.corrupt("resources overlap; the file would unpack to far more than its size") }
+    }
+}
+
 /// Indexed by (type, id). Later overlays replace matching entries, as plug-ins do.
 public struct ResourceCollection: Sendable {
     public private(set) var byType: [FourCharCode: [Int: Resource]] = [:]

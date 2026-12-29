@@ -38,7 +38,7 @@ public enum GameDataArchiver {
         if fm.fileExists(atPath: destDir.path) { try fm.removeItem(at: destDir) }
         try fm.createDirectory(at: destDir, withIntermediateDirectories: true)
         do {
-            try fm.unzipItem(at: archive, to: destDir)
+            try PluginInstaller.unzip(archive, to: destDir)
         } catch {
             try? fm.removeItem(at: destDir)
             throw error
@@ -54,7 +54,7 @@ public enum GameDataArchiver {
             .appendingPathComponent("novaswift-unzip-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: dest, withIntermediateDirectories: true)
         do {
-            try fm.unzipItem(at: archive, to: dest)
+            try PluginInstaller.unzip(archive, to: dest)
         } catch {
             try? fm.removeItem(at: dest)
             throw error

@@ -402,7 +402,7 @@ public struct DescRes: Sendable {
             pictureID = nil; movieFilename = nil; flags = 0; return
         }
         let flagsAt = trailerStart + 34
-        flags = d.distance(from: flagsAt, to: d.endIndex) >= 2
+        flags = flagsAt + 2 <= d.endIndex
             ? (Int(d[flagsAt]) << 8) | Int(d[flagsAt + 1]) : 0
         let pid = (Int(d[trailerStart]) << 8) | Int(d[trailerStart + 1])
         pictureID = pid != 0 ? pid : nil

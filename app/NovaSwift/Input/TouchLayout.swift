@@ -232,7 +232,34 @@ struct TouchLayout: Codable, Equatable {
     static func load() -> TouchLayout {
         UserDefaults.standard.data(forKey: storageKey)
             .flatMap { try? JSONDecoder().decode(TouchLayout.self, from: $0) }
+            .map { $0.addingReverseIfMissing() }
             ?? .default
+    }
+
+    /// Layouts saved before the Reverse button existed; inertialess hulls can't stop without it.
+    func addingReverseIfMissing() -> TouchLayout {
+        guard !controls.contains(where: { $0.id == "reverse" || ($0.effect == .reverse && !$0.hidden) }),
+              var button = Self.stockControls.first(where: { $0.id == "reverse" }) else { return self }
+        if let thrust = controls.first(where: { $0.effect == .thrust }), !thrust.anchor.isTrailing {
+            button.anchor = button.anchor.mirrored
+        }
+        let area = CGSize(width: 1000, height: 1000)
+        let taken = controls.filter { !$0.hidden && $0.anchor == button.anchor }.map { $0.frame(in: area, unit: 1) }
+        let step = Double(button.boxSize(unit: 1).height) + 4
+        let spots = (0..<4).flatMap { row in
+            [0, -1, 1].map { (x: button.x + Double($0) * 46, y: button.y + Double(row) * step) }
+        }
+        if let spot = spots.first(where: { spot in
+            var c = button
+            (c.x, c.y) = spot
+            let frame = c.frame(in: area, unit: 1)
+            return !taken.contains { $0.intersects(frame) }
+        }) {
+            (button.x, button.y) = spot
+        }
+        var out = self
+        out.controls.append(button)
+        return out
     }
 
     func save() {
@@ -307,6 +334,7 @@ struct TouchLayout: Codable, Equatable {
                 .toggle, .topTrailing, 69.6, 12),
             tap("map", .galaxyMap, "map.fill", "Map", accent: true,
                 .toggle, .topTrailing, 127.2, 12),
+            hold("reverse", .reverse, .small, .bottomTrailing, 156.96, 25.92),
         ]
     }()
 
@@ -320,7 +348,7 @@ struct TouchLayout: Codable, Equatable {
     }
 
     private static let minimalControls: [TouchControl] = {
-        let keep: Set<String> = ["turnLeft", "turnRight", "thrust", "fire", "actions"]
+        let keep: Set<String> = ["turnLeft", "turnRight", "thrust", "reverse", "fire", "actions"]
         return stockControls.map { c in
             var c = c
             c.hidden = !keep.contains(c.id)

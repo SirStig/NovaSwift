@@ -47,6 +47,9 @@ public enum RLE8 {
         let columns = min(SpriteSheet.framesPerRow, frameCount)
         let rows = (frameCount + SpriteSheet.framesPerRow - 1) / SpriteSheet.framesPerRow
         let surfaceWidth = columns * width, surfaceHeight = rows * height
+        guard surfaceWidth * surfaceHeight <= SpriteSheet.maxSurfacePixels else {
+            throw ResourceFileError.corrupt("rlë8 sheet too large: \(width)x\(height) × \(frameCount)")
+        }
         var rgba = [UInt8](repeating: 0, count: surfaceWidth * surfaceHeight * 4)
 
         let bytes = [UInt8](data)
@@ -83,6 +86,7 @@ public enum RLE8 {
                 x += count
             case 4:
                 guard pos + 4 <= bytes.count else { throw ResourceFileError.corrupt("rlë8 pattern run overruns data") }
+                guard count <= SpriteSheet.maxRunBytes else { throw ResourceFileError.corrupt("rlë8 run too long") }
                 for k in 0..<count { put(bytes[pos + (k & 3)]) }
                 pos += 4
             default:

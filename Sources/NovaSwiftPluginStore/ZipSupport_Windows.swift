@@ -51,7 +51,7 @@ extension PluginInstaller {
             guard f.count >= 9 else { continue }
             let path = f[8...].joined(separator: " ")
             count += 1
-            total &+= UInt64(f[4]) ?? 0
+            total = total.addingReportingOverflow(UInt64(f[4]) ?? 0).overflow ? .max : total + (UInt64(f[4]) ?? 0)
             let parts = path.split(whereSeparator: { $0 == "/" || $0 == "\\" })
             if path.hasPrefix("/") || path.hasPrefix("\\") || parts.contains("..") || path.contains("\0")
                 || (path.count >= 2 && path.dropFirst().first == ":") {

@@ -80,6 +80,43 @@ final class PluginInstallerTests: XCTestCase {
         XCTAssertThrowsError(try PluginInstaller.validateZip(at: many))
     }
 
+    /// Rewrites every header copy of an entry's uncompressed size.
+    private func lie(_ zip: URL, real: Int, claimed: Int) throws {
+        func le(_ v: Int) -> [UInt8] { (0..<4).map { UInt8(v >> (8 * $0) & 255) } }
+        var b = [UInt8](try Data(contentsOf: zip))
+        let from = le(real), to = le(claimed)
+        for i in 0..<(b.count - 4) where Array(b[i..<i + 4]) == from { b.replaceSubrange(i..<i + 4, with: to) }
+        try Data(b).write(to: zip)
+    }
+
+    func testZipThatLiesAboutItsSizeIsRefusedAndTheInstalledCopySurvives() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let good = try pythonZip("z.writestr('Good.rez', b'g'*2000)")
+        let dir = try PluginInstaller.install(archiveAt: good, id: "p", into: root)
+
+        let bomb = try pythonZip("z.writestr('Bomb.rez', b'x'*5000000, zipfile.ZIP_DEFLATED)")
+        try lie(bomb, real: 5_000_000, claimed: 100)
+        XCTAssertNoThrow(try PluginInstaller.validateZip(at: bomb), "the header alone looks harmless")
+        XCTAssertThrowsError(try PluginInstaller.install(archiveAt: bomb, id: "p", into: root)) { e in
+            guard case PluginInstallError.unsafeArchive = e else { return XCTFail("\(e)") }
+        }
+        XCTAssertEqual(try Data(contentsOf: dir.appendingPathComponent("Good.rez")).count, 2000)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), ["p"], "no staging folder left")
+    }
+
+    func testUnzipKeepsFoldersContentsAndDates() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let zip = try pythonZip("z.writestr(zipfile.ZipInfo('Pack/Nova Files/a.rez',(2004,5,6,7,8,0)), bytes(range(256))*20)\nz.writestr('Pack/Empty/', b'')")
+        let dir = try PluginInstaller.install(archiveAt: zip, id: "p", into: root)
+        let file = dir.appendingPathComponent("Pack/Nova Files/a.rez")
+        XCTAssertEqual(try Data(contentsOf: file).count, 5120)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent("Pack/Empty").path))
+        let date = try FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date
+        XCTAssertLessThan(try XCTUnwrap(date), Date(timeIntervalSince1970: 1_100_000_000))
+    }
+
     func testNormalZipPassesValidation() throws {
         let ok = try pythonZip("z.writestr('Folder/a.rez', b'x'*100)")
         XCTAssertNoThrow(try PluginInstaller.validateZip(at: ok))

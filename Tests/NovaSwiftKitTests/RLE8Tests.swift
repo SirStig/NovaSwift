@@ -79,9 +79,9 @@ final class RLE8Tests: XCTestCase {
         for x in 0..<4 { XCTAssertEqual(px(x, 1), col(9)) }
     }
 
-    func testRejectsSixteenBitAndTruncated() {
+    func testRejectsUnknownDepthAndTruncated() {
         var b = [UInt8]()
-        b.appendBE16(4); b.appendBE16(2); b.appendBE16(16); b.appendBE16(0); b.appendBE16(1)
+        b.appendBE16(4); b.appendBE16(2); b.appendBE16(32); b.appendBE16(0); b.appendBE16(1)
         b.append(contentsOf: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
         XCTAssertThrowsError(try RLE8.decode(Data(b)))
         XCTAssertThrowsError(try RLE8.decode(Data([0, 1, 2])))

@@ -231,7 +231,7 @@ public enum PICT {
             }
             q += 18                                     // srcRect, dstRect, mode
             if op == 0x91 || op == 0x99 || op == 0x9B {
-                q += try i16(q)                         // mask region
+                q += max(0, try i16(q))                 // mask region
             }
 
             let pixels = try decodeRows(at: q, rowBytes: rowBytesRaw & 0x7FFF,

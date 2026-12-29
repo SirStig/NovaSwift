@@ -66,11 +66,21 @@ final class RLEDTests: XCTestCase {
         XCTAssertEqual(Array(sheet.rgba[4..<8]), [255, 0, 0, 255])   // red
     }
 
-    func testRejectsNon16BitDepth() {
+    func testRejectsUnknownDepth() {
         var bytes: [UInt8] = []
         func be16(_ v: Int) { bytes += [UInt8(v >> 8 & 0xFF), UInt8(v & 0xFF)] }
-        be16(2); be16(2); be16(8); be16(0); be16(1) // bpp = 8 (unsupported)
+        be16(2); be16(2); be16(32); be16(0); be16(1) // bpp = 32 (unsupported)
         bytes += [UInt8](repeating: 0, count: 6)
         XCTAssertThrowsError(try RLED.decode(Data(bytes)))
+    }
+
+    func testMislabelledEightBitSheetDrawsAndCollides() throws {
+        // 2×1, depth 8 inside an rlëD: skip one pixel, then one opaque.
+        let bytes: [UInt8] = [0, 2, 0, 1, 0, 8, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0,
+                              1, 0, 0, 0, 3, 0, 0, 1, 2, 0, 0, 1, 5, 0, 0, 0, 0, 0, 0, 0]
+        let sheet = try RLED.decode(Data(bytes)), mask = try RLED.decodeMasks(Data(bytes))
+        XCTAssertEqual([sheet.rgba[3], sheet.rgba[7]], [0, 255])
+        XCTAssertFalse(mask.isOpaque(frame: 0, x: 0, y: 0))
+        XCTAssertTrue(mask.isOpaque(frame: 0, x: 1, y: 0))
     }
 }

@@ -79,8 +79,7 @@ public struct IntfRes {
         targetArea   = rect(80)
         cargoArea    = rect(88)
         // 64-byte field at 96.
-        let fontEnd = min(d.startIndex + 160, d.endIndex)
-        let fontBytes = d[(d.startIndex + 96)..<fontEnd].prefix { $0 != 0 }
+        let fontBytes = d.dropFirst(96).prefix(64).prefix { $0 != 0 }
         statusFont = String(macRoman: Data(fontBytes))
         statusFontSize   = i16(160)
         subtitleFontSize = i16(162)

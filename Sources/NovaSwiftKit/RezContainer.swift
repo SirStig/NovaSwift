@@ -51,6 +51,7 @@ public enum RezContainer {
 
         try reader.seek(typeListOffset)
         var collection = ResourceCollection()
+        var budget = ResourceCopyBudget(fileSize: data.count)
         for _ in 0..<numTypes {
             let resType = try reader.readFourCharCode()
             let resListOffset = Int(try reader.readU32(bigEndian: true)) + mapOffset
@@ -68,6 +69,7 @@ public enum RezContainer {
 
                 let name = try reader.readCString(limit: nameFieldLength)
 
+                try budget.spend(sizes[index])
                 let blob = Data(reader.bytes[offsets[index]..<offsets[index] + sizes[index]])
                 collection.add(Resource(type: resType, id: id, name: name, data: blob))
 

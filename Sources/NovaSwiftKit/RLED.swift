@@ -14,6 +14,10 @@ public struct SpriteSheet {
     public var sourceSpriteID: Int? = nil
 
     public static let framesPerRow = 6
+    /// 256 MB of RGBA. A 16-byte header can otherwise claim terabytes.
+    static let maxSurfacePixels = 64 << 20
+    /// Longer than any sheet row; a 4-byte token can otherwise claim 16M pixels.
+    static let maxRunBytes = 1 << 16
 }
 
 /// Decoder for EV Nova's `rlëD` sprites: 16-bit (1-5-5-5) direct-colour,
@@ -54,6 +58,9 @@ public enum RLED {
         let rows = Int((Double(frameCount) / Double(SpriteSheet.framesPerRow)).rounded(.up))
         let surfaceWidth = columns * width
         let surfaceHeight = rows * height
+        guard surfaceWidth * surfaceHeight <= SpriteSheet.maxSurfacePixels else {
+            throw ResourceFileError.corrupt("rlëD sheet too large: \(width)x\(height) × \(frameCount)")
+        }
         var rgba = [UInt8](repeating: 0, count: surfaceWidth * surfaceHeight * 4)
 
         @inline(__always)
@@ -114,6 +121,7 @@ public enum RLED {
 
             case .pixelRun:
                 let pair = try reader.readU32()
+                guard count <= SpriteSheet.maxRunBytes else { throw ResourceFileError.corrupt("rlëD run too long") }
                 let a = UInt16(truncatingIfNeeded: pair >> 16)
                 let b = UInt16(truncatingIfNeeded: pair)
                 var i = 0

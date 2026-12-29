@@ -122,11 +122,16 @@ extension RLED {
         _ = try reader.readI16()
         let frameCount = Int(try reader.readI16())
         try reader.advance(6)
+        // Plug-ins mislabel 8-bit sheets as rlëD; `decode` draws them, so they need masks too.
+        if bpp == 8 { return SpriteMaskSet.opaquePixels(of: try RLE8.decode(data)) }
         guard bpp == 16 else {
             throw ResourceFileError.corrupt("rlëD colour depth \(bpp) unsupported (only 16-bit)")
         }
         guard width > 0, height > 0, frameCount > 0, width < 4096, height < 4096 else {
             throw ResourceFileError.corrupt("rlëD implausible geometry \(width)x\(height) × \(frameCount)")
+        }
+        guard width * height * frameCount <= SpriteSheet.maxSurfacePixels else {
+            throw ResourceFileError.corrupt("rlëD sheet too large: \(width)x\(height) × \(frameCount)")
         }
         let wordsPerRow = (width + 63) >> 6
         var bits = [UInt64](repeating: 0, count: wordsPerRow * height * frameCount)
@@ -162,6 +167,7 @@ extension RLED {
                 x += count >> 1
             case 0x04:
                 _ = try reader.readU32()
+                guard count <= SpriteSheet.maxRunBytes else { throw ResourceFileError.corrupt("rlëD run too long") }
                 setOpaque(count >> 1)
             default:
                 throw ResourceFileError.corrupt("unknown rlëD opcode 0x\(String(token >> 24, radix: 16))")

@@ -20,6 +20,31 @@ final class MacArchiveTests: XCTestCase {
         return out
     }
 
+    /// Archives come off the internet: damage must throw, never trap.
+    func testDamagedArchivesNeverTrap() {
+        let f = MacFile(name: "Plug", fileType: "rsrc", creator: "NOVA", data: sampleData, rsrc: sampleRsrc)
+        let junk = (0..<900).map { UInt8(truncatingIfNeeded: $0 &* 73 ^ $0 >> 2) }
+        var seeds: [([UInt8], String)] = [
+            (BinHex.encode(f, name: f.name), "a.hqx"), (MacBinary.encode(f, name: f.name), "a.bin"),
+            (StuffIt.buildV5(folder: "F", files: [(name: "P", data: sampleData, rsrc: sampleRsrc)]), "a.sit"),
+        ]
+        for m in [0, 1, 2, 3, 5, 8, 13, 14, 15] {
+            seeds.append((StuffIt.buildClassic([(name: "P", rsrcMethod: m, rsrc: sampleRsrc, rsrcPacked: junk,
+                                                 dataMethod: m, data: sampleData, dataPacked: junk)]), "a.sit"))
+        }
+        var x: UInt64 = 0xBAD5EED
+        func next(_ n: Int) -> Int { x ^= x << 13; x ^= x >> 7; x ^= x << 17; return Int(x % UInt64(n)) }
+        for (seed, name) in seeds {
+            for _ in 0..<150 {
+                var b = seed
+                if next(4) == 0 { b.removeLast(next(b.count)) }
+                guard !b.isEmpty else { continue }
+                for _ in 0...next(5) { b[next(next(2) == 0 ? b.count : min(b.count, 160))] = next(2) == 0 ? 0xFF : UInt8(next(256)) }
+                _ = try? MacArchive.extract(Data(b), name: name)
+            }
+        }
+    }
+
     func testBinHexRoundTrip() throws {
         let f = MacFile(name: "My Plug", fileType: "rsrc", creator: "NOVA", data: sampleData, rsrc: sampleRsrc)
         let hqx = BinHex.encode(f, name: f.name)

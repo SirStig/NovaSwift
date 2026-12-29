@@ -54,19 +54,20 @@ public enum PluginInstaller {
         try fm.createDirectory(at: destRoot, withIntermediateDirectories: true)
 
         let destDir = destRoot.appendingPathComponent(id, isDirectory: true)
-        if fm.fileExists(atPath: destDir.path) { try fm.removeItem(at: destDir) }
-        try fm.createDirectory(at: destDir, withIntermediateDirectories: true)
+        // Unpack beside the installed copy, so a bad archive can't wipe a working plug-in.
+        let staging = destRoot.appendingPathComponent(".installing-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: staging, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: staging) }
 
         do {
             if isZip(zipURL) {
                 try validateZip(at: zipURL)
-                try fm.unzipItem(at: zipURL, to: destDir)
+                try unzip(zipURL, to: staging)
             } else if let nm = originalName ?? Optional(zipURL.lastPathComponent),
                       !GameLibrary.resourceExtensions.contains((nm as NSString).pathExtension.lowercased()),
                       let head = try? Data(contentsOf: zipURL), MacArchive.recognizes(head, name: nm) {
-                do { try MacArchive.extractArchive(at: zipURL, name: nm, to: destDir) }
+                do { try MacArchive.extractArchive(at: zipURL, name: nm, to: staging) }
                 catch let e as MacArchiveError {
-                    try? fm.removeItem(at: destDir)
                     throw PluginInstallError.macArchive(e.errorDescription ?? "Couldn't open this archive.")
                 }
             } else {
@@ -74,16 +75,16 @@ public enum PluginInstaller {
                 guard GameLibrary.resourceExtensions.contains((name as NSString).pathExtension.lowercased()) else {
                     throw PluginInstallError.unsupportedArchive
                 }
-                try fm.copyItem(at: zipURL, to: destDir.appendingPathComponent(name))
+                try fm.copyItem(at: zipURL, to: staging.appendingPathComponent(name))
             }
         } catch let e as PluginInstallError {
-            try? fm.removeItem(at: destDir)
             throw e
         } catch {
-            try? fm.removeItem(at: destDir)
             throw PluginInstallError.unsupportedArchive
         }
-        try? fm.removeItem(at: destDir.appendingPathComponent("__MACOSX"))
+        try? fm.removeItem(at: staging.appendingPathComponent("__MACOSX"))
+        if fm.fileExists(atPath: destDir.path) { try fm.removeItem(at: destDir) }
+        try fm.moveItem(at: staging, to: destDir)
         try? fm.removeItem(at: zipURL)
         if let version {
             writeInfo(InstalledPluginInfo(id: id, version: version, sha256: sha256), in: destRoot)
@@ -104,7 +105,8 @@ public enum PluginInstaller {
         var total: UInt64 = 0
         for entry in archive {
             count += 1
-            total &+= entry.uncompressedSize
+            let (sum, overflow) = total.addingReportingOverflow(entry.uncompressedSize)
+            total = overflow ? .max : sum
             let parts = entry.path.split(whereSeparator: { $0 == "/" || $0 == "\\" })
             if entry.path.hasPrefix("/") || entry.path.hasPrefix("\\") || parts.contains("..") || entry.path.contains("\0")
                 || (entry.path.count >= 2 && entry.path.dropFirst().first == ":") {
@@ -113,6 +115,41 @@ public enum PluginInstaller {
             if entry.type == .symlink { throw PluginInstallError.unsafeArchive("it contains a symbolic link.") }
             if count > maxZipEntries { throw PluginInstallError.unsafeArchive("it contains too many files.") }
             if total > maxZipUncompressed { throw PluginInstallError.unsafeArchive("it would unpack to more than \(maxZipUncompressed >> 30) GB.") }
+        }
+        #endif
+    }
+
+    /// Header sizes can lie, so the bytes actually written are capped at what `validateZip` approved.
+    static func unzip(_ url: URL, to dest: URL) throws {
+        let fm = FileManager.default
+        #if os(Windows)
+        try fm.unzipItem(at: url, to: dest)
+        #else
+        guard let archive = Archive(url: url, accessMode: .read) else { throw PluginInstallError.unsupportedArchive }
+        for entry in archive {
+            let target = dest.appendingPathComponent(entry.path)
+            guard entry.type == .file else {
+                try fm.createDirectory(at: target, withIntermediateDirectories: true)
+                continue
+            }
+            try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            guard !fm.fileExists(atPath: target.path), fm.createFile(atPath: target.path, contents: nil) else {
+                throw PluginInstallError.unsafeArchive("it contains the same file twice.")
+            }
+            let out = try FileHandle(forWritingTo: target)
+            defer { try? out.close() }
+            var written: UInt64 = 0
+            let crc = try archive.extract(entry) { chunk in
+                written += UInt64(chunk.count)
+                guard written <= entry.uncompressedSize else {
+                    throw PluginInstallError.unsafeArchive("a file is larger than the archive says it is.")
+                }
+                try out.write(contentsOf: chunk)
+            }
+            guard crc == entry.checksum else { throw PluginInstallError.unsafeArchive("a file is damaged.") }
+            if let date = entry.fileAttributes[.modificationDate] {
+                try? fm.setAttributes([.modificationDate: date], ofItemAtPath: target.path)
+            }
         }
         #endif
     }

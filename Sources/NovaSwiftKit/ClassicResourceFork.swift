@@ -33,6 +33,7 @@ public enum ClassicResourceFork {
         let numTypes = Int((try reader.readU16()) &+ 1)
 
         var collection = ResourceCollection()
+        var budget = ResourceCopyBudget(fileSize: data.count)
         for _ in 0..<numTypes {
             let type = try reader.readFourCharCode()
             let numResources = Int((try reader.readU16()) &+ 1)
@@ -57,6 +58,7 @@ public enum ClassicResourceFork {
 
                 try reader.seek(resDataOffset)
                 let length = Int(try reader.readU32())
+                try budget.spend(length)
                 let blob = try reader.readData(length)
 
                 collection.add(Resource(type: type, id: id, name: name,
