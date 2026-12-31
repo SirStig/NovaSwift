@@ -548,6 +548,7 @@ func _build_enhancements() -> void:
 	_enhancement("Nearest-first targeting", "Target cycling starts with the closest ship and wraps around. In the original it goes in arrival order, ends at No Target, and reaches every ship in the system.", "gameplay", "nearest_first_targeting", true)
 	_enhancement("Modern key layout", "Return fires secondaries, Shift is the afterburner and P pauses, applied when you reset the keys. The original layout uses Control, Z and P for Player Info.", "input", "modern_keys", true, true)
 	_enhancement("Screen shake", "The view shakes when something blows up nearby. The original never moves the camera.", "graphics", "screen_shake", true)
+	_enhancement("Stretched status bar", "The status bar fills the window's full height. The original leaves black below it on tall screens.", "interface", "stretched_status_bar", true)
 	_enhancement("Gate links on the galaxy map", "Draw hypergate and wormhole spokes on the plain galaxy map. The original draws them only in the gate picker.", "map", "gate_links", true)
 	_section("Port Options", "System Aliveness controls how much traffic systems carry and how often ships land — Original is the exact original game; Quiet is the closest to its pace on the port's model; Normal and Bustling are livelier.", "slider.horizontal.3")
 	_enum_menu("Difficulty", "gameplay", "difficulty", ["veryEasy", "easy", "normal", "hard"], ["Very Easy", "Easy", "Normal", "Hard"])

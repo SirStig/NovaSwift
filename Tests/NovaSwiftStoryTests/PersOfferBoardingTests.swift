@@ -75,4 +75,29 @@ final class PersOfferBoardingTests: XCTestCase {
         world.finishPersOffer(accepted: true)
         XCTAssertEqual(FlightPlunder().board(world: world, game: game, pilot: &pilot), .persOffer(personID: 131, missionID: 140))
     }
+
+    private func settle(persFlags: Int, accepted: Bool) throws -> (defeated: Bool, departing: Bool) {
+        let (game, world, hulk) = makeFlight(persFlags: persFlags)
+        var state = pilot
+        FlightPersOffer.settle(personID: 131, mission: try XCTUnwrap(game.mission(140)), accepted: accepted,
+                               engine: StoryEngine(game: game, player: state), state: &state, world: world, game: game)
+        return (state.defeatedPers?.contains(131) ?? false, hulk.brain?.state == .departing)
+    }
+
+    func testBoardingOfferDeactivatesEvenWhenDeclined() throws {
+        XCTAssertTrue(try settle(persFlags: 0x0200 | 0x0100, accepted: false).defeated)
+        XCTAssertTrue(try settle(persFlags: 0x0200 | 0x0100, accepted: true).defeated)
+        XCTAssertFalse(try settle(persFlags: 0x0200, accepted: true).defeated)
+    }
+
+    func testBoardingOfferIgnoresLeaveFlag() throws {
+        XCTAssertFalse(try settle(persFlags: 0x0200 | 0x0800, accepted: true).departing)
+    }
+
+    func testHailOfferAppliesFlagsOnlyOnAccept() throws {
+        let declined = try settle(persFlags: 0x0900, accepted: false)
+        XCTAssertFalse(declined.defeated || declined.departing)
+        let accepted = try settle(persFlags: 0x0900, accepted: true)
+        XCTAssertTrue(accepted.defeated && accepted.departing)
+    }
 }

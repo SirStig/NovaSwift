@@ -35,6 +35,9 @@ public struct GameplayEnhancements: Codable, Equatable, Sendable {
     /// "Reduce flashing & motion" still suppresses it.
     public var screenShake = false
 
+    /// The original leaves a gap below the status bar on tall screens.
+    public var stretchedStatusBar = false
+
     public init() {}
 
     public struct Entry: Sendable {
@@ -73,6 +76,9 @@ public struct GameplayEnhancements: Codable, Equatable, Sendable {
         Entry(key: "screenShake", keyPath: \.screenShake,
               title: "Screen shake",
               replaces: "The view shakes when something blows up nearby. The original never moves the camera."),
+        Entry(key: "stretchedStatusBar", keyPath: \.stretchedStatusBar,
+              title: "Stretched status bar",
+              replaces: "The status bar fills the window's full height. The original leaves black below it on tall screens."),
     ]
 
     public var enabledCount: Int { Self.catalog.filter { self[keyPath: $0.keyPath] }.count }

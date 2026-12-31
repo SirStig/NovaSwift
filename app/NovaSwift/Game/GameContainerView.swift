@@ -645,8 +645,9 @@ struct GameContainerView: View {
                     // Same capped width as `sceneLayer` reserves, clipped, or the HUD overflows on extreme portrait.
                     GeometryReader { geo in
                         AuthenticHUDView(model: host.hud, style: style, showRadar: model.settings.showRadar,
+                                         stretched: model.settings.enhancements.stretchedStatusBar,
                                          targetSprite: { host.targetSilhouette(shipType: $0) })
-                            .frame(width: Self.sidebarWidth(in: geo.size, style: style), height: geo.size.height,
+                            .frame(width: sidebarWidth(in: geo.size, style: style), height: geo.size.height,
                                    alignment: .trailing)
                             .clipped()
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
@@ -900,7 +901,7 @@ struct GameContainerView: View {
                 if let id = landedSpobID, let graphics = host.graphics,
                    let galaxy = host.galaxy, let spob = host.game?.spob(id) {
                     GeometryReader { geo in
-                        let sidebarWidth = Self.sidebarWidth(in: geo.size, style: activeHUDStyle(host))
+                        let sidebarWidth = self.sidebarWidth(in: geo.size, style: activeHUDStyle(host))
                         let playWidth = max(0, geo.size.width - sidebarWidth)
                         SpaceportView(graphics: graphics, galaxy: galaxy, spob: spob,
                                       pilot: model.pilot, onDepart: depart,
@@ -2078,18 +2079,14 @@ struct GameContainerView: View {
         return atan2(Double(b.x - a.x), Double(-(b.y - a.y)))
     }
 
-    /// Capped to a window fraction so height scaling can't consume a portrait screen. Shared by `sceneLayer` and the HUD.
-    private static func sidebarWidth(in size: CGSize, style: AuthenticHUDStyle?) -> CGFloat {
-        guard let style, style.nativeSize.height > 0 else { return 0 }
-        let scale = size.height / style.nativeSize.height
-        let natural = style.nativeSize.width * scale
-        return min(natural, size.width * 0.35)
+    private func sidebarWidth(in size: CGSize, style: AuthenticHUDStyle?) -> CGFloat {
+        style?.barWidth(in: size, stretched: model.settings.enhancements.stretchedStatusBar) ?? 0
     }
 
     /// Modern mode reserves no sidebar but `GameHUDView` still occupies the top-right.
     private func touchRightInset(_ host: GameHost, in size: CGSize) -> CGFloat {
         if let style = activeHUDStyle(host) {
-            return Self.sidebarWidth(in: size, style: style)
+            return sidebarWidth(in: size, style: style)
         }
         return GameHUDView.reservedRightWidth(largerHUD: model.settings.largerHUD, viewportHeight: size.height)
     }
@@ -2124,7 +2121,7 @@ struct GameContainerView: View {
     @ViewBuilder
     private func sceneLayer(_ host: GameHost) -> some View {
         GeometryReader { geo in
-            let sidebarWidth = Self.sidebarWidth(in: geo.size, style: activeHUDStyle(host))
+            let sidebarWidth = self.sidebarWidth(in: geo.size, style: activeHUDStyle(host))
             let playWidth = max(0, geo.size.width - sidebarWidth)
             // Targeting is handled in `GameScene`; SwiftUI gestures on `SpriteView` are unreliable. Chase camera draws oversized and clips.
             let overscan = chaseOverscan
@@ -2464,52 +2461,31 @@ struct GameContainerView: View {
         flightMissionEngine = engine
         flightMissionPersonID = personID
         if !engine.present(mission) {
-            model.pilot.state = engine.player
-            model.pilot.save()
-            flightMissionEngine = nil
-            flightMissionPersonID = nil
-            host?.scene.finishPersOffer(accepted: true)
-        } else {
+            settleFlightMissionOffer(mission, accepted: engine.player.activeMission(missionID) != nil)
+        } else if game.pers(personID)?.offerMissionOnBoard != true {
             model.audio.play(.beep5)   // Ship_HandlePlayerTargetActionCommand 0x00454910: the offer sounds snd 154
         }
     }
 
     private func acceptFlightMissionOffer(_ offer: MissionOffer) {
         guard let engine = flightMissionEngine else { return }
-        host?.scene.finishPersOffer(accepted: engine.accept(offer.mission.id))
-        model.pilot.state = engine.player
-        if let pid = flightMissionPersonID, let pers = host?.game?.pers(pid) {
-            // Flags 0x0100; reuses the defeated-pêrs gate.
-            if pers.deactivateAfterMission {
-                model.pilot.state.recordPersDefeated(pid)
-            }
-            if pers.leaveAfterMission {
-                host?.scene.sendPersonDeparting(personID: pid)
-            }
-            // Flags 0x0040, one-ship missions (AI-39).
-            if pers.replacedByMissionShip, offer.mission.shipCount == 1, offer.mission.shipDude >= 128,
-               let am = engine.player.activeMission(offer.mission.id) {
-                let hull = host?.scene.replacePersWithMissionShip(personID: pid, mission: offer.mission,
-                                                                  name: engine.missionShipName(am, offer.mission),
-                                                                  subtitle: engine.missionShipSubtitle(am, offer.mission))
-                // Under Flags 0x0800 the replacement's hull becomes the slot's locked hull (0x0041cf40).
-                if let hull, offer.mission.flags1 & 0x0800 != 0,
-                   let i = model.pilot.state.activeMissions.firstIndex(where: { $0.missionID == offer.mission.id }) {
-                    model.pilot.state.activeMissions[i].lockedShipType = hull
-                }
-            }
-        }
-        model.pilot.save()
-        flightMissionServices.pendingOffer = nil
-        flightMissionEngine = nil
-        flightMissionPersonID = nil
+        settleFlightMissionOffer(offer.mission, accepted: engine.accept(offer.mission.id))
     }
 
     private func declineFlightMissionOffer(_ offer: MissionOffer) {
         guard let engine = flightMissionEngine else { return }
         engine.decline(offer.mission.id)
-        host?.scene.finishPersOffer(accepted: false)
-        model.pilot.state = engine.player
+        settleFlightMissionOffer(offer.mission, accepted: false)
+    }
+
+    private func settleFlightMissionOffer(_ mission: MissionRes, accepted: Bool) {
+        guard let engine = flightMissionEngine else { return }
+        var state = engine.player
+        if let pid = flightMissionPersonID {
+            host?.scene.settlePersOffer(personID: pid, mission: mission, accepted: accepted,
+                                        engine: engine, state: &state)
+        }
+        model.pilot.state = state
         model.pilot.save()
         flightMissionServices.pendingOffer = nil
         flightMissionEngine = nil

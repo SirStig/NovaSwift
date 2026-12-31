@@ -2252,6 +2252,7 @@ final class GameScene: SKScene {
             if let pid = ship.personID, let mission = persBoardingOffer?(pid),
                w.boardForPersOffer(shipID: ship.entityID) {
                 processWorldEvents(listener: renderPoint(w.player))
+                audio?.play(.docking)
                 onPersBoardingOffer?(pid, mission)
                 return nil
             }
@@ -2263,6 +2264,7 @@ final class GameScene: SKScene {
                 return nil
             }
             processWorldEvents(listener: renderPoint(w.player))
+            audio?.play(.docking)   // 0x0045a3d0, snd 390
             return manifest
         }
         if let tid = w.player.currentTargetID, let s = w.ship(id: tid), boardable(s) {
@@ -2275,8 +2277,6 @@ final class GameScene: SKScene {
         world?.selectTarget(id: hulk.entityID)   // lock it so the plunder targets it
         return board(hulk)
     }
-
-    func finishPersOffer(accepted: Bool) { world?.finishPersOffer(accepted: accepted) }
 
     func boardManifest(_ id: Int) -> World.BoardingManifest? { world?.boardingManifest(for: id) }
 
@@ -2293,19 +2293,11 @@ final class GameScene: SKScene {
         guard let brain = world?.ship(id: id)?.brain else { return false }
         return brain.state == .attacking && brain.targetID == World.playerEntityID
     }
-    /// `pêrs.Flags` 0x0800. AI-39: returns the replacement's hull, or nil.
-    @discardableResult
-    func replacePersWithMissionShip(personID: Int, mission: MissionRes, name: String, subtitle: String) -> Int? {
-        guard let world, let ship = world.npcs.first(where: { $0.personID == personID }) else { return nil }
-        guard let id = world.replaceWithMissionShip(entityID: ship.entityID, missionID: mission.id,
-                                                    dudeID: mission.shipDude,
-                                                    goal: mission.shipGoal, behavior: mission.shipBehaviorMode,
-                                                    name: name, subtitle: subtitle) else { return nil }
-        return world.ship(id: id)?.shipTypeID
-    }
-
-    func sendPersonDeparting(personID: Int) {
-        world?.npcs.first { $0.personID == personID }?.brain?.state = .departing
+    func settlePersOffer(personID: Int, mission: MissionRes, accepted: Bool, engine: StoryEngine,
+                         state: inout PlayerState) {
+        world?.finishPersOffer(accepted: accepted)
+        FlightPersOffer.settle(personID: personID, mission: mission, accepted: accepted, engine: engine,
+                               state: &state, world: world, game: engine.game)
     }
     func addLiveGrudge(_ personID: Int) { world?.playerPersGrudges.insert(personID) }
 

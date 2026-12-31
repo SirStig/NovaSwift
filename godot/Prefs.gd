@@ -12,7 +12,7 @@
 #   [graphics] screen_shake · reduce_flashing · camera_view (0-3) · camera_zoom · chase_tilt -- flight camera and
 #             accessibility (flight/FlightRenderer.gd reads them) · starfield_density · show_fps · smooth_sprites ·
 #             particle_density · frame_rate_cap · ce_hyperspace_look · ship_bar_position · show_planet_labels
-#   [interface] show_radar · hud_opacity · ui_scale · sidebar_pause_menu
+#   [interface] show_radar · hud_opacity · ui_scale · sidebar_pause_menu · stretched_status_bar
 #   [accessibility] larger_hud · high_contrast_hud · colorblind_mode
 #   [ui]      pad_keyboard (auto|off)
 #   [map]     gate_links — draw hypergate / wormhole spokes on the plain galaxy map (an
@@ -85,7 +85,7 @@ const DEFAULTS := {
 		"ship_bar_position": "off", "show_planet_labels": false},
 	# hd_detail 0-2: 1x, 2x, 4x. hull_presentation 0 sprites, 1 live 3D. model_detail 0 Full to 3 Low. live_lighting 0 Full, 1 Simple.
 	"apple": {"hd_graphics": false, "hd_detail": 1, "hull_presentation": 0, "model_detail": 0, "live_lighting": 0},
-	"interface": {"show_radar": true, "hud_opacity": 1.0, "ui_scale": 1.0, "sidebar_pause_menu": true},
+	"interface": {"show_radar": true, "hud_opacity": 1.0, "ui_scale": 1.0, "sidebar_pause_menu": true, "stretched_status_bar": false},
 	# noHyperspaceEffects is [classic] hyperspace_effects, inverted.
 	"accessibility": {"larger_hud": false, "high_contrast_hud": false, "colorblind_mode": "none"},
 	"ui": {"pad_keyboard": "auto"},
@@ -201,6 +201,7 @@ static func engine_settings() -> Dictionary:
 			"nearestFirstTargeting": bool(get_value("gameplay", "nearest_first_targeting")),
 			"modernKeyBindings": bool(get_value("input", "modern_keys")),
 			"screenShake": bool(get_value("graphics", "screen_shake")),
+			"stretchedStatusBar": bool(get_value("interface", "stretched_status_bar")),
 		},
 	}
 

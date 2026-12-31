@@ -6,15 +6,39 @@ struct AuthenticHUDStyle {
     let image: CGImage          // decoded backdrop PICT (e.g. #700)
     let intf: IntfRes
     var nativeSize: CGSize { CGSize(width: image.width, height: image.height) }
+
+    /// Taller views scale the bar up, keeping the original's gap below it.
+    static let unscaledHeight: CGFloat = 960
+
+    /// 1× as in the original (ui_scale 1.0) up to `unscaledHeight`; shrinks where the view is too short for the art.
+    func scale(viewHeight: CGFloat, stretched: Bool) -> CGFloat {
+        guard nativeSize.height > 0 else { return 0 }
+        let fill = viewHeight / nativeSize.height
+        return stretched ? fill : min(fill, max(1, viewHeight / Self.unscaledHeight))
+    }
+
+    /// Capped so a portrait screen keeps its playfield.
+    func barWidth(in size: CGSize, stretched: Bool) -> CGFloat {
+        min(nativeSize.width * scale(viewHeight: size.height, stretched: stretched), size.width * 0.35)
+    }
 }
 
 struct AuthenticHUDView: View {
     @ObservedObject var model: GameHUDModel
     let style: AuthenticHUDStyle
     var showRadar: Bool = true
+    var stretched = false
     var targetSprite: (Int) -> CGImage? = { _ in nil }
 
     var body: some View {
+        GeometryReader { geo in
+            canvas.frame(height: style.nativeSize.height * style.scale(viewHeight: geo.size.height, stretched: stretched))
+        }
+        .background(Color.black)   // 0x004cda50 fills the strip below the art
+        .allowsHitTesting(false)
+    }
+
+    private var canvas: some View {
         NovaCanvas(design: style.nativeSize, fit: .right) { layout in
             ZStack(alignment: .topLeading) {
                 Image(decorative: style.image, scale: 1)
@@ -47,7 +71,6 @@ struct AuthenticHUDView: View {
             // ïntf font sizes are in status bar pixels, so scale with the canvas.
             .novaTextScale(layout.scale)
         }
-        .allowsHitTesting(false)
     }
 
     /// `ïntf.statusFont`, else Geneva; nil if the resource names none.

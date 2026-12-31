@@ -212,6 +212,7 @@ private struct GameArea: View {
         if let style = hudStyle {
             GeometryReader { geo in
                 AuthenticHUDView(model: host.hud, style: style, showRadar: model.settings.showRadar,
+                                 stretched: model.settings.enhancements.stretchedStatusBar,
                                  targetSprite: { host.targetSilhouette(shipType: $0) })
                     .frame(width: sidebarWidth(geo.size, style), height: geo.size.height, alignment: .trailing)
                     .clipped()
@@ -228,9 +229,7 @@ private struct GameArea: View {
     }
 
     private func sidebarWidth(_ size: CGSize, _ style: AuthenticHUDStyle?) -> CGFloat {
-        guard let style, style.nativeSize.height > 0 else { return 0 }
-        let scale = size.height / style.nativeSize.height
-        return min(style.nativeSize.width * scale, size.width * 0.35)
+        style?.barWidth(in: size, stretched: model.settings.enhancements.stretchedStatusBar) ?? 0
     }
 
 

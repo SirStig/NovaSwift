@@ -3,7 +3,9 @@
 extends Control
 
 const Theme_ := preload("res://ui/classic/ClassicTheme.gd")
+const Prefs := preload("res://Prefs.gd")
 
+const UNSCALED_HEIGHT := 960.0   # taller views scale the bar up, keeping the original's gap below it
 const RADAR_WORLD_RANGE := 4500.0   # the Apple app's client-side radarRange
 
 var nova: Object
@@ -83,14 +85,15 @@ func _poll(dt: float) -> void:
 func bar_width(vp: Vector2) -> float:
 	if _intf.is_empty() or float(_intf.get("bgH", 0)) <= 0.0:
 		return 0.0
-	return minf(float(_intf["bgW"]) * vp.y / float(_intf["bgH"]), vp.x * 0.35)
+	return minf(float(_intf["bgW"]) * ui_scale(vp), vp.x * 0.35)
 
 
-## The original's ui_scale; 1.0 without an interface.
+## The original's ui_scale, 1.0, up to UNSCALED_HEIGHT; shrinks where the window is too short for the art.
 func ui_scale(vp: Vector2) -> float:
 	if _intf.is_empty() or float(_intf.get("bgH", 0)) <= 0.0:
 		return 1.0
-	return vp.y / float(_intf["bgH"])
+	var fill := vp.y / float(_intf["bgH"])
+	return fill if bool(Prefs.get_value("interface", "stretched_status_bar")) else minf(fill, maxf(1.0, vp.y / UNSCALED_HEIGHT))
 
 
 ## FUN_0087550b (from 0x004af020): left+25, right - sidebar - 50, bottom-5, 30 px, x ui_scale.
@@ -140,10 +143,11 @@ func _draw() -> void:
 		return
 	var bg_w := float(_intf["bgW"])
 	var bg_h := float(_intf["bgH"])
-	_scale = size.y / bg_h
+	_scale = ui_scale(size)
 	_origin_x = size.x - bg_w * _scale
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if _scale >= 1.0 else CanvasItem.TEXTURE_FILTER_LINEAR
-	draw_texture_rect(_backdrop, Rect2(_origin_x, 0, bg_w * _scale, size.y), false)
+	draw_rect(Rect2(_origin_x, 0, bg_w * _scale, size.y), Color.BLACK)   # 0x004cda50 fills the strip below the art
+	draw_texture_rect(_backdrop, Rect2(_origin_x, 0, bg_w * _scale, bg_h * _scale), false)
 
 	_draw_bar("shield", float(nova.player_shield_fraction()), "shieldColor")
 	_draw_bar("armor", float(nova.player_armor_fraction()), "armorColor")

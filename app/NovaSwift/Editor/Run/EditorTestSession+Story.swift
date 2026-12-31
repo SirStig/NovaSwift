@@ -562,22 +562,13 @@ extension EditorTestSession {
         persOfferEngine = engine
         persOfferPersonID = personID
         if !engine.present(mission) {
-            pilot.state = engine.player          // a can't-refuse offer with no text activated silently
-            persOfferEngine = nil; persOfferPersonID = nil
-            host?.scene.finishPersOffer(accepted: true)
+            settlePersOffer(mission, accepted: engine.player.activeMission(missionID) != nil)
         }
     }
 
     func acceptPersOffer(_ offer: MissionOffer) {
         guard let engine = persOfferEngine else { return }
-        host?.scene.finishPersOffer(accepted: engine.accept(offer.mission.id))
-        pilot.state = engine.player
-        if let pid = persOfferPersonID, let pers = game?.pers(pid) {
-            if pers.deactivateAfterMission { pilot.state.recordPersDefeated(pid) }
-            if pers.leaveAfterMission { host?.scene.sendPersonDeparting(personID: pid) }
-        }
-        missionServices.pendingOffer = nil
-        persOfferEngine = nil; persOfferPersonID = nil
+        settlePersOffer(offer.mission, accepted: engine.accept(offer.mission.id))
         spawnActiveMissionShips()
         touch()
     }
@@ -585,11 +576,20 @@ extension EditorTestSession {
     func declinePersOffer(_ offer: MissionOffer) {
         guard let engine = persOfferEngine else { return }
         engine.decline(offer.mission.id)
-        host?.scene.finishPersOffer(accepted: false)
-        pilot.state = engine.player
+        settlePersOffer(offer.mission, accepted: false)
+        touch()
+    }
+
+    private func settlePersOffer(_ mission: MissionRes, accepted: Bool) {
+        guard let engine = persOfferEngine else { return }
+        var state = engine.player
+        if let pid = persOfferPersonID {
+            host?.scene.settlePersOffer(personID: pid, mission: mission, accepted: accepted,
+                                        engine: engine, state: &state)
+        }
+        pilot.state = state
         missionServices.pendingOffer = nil
         persOfferEngine = nil; persOfferPersonID = nil
-        touch()
     }
 
 

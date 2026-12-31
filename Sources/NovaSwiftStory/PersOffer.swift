@@ -11,27 +11,29 @@ public enum FlightPersOffer {
         return engine.present(mission)
     }
 
-    /// 0x0100 never spawns again, 0x0800 leaves, 0x0040 swaps in the mission's special ship.
-    public static func afterAccept(personID: Int, offer: MissionOffer, engine: StoryEngine,
-                                   state: inout PlayerState, world: World?, game: NovaGame) {
+    /// Flags 0x0100 never spawns again, 0x0800 leaves, 0x0040 swaps in the mission's special ship.
+    /// A boarding offer (0x0045a3d0) applies only 0x0100, declined or not; a hail (0x00454910) applies all three, on accept.
+    public static func settle(personID: Int, mission: MissionRes, accepted: Bool, engine: StoryEngine,
+                              state: inout PlayerState, world: World?, game: NovaGame) {
         guard let pers = game.pers(personID) else { return }
-        if pers.deactivateAfterMission { state.recordPersDefeated(personID) }
-        guard let world else { return }
+        let boarding = pers.offerMissionOnBoard
+        if pers.deactivateAfterMission, accepted || boarding { state.recordPersDefeated(personID) }
+        guard accepted, !boarding, let world else { return }
         if pers.leaveAfterMission {
             world.npcs.first { $0.personID == personID }?.brain?.state = .departing
         }
-        if pers.replacedByMissionShip, offer.mission.shipCount == 1, offer.mission.shipDude >= 128,
-           let am = state.activeMission(offer.mission.id),
+        if pers.replacedByMissionShip, mission.shipCount == 1, mission.shipDude >= 128,
+           let am = state.activeMission(mission.id),
            let ship = world.npcs.first(where: { $0.personID == personID }),
-           let id = world.replaceWithMissionShip(entityID: ship.entityID, missionID: offer.mission.id,
-                                                 dudeID: offer.mission.shipDude,
-                                                 goal: offer.mission.shipGoal,
-                                                 behavior: offer.mission.shipBehaviorMode,
-                                                 name: engine.missionShipName(am, offer.mission),
-                                                 subtitle: engine.missionShipSubtitle(am, offer.mission)),
+           let id = world.replaceWithMissionShip(entityID: ship.entityID, missionID: mission.id,
+                                                 dudeID: mission.shipDude,
+                                                 goal: mission.shipGoal,
+                                                 behavior: mission.shipBehaviorMode,
+                                                 name: engine.missionShipName(am, mission),
+                                                 subtitle: engine.missionShipSubtitle(am, mission)),
            let hull = world.ship(id: id)?.shipTypeID,
-           offer.mission.flags1 & 0x0800 != 0,
-           let i = state.activeMissions.firstIndex(where: { $0.missionID == offer.mission.id }) {
+           mission.flags1 & 0x0800 != 0,
+           let i = state.activeMissions.firstIndex(where: { $0.missionID == mission.id }) {
             state.activeMissions[i].lockedShipType = hull
         }
     }

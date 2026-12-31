@@ -213,6 +213,11 @@ func _init() -> void:
 	await process_frame
 	await process_frame
 	_ok(is_equal_approx(hud.bar_width(Vector2(1280, 720)), 194.0 * 720.0 / 767.0), "status bar reserves %.1f px of a 1280x720 window" % hud.bar_width(Vector2(1280, 720)))
+	_ok(is_equal_approx(hud.bar_width(Vector2(1470, 922)), 194.0), "status bar stays 1x up to 960 px")
+	_ok(is_equal_approx(hud.ui_scale(Vector2(1920, 1080)), 1.125) and is_equal_approx(hud.ui_scale(Vector2(3840, 1920)), 2.0), "taller windows scale it and keep the gap")
+	Prefs.set_value("interface", "stretched_status_bar", true)
+	_ok(is_equal_approx(hud.bar_width(Vector2(1920, 1080)), 194.0 * 1080.0 / 767.0), "the enhancement stretches it")
+	Prefs.set_value("interface", "stretched_status_bar", false)
 	_ok(hud._cargo.has("free") and hud._target.is_empty() and not hud._has_iff, "HUD extras: cargo panel read, no target, no IFF on a stock ship")
 	_ok(AuthenticHUD.iff_color(1) == Color(1, 0, 0) and AuthenticHUD.iff_color(2) == Color(0, 1, 0) and AuthenticHUD.iff_color(3) == Color(0, 0, 1), "IFF colours red / green / blue")
 	_ok(nova.ship_iff_classes().size() == nova.ship_ids().size(), "ship_iff_classes parallels the ship list")

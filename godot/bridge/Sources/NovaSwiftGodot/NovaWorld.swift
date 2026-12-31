@@ -2534,10 +2534,13 @@ class NovaWorld: Node2D {
         case let .recovered(line): return interactionJSON("recovered", message: line)
         case .missionShip: return interactionJSON("mission")
         case let .persOffer(personID, missionID):
+            sound.pending.append(SoundCues.docking)
             gapsPresentPersOffer(personID: personID, missionID: missionID)
             return interactionJSON("mission")
         case .refused: return interactionJSON("refused")
-        case .window: return interactionJSON("window")
+        case .window:
+            sound.pending.append(SoundCues.docking)   // 0x0045a3d0, snd 390
+            return interactionJSON("window")
         }
     }
 
@@ -3601,9 +3604,7 @@ class NovaWorld: Node2D {
         guard let offer = storyState.services.pendingOffer, let engine = storyEngine() else { return false }
         let ok = engine.accept(offer.mission.id)
         storyCommit(engine)
-        world?.finishPersOffer(accepted: ok)
-        if ok { gapsPersOfferAccepted(offer, engine: engine) }   // a përs's flags: leave / never again / replaced
-        gaps.persOfferPerson = nil
+        gapsSettlePersOffer(offer.mission, accepted: ok, engine: engine)
         autosave(.event)
         storyState.services.pendingOffer = nil
         storyState.inlineOffer = false
@@ -3614,8 +3615,7 @@ class NovaWorld: Node2D {
         guard let offer = storyState.services.pendingOffer, let engine = storyEngine() else { return }
         engine.decline(offer.mission.id)
         storyCommit(engine)
-        world?.finishPersOffer(accepted: false)
-        gaps.persOfferPerson = nil
+        gapsSettlePersOffer(offer.mission, accepted: false, engine: engine)
         autosave(.event)
         storyState.services.pendingOffer = nil
         storyState.inlineOffer = false
@@ -4261,21 +4261,27 @@ class NovaWorld: Node2D {
     }
 
     private func gapsPresentPersOffer(personID: Int, missionID: Int) {
-        guard let game, let engine = storyEngine() else { return }
+        guard let game, let engine = storyEngine(), let mission = game.mission(missionID) else { return }
+        gaps.persOfferPerson = personID
         if FlightPersOffer.present(missionID: missionID, engine: engine, game: game) {
             storyState.inlineOffer = false
-            gaps.persOfferPerson = personID
-            beep(5)    // Ship_HandlePlayerTargetActionCommand 0x00454910: the offer sounds snd 154
+            if game.pers(personID)?.offerMissionOnBoard != true {
+                beep(5)    // Ship_HandlePlayerTargetActionCommand 0x00454910: the offer sounds snd 154
+            }
         } else {
             storyCommit(engine)    // a can't-refuse offer with no text activated silently
-            world?.finishPersOffer(accepted: true)
+            gapsSettlePersOffer(mission, accepted: engine.player.activeMission(missionID) != nil, engine: engine)
         }
     }
 
-    private func gapsPersOfferAccepted(_ offer: MissionOffer, engine: StoryEngine) {
+    private func gapsSettlePersOffer(_ mission: MissionRes, accepted: Bool, engine: StoryEngine) {
+        world?.finishPersOffer(accepted: accepted)
         guard let game, let pid = gaps.persOfferPerson else { return }
         gaps.persOfferPerson = nil
-        FlightPersOffer.afterAccept(personID: pid, offer: offer, engine: engine, state: &pilot, world: world, game: game)
+        var state = pilot
+        FlightPersOffer.settle(personID: pid, mission: mission, accepted: accepted, engine: engine,
+                               state: &state, world: world, game: game)
+        pilot = state
     }
 
 
