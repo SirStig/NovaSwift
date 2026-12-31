@@ -1159,6 +1159,16 @@ public struct NovaGame {
         return nil
     }
 
+    /// 0x00462390: the sprite's own frame size. `shän` sizes only slice PICT sheets and may be 0.
+    public func shipFrameSize(_ shipID: Int) -> (width: Int, height: Int)? {
+        guard let shan = shan(shipID) else { return nil }
+        if let rle = resources.resource(NovaType.rleD, shan.baseSpriteID)
+            ?? resources.resource(NovaType.rle8, shan.baseSpriteID), rle.data.count >= 4 {
+            return (i16(rle.data, 0), i16(rle.data, 2))
+        }
+        return (shan.baseWidth, shan.baseHeight)
+    }
+
     /// `Resource_LoadPixPat`
     public func pixPatSheet(_ id: Int) -> SpriteSheet? {
         guard let data = (resources.resource(NovaType.ppat, id) ?? resources.resource(NovaType.ppatAlt, id))?.data

@@ -206,6 +206,10 @@ public final class Galaxy {
         return spec
     }
 
+    func hullRadius(_ shipID: Int) -> Double {
+        game.shipFrameSize(shipID).map { max(10, Double(max($0.width, $0.height)) / 2) } ?? 18
+    }
+
     public func shipSpec(_ id: Int) -> ShipSpec? {
         if let cached = shipCache[id] { return cached }
         guard let s = game.ship(id) else {
@@ -218,7 +222,7 @@ public final class Galaxy {
         let frames = 36
         let stats = ShipStats(speed: s.speed, acceleration: s.acceleration,
                               turnRate: s.turnRate, rotationFrames: frames, tuning: flightTuning)
-        let radius: Double = game.shan(id).map { max(10, Double(max($0.baseWidth, $0.baseHeight)) / 2) } ?? 18
+        let radius = hullRadius(id)
 
         var mounts: [(WeaponSpec, Int, Int)] = []
         for w in s.weapons {

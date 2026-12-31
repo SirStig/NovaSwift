@@ -442,7 +442,7 @@ extension Galaxy {
         // Must match SpriteTextures.rotationFrames; `shän` counts are animation sets, not headings.
         let shan = game.shan(shipID)
         let frames = 36
-        let radius: Double = shan.map { max(10, Double(max($0.baseWidth, $0.baseHeight)) / 2) } ?? 18
+        let radius = hullRadius(shipID)
         let shipRes = game.ship(shipID)
         let baseStats = ShipStats(speed: lo.speed, acceleration: lo.acceleration,
                                   turnRate: lo.turnRate, turnBonus: lo.turnBonus,
