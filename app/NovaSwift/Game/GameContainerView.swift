@@ -215,6 +215,10 @@ final class GameHost {
                 guard let store = pilotStore else { return .plunder }
                 return WorldPilotLink.missionBoarding(id, pilot: store.state, game: scanGame)
             }
+            scene.persBoardingOffer = { [weak pilotStore] id in
+                guard let store = pilotStore else { return nil }
+                return WorldPilotLink.persBoardingOffer(id, pilot: store.state, game: scanGame)
+            }
             if let holdGalaxy = aiGalaxy {
                 scene.playerHoldHasRoom = { [weak pilotStore] in
                     guard let store = pilotStore else { return false }
@@ -1550,6 +1554,11 @@ struct GameContainerView: View {
             for id in 128..<138 { if let cg = game.pixPatSheet(id)?.makeCGImage() { patterns[id] = cg } }
             host?.hud.radarPatterns = patterns
         }
+        host?.scene.onPersBoardingOffer = { personID, missionID in
+            guard let game = host?.game else { return }
+            let engine = StoryEngine(game: game, player: model.pilot.state, services: flightMissionServices)
+            presentPersMissionOffer(personID, missionID: missionID, engine: engine, game: game)
+        }
         host?.scene.onMissionShipGoalReached = { missionID, goal, _ in
             handleMissionShipGoalReached(missionID: missionID, goal: goal)
         }
@@ -2450,15 +2459,6 @@ struct GameContainerView: View {
         }
     }
 
-    private func offerBoardedPersonMission(_ m: World.BoardingManifest) {
-        guard let pid = host?.scene.personID(forEntity: m.shipID),
-              let game = host?.game, let pers = game.pers(pid) else { return }
-        let engine = StoryEngine(game: game, player: model.pilot.state, services: flightMissionServices)
-        let enc = PersEncounter.hail(pers, player: model.pilot.state, game: game,
-                                     engine: engine, boarding: true)
-        presentPersMissionOffer(pid, missionID: enc.offerMissionID, engine: engine, game: game)
-    }
-
     private func presentPersMissionOffer(_ personID: Int, missionID: Int?, engine: StoryEngine, game: NovaGame) {
         guard let missionID, let mission = game.mission(missionID) else { return }
         flightMissionEngine = engine
@@ -2468,6 +2468,7 @@ struct GameContainerView: View {
             model.pilot.save()
             flightMissionEngine = nil
             flightMissionPersonID = nil
+            host?.scene.finishPersOffer(accepted: true)
         } else {
             model.audio.play(.beep5)   // Ship_HandlePlayerTargetActionCommand 0x00454910: the offer sounds snd 154
         }
@@ -2475,7 +2476,7 @@ struct GameContainerView: View {
 
     private func acceptFlightMissionOffer(_ offer: MissionOffer) {
         guard let engine = flightMissionEngine else { return }
-        _ = engine.accept(offer.mission.id)
+        host?.scene.finishPersOffer(accepted: engine.accept(offer.mission.id))
         model.pilot.state = engine.player
         if let pid = flightMissionPersonID, let pers = host?.game?.pers(pid) {
             // Flags 0x0100; reuses the defeated-pêrs gate.
@@ -2507,6 +2508,7 @@ struct GameContainerView: View {
     private func declineFlightMissionOffer(_ offer: MissionOffer) {
         guard let engine = flightMissionEngine else { return }
         engine.decline(offer.mission.id)
+        host?.scene.finishPersOffer(accepted: false)
         model.pilot.state = engine.player
         model.pilot.save()
         flightMissionServices.pendingOffer = nil
@@ -2851,7 +2853,6 @@ struct GameContainerView: View {
                 boardManifest = m
                 plunderPanic = World.PlunderPanic(rand: { Int.random(in: 0..<$0) })
                 grantBoardingLoot(m)   // përs ItemClass loot is handed over on boarding
-                offerBoardedPersonMission(m)
             }
         default:
             break

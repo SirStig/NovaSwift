@@ -33,6 +33,9 @@ public final class FlightPlunder {
         /// STR# 2002 #127-#129, snd 154.
         case recovered(String?)
         case missionShip
+        /// End with `World.finishPersOffer`.
+        case persOffer(personID: Int, missionID: Int)
+        case refused
         case window
     }
 
@@ -80,6 +83,11 @@ public final class FlightPlunder {
            world.boardMissionShip(shipID: hulk.entityID,
                                   as: WorldPilotLink.missionBoarding(mission, pilot: pilot, game: game)) {
             return .missionShip
+        }
+        guard world.canBoardPers(shipID: hulk.entityID) else { return .refused }
+        if let pid = hulk.personID, let mission = WorldPilotLink.persBoardingOffer(pid, pilot: pilot, game: game),
+           world.boardForPersOffer(shipID: hulk.entityID) {
+            return .persOffer(personID: pid, missionID: mission)
         }
         guard let manifest = world.board(shipID: hulk.entityID) else { return .nothing }
         let strs = game.stringList(2002)

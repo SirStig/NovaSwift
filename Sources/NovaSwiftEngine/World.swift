@@ -4176,6 +4176,30 @@ public final class World {
         return true
     }
 
+    private var persOfferShipID: Int?
+
+    public func canBoardPers(shipID: Int) -> Bool {
+        guard ship(id: shipID)?.personID != nil, originalAI.isBoarded(shipID) else { return true }
+        postCantBoard()
+        return false
+    }
+
+    /// 0x0045a3d0: the offer replaces the plunder window.
+    public func boardForPersOffer(shipID: Int) -> Bool {
+        guard let s = ship(id: shipID), board(shipID: shipID) != nil else { return false }
+        player.velocity = s.velocity
+        persOfferShipID = shipID
+        return true
+    }
+
+    public func finishPersOffer(accepted: Bool) {
+        guard let id = persOfferShipID else { return }
+        persOfferShipID = nil
+        guard accepted, let s = ship(id: id) else { return }
+        originalAI.setBoarded(id, true)
+        originalAI.clearShipsTargeting(s, in: self)
+    }
+
     private func postCantBoard() {
         guard let line = galaxy?.game.stringList(2002)?.string(at: 130) else { return }
         postOverlayMessage(line, frames: 0x168, beep: 153)

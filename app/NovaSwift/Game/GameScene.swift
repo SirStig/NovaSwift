@@ -139,6 +139,8 @@ final class GameScene: SKScene {
     /// mïsn Flags 0x0008.
     var missionBoardTransfersFuel: ((Int) -> Bool)?
     var missionBoarding: ((Int) -> World.MissionBoarding)?
+    var persBoardingOffer: ((Int) -> Int?)?
+    var onPersBoardingOffer: ((_ personID: Int, _ missionID: Int) -> Void)?
     var onAsteroidMined: ((Int, Int) -> (stowed: Int, name: String)?)?
     /// Every 250 of a 0…1024 raw-call counter (EC-24).
     var onJunkCargoEvent: (() -> Void)?
@@ -2243,6 +2245,16 @@ final class GameScene: SKScene {
                 processWorldEvents(listener: renderPoint(w.player))
                 return nil
             }
+            guard w.canBoardPers(shipID: ship.entityID) else {
+                processWorldEvents(listener: renderPoint(w.player))
+                return nil
+            }
+            if let pid = ship.personID, let mission = persBoardingOffer?(pid),
+               w.boardForPersOffer(shipID: ship.entityID) {
+                processWorldEvents(listener: renderPoint(w.player))
+                onPersBoardingOffer?(pid, mission)
+                return nil
+            }
             guard let manifest = w.board(shipID: ship.entityID) else { return nil }
             // AI-38 / AI-41: no plunder window (0x0045a3d0).
             if let recovery = w.recoverOnBoarding(shipID: ship.entityID) {
@@ -2263,6 +2275,8 @@ final class GameScene: SKScene {
         world?.selectTarget(id: hulk.entityID)   // lock it so the plunder targets it
         return board(hulk)
     }
+
+    func finishPersOffer(accepted: Bool) { world?.finishPersOffer(accepted: accepted) }
 
     func boardManifest(_ id: Int) -> World.BoardingManifest? { world?.boardingManifest(for: id) }
 

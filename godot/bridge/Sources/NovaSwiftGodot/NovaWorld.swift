@@ -2523,7 +2523,7 @@ class NovaWorld: Node2D {
         return true
     }
 
-    /// {result: nothing|recovered|mission|window, message, beep}.
+    /// {result: nothing|recovered|mission|refused|window, message, beep}.
     @Callable(autoSnakeCase: true) func boardAttempt() -> String {
         guard let world, let game, dockedSpobID == nil else { return interactionJSON("nothing") }
         let r = interact.plunder.board(world: world, game: game, pilot: &pilot)
@@ -2533,9 +2533,11 @@ class NovaWorld: Node2D {
         case .nothing: return interactionJSON("nothing", beep: 4)     // snd 153 (0x0045a3d0)
         case let .recovered(line): return interactionJSON("recovered", message: line)
         case .missionShip: return interactionJSON("mission")
-        case .window:
-            gapsBoardedPersOffer()
-            return interactionJSON("window")
+        case let .persOffer(personID, missionID):
+            gapsPresentPersOffer(personID: personID, missionID: missionID)
+            return interactionJSON("mission")
+        case .refused: return interactionJSON("refused")
+        case .window: return interactionJSON("window")
         }
     }
 
@@ -3599,6 +3601,7 @@ class NovaWorld: Node2D {
         guard let offer = storyState.services.pendingOffer, let engine = storyEngine() else { return false }
         let ok = engine.accept(offer.mission.id)
         storyCommit(engine)
+        world?.finishPersOffer(accepted: ok)
         if ok { gapsPersOfferAccepted(offer, engine: engine) }   // a përs's flags: leave / never again / replaced
         gaps.persOfferPerson = nil
         autosave(.event)
@@ -3611,6 +3614,7 @@ class NovaWorld: Node2D {
         guard let offer = storyState.services.pendingOffer, let engine = storyEngine() else { return }
         engine.decline(offer.mission.id)
         storyCommit(engine)
+        world?.finishPersOffer(accepted: false)
         gaps.persOfferPerson = nil
         autosave(.event)
         storyState.services.pendingOffer = nil
@@ -4264,16 +4268,8 @@ class NovaWorld: Node2D {
             beep(5)    // Ship_HandlePlayerTargetActionCommand 0x00454910: the offer sounds snd 154
         } else {
             storyCommit(engine)    // a can't-refuse offer with no text activated silently
+            world?.finishPersOffer(accepted: true)
         }
-    }
-
-    /// Flags 0x0200 përs offer on boarding.
-    private func gapsBoardedPersOffer() {
-        guard let world, let game, let sid = interact.plunder.shipID,
-              let pid = world.ship(id: sid)?.personID, let pers = game.pers(pid),
-              let engine = storyEngine() else { return }
-        let enc = PersEncounter.hail(pers, player: pilot, game: game, engine: engine, boarding: true)
-        if let mid = enc.offerMissionID { gapsPresentPersOffer(personID: pid, missionID: mid) }
     }
 
     private func gapsPersOfferAccepted(_ offer: MissionOffer, engine: StoryEngine) {

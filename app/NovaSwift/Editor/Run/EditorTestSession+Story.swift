@@ -75,6 +75,15 @@ extension EditorTestSession {
             return PersEncounter.offeredMission(pers, player: self.pilot.state, game: game, engine: engine,
                                                 boarding: pers.offerMissionOnBoard) != nil
         }
+        scene.persBoardingOffer = { [weak self] id in
+            guard let self, let game = self.game else { return nil }
+            return WorldPilotLink.persBoardingOffer(id, pilot: self.pilot.state, game: game)
+        }
+        scene.onPersBoardingOffer = { [weak self] personID, missionID in
+            guard let self, let game = self.game else { return }
+            let engine = StoryEngine(game: game, player: self.pilot.state, services: self.missionServices)
+            self.presentPersMissionOffer(personID, missionID: missionID, engine: engine, game: game)
+        }
         scene.stellarIFFColorProvider = { [weak self] id in
             guard let self, let game = self.game, let spob = game.spob(id) else { return nil }
             let c = RadarIFF.stellarColor(spob, state: self.pilot.state, game: game, system: self.systemID)
@@ -106,6 +115,7 @@ extension EditorTestSession {
         scene.onMissionShipLost = nil; scene.onMissionAuxShipsArrived = nil
         scene.onPlayerDisabled = nil; scene.onPlayerDying = nil; scene.onPlayerBoarded = nil
         scene.persGrudgeProvider = nil; scene.persMissionAvailableProvider = nil
+        scene.persBoardingOffer = nil; scene.onPersBoardingOffer = nil
         scene.stellarIFFColorProvider = nil
         scene.onEscortLost = nil; scene.onEscortAbandoned = nil
     }
@@ -554,12 +564,13 @@ extension EditorTestSession {
         if !engine.present(mission) {
             pilot.state = engine.player          // a can't-refuse offer with no text activated silently
             persOfferEngine = nil; persOfferPersonID = nil
+            host?.scene.finishPersOffer(accepted: true)
         }
     }
 
     func acceptPersOffer(_ offer: MissionOffer) {
         guard let engine = persOfferEngine else { return }
-        _ = engine.accept(offer.mission.id)
+        host?.scene.finishPersOffer(accepted: engine.accept(offer.mission.id))
         pilot.state = engine.player
         if let pid = persOfferPersonID, let pers = game?.pers(pid) {
             if pers.deactivateAfterMission { pilot.state.recordPersDefeated(pid) }
@@ -574,6 +585,7 @@ extension EditorTestSession {
     func declinePersOffer(_ offer: MissionOffer) {
         guard let engine = persOfferEngine else { return }
         engine.decline(offer.mission.id)
+        host?.scene.finishPersOffer(accepted: false)
         pilot.state = engine.player
         missionServices.pendingOffer = nil
         persOfferEngine = nil; persOfferPersonID = nil
@@ -591,11 +603,6 @@ extension EditorTestSession {
             for oid in loot { pilot.state.grantOutfit(oid) }
             host?.hud.post("Salvaged \(loot.count) item(s).")
             scheduleRebuildKeepingBoard()
-        }
-        if let pid = scene.personID(forEntity: m.shipID), let game, let pers = game.pers(pid) {
-            let engine = StoryEngine(game: game, player: pilot.state, services: missionServices)
-            let enc = PersEncounter.hail(pers, player: pilot.state, game: game, engine: engine, boarding: true)
-            presentPersMissionOffer(pid, missionID: enc.offerMissionID, engine: engine, game: game)
         }
     }
 

@@ -32,6 +32,12 @@ public enum WorldPilotLink {
         return StoryEngine(game: game, player: pilot).evaluate(test: ship.appearOn)
     }
 
+    public static func persBoardingOffer(_ personID: Int, pilot: PlayerState, game: NovaGame) -> Int? {
+        guard let pers = game.pers(personID), pers.offerMissionOnBoard else { return nil }
+        return PersEncounter.offeredMission(pers, player: pilot, game: game,
+                                            engine: StoryEngine(game: game, player: pilot), boarding: true)
+    }
+
     public static func missionBoarding(_ id: Int, pilot: PlayerState, game: NovaGame) -> World.MissionBoarding {
         guard let am = pilot.activeMission(id), !am.isFailed, let m = game.mission(id) else { return .plunder }
         let qty = am.resolvedCargoQty ?? 0
